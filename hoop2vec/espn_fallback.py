@@ -20,7 +20,7 @@ from . import history
 from .config import PROC, RAW
 from .sources.espn import BASE
 from .http import get
-from .sources.injuries import name_keys, norm_name
+from .sources.injuries import NICK, name_keys, norm_name
 
 OUT = RAW / "espn" / "summary"
 MARKER = PROC / "current_source.txt"
@@ -119,7 +119,7 @@ def _pid_index(season: int):
         if history.path("ps", s).exists():
             frames.append(history.load_ps(s)[["player", "team", "pid", "cls"]].assign(season=s))
     if not frames:
-        return {}, {}, {}
+        return {}, {}, {}, {}
     ps = pd.concat(frames).sort_values("season", ascending=False)
     ps["nk"] = ps["player"].map(name_keys)  # a nickname adds keys: "Fawaz "Tacko" Ifaola" is also "tacko ifaola"
     keys = ps.explode("nk")
@@ -129,13 +129,34 @@ def _pid_index(season: int):
     counts = keys.drop_duplicates(["pid", "nk"])["nk"].value_counts()
     uniq = keys[keys["nk"].map(counts) == 1].drop_duplicates("nk")
     by_name = dict(zip(uniq["nk"], uniq["pid"].astype(int)))
+    # last resort: the only player on the team with that last name ("Matt Hampton" is Torvik's "Matthew Hampton")
+    plain = ps["player"].map(lambda n: norm_name(NICK.sub(" ", str(n))).split())
+    ps["first"], ps["last"] = plain.str[0], plain.str[-1]
+    by_last = {}
+    cur = ps[ps["season"] == season].dropna(subset=["last"]).drop_duplicates("pid")  # this season's rosters only
+    for (t, ln), g in cur.groupby(["team", "last"]):
+        if len(g) == 1:
+            by_last[(t, ln)] = (int(g["pid"].iloc[0]), str(g["first"].iloc[0]))
     nxt = {"Fr": "So", "So": "Jr", "Jr": "Sr", "Sr": "Sr"}
     last = ps.drop_duplicates("pid")
     cls = {int(p): nxt.get(str(c), None) for p, c in zip(last["pid"], last["cls"])}
     if snap is not None and len(snap[1]):  # this season's own classes win
         cur_cls = snap[1].dropna(subset=["cls"]).drop_duplicates("pid", keep="last")
         cls.update({int(p): str(c) for p, c in zip(cur_cls["pid"], cur_cls["cls"])})
-    return by_team, by_name, cls
+    return by_team, by_name, cls, by_last
+
+
+def last_name_match(by_last: dict, team: str, nk: str, taken: set) -> int | None:
+    """The team's only player with this last name, if the first names start with the same letter and he isn't
+    already in this game's box score under his own name. Catches "Kam Taylor" / "Kameron Taylor" and
+    "Jay King" / "Julius King, Jr."; leaves "Pops Dunson" / "Gregory Dunson Jr." alone."""
+    w = nk.split()
+    if len(w) < 2:
+        return None
+    hit = by_last.get((team, w[-1]))
+    if hit is None or hit[0] in taken or not hit[1] or hit[1][0] != w[0][0]:
+        return None
+    return hit[0]
 
 
 def box_pm(df: pd.DataFrame, opp_em: dict | None = None) -> pd.DataFrame:
@@ -237,20 +258,23 @@ def current_player_games(season: int, games: pd.DataFrame, cw: pd.DataFrame, wor
     todo = g[(g["date"] > cutoff) & g["event_id"].notna()]
     with ThreadPoolExecutor(workers) as ex:
         sums = dict(zip(todo["event_id"], ex.map(lambda i: summary(season, i), todo["event_id"])))
-    by_team, by_name, cls_map = _pid_index(season)
+    by_team, by_name, cls_map, by_last = _pid_index(season)
     rows = []
     for r in todo.itertuples():
         sm = sums.get(r.event_id)
         if not sm:
             continue
-        for p in sm["players"]:
-            if np.isnan(p["min"]) or p["min"] <= 0:
-                continue
+        box = [p for p in sm["players"] if not np.isnan(p["min"]) and p["min"] > 0
+               and id2team.get(p["team_id"]) in (r.team_a, r.team_b)]
+        exact = {i: by_team.get((id2team[p["team_id"]], norm_name(p["name"]))) or by_name.get(norm_name(p["name"]))
+                 for i, p in enumerate(box)}
+        taken = {v for v in exact.values() if v}
+        for i, p in enumerate(box):
             team = id2team.get(p["team_id"])
-            if team not in (r.team_a, r.team_b):
-                continue
-            nk = norm_name(p["name"])
-            pid = by_team.get((team, nk)) or by_name.get(nk) or SYNTH + int(p["athlete_id"] or 0)
+            pid = exact[i] or last_name_match(by_last, team, norm_name(p["name"]), taken)
+            if pid and not exact[i]:
+                taken.add(pid)
+            pid = pid or SYNTH + int(p["athlete_id"] or 0)
             is_a = team == r.team_a
             rows.append({**p, "season": season, "date": r.date, "muid": r.gid, "team": team,
                          "opponent": r.team_b if is_a else r.team_a,

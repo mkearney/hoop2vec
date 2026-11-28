@@ -76,3 +76,12 @@ def test_name_keys_commas_and_nicknames():
     assert INJ.name_keys('Fawaz "Tacko" Ifaola') == ["fawaz tacko ifaola", "fawaz ifaola", "tacko ifaola"]
     assert "semetri carr" in INJ.name_keys("Semetri (TT) Carr")
     assert INJ.name_keys("Tre White") == ["tre white"]
+
+
+def test_last_name_match():
+    from hoop2vec.espn_fallback import last_name_match
+    by_last = {("Florida St.", "taylor"): (11, "kameron"), ("Colorado St.", "dunson"): (12, "gregory")}
+    assert last_name_match(by_last, "Florida St.", "kam taylor", set()) == 11
+    assert last_name_match(by_last, "Florida St.", "kam taylor", {11}) is None  # already in the box score
+    assert last_name_match(by_last, "Colorado St.", "pops dunson", set()) is None  # different initial
+    assert last_name_match(by_last, "Duke", "kam taylor", set()) is None
