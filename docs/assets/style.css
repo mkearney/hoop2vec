@@ -49,6 +49,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* keep room for the scrollbar even when a page is short, so the centered layout never slides sideways when it appears */
+html { scrollbar-gutter: stable; }
 body {
   background: var(--bg); color: var(--text); font: 14.5px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1, "cv11" 1;
@@ -105,6 +107,9 @@ p { margin: 0 0 .8em; }
 .icon-btn { font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 9px;
   width: 34px; height: 34px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 main { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }
+/* The app view is always at least a screen tall. A short "Loading…" state used to pull the footer up into view (and drop
+   the scrollbar on desktop), and both jumped back when the data arrived: nearly all of the site's layout shift (CLS). */
+#app { min-height: 100vh; }
 .loading { padding: 80px 0; text-align: center; color: var(--text-3); }
 .footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; color: var(--text-3); font-size: 12.5px; padding-bottom: 32px; }
 

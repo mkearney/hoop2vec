@@ -154,6 +154,19 @@ def _modified(S: dict) -> str | None:
     return f"{S['stamp'][:4]}-{S['stamp'][4:6]}-{S['stamp'][6:]}" if S.get("stamp") else None
 
 
+def updated_label(league: str) -> str:
+    """The header's "Updated ..." line, written the way app.js writes it from meta.json. Having it in the page already
+    means the header doesn't widen (and shift the menus beside it) when the app fills it in."""
+    from .share import _load
+    m = _load(league, "meta.json") or {}
+    if not m.get("updated"):
+        return ""
+    src = ""
+    if league == "mens" and m.get("source") == "espn":  # app.js: only the men's site mixes Torvik and ESPN
+        src = f" · Torvik thru {m['torvik_through'][5:]}, ESPN after" if m.get("torvik_through") else " · ESPN data (backup)"
+    return f"Updated {m['updated']}{src}"
+
+
 def league_page(league: str, S: dict | None = None) -> str:
     from .share import summary
     L = LEAGUES[league]
@@ -174,7 +187,7 @@ def league_page(league: str, S: dict | None = None) -> str:
 {nav(league)}
       </nav>
       <div class="top-right">
-        <span class="updated" id="updated"></span>
+        <span class="updated" id="updated">{html.escape(updated_label(league))}</span>
         {switcher(league)}
         {THEME_BTN}
       </div>

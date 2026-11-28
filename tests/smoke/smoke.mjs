@@ -4,6 +4,7 @@
 //
 // docs/ needs the published data first (scripts/site_data.sh pull) and the page shells (python -m <pkg> site).
 // A view fails if the page throws, if the app shows its "Could not load data" card, or if it never finishes loading.
+// Each league also gets a layout-shift pass (desktop and phone) that fails if its CLS goes over 0.1.
 // Requests to other hosts (fonts, analytics, logos) are blocked so the test needs no network.
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
@@ -97,6 +98,66 @@ for (const lg of leagues) {
 }
 
 await browser.close();
+
+// Layout shift (CLS): walk the views on a slow connection, the way a phone or a busy laptop sees them, and add up the
+// shifts the way Chrome scores them (the worst burst: shifts less than 1 s apart, at most 5 s long). Over 0.1 fails, as
+// it does in Core Web Vitals. Real scrollbars matter here: Playwright hides them by default, and a scrollbar that comes
+// and goes as the page shrinks to "Loading…" and grows back was once the worst shift on the site (#app, 0.5 to 0.9).
+const CLS_LIMIT = 0.1;
+const SIZES = { desktop: { viewport: { width: 1366, height: 768 } },
+  phone: { viewport: { width: 412, height: 839 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } };
+const shiftBrowser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+for (const lg of leagues) {
+  const ratings = JSON.parse(await readFile(join(ROOT, lg, "data", "ratings.json"), "utf8"));
+  const team = ratings.teams?.[0]?.slug;
+  for (const [size, opts] of Object.entries(SIZES)) {
+    const label = `${lg} layout shift (${size})`;
+    const ctx = await shiftBrowser.newContext(opts);
+    const page = await ctx.newPage();
+    await page.route((u) => !u.href.startsWith(base), (r) => r.abort());
+    await page.route(/\/data\//, async (r) => { await new Promise((f) => setTimeout(f, 700)); await r.continue(); });
+    await page.addInitScript(() => {
+      window.__shifts = [];
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) {
+          if (e.hadRecentInput) continue;
+          const src = (e.sources || []).map((s) => s.node && s.node.nodeType === 1 ? s.node.tagName.toLowerCase() + (s.node.id ? "#" + s.node.id : "") : "?");
+          window.__shifts.push({ t: e.startTime, v: e.value, src: src.join(", "), at: location.hash || "(load)" });
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    const errors = [];
+    try {
+      await page.goto(`${base}/${lg}/`, { waitUntil: "load", timeout: 30000 });
+      await appRendered(page);
+      for (const h of [...VIEWS.filter((v) => v !== "ratings").map((v) => `#/${v}`), ...(team ? [`#/team/${team}`] : []), "#/ratings"]) {
+        await page.evaluate(() => window.scrollTo(0, 600));
+        await page.evaluate((x) => { location.hash = x; }, h);
+        await page.waitForTimeout(150);
+        await appRendered(page);
+      }
+      await page.waitForTimeout(300);
+      const shifts = await page.evaluate(() => window.__shifts);
+      let worst = { v: 0, list: [] }, cur = { v: 0, list: [] };
+      for (const s of shifts) {
+        const last = cur.list[cur.list.length - 1];
+        if (last && (s.t - last.t >= 1000 || s.t - cur.list[0].t >= 5000)) cur = { v: 0, list: [] };
+        cur.v += s.v; cur.list.push(s);
+        if (cur.v > worst.v) worst = { v: cur.v, list: [...cur.list] };
+      }
+      if (worst.v > CLS_LIMIT) {
+        errors.push(`CLS ${worst.v.toFixed(3)} > ${CLS_LIMIT}: ` + worst.list.map((s) => `${s.at} ${s.v.toFixed(3)} [${s.src}]`).join("; "));
+      }
+    } catch (e) {
+      errors.push(e.message.split("\n")[0]);
+    }
+    checked++;
+    if (errors.length) failures.push(`${label}: ${errors.join("; ")}`);
+    console.log(`${errors.length ? "FAIL" : "ok  "} ${label}`);
+    await ctx.close();
+  }
+}
+await shiftBrowser.close();
 server.close();
 console.log(`\n${checked - failures.length}/${checked} passed`);
 if (failures.length) {

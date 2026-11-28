@@ -144,14 +144,16 @@
     const lgName = { mens: "Men's college", womens: "Women's college", nba: "NBA", wnba: "WNBA" }[LEAGUE];
     document.title = [name === "team" && arg ? decodeURIComponent(arg).replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : sec,
       lgName, "hoop2vec"].filter(Boolean).join(" · ");
+    // Go to the top as the placeholder goes in, not after the data arrives: the placeholder is a screen tall (#app in
+    // style.css), so from the top the footer stays out of view while it loads and nothing visible jumps when it lands.
     app.innerHTML = `<div class="loading">${art("mark")}<span>Loading…</span></div>`;
+    window.scrollTo({ top: 0 });
     try {
       await fn(arg ? decodeURIComponent(arg) : null, params, arg2 ? decodeURIComponent(arg2) : null);
     } catch (e) {
       console.error(e);
       app.innerHTML = `<div class="card">Could not load data (${esc(e.message)}). The daily pipeline may not have run yet.</div>`;
     }
-    window.scrollTo({ top: 0 });
   }
   window.addEventListener("hashchange", route);
   // structured data (page head) follows the data actually loaded: HTML can be cached, data/*.json never is
