@@ -562,10 +562,7 @@ def write_players(st, live, pg, inj_report, season):
         last = box.assign(ln=box["nk"].str.split().str[-1])
         cnt = last.groupby(["team", "ln"])["nk"].transform("size")
         by_last = {(t, ln): r for t, ln, c, r in zip(last["team"], last["ln"], cnt, last.itertuples()) if c == 1}
-    inj = {}
-    if len(inj_report):
-        for r in inj_report.dropna(subset=["pid"]).itertuples():
-            inj[(r.team, int(r.pid))] = f"{r.status} ({r.injury})" if getattr(r, "injury", "") else str(r.status)
+    inj = injury_labels(inj_report)
     num = lambda v: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v  # noqa: E731
     rows = []
     for team, lp in live.items():
@@ -613,12 +610,25 @@ def write_players(st, live, pg, inj_report, season):
     return df
 
 
+def injury_labels(inj_report) -> dict:
+    """{(team, pid): "Out (Foot)"} from the injury report. Keyed by player id, never by name: the feeds spell
+    names their own way ("Melvin Council Jr" vs the roster's "Melvin Council Jr."). Later rows win, as in
+    availability(), so a manual override's label beats the feed's."""
+    out = {}
+    if inj_report is None or not len(inj_report):
+        return out
+    for r in inj_report.dropna(subset=["pid"]).itertuples():
+        inj = getattr(r, "injury", "")
+        out[(r.team, int(r.pid))] = f"{r.status} ({inj})" if isinstance(inj, str) and inj else str(r.status)
+    return out
+
+
 def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up):
     s = snaps[snaps["season"] == season].copy()
     s["rk"] = s.groupby("snap")["adjem"].rank(ascending=False, method="min")
     hist = {t: g for t, g in s.groupby("team")}
     names = pg[pg["season"] == season].drop_duplicates("pid", keep="last").set_index("pid")
-    inj = inj_report.set_index("player") if len(inj_report) else None
+    inj = injury_labels(inj_report)
     pred = {}
     f = BT.add_derived(feat[(feat["season"] == season) & feat["played"]])
     if len(f):
@@ -641,12 +651,7 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
                 if p.minutes <= 0 and p.avail <= 0:
                     continue
                 nm = names["player"].get(p.pid, str(p.pid))
-                status = None
-                if inj is not None and nm in inj.index:
-                    r_ = inj.loc[nm]
-                    r_ = r_.iloc[0] if isinstance(r_, pd.DataFrame) else r_
-                    if r_["team"] == t:
-                        status = f"{r_['status']} ({r_['injury']})" if r_["injury"] else r_["status"]
+                status = inj.get((t, int(p.pid)))
                 roster.append({"player": nm, "pid": int(p.pid), "cls": _clean(names["cls"].get(p.pid)), "inches": _clean(names["inches"].get(p.pid)),
                                "value": _clean(p.value), "o": _clean(p.o_value), "d": _clean(p.d_value),
                                "mpg": _clean(p.minutes / max(p.games, 1)), "games": int(p.games), "share": _clean(p.share),

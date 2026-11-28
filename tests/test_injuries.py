@@ -53,3 +53,17 @@ def test_report_overrides_pregame_availability():
     w = withrep.set_index(["gid", "team"])["avail_delta_pre"]
     assert np.isclose(b[("g2", "Duke")], w[("g2", "Duke")])  # no report that day: unchanged
     assert w[("g3", "Duke")] < b[("g3", "Duke")] - 1.0  # the star reported out: the team is weaker before tip-off
+
+
+def test_injury_labels_match_by_player_id():
+    """The feed's spelling never has to match the roster's ("Jr" vs "Jr."): labels are keyed by player id."""
+    from hoop2vec.pipeline import injury_labels
+    rep = pd.DataFrame([
+        {"team": "Kansas", "player": "Melvin Council Jr", "pid": 79381, "status": "Out", "injury": "Foot"},
+        {"team": "Kansas", "player": "Grant Mordini", "pid": pd.NA, "status": "Out", "injury": "Quadricep"},
+        {"team": "Duke", "player": "A B", "pid": 7, "status": "Questionable", "injury": None},
+        {"team": "Duke", "player": "A B", "pid": 7, "status": "out", "injury": "knee"},  # manual row, last, wins
+    ]).astype({"pid": "Int64"})
+    lab = injury_labels(rep)
+    assert lab == {("Kansas", 79381): "Out (Foot)", ("Duke", 7): "out (knee)"}
+    assert injury_labels(rep.iloc[:0]) == {}
