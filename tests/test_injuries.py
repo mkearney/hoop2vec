@@ -67,3 +67,12 @@ def test_injury_labels_match_by_player_id():
     lab = injury_labels(rep)
     assert lab == {("Kansas", 79381): "Out (Foot)", ("Duke", 7): "out (knee)"}
     assert injury_labels(rep.iloc[:0]) == {}
+
+
+def test_name_keys_commas_and_nicknames():
+    assert INJ.norm_name("Dennis Parker, Jr.") == INJ.norm_name("Dennis Parker Jr.") == "dennis parker"
+    assert INJ.norm_name("Ashley Sims, II") == "ashley sims"
+    assert INJ.norm_name("Jai’chaunn Hayes") == INJ.norm_name("Jai'chaunn Hayes")
+    assert INJ.name_keys('Fawaz "Tacko" Ifaola') == ["fawaz tacko ifaola", "fawaz ifaola", "tacko ifaola"]
+    assert "semetri carr" in INJ.name_keys("Semetri (TT) Carr")
+    assert INJ.name_keys("Tre White") == ["tre white"]

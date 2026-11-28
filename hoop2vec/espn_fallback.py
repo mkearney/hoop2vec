@@ -20,7 +20,7 @@ from . import history
 from .config import PROC, RAW
 from .sources.espn import BASE
 from .http import get
-from .sources.injuries import norm_name
+from .sources.injuries import name_keys, norm_name
 
 OUT = RAW / "espn" / "summary"
 MARKER = PROC / "current_source.txt"
@@ -121,10 +121,13 @@ def _pid_index(season: int):
     if not frames:
         return {}, {}, {}
     ps = pd.concat(frames).sort_values("season", ascending=False)
-    ps["nk"] = ps["player"].map(norm_name)
-    by_team = {(t, n): int(p) for t, n, p in zip(ps["team"], ps["nk"], ps["pid"])}
-    counts = ps.drop_duplicates("pid")["nk"].value_counts()
-    uniq = ps[ps["nk"].map(counts) == 1].drop_duplicates("nk")
+    ps["nk"] = ps["player"].map(name_keys)  # a nickname adds keys: "Fawaz "Tacko" Ifaola" is also "tacko ifaola"
+    keys = ps.explode("nk")
+    by_team = {}
+    for t, n, p in zip(keys["team"], keys["nk"], keys["pid"]):
+        by_team.setdefault((t, n), int(p))  # newest season first
+    counts = keys.drop_duplicates(["pid", "nk"])["nk"].value_counts()
+    uniq = keys[keys["nk"].map(counts) == 1].drop_duplicates("nk")
     by_name = dict(zip(uniq["nk"], uniq["pid"].astype(int)))
     nxt = {"Fr": "So", "So": "Jr", "Jr": "Sr", "Sr": "Sr"}
     last = ps.drop_duplicates("pid")

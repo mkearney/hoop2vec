@@ -25,10 +25,31 @@ STATUS = {"out": 0.0, "out for season": 0.0, "suspended": 0.0, "doubtful": 0.2, 
 
 
 def norm_name(s: str) -> str:
-    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
-    s = s.lower().replace(".", "").replace("'", "").replace("-", " ")
+    """Lowercase ASCII, no punctuation or suffix. Torvik writes "Dennis Parker, Jr." where ESPN writes "Dennis Parker
+    Jr.", so commas go too, and curly apostrophes count as straight ones."""
+    s = str(s).replace("\u2019", "'").replace("\u2018", "'")
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9 ]", " ", s.lower().replace(".", "").replace("'", ""))  # commas, quotes, hyphens...
     s = re.sub(r"\b(jr|sr|ii|iii|iv|v)\b", "", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+NICK = re.compile(r"\s*(?:\"([^\"]+)\"|\(([^)]+)\))\s*")
+
+
+def name_keys(s: str) -> list[str]:
+    """Every normalized form a player's name may take in another source. A nickname in quotes or parentheses
+    (Torvik's 'Fawaz "Tacko" Ifaola', 'Semetri (TT) Carr') adds the name without it and the nickname with the
+    last name, since ESPN uses one or the other ("Semetri Carr", "Tacko Ifaola")."""
+    keys = [norm_name(s)]
+    m = NICK.search(str(s))
+    if m:
+        plain = NICK.sub(" ", str(s))
+        keys.append(norm_name(plain))
+        last = norm_name(plain).split()
+        if last:
+            keys.append(norm_name(f"{m.group(1) or m.group(2)} {last[-1]}"))
+    return list(dict.fromkeys(k for k in keys if k))
 
 
 def norm_team(s: str) -> str:
@@ -142,7 +163,7 @@ def availability(meta: pd.DataFrame, players: pd.DataFrame, rates: dict | None =
     (status_rates), used in place of the fixed STATUS values where the archive has enough cases."""
     match_team = team_matcher(meta)
     roster = players.assign(nk=players["player"].map(norm_name))
-    idx = {(t, n): p for t, n, p in zip(roster["team"], roster["nk"], roster["pid"])}
+    idx = {(t, k): p for t, n, p in zip(roster["team"], roster["player"], roster["pid"]) for k in name_keys(n)}
     roster["last"] = roster["nk"].str.split().str[-1]
     lastc = roster.groupby(["team", "last"])["pid"].agg(list)
     by_last = {k: v[0] for k, v in lastc.items() if len(v) == 1}
