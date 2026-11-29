@@ -371,7 +371,7 @@
         const txt = ["impact", "value", "o", "d"].includes(c) ? sgn(v, dg) : fmt(v, dg);
         return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${isNum(v) ? txt : "–"}</span></td>`;
       }).join("");
-      return `<tr><td class="rankcol">${i + 1}</td><td class="l">${playerLink(p)}${p.status ? ` <span class="pill bad" title="${esc(p.status)}">✚</span>` : ""}<div class="small faint">${esc([p.cls, htFmt(p.ht), p.pos].filter(Boolean).join(" · "))}</div></td>
+      return `<tr><td class="rankcol">${i + 1}</td><td class="l">${playerLink(p)}${p.status ? ` <span class="pill bad" title="${esc(injShort(p))}">✚</span>` : ""}<div class="small faint">${esc([p.cls, htFmt(p.ht), p.pos].filter(Boolean).join(" · "))}</div></td>
         <td class="l">${teamLink(p.team)}</td>${cells}</tr>`;
     }).join("");
     const tbl = $("#ptbl");
@@ -393,6 +393,22 @@
 
   // ================================================================ PLAYER PAGES (career + shot chart)
   const playerHref = (team, pid) => `#/player/${slugify(team)}/${pid}`;
+  // Injury labels: "Out (Hip)" plus, on team rosters, the feed's news line (inj_note) and estimated return (inj_ret).
+  // Data published before those fields carried the whole news line in the label ("Out (Landale (hip) is out…)"):
+  // that gets split the same way, with the body part pulled from the first parentheses.
+  const injParts = (p) => {
+    const s = String(p.status || ""), i = s.indexOf(" (");
+    let part = i < 0 ? "" : s.slice(i + 2).replace(/\)$/, ""), note = p.inj_note || "";
+    if (part.length > 30) { note = note || part; const m = /\(([^()]{1,30})\)/.exec(part); part = m ? m[1] : ""; }
+    return { label: i < 0 ? s : s.slice(0, i), part: part.toLowerCase(), note, ret: p.inj_ret };
+  };
+  const injShort = (p) => { const x = injParts(p); return x.label + (x.part ? ` · ${x.part}` : ""); };   // "Out · hip"
+  const injPill = (p) => `<span class="pill bad" title="${esc(injParts(p).note || injShort(p))}">✚ ${esc(injShort(p))}</span>`;
+  const injNote = (p) => {
+    const x = injParts(p), back = x.ret && x.ret >= dayKey(new Date()) ? `Est. return ${new Date(x.ret + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}. ` : "";
+    return back || x.note ? `<div class="inj-note" title="Tap to show all">${esc(back)}${esc(x.note)}</div>` : "";
+  };
+  document.addEventListener("click", (e) => { const n = e.target.closest(".inj-note"); if (n) n.classList.toggle("open"); });
   const playerLink = (p) => (p.pid ? `<a href="${playerHref(p.team, p.pid)}" class="plink"><b>${esc(p.name)}</b></a>` : `<b>${esc(p.name)}</b>`);
   // court geometry in feet, basket at (25, 0), y toward half court (ESPN's shot coordinates)
   function courtSpec(season) {
@@ -529,7 +545,7 @@
     app.innerHTML = `
       <div class="card" style="background:linear-gradient(120deg, color-mix(in srgb, ${color} 22%, var(--surface)), var(--surface) 55%)">
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
-          <div class="badges">${team ? `<a class="pill acc" href="#/team/${slugify(team)}">${esc(team)}</a>` : ""}${bio.map((b) => `<span class="pill">${esc(b)}</span>`).join("")}${p && p.status ? `<span class="pill bad">✚ ${esc(p.status)}</span>` : ""}</div></div>
+          <div class="badges">${team ? `<a class="pill acc" href="#/team/${slugify(team)}">${esc(team)}</a>` : ""}${bio.map((b) => `<span class="pill">${esc(b)}</span>`).join("")}${p && p.status ? injPill(p) : ""}</div></div>
           <a href="#/players${team ? `?team=${encodeURIComponent(team)}` : ""}">All ${esc(team || "")} players →</a></div>
       </div>
       ${tiles ? `<div class="section tiles">${tiles}</div>` : ""}
@@ -861,8 +877,8 @@
       const pre = g.played && isNum(g.p) ? `<span class="faint small">pre-game ${pct(g.p)}</span>` : isNum(g.margin) && !g.played ? `<span class="faint small">${sgn(g.margin)}</span>` : "";
       return `<tr><td class="l faint">${g.date.slice(5)}</td><td class="l faint">${locWord(g.loc)}</td><td class="l">${opp ? teamLink(g.opp, opp) : esc(g.opp)}</td><td>${res}</td><td class="hide-sm">${pre}</td></tr>`;
     }).join("");
-    const roster = d.roster.map((p) => `<tr><td class="l wrap">${playerLink({ name: p.player, pid: p.pid, team: name })}${p.status ? `<div class="small"><span class="pill bad">✚ ${esc(p.status)}</span></div>` : ""}</td>
-      <td class="faint">${esc(p.cls || "")}</td><td class="faint hide-sm">${p.inches ? `${Math.floor(p.inches / 12)}'${Math.round(p.inches % 12)}"` : ""}</td>
+    const roster = d.roster.map((p) => `<tr><td class="l wrap">${playerLink({ name: p.player, pid: p.pid, team: name })}${p.status ? `<div class="small">${injPill(p)}</div>${injNote(p)}` : ""}</td>
+      <td class="faint hide-xs">${esc(p.cls || "")}</td><td class="faint hide-sm">${p.inches ? `${Math.floor(p.inches / 12)}'${Math.round(p.inches % 12)}"` : ""}</td>
       <td class="num">${fmt(p.mpg)}</td><td class="num"><b>${sgn(p.value)}</b></td><td class="num hide-sm">${sgn(p.o)}</td><td class="num hide-sm">${sgn(p.d)}</td>
       <td class="num">${isNum(p.avail) ? pct(p.avail) : ""}</td></tr>`).join("");
 
@@ -905,7 +921,7 @@
       ${styleHtml}
       <div class="section grid g2 top">
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2><p class="note" style="margin-top:-4px">Value = points per 100 possessions above an average ${LG} player (box score + prior). Avail = chance ${he} plays next game (${IS_W ? "recent missed games, overrides" : "injury reports, recent missed games"}).</p></div>
-          <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Yr</th><th class="nosort hide-sm">Ht</th><th class="nosort">MPG</th><th class="nosort">Value</th><th class="nosort hide-sm">Off</th><th class="nosort hide-sm">Def</th><th class="nosort">Avail</th></tr></thead><tbody>${roster}</tbody></table></div></div>
+          <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort hide-xs">Yr</th><th class="nosort hide-sm">Ht</th><th class="nosort">MPG</th><th class="nosort">Value</th><th class="nosort hide-sm">Off</th><th class="nosort hide-sm">Def</th><th class="nosort">Avail</th></tr></thead><tbody>${roster}</tbody></table></div></div>
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2></div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>
       </div>`;

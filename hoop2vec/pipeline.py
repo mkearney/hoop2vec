@@ -623,12 +623,25 @@ def injury_labels(inj_report) -> dict:
     return out
 
 
+def injury_notes(inj_report) -> dict:
+    """{(team, pid): {"note": the feed's news line, "ret": estimated return date}} for the team pages, which show the
+    news under the short label. Same keys and precedence as injury_labels(); empty fields are left out."""
+    out = {}
+    if inj_report is None or not len(inj_report):
+        return out
+    for r in inj_report.dropna(subset=["pid"]).itertuples():
+        x = {k: v for k in ("note", "ret") if isinstance(v := getattr(r, k, None), str) and v.strip()}
+        out[(r.team, int(r.pid))] = x
+    return out
+
+
 def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up):
     s = snaps[snaps["season"] == season].copy()
     s["rk"] = s.groupby("snap")["adjem"].rank(ascending=False, method="min")
     hist = {t: g for t, g in s.groupby("team")}
     names = pg[pg["season"] == season].drop_duplicates("pid", keep="last").set_index("pid")
     inj = injury_labels(inj_report)
+    notes = injury_notes(inj_report)
     pred = {}
     f = BT.add_derived(feat[(feat["season"] == season) & feat["played"]])
     if len(f):
@@ -655,7 +668,8 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
                 roster.append({"player": nm, "pid": int(p.pid), "cls": _clean(names["cls"].get(p.pid)), "inches": _clean(names["inches"].get(p.pid)),
                                "value": _clean(p.value), "o": _clean(p.o_value), "d": _clean(p.d_value),
                                "mpg": _clean(p.minutes / max(p.games, 1)), "games": int(p.games), "share": _clean(p.share),
-                               "avail": _clean(p.avail), "status": status})
+                               "avail": _clean(p.avail), "status": status,
+                               **({f"inj_{k}": v for k, v in notes.get((t, int(p.pid)), {}).items()} if status else {})})
         sched = []
         tg = gcur[(gcur["team_a"] == t) | (gcur["team_b"] == t)].sort_values("date")
         for r in tg.itertuples():

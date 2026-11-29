@@ -136,9 +136,19 @@ def espn() -> pd.DataFrame:
     for t in js.get("injuries", []):
         team = id2team.get(str(t.get("id")), t.get("displayName"))
         for i in t.get("injuries", []):
+            det = i.get("details") or {}
+            note = i.get("shortComment") or ""
             rows.append({"player": (i.get("athlete") or {}).get("displayName"), "team": team,
-                         "status": i.get("status") or "", "injury": i.get("shortComment") or ""})
-    return pd.DataFrame(rows, columns=["player", "team", "status", "injury"]).dropna(subset=["player"])
+                         "status": i.get("status") or "", "injury": det.get("type") or body_part(note),
+                         "note": note, "ret": str(det.get("returnDate") or "")[:10] or None})
+    return pd.DataFrame(rows, columns=["player", "team", "status", "injury", "note", "ret"]).dropna(subset=["player"])
+
+
+def body_part(note: str) -> str:
+    """ "Landale (hip) is out for Friday's game." -> "hip": ESPN's blurbs name the injury in the first parentheses.
+    Used when the feed's own injury type is missing; "" when the blurb doesn't say (surgery news, G League moves)."""
+    m = re.search(r"\(([^()]{1,30})\)", note or "")
+    return m.group(1).strip() if m else ""
 
 
 def manual() -> pd.DataFrame:
@@ -185,7 +195,8 @@ def availability(meta: pd.DataFrame, players: pd.DataFrame, rates: dict | None =
             a = getattr(r, "avail", None)
             a = float(a) if a is not None and not pd.isna(a) else status_value(r.status, rates)
             rep.append({"team": team, "player": r.player, "pid": pid, "status": r.status,
-                        "injury": getattr(r, "injury", ""), "avail": a, "source": src})
+                        "injury": getattr(r, "injury", ""), "note": getattr(r, "note", None), "ret": getattr(r, "ret", None),
+                        "avail": a, "source": src})
             if pid is not None:
                 out[(team, int(pid))] = a  # manual rows come last and win
     report = pd.DataFrame(rep)
@@ -205,8 +216,9 @@ def archive(report: pd.DataFrame) -> None:
         snap = report.assign(date=today().isoformat(),
                              fetched=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
         snap["pid"] = pd.to_numeric(snap["pid"], errors="coerce").astype("Int64")
-        for c in ("team", "player", "status", "injury", "source"):
-            snap[c] = snap[c].astype("string")
+        for c in ("team", "player", "status", "injury", "note", "ret", "source"):
+            if c in snap:
+                snap[c] = snap[c].astype("string")
         old = pd.read_parquet(f) if f.exists() else None
         if old is not None:
             old = old[old["date"] != snap["date"].iloc[0]]

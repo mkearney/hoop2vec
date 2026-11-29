@@ -85,3 +85,19 @@ def test_last_name_match():
     assert last_name_match(by_last, "Florida St.", "kam taylor", {11}) is None  # already in the box score
     assert last_name_match(by_last, "Colorado St.", "pops dunson", set()) is None  # different initial
     assert last_name_match(by_last, "Duke", "kam taylor", set()) is None
+
+
+def test_injury_notes_and_body_part():
+    """Team pages get a short label ("Out (hip)") plus the feed's news line and return date, kept apart."""
+    from hoop2vec.pipeline import injury_labels, injury_notes
+    assert INJ.body_part("Landale (hip) is out for Friday's game against the Celtics.") == "hip"
+    assert INJ.body_part("Brown (hamstring) underwent an MRI (no new injury).") == "hamstring"
+    assert INJ.body_part("Newell underwent surgery Tuesday for a plantar plate tear.") == ""
+    rep = pd.DataFrame([
+        {"team": "Hawks", "player": "Jock Landale", "pid": 1, "status": "Out", "injury": "Hip",
+         "note": "Landale (hip) is out for Friday's game.", "ret": "2026-11-29"},
+        {"team": "Hawks", "player": "A B", "pid": 2, "status": "Day-To-Day", "injury": "", "note": None, "ret": None},
+    ]).astype({"pid": "Int64"})
+    assert injury_labels(rep) == {("Hawks", 1): "Out (Hip)", ("Hawks", 2): "Day-To-Day"}
+    assert injury_notes(rep) == {("Hawks", 1): {"note": "Landale (hip) is out for Friday's game.", "ret": "2026-11-29"},
+                                 ("Hawks", 2): {}}
