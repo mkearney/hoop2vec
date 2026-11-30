@@ -103,7 +103,7 @@ p { margin: 0 0 .8em; }
 .nav a:hover { background: var(--surface-2); text-decoration: none; color: var(--text); }
 .nav a.active { color: var(--text); background: var(--surface-2); }
 .top-right { display: flex; gap: 10px; align-items: center; }
-.updated { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.updated { white-space: nowrap; }
 .icon-btn { font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 9px;
   width: 34px; height: 34px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 main { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }
@@ -380,7 +380,6 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 }
 @media (max-width: 860px) {
   .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
-  .updated { display: none; }
   h1 { font-size: 24px; }
   .team-hero h1 { font-size: 25px; }
   .logo.lg { width: 50px; height: 50px; }
@@ -397,10 +396,18 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .res-row { grid-template-columns: 44px minmax(0, 1fr) 54px minmax(0, 1fr); }
   .res-row .pre { display: none; }
 }
-@media (max-width: 640px) {
-  .topbar-inner { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 6px; row-gap: 4px; }
+/* The top bar is one row only while the logo, every section and the league menu fit side by side: about 1,030px for
+   the pro sites' seven sections and 1,120px for the college sites' eight. Narrower, the sections get their own row and
+   wrap, so none is ever cut off or hidden behind the league menu. */
+@media (max-width: 1160px) {
+  .topbar-inner { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 6px; }
   .top-right { margin-left: auto; }
-  .nav { order: 3; flex-basis: 100%; }
+  .nav { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow: visible; margin-left: -11px; }
+}
+@media (max-width: 640px) {
+  .topbar { position: static; }       /* a phone keeps its screen for the page; the menu is a scroll away */
+  .nav { margin-left: -9px; }
+  .nav a { padding: 6px 9px; }
   .lab-pick { grid-template-columns: 1fr; }
   .vs-mid { display: none; }
   .bd-row { grid-template-columns: 110px minmax(0, 1fr) 52px; }

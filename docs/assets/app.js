@@ -175,9 +175,7 @@
   }
   Promise.all([get("meta.json", true), get("ratings.json", true)]).then(([m, r]) => syncLd(r && r.updated, r));
   get("meta.json", true).then((m) => {
-    if (!m) return;
-    const src = ESPN_ONLY || m.source !== "espn" ? "" : m.torvik_through ? ` · Torvik thru ${m.torvik_through.slice(5)}, ESPN after` : " · ESPN data (backup)";
-    $("#updated").textContent = `Updated ${m.updated}${src}`;
+    if (m) $("#updated").textContent = `Updated ${m.updated}`;
   });
 
   // ================================================================ RATINGS
