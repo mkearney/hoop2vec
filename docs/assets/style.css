@@ -10,7 +10,7 @@
   --border: #e3e2de;
   --text: #0b0b0b;
   --text-2: #52514e;
-  --text-3: #7d7c77;
+  --text-3: #6b6a65;
   --accent: #2a78d6;      /* series 1: team A, links, highlights */
   --accent-soft: #cde2fb;
   --accent-ink: #1c5cab;
@@ -106,12 +106,13 @@ p { margin: 0 0 .8em; }
 .updated { white-space: nowrap; }
 .icon-btn { font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 9px;
   width: 34px; height: 34px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-main { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }
+main.wrap { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }     /* main.wrap: beats .wrap's padding shorthand */
 /* The app view is always at least a screen tall. A short "Loading…" state used to pull the footer up into view (and drop
    the scrollbar on desktop), and both jumped back when the data arrived: nearly all of the site's layout shift (CLS). */
 #app { min-height: 100vh; }
 .loading { padding: 80px 0; text-align: center; color: var(--text-3); }
 .footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; color: var(--text-3); font-size: 12.5px; padding-bottom: 32px; }
+.footer::before { content: ""; flex-basis: 100%; height: 1px; background: var(--border); margin-bottom: 4px; }   /* a rule above it, inside the gutters */
 
 /* ------------------------------------------------------------------ layout */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -368,6 +369,8 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .best { font-weight: 700; color: var(--good); }
 
 /* ------------------------------------------------------------------ responsive */
+/* conference names may take two short lines rather than push the ratings table into sideways scrolling */
+.ratings-table td.conf { white-space: normal; font-size: 12.5px; line-height: 1.15; min-width: 64px; }
 @media (max-width: 1180px) { .ratings-table .rk { display: none; } }
 @media (max-width: 1080px) and (min-width: 861px) { .ratings-table .lowprio { display: none; } }
 @media (max-width: 900px) {
@@ -405,6 +408,9 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .nav { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow: visible; margin-left: -11px; }
 }
 @media (max-width: 640px) {
+  .seg { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg button { flex: none; padding: 5px 9px; }
   .topbar { position: static; }       /* a phone keeps its screen for the page; the menu is a scroll away */
   .nav { margin-left: -9px; }
   .nav a { padding: 6px 9px; }

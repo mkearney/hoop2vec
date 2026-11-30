@@ -24,12 +24,23 @@
   const BLOCKS = [["offense", "Offense", "of"], ["defense", "Defense", "df"], ["roster", "Personnel", "ro"]];
 
   // ---------------------------------------------------------------- utils
+  // conference names as fans say them. The men's data has Torvik's codes ("B10", "Slnd") and the women's ESPN's
+  // ("BIG10", "LAND"); both become the same short names. Display only: the data and models keep their codes.
+  const CONF_NAME = { A10: "A-10", ATL10: "A-10", ASun: "ASUN", AE: "America East", AEAST: "America East", Amer: "American", B12: "Big 12", BIG12: "Big 12", BE: "Big East", BIGE: "Big East", BSKY: "Big Sky", BSky: "Big Sky", BSOU: "Big South", BSth: "Big South", B10: "Big Ten", BIG10: "Big Ten", BIGW: "Big West", BW: "Big West", CUSA: "C-USA", USA: "C-USA", COL: "CAA", HOR: "Horizon", Horz: "Horizon", IVY: "Ivy", METRO: "MAAC", MIDAM: "MAC", MWC: "Mountain West", MWEST: "Mountain West", NEAST: "NEC", PAC12: "Pac-12", pac12: "Pac-12", PAT: "Patriot", Pat: "Patriot", SC: "SoCon", SOUTH: "SoCon", LAND: "Southland", Slnd: "Southland", SUMM: "Summit", Sum: "Summit", BELT: "Sun Belt", SB: "Sun Belt" };
+  function confNames(d) {
+    const fix = (o) => { if (o && CONF_NAME[o.conf]) o.conf = CONF_NAME[o.conf]; };
+    if (d && typeof d === "object") {
+      ["teams", "players"].forEach((k) => { if (Array.isArray(d[k])) d[k].forEach(fix); });
+      if (d.conf && typeof d.conf === "object") for (const t in d.conf) d.conf[t] = CONF_NAME[d.conf[t]] || d.conf[t];
+    }
+    return d;
+  }
   async function get(name, optional = false) {
     if (name in cache) return cache[name];
     try {
       const r = await fetch(`data/${name}`, { cache: "no-cache" });
       if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return (cache[name] = await r.json());
+      return (cache[name] = confNames(await r.json()));
     } catch (e) {
       if (optional) return (cache[name] = null);
       throw e;
@@ -48,7 +59,13 @@
   };
   const ord = (n) => { n = Math.round(n); const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
   const slugify = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const logo = (t, cls = "") => (t && t.logo ? `<img class="logo ${cls}" src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="logo ${cls}"></span>`);
+  // team logos: ESPN's dark-background version when the page is dark (navy and black logos vanish otherwise), and the
+  // usual one if a dark version won't load. relogo() swaps every logo on the page when the theme changes.
+  const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+  const logoSrc = (u) => (isDark() ? u.replace(/(espncdn\.com\/i\/teamlogos\/[a-z]+)\/500\//, "$1/500-dark/") : u);
+  const LOGO_ERR = `onerror="if(this.src!==this.dataset.logo){this.src=this.dataset.logo}else{this.style.visibility='hidden'}"`;
+  const logo = (t, cls = "") => (t && t.logo ? `<img class="logo ${cls}" src="${esc(logoSrc(t.logo))}" data-logo="${esc(t.logo)}" alt="" loading="lazy" ${LOGO_ERR}>` : `<span class="logo ${cls}"></span>`);
+  const relogo = () => document.querySelectorAll("img[data-logo]").forEach((i) => { i.style.visibility = ""; i.src = logoSrc(i.dataset.logo); });
   // logo mark and spot art: <template id="art-*"> in the page shell (hoop2vec/brand.py), colored by theme tokens
   const art = (k, cls = "") => { const t = document.getElementById("art-" + k); return t ? (cls ? t.innerHTML.replace('class="art spot"', `class="art spot ${cls}"`) : t.innerHTML) : ""; };
   const locWord = (l) => (l > 0 ? "vs" : l < 0 ? "@" : "N");
@@ -126,7 +143,9 @@
     const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     root.dataset.theme = dark ? "light" : "dark";
     try { localStorage.setItem("hoop2vec-theme", root.dataset.theme); } catch (e) { /* ignore */ }
+    relogo();
   });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", relogo);
   const routes = { playoffs: viewPlayoffs, ratings: viewRatings, players: viewPlayers, prospects: viewProspects, team: viewTeam, bracket: viewBracket, matchup: viewMatchup, games: viewGames,
     styles: viewStyles, guide: viewGuide, method: viewMethod, player: viewPlayer };
   const NAV = { team: "ratings", guide: "styles", player: "players" };
@@ -273,7 +292,7 @@
           return `<td class="${low ? "lowprio" : ""}"><span class="heat" style="${st}">${txt}</span>${rk}</td>`;
         }).join("");
       }
-      return `<tr><td class="rankcol">${t.rank}${mv}</td><td class="l">${teamLink(t.team, t)}</td><td class="l hide-sm faint">${esc(t.conf || "")}</td><td class="faint">${t.wins}-${t.losses}</td>${cells}</tr>`;
+      return `<tr><td class="rankcol">${t.rank}${mv}</td><td class="l">${teamLink(t.team, t)}</td><td class="l hide-sm faint conf">${esc(t.conf || "")}</td><td class="faint">${t.wins}-${t.losses}</td>${cells}</tr>`;
     }).join("");
     const tbl = $("#tbl");
     tbl.innerHTML = head + `<tbody>${body}</tbody>`;
@@ -914,7 +933,7 @@
       </div>
       <div class="section tiles">${tiles}</div>
       ${identityHtml}
-      <div class="section grid g2">
+      <div class="section grid g2 top">
         <div class="card"><h2>Rating through the season</h2><p class="note" style="margin-top:-4px">Adjusted efficiency margin (AdjEM) before each game day.</p><div class="chart" id="hist"></div></div>
         <div class="card"><h2>Four factors &amp; style, percentile</h2>${profileHtml}<p class="note">Bars are percentiles among ${LG} teams (longer = better; gray = no better/worse direction).</p></div>
       </div>
