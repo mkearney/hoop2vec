@@ -155,16 +155,11 @@ def _modified(S: dict) -> str | None:
 
 
 def updated_label(league: str) -> str:
-    """The header's "Updated ..." line, written the way app.js writes it from meta.json. Having it in the page already
-    means the header doesn't widen (and shift the menus beside it) when the app fills it in."""
+    """The footer's "Updated ..." line, written the way app.js writes it from meta.json, so readers without JavaScript
+    see it too."""
     from .share import _load
     m = _load(league, "meta.json") or {}
-    if not m.get("updated"):
-        return ""
-    src = ""
-    if league == "mens" and m.get("source") == "espn":  # app.js: only the men's site mixes Torvik and ESPN
-        src = f" · Torvik thru {m['torvik_through'][5:]}, ESPN after" if m.get("torvik_through") else " · ESPN data (backup)"
-    return f"Updated {m['updated']}{src}"
+    return f"Updated {m['updated']}" if m.get("updated") else ""
 
 
 def league_page(league: str, S: dict | None = None) -> str:
@@ -187,7 +182,6 @@ def league_page(league: str, S: dict | None = None) -> str:
 {nav(league)}
       </nav>
       <div class="top-right">
-        <span class="updated" id="updated">{html.escape(updated_label(league))}</span>
         {switcher(league)}
         {THEME_BTN}
       </div>
@@ -196,6 +190,7 @@ def league_page(league: str, S: dict | None = None) -> str:
   <main class="wrap" id="app">{crawl_summary(league, S)}<div class="loading">Loading…</div></main>
   <footer class="wrap footer">
     <span>hoop2vec · {L['full']} · refreshed daily · free public data: {L['src']}</span>
+    <span class="updated" id="updated">{html.escape(updated_label(league))}</span>
     <a href="https://github.com/mkearney/hoop2vec">source</a>
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
