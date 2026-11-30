@@ -1128,7 +1128,6 @@
     const reg = predict(A, B, { loc: 0, type: "reg", venue: null });
     const gap = ((ta.power ?? 0) - (tb.power ?? 0)) * r.poss / 100;
     const edge = reg.mu - gap;
-    const who = (v) => (Math.abs(v) < 0.05 ? "even" : `favors ${esc(v > 0 ? A : B)}`);
     const all = Object.values(T);
     const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
     const duels = [["Shooting", "efg_o", 1, "efg_d", 1], ["Ball security", "tov_o", -1, "tov_d", -1], ["Off. rebounding", "orb_o", 1, "orb_d", 1],
@@ -1165,7 +1164,7 @@
         <div class="tiles" style="margin-top:14px">
           <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r">${esc(A)} view · ±${fmt(r.sigma)} (1σ)</span></div>
           <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span><span class="r">at ~${Math.round(r.poss)} possessions</span></div>
-          <div class="tile"><span class="k">Matchup edge</span><span class="v num">${sgn(edge)}</span><span class="r">${Math.abs(edge) < 0.3 ? "styles neutral" : who(edge)}</span></div>
+          <div class="tile"><span class="k">Matchup effect</span><span class="v num">${sgn(edge)}</span><span class="r">${Math.abs(edge) < 0.3 ? "about even" : `helps ${esc(edge > 0 ? A : B)}`}</span></div>
           <div class="tile"><span class="k">Site effect</span><span class="v num">${sgn(r.mu - neutral.mu)}</span><span class="r">home court / travel</span></div>
           <div class="tile"><span class="k">Network vs linear</span><span class="v num">${sgn(r.muN - r.muL)}</span><span class="r">model disagreement</span></div>
         </div>
@@ -1173,7 +1172,7 @@
       <div class="section grid g2">
         <div class="card"><h2>How the forecast is built</h2><p class="note" style="margin-top:-4px">The linear game model's terms, plus the matchup network's adjustment (its ${Math.round(w * 100)}% share of the gap between the two models). Positive = helps ${esc(A)}.</p>
           <div class="breakdown">${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div>
-          <p class="note">Matchup edge = the neutral-site regular-season margin minus the gap in Power ratings: what these two teams' specific interaction adds beyond overall strength.</p></div>
+          <p class="note">Matchup effect = how these two teams' styles fit together, in points: the neutral-floor margin minus the Power gap. It's already in the predicted margin.</p></div>
         <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2>${duelHtml(ta, tb, A, B)}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A)}</div>
       </div>
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
@@ -1241,7 +1240,7 @@
       const foot = fin
         ? `<span>Pre-game: <b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} · <span class="${ok ? "pos" : "neg"}">${ok ? "✓ called it" : "✗ missed"}</span></span>`
         : `<span><b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} · by ${fmt(Math.abs(x.margin))}</span>
-          ${isNum(x.edge) && Math.abs(x.edge) >= 0.75 ? `<span class="pill edge" title="How much this specific matchup moves the game vs the Power gap">edge ${esc(edgeT)} ${fmt(Math.abs(x.edge))}</span>` : ""}`;
+          ${isNum(x.edge) && Math.abs(x.edge) >= 0.75 ? `<span class="pill edge" title="How these two teams match up, beyond the gap in their Power ratings, is worth ${fmt(Math.abs(x.edge))} points to ${esc(edgeT)}. It's already in the forecast.">Matchup helps ${esc(edgeT)} by ${fmt(Math.abs(x.edge))}</span>` : ""}`;
       return `<div class="game${feat ? " featured" : ""}${fin ? " final" : ""}"><div class="g-meta small faint"><span class="ellip">${when ? `<span class="g-time">${esc(when)}</span> · ` : ""}${site}</span>${pill}</div>
         ${row(x.team_a, ta, true)}${row(x.team_b, tb, false)}
         <div class="prob" role="img" aria-label="${fin ? "Pre-game: " : ""}${esc(x.team_a)} ${pct(x.p_a)}"><i style="width:${x.p_a * 100}%"></i><i style="width:${(1 - x.p_a) * 100}%"></i></div>
