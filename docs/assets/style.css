@@ -369,6 +369,8 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .best { font-weight: 700; color: var(--good); }
 
 /* ------------------------------------------------------------------ responsive */
+/* conference names may take two short lines rather than push the ratings table into sideways scrolling */
+.ratings-table td.conf { white-space: normal; font-size: 12.5px; line-height: 1.15; min-width: 64px; }
 @media (max-width: 1180px) { .ratings-table .rk { display: none; } }
 @media (max-width: 1080px) and (min-width: 861px) { .ratings-table .lowprio { display: none; } }
 @media (max-width: 900px) {

@@ -154,7 +154,8 @@ def _modified(S: dict) -> str | None:
     return f"{S['stamp'][:4]}-{S['stamp'][4:6]}-{S['stamp'][6:]}" if S.get("stamp") else None
 
 
-CONF_NAME = {"pac12": "P12"}        # conference codes the source writes differently (as in app.js)
+# conference names as fans say them, from Torvik's codes (men's) and ESPN's (women's); the same table as app.js
+CONF_NAME = {"A10": "A-10", "ATL10": "A-10", "ASun": "ASUN", "AE": "America East", "AEAST": "America East", "Amer": "American", "B12": "Big 12", "BIG12": "Big 12", "BE": "Big East", "BIGE": "Big East", "BSKY": "Big Sky", "BSky": "Big Sky", "BSOU": "Big South", "BSth": "Big South", "B10": "Big Ten", "BIG10": "Big Ten", "BIGW": "Big West", "BW": "Big West", "CUSA": "C-USA", "USA": "C-USA", "COL": "CAA", "HOR": "Horizon", "Horz": "Horizon", "IVY": "Ivy", "METRO": "MAAC", "MIDAM": "MAC", "MWC": "Mountain West", "MWEST": "Mountain West", "NEAST": "NEC", "PAC12": "Pac-12", "pac12": "Pac-12", "PAT": "Patriot", "Pat": "Patriot", "SC": "SoCon", "SOUTH": "SoCon", "LAND": "Southland", "Slnd": "Southland", "SUMM": "Summit", "Sum": "Summit", "BELT": "Sun Belt", "SB": "Sun Belt"}
 
 
 def conf_name(c) -> str:

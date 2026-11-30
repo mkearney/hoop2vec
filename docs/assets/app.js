@@ -24,8 +24,9 @@
   const BLOCKS = [["offense", "Offense", "of"], ["defense", "Defense", "df"], ["roster", "Personnel", "ro"]];
 
   // ---------------------------------------------------------------- utils
-  // conference codes the source writes differently from the rest (Torvik's re-formed Pac-12 is "pac12")
-  const CONF_NAME = { pac12: "P12" };
+  // conference names as fans say them. The men's data has Torvik's codes ("B10", "Slnd") and the women's ESPN's
+  // ("BIG10", "LAND"); both become the same short names. Display only: the data and models keep their codes.
+  const CONF_NAME = { A10: "A-10", ATL10: "A-10", ASun: "ASUN", AE: "America East", AEAST: "America East", Amer: "American", B12: "Big 12", BIG12: "Big 12", BE: "Big East", BIGE: "Big East", BSKY: "Big Sky", BSky: "Big Sky", BSOU: "Big South", BSth: "Big South", B10: "Big Ten", BIG10: "Big Ten", BIGW: "Big West", BW: "Big West", CUSA: "C-USA", USA: "C-USA", COL: "CAA", HOR: "Horizon", Horz: "Horizon", IVY: "Ivy", METRO: "MAAC", MIDAM: "MAC", MWC: "Mountain West", MWEST: "Mountain West", NEAST: "NEC", PAC12: "Pac-12", pac12: "Pac-12", PAT: "Patriot", Pat: "Patriot", SC: "SoCon", SOUTH: "SoCon", LAND: "Southland", Slnd: "Southland", SUMM: "Summit", Sum: "Summit", BELT: "Sun Belt", SB: "Sun Belt" };
   function confNames(d) {
     const fix = (o) => { if (o && CONF_NAME[o.conf]) o.conf = CONF_NAME[o.conf]; };
     if (d && typeof d === "object") {
@@ -291,7 +292,7 @@
           return `<td class="${low ? "lowprio" : ""}"><span class="heat" style="${st}">${txt}</span>${rk}</td>`;
         }).join("");
       }
-      return `<tr><td class="rankcol">${t.rank}${mv}</td><td class="l">${teamLink(t.team, t)}</td><td class="l hide-sm faint">${esc(t.conf || "")}</td><td class="faint">${t.wins}-${t.losses}</td>${cells}</tr>`;
+      return `<tr><td class="rankcol">${t.rank}${mv}</td><td class="l">${teamLink(t.team, t)}</td><td class="l hide-sm faint conf">${esc(t.conf || "")}</td><td class="faint">${t.wins}-${t.losses}</td>${cells}</tr>`;
     }).join("");
     const tbl = $("#tbl");
     tbl.innerHTML = head + `<tbody>${body}</tbody>`;
