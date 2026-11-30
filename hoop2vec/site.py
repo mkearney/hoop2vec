@@ -154,6 +154,13 @@ def _modified(S: dict) -> str | None:
     return f"{S['stamp'][:4]}-{S['stamp'][4:6]}-{S['stamp'][6:]}" if S.get("stamp") else None
 
 
+CONF_NAME = {"pac12": "P12"}        # conference codes the source writes differently (as in app.js)
+
+
+def conf_name(c) -> str:
+    return CONF_NAME.get(c, c) or ""
+
+
 def updated_label(league: str) -> str:
     """The footer's "Updated ..." line, written the way app.js writes it from meta.json, so readers without JavaScript
     see it too."""
@@ -212,7 +219,7 @@ def crawl_summary(league: str, S: dict) -> str:
     f = lambda v, d=1: "" if v is None else f"{v:.{d}f}"  # noqa: E731
     sg = lambda v: "" if v is None else (lambda x: f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x):.1f}")(round(v, 1))  # noqa: E731
     rows = "".join(
-        f"<tr><td>{t['rank']}</td><td>{e(t['team'])}</td><td>{e(t.get('conf') or '')}</td>"
+        f"<tr><td>{t['rank']}</td><td>{e(t['team'])}</td><td>{e(conf_name(t.get('conf')))}</td>"
         f"<td>{t.get('wins', '')}-{t.get('losses', '')}</td><td>{sg(t.get('power'))}</td><td>{f(t.get('eff_o'))}</td>"
         f"<td>{f(t.get('eff_d'))}</td><td>{f(t.get('adjt'))}</td><td>{sg(t.get('sos'))}</td></tr>"
         for t in sorted(r["teams"], key=lambda t: t["rank"]))
@@ -296,13 +303,19 @@ def chooser_page(summaries: dict | None = None) -> str:
       const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
       root.dataset.theme = dark ? "light" : "dark";
       try {{ localStorage.setItem("hoop2vec-theme", root.dataset.theme); }} catch (e) {{}}
+      relogo();
     }});
+    // logos: ESPN's dark-background version on a dark page, the usual one if it won't load (as in app.js)
+    const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    const logoSrc = (u) => isDark() ? u.replace(/(espncdn\\.com\\/i\\/teamlogos\\/[a-z]+)\\/500\\//, "$1/500-dark/") : u;
+    const relogo = () => document.querySelectorAll("img[data-logo]").forEach((i) => {{ i.style.visibility = ""; i.src = logoSrc(i.dataset.logo); }});
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", relogo);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}}[c]));
     for (const lg of ["mens", "womens", "nba", "wnba"]) {{
       fetch(lg + "/data/ratings.json", {{ cache: "no-cache" }}).then((r) => r.ok ? r.json() : null).then((d) => {{
         if (!d) return;
         document.getElementById("top-" + lg).innerHTML = "<b>Top 5 today</b>" + d.teams.slice(0, 5).map((t) =>
-          `<span class="row">${{t.logo ? `<img class="logo" src="${{esc(t.logo)}}" alt="" loading="lazy">` : ""}}<span>${{t.rank}}. ${{esc(t.team)}}</span></span>`).join("");
+          `<span class="row">${{t.logo ? `<img class="logo" src="${{esc(logoSrc(t.logo))}}" data-logo="${{esc(t.logo)}}" alt="" loading="lazy" onerror="if(this.src!==this.dataset.logo){{this.src=this.dataset.logo}}else{{this.style.visibility='hidden'}}">` : ""}}<span>${{t.rank}}. ${{esc(t.team)}}</span></span>`).join("");
         // structured data follows the freshest league data (the page itself may be a cached copy)
         const m = /^(\\d{{4}}-\\d{{2}}-\\d{{2}}) (\\d{{2}}:\\d{{2}})/.exec(d.updated || ""), el = document.getElementById("ld");
         if (m && el) {{
@@ -335,7 +348,7 @@ def team_page(league: str, t: dict, updated: str | None = None) -> str:
     desc = (f"{name} {'' if pro else L['full'] + ' '}power rating: #{t['rank']} in {n_teams}, {sg(t.get('power'))} Power, "
             f"{record}. Offense, defense, tempo, strength of schedule, roster, and forecasts, updated as games finish.").replace("  ", " ")
     title = f"{name} {'' if pro else L['name'].lower() + ' basketball '}ratings and forecasts · hoop2vec".replace("  ", " ")
-    rows = [("Rank", f"#{t['rank']} in {n_teams}"), ("Record", record), ("Conference", t.get("conf") or ""),
+    rows = [("Rank", f"#{t['rank']} in {n_teams}"), ("Record", record), ("Conference", conf_name(t.get("conf"))),
             ("Power", sg(t.get("power"))), ("Offense", f(t.get("eff_o")) + rk("eff_o_rank")),
             ("Defense", f(t.get("eff_d")) + rk("eff_d_rank")), ("Tempo", f(t.get("adjt")) + rk("adjt_rank")),
             ("Strength of schedule", sg(t.get("sos")) + rk("sos_rank")), ("Roster", sg(t.get("roster")) + rk("roster_rank"))]
