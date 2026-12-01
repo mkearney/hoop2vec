@@ -1467,12 +1467,7 @@
   // One compact card per model (docs/<league>/data/models.json, built by hoop2vec/model_cards.py at every deploy).
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const day = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
-  const SOURCES = {
-    mens: "barttorvik.com (games, box scores, and player logs since 2008), ESPN (venues, play-by-play since 2015, and betting lines as a benchmark), Covers.com and Rotowire (injuries), and basketball-reference.com (NBA careers).",
-    womens: "ESPN (games and box scores since 2019, play-by-play since 2020, and betting lines as a benchmark) and basketball-reference.com (WNBA seasons and drafts).",
-    nba: "ESPN (every NBA game since 2008 with box scores, play-by-play, lineups, standings, the injury report, and betting lines as a benchmark).",
-    wnba: "ESPN (every WNBA game since 2008 with box scores, play-by-play, lineups, standings, the injury report, and betting lines as a benchmark).",
-  };
+  let VERSIONING = "", TESTING = "";   // hover text, from models.json
   const PERF_KIND = { oos: "Out-of-sample results", partial: "Partial test", insample: "In-sample only", none: "No out-of-sample test" };
 
   function modelCard(m) {
@@ -1482,10 +1477,10 @@
       : `<span class="faint">Not separately evaluated.</span>`;
     const st = m.stale ? `<p class="mc-stale">Run before ${m.stale.name ? `${esc(m.stale.name)} ` : ""}v${esc(m.stale.v)} (${day(m.stale.date)}).</p>` : "";
     return `<article class="card mc" id="model-${esc(m.id)}">
-      <header class="mc-head"><h3>${esc(m.name)}</h3><span class="mc-ver" title="Methodology version (released ${day(m.released)})">v${esc(m.version)}</span></header>
+      <header class="mc-head"><h3>${esc(m.name)}</h3><span class="mc-ver" title="${esc(`Released ${day(m.released)}. ${VERSIONING}`)}">v${esc(m.version)}</span></header>
       <p class="mc-purpose">${esc(m.purpose)}</p>
       <div class="mc-perf ${esc(p.kind || "none")}">
-        <div class="mc-kind">${PERF_KIND[p.kind] || PERF_KIND.none}</div>
+        <div class="mc-kind" title="${esc(TESTING)}">${PERF_KIND[p.kind] || PERF_KIND.none}</div>
         ${(p.tiles || []).length ? `<div class="mc-tiles">${p.tiles.map((t) => `<div title="${esc(t.h || "")}"><b>${esc(t.v)}</b><span>${esc(t.k)}</span></div>`).join("")}</div>` : ""}
         ${p.text ? `<p class="mc-note">${esc(p.text)}</p>` : ""}${(p.notes || []).map((n) => `<p class="mc-note">${esc(n)}</p>`).join("")}${st}
       </div>
@@ -1525,15 +1520,12 @@
 
   async function viewMethod() {
     const [mc, bt] = await Promise.all([get("models.json", true), get("backtest.json", true)]);
+    VERSIONING = (mc && mc.versioning) || ""; TESTING = (mc && mc.testing) || "";
     const groups = mc && mc.models ? mc.groups.map((g, i) => `<section class="mc-group"><h2>${esc(g)}</h2>
         <div class="mc-grid">${mc.models.filter((m) => m.group === g).map(modelCard).join("")}</div>${i === 0 ? backtestTables(bt) : ""}</section>`).join("")
       : `<div class="card"><p class="muted">The model cards for this league haven't been published yet.</p></div>`;
-    app.innerHTML = `<div class="page-head"><div><h1>Method</h1><p class="sub">Every model behind this site, one card each: what it does, how it was tested, and how it did on games it never saw.</p></div>${art("mark")}</div>
-      ${mc ? `<p class="mc-intro">${esc(mc.versioning)}</p>${mc.testing ? `<p class="mc-intro">${esc(mc.testing)}</p>` : ""}` : ""}
-      ${groups}
-      <section class="mc-group mc-about"><h2>Data and updates</h2>
-        <p>All free and public: ${esc(SOURCES[LEAGUE] || "")} Every forecast uses only what was known before tip-off.</p>
-        <p>Ratings and forecasts update within minutes of each final. A full rebuild runs every morning, and the game models retrain and rerun their backtests on the first of each month. The code is <a href="https://github.com/mkearney/hoop2vec">open source</a>.</p></section>`;
+    app.innerHTML = `<div class="page-head"><div><h1>Method</h1></div>${art("mark")}</div>
+      ${groups}`;
   }
 
   route();
