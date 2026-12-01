@@ -14,7 +14,7 @@ from .config import SITE_ROOT
 
 from . import brand
 
-LOGO = brand.mark() + brand.wordmark()          # the official logo: ⟨●⟩ hoop2vec
+LOGO = brand.logo()          # the official logo, ⟨●⟩ hoop2vec, as one SVG (it also holds the ball's gradient)
 ICON = brand.favicon()
 FONTS_CSS = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500"
              "&display=swap")

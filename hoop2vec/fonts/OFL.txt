@@ -1,6 +1,12 @@
 Inter (Inter-Medium.otf, Inter-SemiBold.otf, Inter-ExtraBold.otf), used to draw the site's share images.
 Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter).
 
+JetBrains Mono (JetBrainsMono-ExtraBold.ttf, version 2.304), the logo's wordmark: it draws the wordmark in the
+share images, and its outlines are the letters of the SVG logo (brand.py).
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono).
+
+Both fonts are licensed under the SIL Open Font License, Version 1.1, below.
+
 License: OFL-1.1
 PREAMBLE
 The goals of the Open Font License (OFL) are to stimulate worldwide
