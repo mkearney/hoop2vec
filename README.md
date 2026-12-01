@@ -87,18 +87,23 @@ Two models on every D-I player-season since 2008 (`hoop2vec/prospects.py`, `docs
 
 **NBA comps** (`hoop2vec/comps.py`): a translation model (multi-output ridge regression) learns how a college profile
 turns into an NBA profile over a player's first four NBA seasons: usage, true shooting, 3-point and free-throw
-rate, rebound/assist/steal/block/turnover rates, and BPM. Three outputs per prospect:
+rate, rebound/assist/steal/block/turnover rates, and BPM. Every rate is measured against its own season: college
+features against that season's D-I average, NBA rates against that season's league average. The NBA's 3-point rate
+went from 0.22 in 2009 to 0.42 in 2026, so raw numbers made recent players look alike. Three outputs per prospect:
 
 * **College comps:** past college players at the same stage (same class, age within 1.5 years) with the closest
   *projected* NBA profile plus height, shown with what they actually became (pick, NBA line, Win Shares).
-* **Plays like:** NBA players, international ones included, whose *actual* NBA profile is closest to the
-  prospect's projected one.
+* **Plays like:** established NBA players (5,000+ minutes, international ones included) whose *actual* style is
+  closest to the prospect's projected one. Style only: BPM is left out, so it says how he plays, not how good he'll
+  be. A projection is an average and sits nearer the middle than any real player, so it's rescaled to the spread of
+  real careers first. Matched as is, it found the league's most ordinary players, who are below average.
 * **Comp hit rate:** of the 25 most similar finished college careers, the share that reached the NBA and the share
   that became rotation players.
 
 Validated out-of-sample by class: comps chosen this way predict a player's real NBA profile better than comps
-chosen on raw college stats (average R² 0.40 vs 0.35). Rebounding, blocks, assists, and 3-point volume translate
-well (R² 0.6–0.76); efficiency and overall impact much less (0.2–0.3).
+chosen on raw college stats (average R² 0.41 vs 0.37, on league-relative rates). Rebounding, blocks, assists, and
+3-point volume translate well (R² 0.6–0.76); efficiency and overall impact much less (0.2–0.3). For "plays like," a
+held-out player's own NBA career ranks in the top 25 of the 665 established pros about half the time.
 
 Forward-chained backtest by draft year (each draft or class predicted by a model trained only on earlier ones):
 

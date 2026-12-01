@@ -110,6 +110,50 @@ def test_translator_recovers_a_linear_mapping():
         assert np.corrcoef(pred[d], Y[d])[0, 1] > 0.99
 
 
+def test_league_relative_subtracts_the_minutes_weighted_league_average():
+    from hoop2vec import comps as CP
+    nba = pd.DataFrame({"season": [2020, 2020, 2021], "mp": [3000.0, 1000.0, 500.0], "pos": ["PG", "SF-PF", "C"],
+                        **{d: [0.4, 0.2, 0.3] for d in CP.NBA_DIMS}})
+    n = CP.league_relative(nba)
+    # 2020 league average = (0.4 * 3000 + 0.2 * 1000) / 4000 = 0.35; 2021 has one player
+    assert np.allclose(n[f"rel_{CP.NBA_DIMS[0]}"], [0.05, -0.15, 0.0])
+    assert np.allclose(n["posn"], [1.0, 3.5, 5.0])
+
+
+def test_era_center_reads_each_season_against_its_own_average():
+    from hoop2vec import comps as CP
+    from hoop2vec.prospects import FEATURES
+    T = pd.DataFrame({c: [1.0, 3.0, 10.0, 14.0] for c in FEATURES})
+    T["mpg"], T["season"] = 20.0, [2010, 2010, 2020, 2020]
+    X = CP.era_center(T, CP.season_means(T))
+    assert np.allclose(X["r_tpa40"], [-1.0, 1.0, -2.0, 2.0])
+    assert np.allclose(X["mpg"], 0.0)
+
+
+def test_plays_like_matches_style_not_the_shrunken_projection():
+    """A ridge projection sits nearer the middle than real players. Matched as is, it lands on central (ordinary)
+    players; StyleSpace rescales it to the spread of real profiles first, and finds the right player."""
+    from hoop2vec import comps as CP
+    rng = np.random.default_rng(4)
+    n, k = 300, len(CP.NBA_DIMS)
+    truth = rng.normal(size=(n, k))
+    pool = pd.DataFrame(truth, columns=CP.REL).assign(posn=np.nan)
+    shrunk = 0.5 * truth + rng.normal(scale=0.05, size=(n, k))
+
+    class Projection:  # stands in for a fitted Translator: each player's projection is half his real profile
+        def predict_z(self, X):
+            return shrunk[X.index]
+
+    sp = CP.StyleSpace(Projection(), pd.DataFrame(index=range(n)), pool)
+    q = sp.query(shrunk)
+    hits = np.mean([np.argmin(sp.dist(q[i], None)) == i for i in range(n)])
+    as_is = [np.argmin(((truth[:, sp.idx] - shrunk[i, sp.idx]) ** 2).sum(1)) for i in range(n)]
+    assert hits > 0.9
+    assert np.mean(np.array(as_is) == np.arange(n)) < 0.6
+    norm = np.linalg.norm(truth[:, sp.idx], axis=1)
+    assert norm[as_is].mean() < norm.mean()  # the old way picked central players
+
+
 def test_prior_learns_program_level_from_older_seasons(monkeypatch):
     from hoop2vec import features as F
     from hoop2vec.ratings import efficiency as EF
