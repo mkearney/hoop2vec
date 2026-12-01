@@ -339,6 +339,20 @@ def _player_box(seasons, d: pd.DataFrame) -> pd.DataFrame:
 # Torvik's men's BPM (2022-26, players with 20+ mpg): correlation of the offensive / defensive parts with height
 HT_CORR_TARGET = {"obpm": 0.02, "dbpm": 0.43}
 
+# The team-level box weights and the height shift below are fit season-ahead: each season's player values use a fit
+# on earlier seasons only, like the preseason prior, so a backtest season's values never learn from that season or
+# later ones. The first season (training data only, never a backtest season) uses its own. False: one fit on every
+# season at once, the current one included.
+BOX_SEASON_AHEAD = True
+
+
+def _fit_rows(seasons_of_rows: np.ndarray, s: int) -> np.ndarray:
+    """Rows a season's box fit may learn from: earlier seasons (or, before there are any, its own season)."""
+    if not BOX_SEASON_AHEAD:
+        return np.ones(len(seasons_of_rows), bool)
+    m = seasons_of_rows < s
+    return m if m.any() else seasons_of_rows == s
+
 
 def _height_neutralize(pb: pd.DataFrame) -> dict:
     """Team-level box regressions credit a team's rebounding and interior finishing to whoever got the board or made
@@ -357,20 +371,34 @@ def _height_neutralize(pb: pd.DataFrame) -> dict:
     a = ps.groupby(["season", "pid"]).agg(min=("min", "sum"), g=("min", "size"), h=("h", "last"), dev=("dev", "sum"),
                                          obpm=("obpm", "sum"), dbpm=("dbpm", "sum"))
     a = a[(a["min"] / a["g"] >= 20) & (a["g"] >= 10) & a["h"].notna()]
-    out = {}
-    for c, target in HT_CORR_TARGET.items():
-        v, dv = (a[c] / a["min"]).to_numpy(), (a["dev"] / a["min"]).to_numpy()
+    a_season = a.index.get_level_values("season").to_numpy()
 
-        def corr(g, v=v, dv=dv):
-            return np.corrcoef(a["h"], v - g * dv)[0, 1]
+    def shift(sub, c, target):
+        v, dv = (sub[c] / sub["min"]).to_numpy(), (sub["dev"] / sub["min"]).to_numpy()
+
+        def corr(g):
+            return np.corrcoef(sub["h"], v - g * dv)[0, 1]
         lo, hi = -3.0, 3.0                              # corr falls as the shift grows: bisection
         for _ in range(60):
             mid = (lo + hi) / 2
             lo, hi = (mid, hi) if corr(mid) > target else (lo, mid)
-        out[c] = round((lo + hi) / 2, 4)
-        pb[c] = pb[c] - out[c] * dev
+        return round((lo + hi) / 2, 4)
+
+    by_season = {}
+    for s in sorted(pb["season"].unique()):
+        sub = a[_fit_rows(a_season, s)]
+        if len(sub) < 3:  # too few regulars to fit: no shift
+            continue
+        by_season[s] = {c: shift(sub, c, t) for c, t in HT_CORR_TARGET.items()}
+    season, d = pb["season"].to_numpy(), dev.to_numpy(float)
+    for c in HT_CORR_TARGET:
+        v = pb[c].to_numpy(float).copy()
+        for s, g in by_season.items():
+            m = season == s
+            v[m] -= g[c] * d[m]
+        pb[c] = v
     pb["bpm"] = pb["obpm"] + pb["dbpm"]
-    return out
+    return by_season[max(by_season)] if by_season else {}  # the newest season's shifts (published in the artifacts)
 
 
 def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit_box: bool = False) -> pd.DataFrame:
@@ -397,14 +425,25 @@ def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit
     ty = pb.groupby(["season", "muid", "team"])[["y_o", "y_d"]].first()
     team = team.join(ty)
     X = np.c_[team[R].to_numpy(), np.ones(len(team))]
+    t_season = team.index.get_level_values(0).to_numpy()
+    p_season = pb["season"].to_numpy()
+    pkey = pb.set_index(["season", "muid", "team"]).index
     coef = {}
     for y in ("y_o", "y_d"):
-        b = np.linalg.lstsq(X, team[y].to_numpy(), rcond=None)[0]
-        coef[y] = b
-        fit_team = pd.Series(X @ b, index=team.index)
-        player_fit = pb[R].to_numpy() @ b[:-1] + b[-1]
-        resid = pb.set_index(["season", "muid", "team"]).index.map(team[y] - fit_team).to_numpy(float)
-        pb["obpm" if y == "y_o" else "dbpm"] = (player_fit + resid) / 5.0
+        col = "obpm" if y == "y_o" else "dbpm"
+        fit_team = pd.Series(np.nan, index=team.index)
+        player_fit = np.full(len(pb), np.nan)
+        for s in seasons:  # season-ahead weights (BOX_SEASON_AHEAD); the last season's are the ones published
+            ft = _fit_rows(t_season, s)
+            if not ft.any():
+                continue
+            b = np.linalg.lstsq(X[ft], team[y].to_numpy()[ft], rcond=None)[0]
+            coef[y] = b
+            tm_s, pm_s = t_season == s, p_season == s
+            fit_team[tm_s] = X[tm_s] @ b
+            player_fit[pm_s] = pb.loc[pm_s, R].to_numpy() @ b[:-1] + b[-1]
+        resid = pkey.map(team[y] - fit_team).to_numpy(float)
+        pb[col] = (player_fit + resid) / 5.0
     pb["bpm"] = pb["obpm"] + pb["dbpm"]
     (ARTIFACTS / "box_value_coef.json").write_text(json.dumps({k: dict(zip(R + ["const"], np.round(v, 4).tolist())) for k, v in coef.items()}, indent=1))
     pb["pid"] = pd.to_numeric(pb["athlete_id"], errors="coerce")
