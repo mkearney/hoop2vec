@@ -12,8 +12,7 @@ Three outputs, all built on a learned translation from college to NBA:
    season's D-I average (players with 10+ minutes a game), and each NBA rate is the player's value minus that
    season's league average (minutes-weighted). The NBA's 3-point rate went from 0.22 in 2009 to 0.42 in 2026, and
    college 3-point volume rose about 30 percent, so raw numbers made recent players look alike: comps leaned about
-   a season and a half toward recent classes. Centering also neutralizes 2008-09, when Torvik has no shot
-   locations (their rim, mid-range, and dunk rates read as zero).
+   a season and a half toward recent classes.
 
 2. College comps: past college players at the same stage (same class year, age within 1.5 years) whose
    *projected* NBA profile is closest to the prospect's (plus height), shown with what they
