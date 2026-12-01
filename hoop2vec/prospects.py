@@ -304,6 +304,11 @@ def features(col: pd.DataFrame) -> pd.DataFrame:
     c = col.sort_values(["pid", "season"]).reset_index(drop=True)
     c = c[c["gp"].fillna(0) > 0].reset_index(drop=True)
     raw = _raw_rates(c)
+    # A rate a whole season has no data for stays missing, so the models impute it: Torvik has no shot locations
+    # before 2010, and ESPN-built seasons without play-by-play sum their shot zones to zero. Read as numbers, those
+    # seasons said nobody ever shot at the rim, from mid-range, or dunked.
+    have = (raw[RATES].notna() & raw[RATES].ne(0)).groupby(c["season"]).transform("any")
+    raw[RATES] = raw[RATES].where(have)
     m = raw["minutes"].to_numpy()
     prev_idx = c.groupby("pid").cumcount()
     has_prev = (prev_idx > 0) & (c["pid"].shift(1) == c["pid"]) & (c["season"].shift(1) == c["season"] - 1)
@@ -314,10 +319,11 @@ def features(col: pd.DataFrame) -> pd.DataFrame:
         cur = raw[k].to_numpy(float)
         prv = raw[k].shift(1).to_numpy(float)
         pv = pop[k].to_numpy(float)
+        w_pop = np.where(np.isnan(pv), 0.0, PRIOR_POP_MIN)
         num = np.nan_to_num(cur) * np.where(np.isnan(cur), 0, m) + np.nan_to_num(prv) * np.where(np.isnan(prv), 0, w_prev) \
-            + np.nan_to_num(pv) * PRIOR_POP_MIN
-        den = np.where(np.isnan(cur), 0, m) + np.where(np.isnan(prv), 0, w_prev) + PRIOR_POP_MIN
-        X[f"r_{k}"] = num / den
+            + np.nan_to_num(pv) * w_pop
+        den = np.where(np.isnan(cur), 0, m) + np.where(np.isnan(prv), 0, w_prev) + w_pop
+        X[f"r_{k}"] = np.where(den > 0, num / np.where(den > 0, den, 1.0), np.nan)  # no data at all: missing
     dob = pd.to_datetime(c["dob"], errors="coerce")
     X["age"] = (pd.to_datetime(c["season"].astype(str) + "-06-25") - dob).dt.days / 365.25
     X["ht"] = c["ht"].map(_inches)

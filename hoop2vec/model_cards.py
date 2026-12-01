@@ -662,7 +662,9 @@ CARDS = [
      "limits": "Stats only: no workouts, measurements, interviews, or mock drafts.",
      "trained": ("run", "prospects", "refit each morning"),
      "changes": [("new", "2026-11-25", COLLEGE, "First release."),
-                 ("minor", "2026-11-26", COLLEGE, "The board ranks by expected draft value instead of the sum of tier chances.")]},
+                 ("minor", "2026-11-26", COLLEGE, "The board ranks by expected draft value instead of the sum of tier chances."),
+                 ("patch", "2026-12-01", COLLEGE, "Seasons with no shot locations now count as missing. They had read as "
+                  "zero rim, mid-range, and dunk rates.")]},
 
     {"id": "success", "group": "prospects", "leagues": COLLEGE,
      "name": {"mens": "NBA success model", "womens": "WNBA success model"},
@@ -677,7 +679,9 @@ CARDS = [
      "eval": eval_success,
      "limits": limits_success,
      "trained": ("run", "prospects", "refit each morning"),
-     "changes": [("new", "2026-11-25", COLLEGE, "First release.")]},
+     "changes": [("new", "2026-11-25", COLLEGE, "First release."),
+                 ("patch", "2026-12-01", COLLEGE, "Seasons with no shot locations now count as missing. They had read as "
+                  "zero rim, mid-range, and dunk rates.")]},
 
     {"id": "comps", "group": "prospects", "leagues": COLLEGE, "name": {"mens": "NBA comps", "womens": "WNBA comps"},
      "purpose": "Past college players and current pros most like each prospect.",
@@ -697,7 +701,9 @@ CARDS = [
                  ("minor", "2026-12-01", COLLEGE, "College and pro rates are measured against their own season, so comps "
                   "no longer lean toward recent classes. \"Plays like\" matches style only, among established pros, on a "
                   "projection rescaled to the spread of real careers: comps had been the league's most ordinary, "
-                  "below-average players.")]},
+                  "below-average players."),
+                 ("patch", "2026-12-01", COLLEGE, "Seasons with no shot locations now count as missing. They had read as "
+                  "zero rim, mid-range, and dunk rates.")]},
 
     # ------------------------------------------------------------- style
     {"id": "style", "group": "style", "leagues": ALL, "name": "Team style",

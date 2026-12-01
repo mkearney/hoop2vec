@@ -89,6 +89,32 @@ def test_draft_probabilities_are_cumulative():
     assert np.all(np.diff(P, axis=1) >= -1e-12)
 
 
+def test_prospect_features_leave_seasons_without_shot_data_missing(monkeypatch):
+    """Torvik has no shot locations before 2010, and ESPN seasons without play-by-play sum them to zero. Either way
+    the rates stay missing instead of saying nobody shot at the rim."""
+    from hoop2vec import prospects as PR
+    monkeypatch.setattr(PR, "team_context", lambda seasons: pd.DataFrame(
+        {"season": list(seasons), "team": "X", "team_em": 0.0, "conf_em": 0.0}))
+    rng = np.random.default_rng(5)
+    n = 40
+    num = ["gp", "mpg", "twopa", "tpa", "tpm", "fta", "ftm", "ortg", "usg", "efg", "ts", "orb_pct", "drb_pct", "ast_pct",
+           "to_pct", "blk_pct", "stl_pct", "ftr", "pfr", "bpm", "obpm", "dbpm", "gbpm", "porpag", "dporpag", "drtg",
+           "ast_tov", "pts_pg", "trb_pg", "ast_pg", "stl_pg", "blk_pg", "min_pct", "rec_rank"]
+    frames = []
+    for s, shots in ((2009, np.nan), (2010, 0.0), (2011, None)):
+        f = pd.DataFrame({c: rng.uniform(1, 30, n) for c in num})
+        f = f.assign(season=s, pid=range(n), player="P", team="X", conf="C", cls="Fr", ht="6-6", role="Wing G",
+                     dob="2003-01-01", pick=np.nan)
+        for c in ("rim_a", "rim_m", "mid_a", "dunk_m"):
+            f[c] = rng.uniform(1, 30, n) if shots is None else shots
+        frames.append(f)
+    X = PR.features(pd.concat(frames, ignore_index=True)).assign(season=lambda d: d["season"])
+    for k in ("r_rim_rate", "r_rim_pct", "r_mid_rate", "r_dunk40"):
+        by_season = X.groupby("season")[k].apply(lambda v: v.notna().mean())
+        assert by_season[2009] == 0 and by_season[2010] == 0 and by_season[2011] == 1, k
+    assert X["r_usg"].notna().all()
+
+
 def test_sanitize_makes_json_safe():
     import json
     from hoop2vec.prospects import _sanitize

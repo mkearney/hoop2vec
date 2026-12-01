@@ -7,11 +7,11 @@
   "n_rows": 59515,
   "n_drafted": 714,
   "model": {
-   "auc_drafted": 0.9876,
-   "auc_lottery": 0.9892,
-   "ll_drafted": 0.0254,
-   "spearman_pick": 0.531,
-   "top30_hits": 20.4667
+   "auc_drafted": 0.9877,
+   "auc_lottery": 0.9897,
+   "ll_drafted": 0.0253,
+   "spearman_pick": 0.5299,
+   "top30_hits": 20.3333
   },
   "baseline": {
    "auc_drafted": 0.9691,
@@ -24,13 +24,13 @@
    {
     "year": 2012,
     "n_drafted": 52,
-    "auc_drafted": 0.9867,
+    "auc_drafted": 0.9874,
     "auc_drafted_base": 0.9632,
-    "ll_drafted": 0.0309,
+    "ll_drafted": 0.0312,
     "ll_drafted_base": 0.0413,
-    "auc_lottery": 0.984,
+    "auc_lottery": 0.9836,
     "auc_lottery_base": 0.9885,
-    "spearman_pick": 0.469,
+    "spearman_pick": 0.4579,
     "spearman_pick_base": 0.427,
     "top30_hits": 20,
     "top30_hits_base": 14
@@ -38,27 +38,27 @@
    {
     "year": 2013,
     "n_drafted": 46,
-    "auc_drafted": 0.9876,
+    "auc_drafted": 0.9871,
     "auc_drafted_base": 0.9742,
-    "ll_drafted": 0.0278,
+    "ll_drafted": 0.0282,
     "ll_drafted_base": 0.0327,
-    "auc_lottery": 0.9937,
+    "auc_lottery": 0.995,
     "auc_lottery_base": 0.9825,
-    "spearman_pick": 0.4059,
+    "spearman_pick": 0.3639,
     "spearman_pick_base": 0.4181,
-    "top30_hits": 19,
+    "top30_hits": 18,
     "top30_hits_base": 16
    },
    {
     "year": 2014,
     "n_drafted": 45,
-    "auc_drafted": 0.9878,
+    "auc_drafted": 0.9866,
     "auc_drafted_base": 0.974,
-    "ll_drafted": 0.0238,
+    "ll_drafted": 0.0246,
     "ll_drafted_base": 0.0335,
-    "auc_lottery": 0.9457,
+    "auc_lottery": 0.9451,
     "auc_lottery_base": 0.9876,
-    "spearman_pick": 0.4834,
+    "spearman_pick": 0.4871,
     "spearman_pick_base": 0.4656,
     "top30_hits": 22,
     "top30_hits_base": 14
@@ -66,55 +66,55 @@
    {
     "year": 2015,
     "n_drafted": 46,
-    "auc_drafted": 0.9876,
+    "auc_drafted": 0.986,
     "auc_drafted_base": 0.9656,
-    "ll_drafted": 0.0247,
+    "ll_drafted": 0.0245,
     "ll_drafted_base": 0.0322,
-    "auc_lottery": 0.9972,
+    "auc_lottery": 0.9976,
     "auc_lottery_base": 0.9952,
-    "spearman_pick": 0.6618,
+    "spearman_pick": 0.6577,
     "spearman_pick_base": 0.5842,
-    "top30_hits": 21,
+    "top30_hits": 22,
     "top30_hits_base": 17
    },
    {
     "year": 2016,
     "n_drafted": 44,
-    "auc_drafted": 0.9859,
+    "auc_drafted": 0.9876,
     "auc_drafted_base": 0.9662,
-    "ll_drafted": 0.0287,
+    "ll_drafted": 0.0284,
     "ll_drafted_base": 0.0363,
-    "auc_lottery": 0.9944,
+    "auc_lottery": 0.9941,
     "auc_lottery_base": 0.9871,
-    "spearman_pick": 0.45,
+    "spearman_pick": 0.4493,
     "spearman_pick_base": 0.3517,
-    "top30_hits": 17,
+    "top30_hits": 16,
     "top30_hits_base": 9
    },
    {
     "year": 2017,
     "n_drafted": 51,
-    "auc_drafted": 0.9867,
+    "auc_drafted": 0.9877,
     "auc_drafted_base": 0.9825,
-    "ll_drafted": 0.0254,
+    "ll_drafted": 0.0248,
     "ll_drafted_base": 0.0326,
-    "auc_lottery": 0.9981,
+    "auc_lottery": 0.9985,
     "auc_lottery_base": 0.9976,
-    "spearman_pick": 0.5573,
+    "spearman_pick": 0.5394,
     "spearman_pick_base": 0.5258,
-    "top30_hits": 24,
+    "top30_hits": 25,
     "top30_hits_base": 18
    },
    {
     "year": 2018,
     "n_drafted": 51,
-    "auc_drafted": 0.9742,
+    "auc_drafted": 0.9772,
     "auc_drafted_base": 0.9626,
-    "ll_drafted": 0.0308,
+    "ll_drafted": 0.0295,
     "ll_drafted_base": 0.0379,
-    "auc_lottery": 0.994,
+    "auc_lottery": 0.9936,
     "auc_lottery_base": 0.9683,
-    "spearman_pick": 0.6226,
+    "spearman_pick": 0.6651,
     "spearman_pick_base": 0.5793,
     "top30_hits": 18,
     "top30_hits_base": 17
@@ -122,41 +122,41 @@
    {
     "year": 2019,
     "n_drafted": 51,
-    "auc_drafted": 0.9893,
+    "auc_drafted": 0.9898,
     "auc_drafted_base": 0.961,
-    "ll_drafted": 0.0267,
+    "ll_drafted": 0.0262,
     "ll_drafted_base": 0.0402,
-    "auc_lottery": 0.9957,
+    "auc_lottery": 0.9946,
     "auc_lottery_base": 0.9864,
-    "spearman_pick": 0.5726,
+    "spearman_pick": 0.5311,
     "spearman_pick_base": 0.5168,
-    "top30_hits": 19,
+    "top30_hits": 21,
     "top30_hits_base": 14
    },
    {
     "year": 2020,
     "n_drafted": 49,
-    "auc_drafted": 0.9918,
+    "auc_drafted": 0.9928,
     "auc_drafted_base": 0.975,
-    "ll_drafted": 0.0237,
+    "ll_drafted": 0.0226,
     "ll_drafted_base": 0.0359,
-    "auc_lottery": 0.9897,
+    "auc_lottery": 0.9896,
     "auc_lottery_base": 0.9922,
-    "spearman_pick": 0.4103,
+    "spearman_pick": 0.4217,
     "spearman_pick_base": 0.4827,
-    "top30_hits": 21,
+    "top30_hits": 23,
     "top30_hits_base": 13
    },
    {
     "year": 2021,
     "n_drafted": 49,
-    "auc_drafted": 0.9883,
+    "auc_drafted": 0.9882,
     "auc_drafted_base": 0.9784,
-    "ll_drafted": 0.0263,
+    "ll_drafted": 0.0262,
     "ll_drafted_base": 0.0342,
-    "auc_lottery": 0.9877,
+    "auc_lottery": 0.9878,
     "auc_lottery_base": 0.9811,
-    "spearman_pick": 0.3538,
+    "spearman_pick": 0.3621,
     "spearman_pick_base": 0.2897,
     "top30_hits": 21,
     "top30_hits_base": 15
@@ -164,13 +164,13 @@
    {
     "year": 2022,
     "n_drafted": 43,
-    "auc_drafted": 0.991,
+    "auc_drafted": 0.9895,
     "auc_drafted_base": 0.9721,
-    "ll_drafted": 0.0224,
+    "ll_drafted": 0.0233,
     "ll_drafted_base": 0.0285,
-    "auc_lottery": 0.9963,
+    "auc_lottery": 0.9956,
     "auc_lottery_base": 0.989,
-    "spearman_pick": 0.6207,
+    "spearman_pick": 0.5962,
     "spearman_pick_base": 0.3753,
     "top30_hits": 19,
     "top30_hits_base": 18
@@ -178,57 +178,57 @@
    {
     "year": 2023,
     "n_drafted": 46,
-    "auc_drafted": 0.9883,
+    "auc_drafted": 0.9887,
     "auc_drafted_base": 0.9645,
-    "ll_drafted": 0.026,
+    "ll_drafted": 0.0261,
     "ll_drafted_base": 0.0363,
-    "auc_lottery": 0.9954,
+    "auc_lottery": 0.9961,
     "auc_lottery_base": 0.9958,
-    "spearman_pick": 0.4414,
+    "spearman_pick": 0.445,
     "spearman_pick_base": 0.494,
-    "top30_hits": 19,
+    "top30_hits": 18,
     "top30_hits_base": 12
    },
    {
     "year": 2024,
     "n_drafted": 43,
-    "auc_drafted": 0.9869,
+    "auc_drafted": 0.9864,
     "auc_drafted_base": 0.961,
-    "ll_drafted": 0.0228,
+    "ll_drafted": 0.0229,
     "ll_drafted_base": 0.0339,
-    "auc_lottery": 0.9951,
+    "auc_lottery": 0.9946,
     "auc_lottery_base": 0.9932,
-    "spearman_pick": 0.5501,
+    "spearman_pick": 0.5352,
     "spearman_pick_base": 0.3759,
-    "top30_hits": 21,
+    "top30_hits": 19,
     "top30_hits_base": 12
    },
    {
     "year": 2025,
     "n_drafted": 45,
-    "auc_drafted": 0.9903,
+    "auc_drafted": 0.99,
     "auc_drafted_base": 0.9621,
-    "ll_drafted": 0.0217,
+    "ll_drafted": 0.0219,
     "ll_drafted_base": 0.0359,
-    "auc_lottery": 0.9884,
+    "auc_lottery": 0.9904,
     "auc_lottery_base": 0.9865,
-    "spearman_pick": 0.6302,
+    "spearman_pick": 0.6453,
     "spearman_pick_base": 0.6208,
-    "top30_hits": 21,
+    "top30_hits": 19,
     "top30_hits_base": 13
    },
    {
     "year": 2026,
     "n_drafted": 53,
-    "auc_drafted": 0.9933,
+    "auc_drafted": 0.9932,
     "auc_drafted_base": 0.9763,
-    "ll_drafted": 0.021,
+    "ll_drafted": 0.0209,
     "ll_drafted_base": 0.0313,
-    "auc_lottery": 0.9992,
+    "auc_lottery": 0.9993,
     "auc_lottery_base": 0.9965,
-    "spearman_pick": 0.8457,
+    "spearman_pick": 0.8221,
     "spearman_pick_base": 0.6424,
-    "top30_hits": 25,
+    "top30_hits": 24,
     "top30_hits_base": 19
    }
   ],
@@ -239,210 +239,210 @@
      "rank": 1,
      "name": "Cameron Boozer",
      "team": "Duke",
-     "p30": 0.963,
+     "p30": 0.92,
      "pick": 3
     },
     {
      "rank": 2,
      "name": "AJ Dybantsa",
      "team": "BYU",
-     "p30": 0.936,
+     "p30": 0.952,
      "pick": 1
     },
     {
      "rank": 3,
      "name": "Kingston Flemings",
      "team": "Houston",
-     "p30": 0.911,
+     "p30": 0.773,
      "pick": 8
     },
     {
      "rank": 4,
      "name": "Darius Acuff Jr.",
      "team": "Arkansas",
-     "p30": 0.942,
+     "p30": 0.937,
      "pick": 7
     },
     {
      "rank": 5,
      "name": "Nate Ament",
      "team": "Tennessee",
-     "p30": 0.839,
+     "p30": 0.792,
      "pick": 13
     },
     {
      "rank": 6,
      "name": "Caleb Wilson",
      "team": "North Carolina",
-     "p30": 0.816,
+     "p30": 0.813,
      "pick": 4
     },
     {
      "rank": 7,
-     "name": "Darryn Peterson",
-     "team": "Kansas",
-     "p30": 0.814,
-     "pick": 2
-    },
-    {
-     "rank": 8,
      "name": "Brayden Burries",
      "team": "Arizona",
-     "p30": 0.831,
+     "p30": 0.869,
      "pick": 10
     },
     {
+     "rank": 8,
+     "name": "Hannes Steinbach",
+     "team": "Washington",
+     "p30": 0.833,
+     "pick": 14
+    },
+    {
      "rank": 9,
-     "name": "Koa Peat",
-     "team": "Arizona",
-     "p30": 0.823,
-     "pick": 30
+     "name": "Darryn Peterson",
+     "team": "Kansas",
+     "p30": 0.716,
+     "pick": 2
     },
     {
      "rank": 10,
-     "name": "Hannes Steinbach",
-     "team": "Washington",
-     "p30": 0.846,
-     "pick": 14
+     "name": "Koa Peat",
+     "team": "Arizona",
+     "p30": 0.766,
+     "pick": 30
     },
     {
      "rank": 11,
      "name": "Mikel Brown Jr.",
      "team": "Louisville",
-     "p30": 0.888,
+     "p30": 0.926,
      "pick": 6
     },
     {
      "rank": 12,
      "name": "Christian Anderson",
      "team": "Texas Tech",
-     "p30": 0.902,
+     "p30": 0.826,
      "pick": 18
     },
     {
      "rank": 13,
-     "name": "Keaton Wagler",
-     "team": "Illinois",
-     "p30": 0.743,
-     "pick": 5
+     "name": "Ebuka Okorie",
+     "team": "Stanford",
+     "p30": 0.686,
+     "pick": 17
     },
     {
      "rank": 14,
-     "name": "Cameron Carr",
-     "team": "Baylor",
-     "p30": 0.806,
-     "pick": 24
+     "name": "Chris Cenac Jr",
+     "team": "Houston",
+     "p30": 0.841,
+     "pick": 27
     },
     {
      "rank": 15,
      "name": "Tounde Yessoufou",
      "team": "Baylor",
-     "p30": 0.808,
+     "p30": 0.827,
      "pick": null
     },
     {
      "rank": 16,
-     "name": "Labaron Philon",
-     "team": "Alabama",
-     "p30": 0.734,
-     "pick": 22
+     "name": "JT Toppin",
+     "team": "Texas Tech",
+     "p30": 0.697,
+     "pick": null
     },
     {
      "rank": 17,
-     "name": "Ebuka Okorie",
-     "team": "Stanford",
-     "p30": 0.562,
-     "pick": 17
+     "name": "Labaron Philon",
+     "team": "Alabama",
+     "p30": 0.697,
+     "pick": 22
     },
     {
      "rank": 18,
-     "name": "Chris Cenac Jr",
-     "team": "Houston",
-     "p30": 0.711,
-     "pick": 27
-    },
-    {
-     "rank": 19,
-     "name": "JT Toppin",
-     "team": "Texas Tech",
-     "p30": 0.602,
-     "pick": null
-    },
-    {
-     "rank": 20,
-     "name": "Zuby Ejiofor",
-     "team": "St. John's",
-     "p30": 0.645,
-     "pick": 23
-    },
-    {
-     "rank": 21,
      "name": "Meleek Thomas",
      "team": "Arkansas",
-     "p30": 0.733,
+     "p30": 0.731,
      "pick": 34
     },
     {
-     "rank": 22,
+     "rank": 19,
      "name": "Dailyn Swain",
      "team": "Texas",
-     "p30": 0.739,
+     "p30": 0.823,
      "pick": 15
     },
     {
-     "rank": 23,
+     "rank": 20,
+     "name": "Cameron Carr",
+     "team": "Baylor",
+     "p30": 0.791,
+     "pick": 24
+    },
+    {
+     "rank": 21,
      "name": "Isaiah Evans",
      "team": "Duke",
-     "p30": 0.752,
+     "p30": 0.728,
      "pick": 33
     },
     {
-     "rank": 24,
+     "rank": 22,
+     "name": "Zuby Ejiofor",
+     "team": "St. John's",
+     "p30": 0.616,
+     "pick": 23
+    },
+    {
+     "rank": 23,
      "name": "Aday Mara",
      "team": "Michigan",
-     "p30": 0.568,
+     "p30": 0.576,
      "pick": 12
     },
     {
-     "rank": 25,
+     "rank": 24,
      "name": "Bennett Stirtz",
      "team": "Iowa",
-     "p30": 0.38,
+     "p30": 0.535,
      "pick": 16
     },
     {
+     "rank": 25,
+     "name": "Morez Johnson Jr.",
+     "team": "Michigan",
+     "p30": 0.529,
+     "pick": 9
+    },
+    {
      "rank": 26,
-     "name": "Thomas Haugh",
-     "team": "Florida",
-     "p30": 0.342,
-     "pick": null
+     "name": "Keaton Wagler",
+     "team": "Illinois",
+     "p30": 0.359,
+     "pick": 5
     },
     {
      "rank": 27,
-     "name": "Tyler Tanner",
-     "team": "Vanderbilt",
-     "p30": 0.274,
+     "name": "Flory Bidunga",
+     "team": "Kansas",
+     "p30": 0.372,
      "pick": null
     },
     {
      "rank": 28,
-     "name": "Morez Johnson Jr.",
-     "team": "Michigan",
-     "p30": 0.43,
-     "pick": 9
+     "name": "Alijah Arenas",
+     "team": "USC",
+     "p30": 0.567,
+     "pick": null
     },
     {
      "rank": 29,
-     "name": "Henri Veesaar",
-     "team": "North Carolina",
-     "p30": 0.582,
-     "pick": 52
+     "name": "Thomas Haugh",
+     "team": "Florida",
+     "p30": 0.353,
+     "pick": null
     },
     {
      "rank": 30,
-     "name": "Shelton Henderson",
-     "team": "Miami FL",
-     "p30": 0.423,
+     "name": "Alex Condon",
+     "team": "Florida",
+     "p30": 0.369,
      "pick": null
     }
    ]
@@ -461,9 +461,9 @@
   "window": 4,
   "model": {
    "auc_all": 0.987,
-   "ll_all": 0.0301,
-   "auc_drafted": 0.7408,
-   "spearman_ws_drafted": 0.4239
+   "ll_all": 0.03,
+   "auc_drafted": 0.7426,
+   "spearman_ws_drafted": 0.4249
   },
   "baseline": {
    "auc_all": 0.9828,
@@ -480,13 +480,13 @@
     "n": 1255,
     "n_success": 18,
     "n_drafted": 52,
-    "auc": 0.9896,
+    "auc": 0.989,
     "auc_base": 0.9835,
-    "ll": 0.0271,
+    "ll": 0.0274,
     "ll_base": 0.0287,
-    "auc_drafted_model": 0.7859,
+    "auc_drafted_model": 0.7794,
     "auc_drafted_pick": 0.7868,
-    "spearman_ws_model": 0.5502,
+    "spearman_ws_model": 0.5454,
     "spearman_ws_pick": 0.5161
    },
    {
@@ -496,11 +496,11 @@
     "n_drafted": 46,
     "auc": 0.9805,
     "auc_base": 0.9745,
-    "ll": 0.0314,
+    "ll": 0.0317,
     "ll_base": 0.0344,
     "auc_drafted_model": 0.7679,
     "auc_drafted_pick": 0.8337,
-    "spearman_ws_model": 0.526,
+    "spearman_ws_model": 0.5259,
     "spearman_ws_pick": 0.7291
    },
    {
@@ -508,13 +508,13 @@
     "n": 1312,
     "n_success": 16,
     "n_drafted": 45,
-    "auc": 0.9893,
+    "auc": 0.9889,
     "auc_base": 0.9846,
-    "ll": 0.0246,
+    "ll": 0.0248,
     "ll_base": 0.0285,
     "auc_drafted_model": 0.7867,
     "auc_drafted_pick": 0.7511,
-    "spearman_ws_model": 0.4227,
+    "spearman_ws_model": 0.4171,
     "spearman_ws_pick": 0.5397
    },
    {
@@ -522,13 +522,13 @@
     "n": 1350,
     "n_success": 19,
     "n_drafted": 46,
-    "auc": 0.9911,
+    "auc": 0.9913,
     "auc_base": 0.9888,
-    "ll": 0.0291,
+    "ll": 0.0286,
     "ll_base": 0.0291,
-    "auc_drafted_model": 0.7321,
+    "auc_drafted_model": 0.7381,
     "auc_drafted_pick": 0.752,
-    "spearman_ws_model": 0.5416,
+    "spearman_ws_model": 0.544,
     "spearman_ws_pick": 0.5707
    },
    {
@@ -538,11 +538,11 @@
     "n_drafted": 44,
     "auc": 0.9859,
     "auc_base": 0.984,
-    "ll": 0.0269,
+    "ll": 0.027,
     "ll_base": 0.0271,
-    "auc_drafted_model": 0.7238,
+    "auc_drafted_model": 0.727,
     "auc_drafted_pick": 0.8921,
-    "spearman_ws_model": 0.2908,
+    "spearman_ws_model": 0.2951,
     "spearman_ws_pick": 0.6459
    },
    {
@@ -550,13 +550,13 @@
     "n": 1352,
     "n_success": 16,
     "n_drafted": 51,
-    "auc": 0.9884,
+    "auc": 0.9883,
     "auc_base": 0.9812,
     "ll": 0.0284,
     "ll_base": 0.0309,
-    "auc_drafted_model": 0.7,
+    "auc_drafted_model": 0.7037,
     "auc_drafted_pick": 0.7185,
-    "spearman_ws_model": 0.1982,
+    "spearman_ws_model": 0.2024,
     "spearman_ws_pick": 0.3501
    },
    {
@@ -564,13 +564,13 @@
     "n": 1392,
     "n_success": 20,
     "n_drafted": 51,
-    "auc": 0.9849,
+    "auc": 0.9854,
     "auc_base": 0.9773,
-    "ll": 0.0323,
+    "ll": 0.0319,
     "ll_base": 0.0336,
-    "auc_drafted_model": 0.7615,
+    "auc_drafted_model": 0.7582,
     "auc_drafted_pick": 0.778,
-    "spearman_ws_model": 0.5552,
+    "spearman_ws_model": 0.5558,
     "spearman_ws_pick": 0.5586
    },
    {
@@ -578,13 +578,13 @@
     "n": 1363,
     "n_success": 20,
     "n_drafted": 51,
-    "auc": 0.9838,
+    "auc": 0.9841,
     "auc_base": 0.9841,
-    "ll": 0.0333,
+    "ll": 0.0328,
     "ll_base": 0.0327,
-    "auc_drafted_model": 0.7509,
+    "auc_drafted_model": 0.7578,
     "auc_drafted_pick": 0.8062,
-    "spearman_ws_model": 0.3886,
+    "spearman_ws_model": 0.3948,
     "spearman_ws_pick": 0.554
    },
    {
@@ -592,13 +592,13 @@
     "n": 1277,
     "n_success": 22,
     "n_drafted": 49,
-    "auc": 0.9895,
+    "auc": 0.9897,
     "auc_base": 0.9876,
-    "ll": 0.0342,
+    "ll": 0.0339,
     "ll_base": 0.039,
-    "auc_drafted_model": 0.6431,
+    "auc_drafted_model": 0.6566,
     "auc_drafted_pick": 0.7828,
-    "spearman_ws_model": 0.2082,
+    "spearman_ws_model": 0.2064,
     "spearman_ws_pick": 0.5777
    },
    {
@@ -606,13 +606,13 @@
     "n": 860,
     "n_success": 15,
     "n_drafted": 49,
-    "auc": 0.9703,
+    "auc": 0.9705,
     "auc_base": 0.9677,
     "ll": 0.0471,
     "ll_base": 0.0494,
-    "auc_drafted_model": 0.6453,
+    "auc_drafted_model": 0.6517,
     "auc_drafted_pick": 0.6902,
-    "spearman_ws_model": 0.5034,
+    "spearman_ws_model": 0.4997,
     "spearman_ws_pick": 0.3361
    },
    {
@@ -620,68 +620,68 @@
     "n": 1311,
     "n_success": 17,
     "n_drafted": 43,
-    "auc": 0.993,
+    "auc": 0.9931,
     "auc_base": 0.9903,
     "ll": 0.0218,
     "ll_base": 0.0265,
-    "auc_drafted_model": 0.8095,
+    "auc_drafted_model": 0.8071,
     "auc_drafted_pick": 0.8,
-    "spearman_ws_model": 0.3637,
+    "spearman_ws_model": 0.36,
     "spearman_ws_pick": 0.4552
    }
   ],
   "combined": {
-   "auc_drafted": 0.756,
+   "auc_drafted": 0.7578,
    "slot_only_auc_same_games": 0.7666,
-   "model_only_auc_same_games": 0.7245
+   "model_only_auc_same_games": 0.7285
   },
   "calibration": [
    {
     "lo": 0,
     "hi": 0.02,
-    "n": 13108,
+    "n": 13118,
     "pred": 0.0009,
-    "obs": 0.0006
+    "obs": 0.0007
    },
    {
     "lo": 0.02,
     "hi": 0.05,
-    "n": 313,
-    "pred": 0.0318,
-    "obs": 0.0543
+    "n": 307,
+    "pred": 0.032,
+    "obs": 0.0456
    },
    {
     "lo": 0.05,
     "hi": 0.15,
-    "n": 265,
-    "pred": 0.0874,
-    "obs": 0.1321
+    "n": 258,
+    "pred": 0.0866,
+    "obs": 0.1473
    },
    {
     "lo": 0.15,
     "hi": 0.3,
-    "n": 114,
-    "pred": 0.2166,
-    "obs": 0.2105
+    "n": 118,
+    "pred": 0.2141,
+    "obs": 0.2034
    },
    {
     "lo": 0.3,
     "hi": 0.5,
-    "n": 83,
-    "pred": 0.3847,
-    "obs": 0.3253
+    "n": 85,
+    "pred": 0.3862,
+    "obs": 0.3294
    },
    {
     "lo": 0.5,
     "hi": 1.0,
-    "n": 130,
-    "pred": 0.7394,
-    "obs": 0.6231
+    "n": 127,
+    "pred": 0.7436,
+    "obs": 0.622
    }
   ],
   "platt": {
-   "a": -0.2315,
-   "b": 0.8895
+   "a": -0.221,
+   "b": 0.888
   },
   "last_class": {
    "year": 2022,
@@ -690,7 +690,7 @@
      "rank": 1,
      "name": "Chet Holmgren",
      "team": "Gonzaga",
-     "p_success": 0.984,
+     "p_success": 0.986,
      "pick": 2,
      "ws": 21.2,
      "success": true
@@ -699,34 +699,34 @@
      "rank": 2,
      "name": "Walker Kessler",
      "team": "Auburn",
-     "p_success": 0.921,
+     "p_success": 0.917,
      "pick": 22,
      "ws": 17.1,
      "success": true
     },
     {
      "rank": 3,
-     "name": "Mark Williams",
-     "team": "Duke",
-     "p_success": 0.918,
-     "pick": 15,
-     "ws": 15.9,
+     "name": "Jalen Duren",
+     "team": "Memphis",
+     "p_success": 0.898,
+     "pick": 13,
+     "ws": 29.5,
      "success": true
     },
     {
      "rank": 4,
-     "name": "Jalen Duren",
-     "team": "Memphis",
-     "p_success": 0.907,
-     "pick": 13,
-     "ws": 29.5,
+     "name": "Mark Williams",
+     "team": "Duke",
+     "p_success": 0.896,
+     "pick": 15,
+     "ws": 15.9,
      "success": true
     },
     {
      "rank": 5,
      "name": "Paolo Banchero",
      "team": "Duke",
-     "p_success": 0.888,
+     "p_success": 0.887,
      "pick": 1,
      "ws": 16.2,
      "success": true
@@ -735,7 +735,7 @@
      "rank": 6,
      "name": "Keegan Murray",
      "team": "Iowa",
-     "p_success": 0.819,
+     "p_success": 0.796,
      "pick": 4,
      "ws": 14.1,
      "success": true
@@ -744,7 +744,7 @@
      "rank": 7,
      "name": "Jabari Smith",
      "team": "Auburn",
-     "p_success": 0.779,
+     "p_success": 0.764,
      "pick": 3,
      "ws": 18.3,
      "success": true
@@ -753,7 +753,7 @@
      "rank": 8,
      "name": "Kendall Brown",
      "team": "Baylor",
-     "p_success": 0.733,
+     "p_success": 0.739,
      "pick": 48,
      "ws": 0.2,
      "success": false
@@ -762,7 +762,7 @@
      "rank": 9,
      "name": "Jeremy Sochan",
      "team": "Baylor",
-     "p_success": 0.64,
+     "p_success": 0.678,
      "pick": 9,
      "ws": 5.5,
      "success": false
@@ -771,99 +771,99 @@
      "rank": 10,
      "name": "Tari Eason",
      "team": "LSU",
-     "p_success": 0.624,
+     "p_success": 0.597,
      "pick": 17,
      "ws": 11.8,
      "success": true
     },
     {
      "rank": 11,
-     "name": "Christian Koloko",
-     "team": "Arizona",
-     "p_success": 0.565,
-     "pick": 33,
-     "ws": 2.9,
-     "success": false
-    },
-    {
-     "rank": 12,
      "name": "Bennedict Mathurin",
      "team": "Arizona",
-     "p_success": 0.531,
+     "p_success": 0.527,
      "pick": 6,
      "ws": 8.3,
      "success": true
     },
     {
-     "rank": 13,
-     "name": "Jake LaRavia",
-     "team": "Wake Forest",
-     "p_success": 0.445,
-     "pick": 19,
-     "ws": 8.2,
-     "success": true
+     "rank": 12,
+     "name": "Christian Koloko",
+     "team": "Arizona",
+     "p_success": 0.522,
+     "pick": 33,
+     "ws": 2.9,
+     "success": false
     },
     {
-     "rank": 14,
+     "rank": 13,
      "name": "E.J. Liddell",
      "team": "Ohio St.",
-     "p_success": 0.437,
+     "p_success": 0.45,
      "pick": 41,
      "ws": 0.6,
      "success": false
     },
     {
+     "rank": 14,
+     "name": "Jake LaRavia",
+     "team": "Wake Forest",
+     "p_success": 0.424,
+     "pick": 19,
+     "ws": 8.2,
+     "success": true
+    },
+    {
      "rank": 15,
      "name": "AJ Griffin",
      "team": "Duke",
-     "p_success": 0.38,
+     "p_success": 0.389,
      "pick": 16,
      "ws": 1.8,
      "success": false
     },
     {
      "rank": 16,
-     "name": "Trevion Williams",
-     "team": "Purdue",
-     "p_success": 0.357,
-     "pick": null,
-     "ws": 0.0,
-     "success": false
-    },
-    {
-     "rank": 17,
      "name": "Jaylin Williams",
      "team": "Arkansas",
-     "p_success": 0.34,
+     "p_success": 0.349,
      "pick": 34,
      "ws": 11.7,
      "success": true
     },
     {
+     "rank": 17,
+     "name": "Kennedy Chandler",
+     "team": "Tennessee",
+     "p_success": 0.338,
+     "pick": 38,
+     "ws": 0.5,
+     "success": false
+    },
+    {
      "rank": 18,
      "name": "Dalen Terry",
      "team": "Arizona",
-     "p_success": 0.327,
+     "p_success": 0.337,
      "pick": 18,
      "ws": 3.1,
      "success": false
     },
     {
      "rank": 19,
-     "name": "Christian Braun",
-     "team": "Kansas",
-     "p_success": 0.324,
-     "pick": 21,
-     "ws": 16.3,
-     "success": true
+     "name": "Trevion Williams",
+     "team": "Purdue",
+     "p_success": 0.327,
+     "pick": null,
+     "ws": 0.0,
+     "success": false
     },
     {
      "rank": 20,
-     "name": "Kennedy Chandler",
-     "team": "Tennessee",
-     "p_success": 0.32,
-     "pick": 38,
-     "ws": 0.5,
+     "name": "David Roddy",
+     "team": "Colorado St.",
+     "p_success": 0.31,
+     "pick": 23,
+     "ws": 2.0,
      "success": false
     }
    ]
@@ -871,30 +871,30 @@
  },
  "comps": {
   "translation_r2": {
-   "usg_pct": 0.2865,
-   "ts_pct": 0.3185,
+   "usg_pct": 0.2878,
+   "ts_pct": 0.32,
    "tpar": 0.624,
-   "ftr": 0.4748,
-   "orb_pct": 0.7627,
-   "drb_pct": 0.6909,
-   "ast_pct": 0.6017,
-   "stl_pct": 0.491,
-   "blk_pct": 0.7524,
-   "tov_pct": 0.3732,
-   "bpm": 0.2203
+   "ftr": 0.4749,
+   "orb_pct": 0.7628,
+   "drb_pct": 0.6907,
+   "ast_pct": 0.6021,
+   "stl_pct": 0.4919,
+   "blk_pct": 0.7523,
+   "tov_pct": 0.374,
+   "bpm": 0.2213
   },
   "learned": {
-   "usg_pct": 0.1467,
-   "ts_pct": 0.2024,
-   "tpar": 0.5249,
-   "ftr": 0.4025,
-   "orb_pct": 0.6801,
-   "drb_pct": 0.6076,
-   "ast_pct": 0.5443,
-   "stl_pct": 0.3234,
-   "blk_pct": 0.6854,
-   "tov_pct": 0.2352,
-   "bpm": 0.0982
+   "usg_pct": 0.1349,
+   "ts_pct": 0.2072,
+   "tpar": 0.5208,
+   "ftr": 0.3996,
+   "orb_pct": 0.6727,
+   "drb_pct": 0.6027,
+   "ast_pct": 0.5493,
+   "stl_pct": 0.3377,
+   "blk_pct": 0.6859,
+   "tov_pct": 0.2446,
+   "bpm": 0.0914
   },
   "raw": {
    "usg_pct": 0.1091,
@@ -932,9 +932,9 @@
   "plays_like": {
    "n": 264,
    "pool": 665,
-   "median_rank": 21.0,
+   "median_rank": 20.5,
    "top5": 0.2386,
-   "top25": 0.5417
+   "top25": 0.5341
   },
   "league_relative": true
  }
