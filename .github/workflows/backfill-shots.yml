@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: write
+  actions: write           # scripts/prune_cache.sh deletes older data caches
 
 concurrency:
   group: hoop2vec-refresh
@@ -60,6 +61,11 @@ jobs:
         with:
           path: data/${{ inputs.league }}
           key: hoop2vec-data-${{ inputs.league }}-${{ github.run_id }}
+      - name: Prune older caches (they count toward the 10 GB cache limit)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/prune_cache.sh "hoop2vec-data-$LEAGUE-"
       - name: Re-publish the site
         run: python -m hoop2vec publish "--$LEAGUE"
       - name: Commit results
