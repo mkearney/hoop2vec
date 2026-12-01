@@ -404,3 +404,95 @@ availability, there's no sign it would pay off. The switch stays in `espn_data.R
 
 Nothing from the plan is open except the spring check of the injury archive. The forecasts now look limited by
 information the model doesn't have (the sharp market still leads by 0.0027 in men's), not by how the model is built.
+
+## Progress, 2026-11-30: widening the lead over T-Rank
+
+### Why
+
+On this season's first 1,185 games (through Nov 27), the live forecasts trailed T-Rank's stored pre-game odds, 0.4545
+to 0.4522, which is inside the noise. Split by how close T-Rank thought a game was, they lost the competitive games
+and won the mismatches, and favorites the blend priced at 70 to 80 percent won only 63 percent of the time (181
+games). T-Rank was off the same way, by less. Three ideas came from that: check whether the pattern is real over 12
+seasons, fix the shape of the probability curve, and give the preseason prior more of a program's history, since the
+gap looked biggest in games between teams that kept their rosters. `research/trank_split.py` reproduces the first two.
+
+### Where the blend beats T-Rank, 2015 to 2026
+
+The season-ahead backtest (65,392 games with T-Rank odds) says this November is the exception. The blend wins every
+bucket, including the close games. Buckets use the average of both systems' odds, so neither system picks them.
+
+| Split | Games | Blend minus T-Rank (log loss) |
+|---|---|---|
+| Favorite 50 to 65 percent | 22,840 | -0.0064 |
+| Favorite 65 to 80 percent | 20,879 | -0.0098 |
+| Favorite 80 to 95 percent | 16,966 | -0.0042 |
+| Favorite 95 percent or more | 4,707 | -0.0054 |
+| November | 12,358 | -0.0043 |
+| December | 12,174 | -0.0068 |
+| January | 17,123 | -0.0101 |
+| February | 16,143 | -0.0064 |
+| March and April | 7,594 | -0.0046 |
+
+Standard errors are 0.0011 to 0.0017. November is the weakest month, and in November and December the lead is smallest
+where the lower of the two teams returned 41 to 53 percent of its minutes (-0.0017, against -0.0096 where it returned
+less than 28 percent). The blend's calibration is fine in every phase: November favorites priced at 75 percent won 76
+percent of the time. The S-shape is a 2026-27 thing.
+
+### Calibration: tested, not kept
+
+The blend's win probability is Phi(mu / sigma). The test bent that curve, p = Phi(a z + b z^3) with z = mu / sigma,
+fit separately for the first 30 days of a season and the rest, each season on earlier test seasons only. Dev seasons:
+-0.00001 (interval -0.00022 to +0.00020). Holdout: -0.00053. It fails the dev rule, and the fitted curve is close to
+the plain one; in November it would make the odds slightly more extreme, the opposite of what this season needed. Not
+kept.
+
+### Program history in the prior: kept
+
+The efficiency prior predicted a team's season from last season's rating and the roster. It now also uses the ratings
+from two and three seasons back (`features.PRIOR_SEASONS`, 3 for men's; the log's runs before `prior-seasons3-check`
+used two switches that became this one setting, and that run confirms they match). Fitting on everything before 2026,
+with a dummy roster to show the season weights alone, last season's weight goes from 0.75 to 0.53, and the two older
+seasons get 0.15 each. A program's level lasts beyond one roster: coaching, recruiting pull, and the system a team
+plays. The prior feeds the efficiency ratings and the Kalman's season start, and the network sees both.
+
+| Change (men's, against the step before) | Efficiency (dev) | Kalman (dev) | Linear (dev) | Blend (dev) | Blend (holdout) | Kept |
+|---|---|---|---|---|---|---|
+| Last season's weight grows with returning minutes | 0.0000 | -0.0000 | -0.0000 | | | No |
+| Two seasons back | -0.0004 | -0.0003 | -0.0003 | | | Replaced by the next row |
+| Two and three seasons back | -0.0004 | -0.0003 | -0.0003 | -0.0003 [-0.0004, -0.0002] | -0.0002 | Yes |
+| Five seasons back (against three) | -0.0001 | -0.0001 | -0.0001 | | | No (holdout 0) |
+| Prior worth 7 games instead of 5 (against three seasons) | -0.0001 [-0.0003, +0.0001] | 0.0000 | -0.0000 | | | No |
+
+With three seasons and the network, the blend went from 0.5165 to 0.5162 on all games, its lead over T-Rank from
+0.0068 to 0.0071, and the DraftKings gap from 0.0027 to 0.0025. The gain lands where the T-Rank split said it should:
+the November lead grew from 0.0043 to 0.0048 and the toss-up lead from 0.0064 to 0.0069. Coaching changes would be the
+next refinement of the same idea, but nothing collects coach history yet.
+
+### Kalman settings re-tuned with the new prior: kept
+
+`python -m hoop2vec tune` with the three-season prior in place (fit on 2010 to 2023, checked on 2024 to 2026, which
+the search never sees): the Kalman's own log loss on the check seasons went from 0.52543 to 0.52512, so the settings
+were saved. The biggest move: the extra carryover per unit of returning minutes fell from 0.30 to 0.01. With program
+history in the prior, the Kalman barely needs to carry last season's rating itself.
+
+| Against the three-season prior | Kalman (dev) | Linear (dev) | Network (dev) | Blend (dev) | Blend (holdout) | Kept |
+|---|---|---|---|---|---|---|
+| Kalman re-tuned | -0.0004 [-0.0005, -0.0002] | -0.0003 | -0.0001 | -0.0001 [-0.0002, -0.0001] | -0.0002 | Yes |
+
+The dev numbers are partly in-sample for the Kalman (the search used 2010 to 2023); the holdout isn't.
+
+### Where men's ends up
+
+Both changes together, against the start of the day: blend 0.5165 to 0.5160 on all 81,758 games, accuracy 73.53 to
+73.57 percent, lead over T-Rank 0.0068 to 0.0072 (65,392 games), DraftKings gap 0.0027 to 0.0024 (5,499 games). The
+production backtest stage, rerun locally on the new code, gives the same numbers as the harness. The other leagues
+keep their old prior and settings; their data caches weren't available for a backtest.
+
+### This November
+
+Nothing here explains why this season's first month went T-Rank's way, and 1,185 games is a small sample: the
+12-season November lead (0.0043, standard error 0.0017) and this season's deficit (0.0023, standard error about
+0.0047) are about 1.3 standard errors apart. One thing worth checking: the live men's season mixes Torvik's frozen
+player-game snapshot (through Nov 22, 945 games) with player values rebuilt from ESPN box scores for the rest, while
+every training season used Torvik's values. If those two sources disagree on a team, the network sees inputs it wasn't
+trained on.

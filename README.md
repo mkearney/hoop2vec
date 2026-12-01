@@ -43,7 +43,7 @@ index.
 A checkmark doesn't mean equal quality. KenPom and Torvik have years of trust that hoop2vec hasn't earned. One head
 to head exists: barttorvik.com keeps T-Rank's own pre-game win probability for every game since 2015, written before
 tip-off and never changed afterward, and on those 65,392 games the hoop2vec backtest scores better in every season
-(log loss 0.5207 vs 0.5275). KenPom's predictions aren't free to check. EvanMiya's college player ratings and Dunks &
+(log loss 0.5203 vs 0.5275). KenPom's predictions aren't free to check. EvanMiya's college player ratings and Dunks &
 Threes' NBA ones are more sophisticated than hoop2vec's. A sharp sportsbook still beats hoop2vec during the regular
 season.
 
@@ -120,23 +120,23 @@ game from features as of the day before, with availability knowable before tip-o
 
 | Model | All games (81,758) | NCAA tournament (936) | Sportsbook lines, 2025-26 (5,499) | T-Rank games, 2015–2026 (65,392) |
 |---|---|---|---|---|
-| **hoop2vec blend** (70% network + 30% linear, live model) | **0.5165** | 0.5466 | 0.5449 | **0.5207** |
-| Matchup network (all features) | 0.5169 | 0.5487 | 0.5452 | 0.5211 |
-| Matchup network (core features) | 0.5171 | 0.5489 | 0.5450 | 0.5213 |
-| Linear game model | 0.5190 | 0.5450 | 0.5475 | 0.5235 |
-| Dynamic (Kalman) rating | 0.5203 | 0.5453 | 0.5487 | 0.5244 |
-| Adjusted efficiency (AdjEM) | 0.5240 | **0.5446** | 0.5492 | 0.5287 |
+| **hoop2vec blend** (70% network + 30% linear, live model) | **0.5160** | 0.5466 | 0.5446 | **0.5203** |
+| Matchup network (all features) | 0.5166 | 0.5486 | 0.5449 | 0.5207 |
+| Matchup network (core features) | 0.5169 | 0.5490 | 0.5447 | 0.5210 |
+| Linear game model | 0.5184 | 0.5456 | 0.5471 | 0.5229 |
+| Dynamic (Kalman) rating | 0.5196 | 0.5458 | 0.5482 | 0.5238 |
+| Adjusted efficiency (AdjEM) | 0.5237 | **0.5448** | 0.5488 | 0.5284 |
 | Elo | 0.5338 | 0.5588 | 0.5628 | 0.5377 |
 | DraftKings line (benchmark only) | – | – | **0.5422** | – |
 | T-Rank pre-game probability (benchmark only) | – | – | – | 0.5275 |
 
-The blend beats the linear model on all games by 0.0026 log loss (95% CI 0.0021–0.0031) and was chosen on that.
-In each season of the table, its weight comes only from earlier seasons. It picks the winner 73.5% of the time. On the
+The blend beats the linear model on all games by 0.0024 log loss (95% CI 0.0019–0.0029) and was chosen on that.
+In each season of the table, its weight comes only from earlier seasons. It picks the winner 73.6% of the time. On the
 936 tournament games every reasonable model is within noise of the others, and play-by-play style factors add
 nothing measurable. T-Rank's stored pre-game probabilities lose to the blend in all 12 seasons they cover, by
 0.004 to 0.010. A real sportsbook is still better than the model during the regular season and level with it in
 March, as you'd expect from an honest public-data model. ESPN's older "consensus" lines (2015–2023) are soft,
-especially in November: the blend beats them on 41,280 games (0.5250 vs 0.5330), so they are not used as
+especially in November: the blend beats them on 41,280 games (0.5248 vs 0.5330), so they are not used as
 evidence of skill.
 
 The November 2026 changes (`research/accuracy_plan.md`, every experiment logged in `research/experiments.jsonl`)
@@ -151,6 +151,14 @@ prior coefficients, class progression, the recruiting slope) now uses only seaso
 both game models train on the same pre-game availability estimate they are tested on. A wider network, longer
 training, more dropout, closing lines as a training target, and sharper player priors for recruits and transfers
 were all tried and left out because they didn't help.
+
+A second round on November 30 went after T-Rank directly (`research/trank_split.py`). Over 12 seasons the blend
+beats T-Rank in every month and at every level of closeness, toss-ups included, but its lead is smallest in November
+and in games between teams that kept their rosters. So the preseason prior now uses the ratings from two and three
+seasons back, not just last season's, and the dynamic rating was re-tuned with it. A program's level lasts beyond one
+roster. Together they moved the blend from 0.5165 to 0.5160, its lead over T-Rank from 0.0068 to 0.0072, and the
+DraftKings gap from 0.0027 to 0.0024. Bending the curve that turns a predicted margin into a win probability was
+tried too, and left out: the blend is already well calibrated in every month.
 
 ## Women's basketball
 

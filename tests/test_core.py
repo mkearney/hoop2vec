@@ -108,3 +108,36 @@ def test_translator_recovers_a_linear_mapping():
     pred = tm.to_raw(tm.predict_z(X))
     for d in CP.NBA_DIMS:
         assert np.corrcoef(pred[d], Y[d])[0, 1] > 0.99
+
+
+def test_prior_learns_program_level_from_older_seasons(monkeypatch):
+    from hoop2vec import features as F
+    from hoop2vec.ratings import efficiency as EF
+    rng = np.random.default_rng(1)
+    n = 300
+    teams = [f"t{i}" for i in range(n)]
+    program = rng.normal(scale=6, size=n)  # lasts across seasons; each season adds its own noise
+    final = {}
+    for s in range(2010, 2021):
+        df = pd.DataFrame({"team": teams})
+        for st in EF.STATS:
+            for side in ("o", "d"):
+                df[f"{st}_{side}"] = rng.normal(size=n)
+        df["eff_o"] = program + rng.normal(scale=4, size=n)
+        final[s] = df
+    roster0 = pd.DataFrame({"season": np.repeat(list(final), n), "team": teams * len(final),
+                            "roster_o": rng.normal(size=n * len(final)), "roster_d": rng.normal(size=n * len(final))})
+    past = {s: f for s, f in final.items() if s < 2020}
+    err = {}
+    for k in (1, 3):
+        monkeypatch.setattr(F, "PRIOR_SEASONS", k)
+        coefs = F.fit_priors(past, roster0)
+        assert coefs["eff_o"]["cols"][:3] == ["prev_eff_o", "roster_o", "roster_d"]
+        assert len(coefs["eff_o"]["cols"]) == 2 + k
+        prior = F.make_prior(2020, final, roster0, coefs, teams)
+        truth = final[2020]["eff_o"] - final[2020]["eff_o"].mean()
+        err[k] = float(np.mean((prior["eff_o"] - truth) ** 2))
+        if k == 3:  # the two older seasons carry real weight
+            b = dict(zip(coefs["eff_o"]["cols"], coefs["eff_o"]["beta"]))
+            assert b["prev2_eff_o"] > 0.15 and b["prev3_eff_o"] > 0.15
+    assert err[3] < err[1]

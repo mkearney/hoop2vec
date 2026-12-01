@@ -264,7 +264,7 @@ def status_rates(pg: pd.DataFrame, archive: pd.DataFrame | None = None) -> dict:
     values. Hand-entered overrides are left out (they carry their own availability)."""
     d = _raw_archive() if archive is None else archive
     d = d[d["source"] != "manual"]
-    if d.empty or pg is None or pg.empty:
+    if d.empty or pg is None or pg.empty or "date" not in pg.columns:  # completed seasons alone carry no dates
         return {}
     q = pg[["date", "team", "pid", "min"]].dropna(subset=["pid"]).copy()
     q["date"] = pd.to_datetime(q["date"]).dt.strftime("%Y-%m-%d")
