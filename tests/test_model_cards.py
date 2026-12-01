@@ -1,0 +1,103 @@
+"""Model cards (hoop2vec/model_cards.py): versions follow the change logs, every card is complete, numbers come from
+the stored backtests, and the few settings the cards quote match the code."""
+import json
+import re
+
+import pytest
+
+from hoop2vec import model_cards as MC
+
+SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+FIELDS = ("name", "purpose", "approach", "data", "features", "limits")
+
+
+def test_versions_follow_the_change_log():
+    card = {"id": "x", "changes": [("new", "2026-01-01", ("mens", "nba"), "a"), ("minor", "2026-01-02", ("mens",), "b"),
+                                   ("patch", "2026-01-03", ("mens", "nba"), "c"), ("major", "2026-01-04", ("nba",), "d"),
+                                   ("patch", "2026-01-05", ("nba",), "e")]}
+    assert [h["v"] for h in MC.history(card, "mens")] == ["1.0.0", "1.1.0", "1.1.1"]
+    assert [h["v"] for h in MC.history(card, "nba")] == ["1.0.0", "1.0.1", "2.0.0", "2.0.1"]
+    with pytest.raises(ValueError):
+        MC.history({"id": "y", "changes": [("minor", "2026-01-01", ("mens",), "no first release")]}, "mens")
+
+
+def test_change_logs_are_in_date_order_and_start_with_a_release():
+    for card in MC.CARDS:
+        for lg in card["leagues"]:
+            h = MC.history(card, lg)
+            assert h and h[0]["v"] == "1.0.0", (card["id"], lg)
+            assert [x["date"] for x in h] == sorted(x["date"] for x in h), (card["id"], lg)
+
+
+@pytest.mark.parametrize("lg", MC.LEAGUES)
+def test_every_card_is_complete(lg):
+    b = MC.build(lg)
+    assert b["versioning"] and b["testing"] and b["groups"]
+    assert len({m["id"] for m in b["models"]}) == len(b["models"])
+    for m in b["models"]:
+        for f in FIELDS:
+            assert isinstance(m[f], str) and len(m[f]) >= (3 if f == "name" else 10), (lg, m["id"], f)
+            assert "—" not in m[f], (lg, m["id"], f)   # no em dashes in site copy
+        assert SEMVER.match(m["version"]) and m["changelog"][0]["v"] == m["version"]
+        assert m["perf"]["kind"] in ("oos", "partial", "insample", "none")
+        if m["perf"]["kind"] == "none":
+            assert m["perf"]["text"]                    # says plainly that there's no test
+        if m["perf"]["kind"] == "oos":
+            assert m["eval"] and m["eval"]["method"] and m["eval"]["n"], (lg, m["id"])  # results always say how
+        assert m["trained"]["cadence"]
+
+
+@pytest.mark.parametrize("lg", MC.LEAGUES)
+def test_game_results_are_the_stored_backtest(lg):
+    bt = json.loads((MC.ROOT / "artifacts" / lg / "backtest.json").read_text())["all"]
+    cards = {m["id"]: m for m in MC.build(lg)["models"]}
+    for cid, key in (("blend", "blend"), ("network", "net"), ("linear", "linear"), ("kalman", "kalman"),
+                     ("efficiency", "efficiency"), ("elo", "elo")):
+        tiles = {t["k"]: t["v"] for t in cards[cid]["perf"]["tiles"]}
+        assert tiles["Log loss"] == f"{bt[key]['log_loss']:.4f}"
+        assert cards[cid]["eval"]["n"] == f"{bt[key]['n']:,} games"
+
+
+def test_stale_results_name_the_newer_version(tmp_path):
+    root = tmp_path
+    (root / "artifacts" / "mens").mkdir(parents=True)
+    (root / "artifacts" / "mens" / "backtest.json").write_text(json.dumps(
+        {"all": {"kalman": {"n": 10, "log_loss": 0.5, "brier": 0.2, "accuracy": 0.7, "rmse": 11.0}}}))
+    (root / "artifacts" / "mens" / "runs.json").write_text(json.dumps({"game_backtest": "2026-11-27"}))
+    k = next(m for m in MC.build("mens", root)["models"] if m["id"] == "kalman")
+    assert k["stale"]["v"] == k["version"] and k["stale"]["name"] is None   # Kalman itself changed after the run
+    (root / "artifacts" / "mens" / "runs.json").write_text(json.dumps({"game_backtest": "2099-01-01"}))
+    k = next(m for m in MC.build("mens", root)["models"] if m["id"] == "kalman")
+    assert "stale" not in k
+
+
+def test_upstream_follows_inputs():
+    up = MC.upstream("blend")
+    assert {"network", "linear", "kalman", "team_prior"} <= set(up)
+
+
+def test_stamp_writes_runs(tmp_path, monkeypatch):
+    from hoop2vec import config
+    monkeypatch.setattr(config, "ARTIFACTS", tmp_path)
+    import datetime as dt
+    MC.stamp("game_models", when=dt.date(2026, 12, 1))
+    MC.stamp("game_backtest", when=dt.date(2026, 12, 2))
+    assert json.loads((tmp_path / "runs.json").read_text()) == {"game_backtest": "2026-12-02", "game_models": "2026-12-01"}
+
+
+def test_quoted_settings_match_the_code():
+    from hoop2vec import players as PL
+    from hoop2vec.ratings import elo
+    for lg, (a1, a2, last) in MC.AFTER_MISSES.items():
+        rates = PL.AVAIL_AFTER_MISSES[lg]
+        assert (a1, a2, last) == (rates[0], rates[1], rates[-1])
+    c = MC.Ctx("nba")  # no elo_params.json: the code's defaults
+    assert MC.elo(c) == {"k": elo.K, "hca": elo.HCA, "carry": elo.CARRY}
+
+
+def test_site_build_writes_models_json(tmp_path):
+    (tmp_path / "docs" / "nba" / "data").mkdir(parents=True)
+    MC.write_all(tmp_path)
+    d = json.loads((tmp_path / "docs" / "nba" / "data" / "models.json").read_text())
+    assert d["league"] == "nba" and d["models"]
+    assert not (tmp_path / "docs" / "mens" / "data" / "models.json").exists()  # only leagues with published data

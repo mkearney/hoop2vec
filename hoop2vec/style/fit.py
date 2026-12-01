@@ -80,6 +80,8 @@ def fit(tabs, metas, n_arch=None):
     hist = hist[hist["games"] >= 15].reset_index(drop=True)
     model = StyleModel().fit(hist, n_arch=n_arch)
     model.save(STYLE_DIR / "style_model.json")
+    from ..model_cards import stamp
+    stamp("style")
     hist.to_parquet(STYLE_DIR / "train_table.parquet", index=False)
     (STYLE_DIR / "profiles.json").unlink(missing_ok=True)  # recomputed from the new model on first use
     print(f"  style model: {len(hist)} team-seasons {train}; factors", {b: s["k"] for b, s in model.spec["blocks"].items()})
