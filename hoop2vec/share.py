@@ -3,7 +3,8 @@
 Crawlers (iMessage, Slack, X, Facebook, LinkedIn, Discord) read static <meta> tags and never run the app, so every
 publish rewrites them: site.py puts the summary in the description and Open Graph / Twitter tags, and this module
 draws docs/<league>/share.png (league, date, the day's headline and the top five) and docs/share.png (all four
-leagues). Fonts are bundled (hoop2vec/fonts, Inter, SIL OFL) so local runs and CI draw the same image.
+leagues). Fonts are bundled (hoop2vec/fonts: Inter, and JetBrains Mono for the logo; SIL OFL) so local runs and CI
+draw the same image.
 """
 from __future__ import annotations
 
@@ -127,12 +128,6 @@ def _fit(d, text: str, font, width: int) -> str:
     return text.rstrip() + "…"
 
 
-def _mark(img, x: int, y: int, height: int):
-    """The bracket mark (brand.py), seams in the image background."""
-    from .brand import draw_mark
-    return draw_mark(img, x, y, height, ink=C["text"], ball=C["hot"], cut=C["bg"])
-
-
 def _logo(url: str | None, size: int):
     """Team logo (ESPN CDN), cached on disk; None if unavailable."""
     if not url:
@@ -152,13 +147,9 @@ def _logo(url: str | None, size: int):
 
 
 def _brand(img, d, x: int, y: int):
-    """The official logo: the bracket mark, then "hoop2vec" with an orange 2, vertically centred on y + 20."""
-    w = _mark(img, x, y + 5, 30)
-    f = _font("ExtraBold", 34)
-    tx = x + w + 10
-    for part, col in (("hoop", C["text"]), ("2", C["hot"]), ("vec", C["text"])):
-        d.text((tx, y + 20), part, font=f, fill=col, anchor="lm")
-        tx += d.textlength(part, font=f) - 1
+    """The official logo (brand.py), vertically centred on y + 20, seams in the image background."""
+    from .brand import draw_logo
+    return draw_logo(img, x, y, 40, ink=C["text"], cut=C["bg"])
 
 
 def render_league(league: str, S: dict, path: Path):
@@ -228,19 +219,11 @@ def render_home(summaries: dict, path: Path):
 
 
 def render_icons(out_dir: Path):
-    """PNG icons for the platforms that ignore SVG favicons (iOS home screen, Safari, older browsers): the logo
-    mark alone on a transparent background, seams cut out, like the SVG favicon."""
-    from PIL import Image
-    for name, size in (("apple-touch-icon.png", 180), ("icon-512.png", 512), ("icon-32.png", 32)):
-        f = out_dir / name
-        if f.exists():
-            continue
-        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        h = round(size * 0.70)
-        w = round(h * 102 / 76)
-        from .brand import draw_mark
-        draw_mark(img, (size - w) / 2, (size - h) / 2, h, ink=C["text"], ball=C["hot"], cut=None)
-        img.save(f, optimize=True)
+    """PNG icons for the platforms that ignore SVG favicons (iOS home screen, Safari, older browsers), drawn by
+    brand.icons. They are committed, so this only draws them when one is missing: delete them to redraw."""
+    from .brand import ICONS, icons
+    if not all((out_dir / name).exists() for name in ICONS):
+        icons(out_dir)
 
 
 def build_summaries() -> dict:

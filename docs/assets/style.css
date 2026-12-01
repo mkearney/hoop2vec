@@ -16,7 +16,9 @@
   --accent-ink: #1c5cab;
   --hot: #eb6834;         /* series 2: team B, brand */
   --hot-soft: #fde3d7;
-  --brand: #eb6834;       /* the ball in the logo and spot art */
+  --brand: #f26a1b;       /* the logo's 2 and the ball in the spot art */
+  --ball-hi: #ff8a22;     /* the logo's ball: a gradient, top to bottom */
+  --ball-lo: #e8480a;
   --good: #0c7a0c;        /* status text */
   --bad: #c03434;
   --heat-pos: #2a78d6;    /* diverging poles */
@@ -32,7 +34,7 @@
     --bg: #121211; --surface: #1a1a19; --surface-2: #242422; --surface-3: #2e2e2b; --border: #2f2f2c;
     --text: #f0efec; --text-2: #c3c2b7; --text-3: #8e8d86;
     --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-    --hot: #d95926; --hot-soft: #3d2215; --brand: #f07a45;
+    --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ff9330; --ball-lo: #ef5a17;
     --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #4a4a46;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3);
   }
@@ -42,7 +44,7 @@
   --bg: #121211; --surface: #1a1a19; --surface-2: #242422; --surface-3: #2e2e2b; --border: #2f2f2c;
   --text: #f0efec; --text-2: #c3c2b7; --text-3: #8e8d86;
   --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-  --hot: #d95926; --hot-soft: #3d2215; --brand: #f07a45;
+  --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ff9330; --ball-lo: #ef5a17;
   --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #4a4a46;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3);
 }
@@ -75,17 +77,18 @@ p { margin: 0 0 .8em; }
 .topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 85%, transparent);
   backdrop-filter: saturate(1.3) blur(10px); border-bottom: 1px solid var(--border); }
 .topbar-inner { display: flex; align-items: center; gap: 18px; height: 58px; }
-.brand { display: flex; align-items: center; gap: 7px; color: var(--text); flex: none; --art-cut: var(--bg); }
+/* the logo is one SVG (hoop2vec/brand.py): the mark, then the wordmark in JetBrains Mono ExtraBold, drawn as paths */
+.brand { display: flex; align-items: center; flex: none; border-radius: 6px; }
 .brand:hover { text-decoration: none; }
-.brand-mark { height: 21px; width: auto; flex: none; }
-.brand-word { font-weight: 800; font-size: 18px; letter-spacing: -.035em; line-height: 1; }
-.brand-word em { font-style: normal; color: var(--brand); }
+.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.brand-logo { height: 26px; width: auto; }
 
 /* ------------------------------------------------------------------ logo + spot art (hoop2vec/brand.py)
    The SVGs carry classes, not colors, so they follow the theme. --art-cut is whatever sits behind the art. */
 .art { --art-cut: var(--bg); display: block; }
 .art .s-ink { stroke: var(--text); } .art .f-ink { fill: var(--text); }
-.art .f-ball { fill: var(--brand); } .art .s-ball { stroke: var(--brand); }
+.art .f-ball { fill: var(--brand); } .art .s-ball { stroke: var(--brand); } .art .f-brand { fill: var(--brand); }
+.art .ball-hi { stop-color: var(--ball-hi); } .art .ball-lo { stop-color: var(--ball-lo); }
 .art .s-cut { stroke: var(--art-cut); } .art .f-cut { fill: var(--art-cut); }
 .art .f-blue { fill: var(--accent); } .art .f-soft { fill: var(--hot-soft); }
 .card .art { --art-cut: var(--surface); }
@@ -95,7 +98,7 @@ p { margin: 0 0 .8em; }
 .prose .page-head .spot { width: 48px; height: 36px; }
 @media (max-width: 720px) { .page-head .spot { display: none; } }
 .loading { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.loading .spot { width: 40px; height: auto; animation: h2v-pulse 1.4s ease-in-out infinite; }
+.loading .spot { height: 30px; width: auto; animation: h2v-pulse 1.4s ease-in-out infinite; }
 @keyframes h2v-pulse { 50% { opacity: .45; transform: scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .loading .spot { animation: none; } }
 .nav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
@@ -440,7 +443,7 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .leagues a.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
 .chooser main { min-height: calc(100vh - 140px); }
 .choose-hero { text-align: center; max-width: 760px; margin: 56px auto 32px; }
-.hero-mark { width: 52px; height: auto; margin: 0 auto 16px; }
+.hero-mark { height: 48px; width: auto; margin: 0 auto 20px; }
 .choose-hero h1 { font-size: clamp(28px, 5vw, 42px); letter-spacing: -.02em; margin: 0 0 12px; }
 .choose-hero .sub { color: var(--text-2); font-size: 16px; line-height: 1.55; margin: 0; }
 .choices { display: grid; grid-template-columns: 1fr; gap: 28px; max-width: 1180px; margin: 0 auto 56px; }
