@@ -321,7 +321,9 @@ python -m hoop2vec tune --nba         # re-tune the dynamic rating for a league 
 
 Each league keeps its own `data/<league>/`, `artifacts/<league>/`, `history/<league>/`, `overrides/<league>/` and
 `docs/<league>/`. A fresh women's data cache ingests the completed ESPN seasons once (about 40 minutes), and then
-only the current season.
+only the current season. Every run saves the data cache under a new key, and `scripts/prune_cache.sh` then deletes
+all but the two newest copies (live state too), so old ones don't fill the repository's 10 GB cache limit and push
+out a league's only copy.
 
 **Polite data access.** Requests identify themselves (`hoop2vec-research/1.0`). Calls to barttorvik.com are spaced at
 least 10 seconds apart, as its robots.txt asks. A daily run never downloads Torvik's player-game json: this season's
@@ -426,6 +428,7 @@ artifacts/<league>/  trained models, blend weight, crosswalk, team metadata, sty
 overrides/<league>/  hand-edited injuries and bracket
 docs/                static site: index.html (choose a league), assets/ (shared app), mens/ womens/ nba/ wnba/
 scripts/site_data.sh publish and fetch the site data (site-data branch)
+scripts/prune_cache.sh delete older data and live caches in the workflows (keeps the two newest per league)
 tests/smoke/         browser smoke test of every league's views
 ```
 

@@ -62,6 +62,9 @@ jobs:
     if: needs.check.outputs.leagues != '' && needs.check.outputs.leagues != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write         # scripts/prune_cache.sh deletes older caches
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +125,13 @@ jobs:
         with:
           path: live/${{ matrix.league }}
           key: hoop2vec-live-${{ matrix.league }}-${{ github.run_id }}
+      - name: Prune older caches (they count toward the 10 GB cache limit)
+        if: steps.live.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/prune_cache.sh "hoop2vec-data-$HOOP2VEC_LEAGUE-"
+          scripts/prune_cache.sh "hoop2vec-live-$HOOP2VEC_LEAGUE-"
 
   deploy:
     needs: [check, refresh]
