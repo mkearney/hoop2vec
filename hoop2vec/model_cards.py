@@ -178,8 +178,8 @@ def limits_blend(c: Ctx):
         gap = bk["blend"]["log_loss"] - bk["market"]["log_loss"]
         if gap > 0:
             return f"Sportsbook lines still beat it, by {gap:.4f} log loss on DraftKings games."
-        return (f"It edges the DraftKings lines it has been checked against, but on only {num(bk['blend']['n'])} "
-                "games, mostly bigger ones.")
+        return (f"It edges DraftKings lines on {num(bk['blend']['n'])} games, mostly bigger ones: too few to call it "
+                "a real edge.")
     return "Sees only public data: no late injury news, lineups, or market moves."
 
 
