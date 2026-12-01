@@ -662,11 +662,11 @@ def run_backtest(T) -> dict:
         col = college()
         nba = nba_seasons()
         done = col[col["season"] < current_season()]
-        early, _ = CP.nba_profiles(nba, match_nba(done, nba), done.groupby("pid")["season"].max())
-        v_raw = CP.validate(T, early)
-        v = CP.validate(T, early, ht_sd=CP.HT_SD)
-        S["comps"] = {"translation_r2": v["translation_r2"], "learned": v["comp_r2"]["learned"], "raw": v_raw["comp_r2"]["raw"],
-                      "n_players": v["n_players"], "classes": v["classes"], "labels": CP.DIM_LABELS}
+        early, car = CP.nba_profiles(nba, match_nba(done, nba), done.groupby("pid")["season"].max())
+        v = CP.validate(T, early, car, ht_sd=CP.HT_SD)  # the raw-stat baseline doesn't use height either way
+        S["comps"] = {"translation_r2": v["translation_r2"], "learned": v["comp_r2"]["learned"], "raw": v["comp_r2"]["raw"],
+                      "n_players": v["n_players"], "classes": v["classes"], "labels": CP.DIM_LABELS,
+                      "plays_like": v.get("plays_like"), "league_relative": True}
     except Exception as e:  # comps validation is informative only
         print("comps validation skipped:", e)
     BT_PATH.write_text(json.dumps(_sanitize(S), indent=1))
@@ -700,7 +700,7 @@ def publish(T, write_json, season=None, n_board=400, nba=None, link=None):
     done = T[T["season"] < season]
     link = link if link is not None else match_nba(college()[lambda c: c["season"] < season], nba)
     early, car = CP.nba_profiles(nba, link, done.groupby("pid")["season"].max())
-    cp = CP.build(T, early, car, show)
+    cp = CP.build(T, early, car, show, league_now=CP.league_avg(nba).iloc[-1])
     coef = sm.coefficients()
     players = []
     for (i, r), c in zip(show.iterrows(), cp):

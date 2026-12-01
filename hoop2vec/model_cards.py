@@ -346,11 +346,17 @@ def perf_comps(c: Ctx):
         return {"kind": "none", "text": "Not validated yet."}
     tr = list(k["translation_r2"].values())
     lr, rr = sum(k["learned"].values()) / len(k["learned"]), sum(k["raw"].values()) / len(k["raw"])
-    return {"kind": "oos", "tiles": [
+    tiles = [
         {"k": "Translation R²", "v": f"{median(tr):.2f}", "h": f"Median out-of-sample R² across {len(tr)} pro rates."},
         {"k": "Comps R²", "v": f"{lr:.2f}", "h": "How well the average real pro profile of a player's five comps predicts his own."},
-        {"k": "Raw-stat comps R²", "v": f"{rr:.2f}", "h": "The same with comps picked on raw college stats."}],
-        "notes": ["Comps beat raw-stat comps." if lr > rr else "Comps don't beat raw-stat comps here."]}
+        {"k": "Raw-stat comps R²", "v": f"{rr:.2f}", "h": "The same with comps picked on raw college stats."}]
+    pl = k.get("plays_like")
+    if pl:
+        tiles.append({"k": "Plays like, top 25", "v": pct(pl["top25"], 0),
+                      "h": f"How often a held-out player's own pro career ranks in the top 25 of the {num(pl['pool'])} "
+                           "established pros matched to his projection."})
+    return {"kind": "oos", "tiles": tiles,
+            "notes": ["Comps beat raw-stat comps." if lr > rr else "Comps don't beat raw-stat comps here."]}
 
 
 def eval_comps(c: Ctx):
@@ -675,16 +681,23 @@ CARDS = [
 
     {"id": "comps", "group": "prospects", "leagues": COLLEGE, "name": {"mens": "NBA comps", "womens": "WNBA comps"},
      "purpose": "Past college players and current pros most like each prospect.",
-     "approach": ("Multi-output ridge regression translates a college season into the pro profile that followed. "
-                  "Comps are the nearest players on that projected profile, plus height."),
+     "approach": ("Multi-output ridge regression translates a college season into the pro profile that followed, every "
+                  "rate measured against its own season. College comps are the nearest past college players on that "
+                  "projected profile, plus height. \"Plays like\" finds established pros with the nearest style, with "
+                  "level left out and the projection rescaled to the spread of real careers."),
      "data": {"mens": "College players who reached the NBA (500+ minutes) since 2009.",
               "womens": "College players who reached the WNBA since 2019."},
-     "features": "Projected usage, true shooting, 3-point and free-throw rates, rebound, assist, steal, block, and turnover rates, value; height.",
+     "features": ("Projected usage, true shooting, 3-point and free-throw rates, rebound, assist, steal, block, and turnover "
+                  "rates, value; height. \"Plays like\" drops value and adds position."),
      "perf": perf_comps,
      "eval": eval_comps,
      "limits": limits_comps,
      "trained": ("run", "prospects", "refit each morning"),
-     "changes": [("new", "2026-11-25", COLLEGE, "First release.")]},
+     "changes": [("new", "2026-11-25", COLLEGE, "First release."),
+                 ("minor", "2026-12-01", COLLEGE, "College and pro rates are measured against their own season, so comps "
+                  "no longer lean toward recent classes. \"Plays like\" matches style only, among established pros, on a "
+                  "projection rescaled to the spread of real careers: comps had been the league's most ordinary, "
+                  "below-average players.")]},
 
     # ------------------------------------------------------------- style
     {"id": "style", "group": "style", "leagues": ALL, "name": "Team style",
