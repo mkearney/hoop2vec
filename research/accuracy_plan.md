@@ -496,3 +496,28 @@ Nothing here explains why this season's first month went T-Rank's way, and 1,185
 player-game snapshot (through Nov 22, 945 games) with player values rebuilt from ESPN box scores for the rest, while
 every training season used Torvik's values. If those two sources disagree on a team, the network sees inputs it wasn't
 trained on.
+
+## Women's leak check, 2026-12-01
+
+The women's blend beats DraftKings on the 811 games with a sportsbook line (0.3889 vs 0.3956), and a model that beats
+a sportsbook gets checked for leakage first. One leak was known: the women's box-score weights and the height shift
+behind every player value were each a single fit on every season at once, so a backtest season's player values had
+learned a little from that season and later ones. Both are now fit season-ahead (`espn_data.BOX_SEASON_AHEAD`): each
+season uses earlier seasons only, and 2019, training data only, uses its own. With the switch off, the rebuilt player
+values match the old ones to 1e-12.
+
+Season-ahead backtest, 2022 to 2026, from a fresh ESPN download, fix minus old code with paired 95% intervals:
+
+| Model | Dev (2022-24) | Holdout (2025-26) | All (26,762) | DraftKings games (811) |
+|---|---|---|---|---|
+| Kalman | +0.0002 [-0.0000, +0.0004] | +0.0001 | +0.0001 | +0.0000 |
+| Linear | +0.0003 [+0.0001, +0.0005] | +0.0002 | +0.0002 | +0.0000 |
+| Network | +0.0000 [-0.0003, +0.0003] | +0.0001 | +0.0001 | +0.0004 |
+| Blend | +0.0001 [-0.0001, +0.0004] | +0.0001 | +0.0001 | +0.0000 |
+
+The old code reproduced the stored backtest exactly (blend 0.4592). The leak was worth about 0.0001, so it doesn't
+explain the edge over DraftKings, which didn't move: blend minus line -0.0067 before, -0.0066 after. That edge isn't
+significant either: its 95% interval is -0.0146 to +0.0012. The Kalman rating alone, built from scores only, is also
+ahead of the line (-0.0046, interval -0.0123 to +0.0034). One season of women's sportsbook lines, mostly for bigger
+games, can't separate the model from the market. Kept, as the honest cost of a leak fix, like the prior fixes in
+Phase 0.
