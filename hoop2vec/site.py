@@ -401,6 +401,8 @@ def write():
         (d / "index.html").write_text(league_page(lg, summaries.get(lg)))
     (SITE_ROOT / ".nojekyll").touch()
     write_crawl_files(summaries, write_team_pages())
+    from . import model_cards
+    model_cards.write_all()  # docs/<league>/data/models.json: the Method page's model cards
 
 
 def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None):

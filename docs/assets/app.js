@@ -1464,151 +1464,76 @@
   }
 
   // ================================================================ METHOD
-  async function viewMethod() {
-    if (IS_PRO) return viewMethodPro();
-    if (IS_W) return viewMethodW();
-    const bt = await get("backtest.json", true);
-    let btHtml = `<p class="muted">Backtest not run yet.</p>`;
-    if (bt) {
-      const keys = bt.models.map((m) => m.key);
-      const label = Object.fromEntries(bt.models.map((m) => [m.key, m.label]));
-      const short = Object.fromEntries(bt.models.map((m) => [m.key, m.short || m.label]));
-      const bench = { market: "<i>Betting line (benchmark only)</i>", torvik: "<i>T-Rank pre-game probability (benchmark only)</i>" };
-      const table = (sub, title, withMarket) => {
-        const r = bt.subsets[sub]; if (!r) return "";
-        const ks = keys.filter((k) => r[k]).concat(withMarket ? ["market", "torvik"].filter((k) => r[k]) : []);
-        const best = Math.min(...ks.filter((k) => !bench[k]).map((k) => r[k].log_loss));
-        return `<h3 style="margin-top:18px">${title}</h3><div class="card flush tbl-wrap"><table><thead><tr><th class="l nosort">Model</th><th class="nosort">Games</th><th class="nosort">Log loss ↓</th><th class="nosort">Brier ↓</th><th class="nosort">Accuracy ↑</th><th class="nosort">RMSE ↓</th></tr></thead><tbody>
-          ${ks.map((k) => `<tr><td class="l">${bench[k] || esc(label[k])}${k === bt.final ? ` <span class="pill acc">live model</span>` : ""}</td><td class="num">${r[k].n.toLocaleString()}</td><td class="num ${r[k].log_loss === best ? "best" : ""}">${fmt(r[k].log_loss, 4)}</td><td class="num">${fmt(r[k].brier, 4)}</td><td class="num">${pct(r[k].accuracy, 1)}</td><td class="num">${isNum(r[k].rmse) ? fmt(r[k].rmse, 2) : "–"}</td></tr>`).join("")}
-          </tbody></table></div>`;
-      };
-      const ps = bt.per_season || [];
-      const psKeys = keys.filter((k) => ps.some((s) => s[k] != null));
-      btHtml = `<p>Season-ahead backtest, ${bt.seasons[0]}–${bt.seasons[1]}: for every test season, each model is trained only on earlier seasons, then predicts every game from ratings as of the day before and availability knowable before tip-off. The same games are scored for every model.</p>
-        ${table("all", "All D-I games", false)}
-        ${table("ncaa", "NCAA tournament games", false)}
-        <h3 style="margin-top:22px">Against the betting market</h3>
-        <p>Lines are a benchmark only, never a model input. ESPN stores two kinds. Real sportsbook lines (DraftKings, 2025-26) are sharp: the market beats the model by about 0.003 log loss over a season and is level with it in March. That's the honest result, since no public-data model should expect to beat a closing book. Older "consensus" lines (2015–2023) are soft, especially in November, so the model beats them. Any model that beats <i>sportsbook</i> lines by a wide margin should be checked for leakage first. That check is how the original roster leak was found.</p>
-        ${table("book_line_games", "Games with a sportsbook line (DraftKings)", true)}
-        ${table("consensus_line_games", "Games with an ESPN consensus line", true)}
-        ${bt.subsets.torvik_games ? `<h3 style="margin-top:22px">Against T-Rank</h3>
-        <p>barttorvik.com keeps T-Rank's own win probability for every game it has played since 2015. It's written before tip-off and left alone afterward: this season's stored numbers were checked against a later download and none had changed. Like the lines, it's a benchmark only, never an input. The stored numbers are rounded to whole percents, so they're scored as no closer than 0.5 percent to a sure thing.</p>
-        ${table("torvik_games", "Games with a T-Rank pre-game probability", true)}` : ""}
-        ${ps.length ? `<h3 style="margin-top:18px">NCAA tournament log loss by season</h3><div class="card flush tbl-wrap"><table><thead><tr><th class="l nosort">Season</th><th class="nosort">Games</th>${psKeys.map((k) => `<th class="nosort" title="${esc(label[k])}">${esc(short[k])}</th>`).join("")}</tr></thead><tbody>
-          ${ps.map((s) => { const m = Math.min(...psKeys.map((k) => s[k]).filter(isNum)); return `<tr><td class="l">${s.season}</td><td class="num">${s.n}</td>${psKeys.map((k) => `<td class="num ${s[k] === m ? "best" : ""}">${fmt(s[k], 3)}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>` : ""}`;
-    }
-    app.innerHTML = methodHtml(bt, btHtml);
+  // One compact card per model (docs/<league>/data/models.json, built by hoop2vec/model_cards.py at every deploy).
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
+  const SOURCES = {
+    mens: "barttorvik.com (games, box scores, and player logs since 2008), ESPN (venues, play-by-play since 2015, and betting lines as a benchmark), Covers.com and Rotowire (injuries), and basketball-reference.com (NBA careers).",
+    womens: "ESPN (games and box scores since 2019, play-by-play since 2020, and betting lines as a benchmark) and basketball-reference.com (WNBA seasons and drafts).",
+    nba: "ESPN (every NBA game since 2008 with box scores, play-by-play, lineups, standings, the injury report, and betting lines as a benchmark).",
+    wnba: "ESPN (every WNBA game since 2008 with box scores, play-by-play, lineups, standings, the injury report, and betting lines as a benchmark).",
+  };
+  const PERF_KIND = { oos: "Out-of-sample results", partial: "Partial test", insample: "In-sample only", none: "No out-of-sample test" };
+
+  function modelCard(m) {
+    const p = m.perf || {}, ev = m.eval, tr = m.trained || {};
+    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
+    const tested = ev ? `<b>${esc([ev.period, ev.n].filter(Boolean).join(" · "))}</b><br>${esc(ev.method)}${ev.run ? `, run ${day(ev.run)}` : ""}`
+      : `<span class="faint">Not separately evaluated.</span>`;
+    const st = m.stale ? `<p class="mc-stale">Run before ${m.stale.name ? `${esc(m.stale.name)} ` : ""}v${esc(m.stale.v)} (${day(m.stale.date)}).</p>` : "";
+    return `<article class="card mc" id="model-${esc(m.id)}">
+      <header class="mc-head"><h3>${esc(m.name)}</h3><span class="mc-ver" title="Methodology version (released ${day(m.released)})">v${esc(m.version)}</span></header>
+      <p class="mc-purpose">${esc(m.purpose)}</p>
+      <div class="mc-perf ${esc(p.kind || "none")}">
+        <div class="mc-kind">${PERF_KIND[p.kind] || PERF_KIND.none}</div>
+        ${(p.tiles || []).length ? `<div class="mc-tiles">${p.tiles.map((t) => `<div title="${esc(t.h || "")}"><b>${esc(t.v)}</b><span>${esc(t.k)}</span></div>`).join("")}</div>` : ""}
+        ${p.text ? `<p class="mc-note">${esc(p.text)}</p>` : ""}${(p.notes || []).map((n) => `<p class="mc-note">${esc(n)}</p>`).join("")}${st}
+      </div>
+      <dl class="mc-dl">${row("Tested", tested)}${row("Approach", esc(m.approach))}${row("Data", esc(m.data))}${row("Features", esc(m.features))}${row("Limits", esc(m.limits))}</dl>
+      <footer class="mc-foot">
+        <span>${tr.date ? `${esc(tr.label || "Last trained")}: <b>${day(tr.date)}</b>${tr.cadence ? ` · ${esc(tr.cadence)}` : ""}` : esc((tr.cadence || "").replace(/^./, (x) => x.toUpperCase()))}</span>
+        <details class="mc-log"><summary>Version history (${(m.changelog || []).length})</summary>
+          <ol>${(m.changelog || []).map((c) => `<li><b>v${esc(c.v)}</b> <span class="faint">${day(c.date)}</span> ${esc(c.note)}</li>`).join("")}</ol></details>
+      </footer>
+    </article>`;
   }
 
-  function backtestHtml(bt, lineText) {
-    if (!bt) return `<p class="muted">Backtest not run yet.</p>`;
+  function backtestTables(bt) {
+    if (!bt || !bt.models || !bt.subsets) return "";
     const keys = bt.models.map((m) => m.key);
     const label = Object.fromEntries(bt.models.map((m) => [m.key, m.label]));
-    const table = (sub, title, withMarket) => {
+    const short = Object.fromEntries(bt.models.map((m) => [m.key, m.short || m.label]));
+    const bench = { market: "<i>Betting line (benchmark)</i>", torvik: "<i>T-Rank pre-game odds (benchmark)</i>" };
+    const table = (sub, title) => {
       const r = bt.subsets[sub]; if (!r) return "";
-      const ks = keys.filter((k) => r[k]).concat(withMarket && r.market ? ["market"] : []);
-      const best = Math.min(...ks.filter((k) => k !== "market").map((k) => r[k].log_loss));
-      return `<h3 style="margin-top:18px">${title}</h3><div class="card flush tbl-wrap"><table><thead><tr><th class="l nosort">Model</th><th class="nosort">Games</th><th class="nosort">Log loss ↓</th><th class="nosort">Brier ↓</th><th class="nosort">Accuracy ↑</th><th class="nosort">RMSE ↓</th></tr></thead><tbody>
-        ${ks.map((k) => `<tr><td class="l">${k === "market" ? "<i>Betting line (benchmark only)</i>" : esc(label[k])}${k === bt.final ? ` <span class="pill acc">live model</span>` : ""}</td><td class="num">${r[k].n.toLocaleString()}</td><td class="num ${r[k].log_loss === best ? "best" : ""}">${fmt(r[k].log_loss, 4)}</td><td class="num">${fmt(r[k].brier, 4)}</td><td class="num">${pct(r[k].accuracy, 1)}</td><td class="num">${fmt(r[k].rmse, 2)}</td></tr>`).join("")}
+      const ks = keys.filter((k) => r[k]).concat(["market", "torvik"].filter((k) => r[k]));
+      const best = Math.min(...ks.filter((k) => !bench[k]).map((k) => r[k].log_loss));
+      return `<h3 class="mc-bt-h">${title}</h3><div class="tbl-wrap"><table><thead><tr><th class="l nosort">Model</th><th class="nosort">Games</th><th class="nosort">Log loss ↓</th><th class="nosort">Brier ↓</th><th class="nosort">Picked ↑</th><th class="nosort">RMSE ↓</th></tr></thead><tbody>
+        ${ks.map((k) => `<tr><td class="l">${bench[k] || esc(label[k])}${k === bt.final ? ` <span class="pill acc">live</span>` : ""}</td><td class="num">${r[k].n.toLocaleString()}</td><td class="num ${r[k].log_loss === best ? "best" : ""}">${fmt(r[k].log_loss, 4)}</td><td class="num">${fmt(r[k].brier, 4)}</td><td class="num">${pct(r[k].accuracy, 1)}</td><td class="num">${isNum(r[k].rmse) ? fmt(r[k].rmse, 2) : "–"}</td></tr>`).join("")}
         </tbody></table></div>`;
     };
-    const lineSubs = Object.keys(bt.subsets).filter((k) => k.endsWith("line_games"));
-    return `<p>Season-ahead backtest, ${bt.seasons[0]}–${bt.seasons[1]}: for every test season, each model is trained only on earlier seasons, then predicts every game from ratings as of the day before. The same games are scored for every model.</p>
-      ${table("all", IS_PRO ? "All games" : "All D-I games", false)}${table("ncaa", IS_PRO ? "Playoff games" : "NCAA tournament games", false)}
-      ${lineSubs.length ? `<h3 style="margin-top:22px">Against the betting market</h3><p>${lineText}</p>${lineSubs.map((k) => table(k, k.startsWith("book") ? "Games with a sportsbook line" : "Games with an ESPN consensus line", true)).join("")}` : ""}`;
+    const ps = IS_PRO ? [] : bt.per_season || [];
+    const psKeys = keys.filter((k) => ps.some((s) => s[k] != null));
+    const perSeason = ps.length ? `<h3 class="mc-bt-h">NCAA tournament log loss by season</h3><div class="tbl-wrap"><table><thead><tr><th class="l nosort">Season</th><th class="nosort">Games</th>${psKeys.map((k) => `<th class="nosort" title="${esc(label[k])}">${esc(short[k])}</th>`).join("")}</tr></thead><tbody>
+      ${ps.map((s) => { const m = Math.min(...psKeys.map((k) => s[k]).filter(isNum)); return `<tr><td class="l">${s.season}</td><td class="num">${s.n}</td>${psKeys.map((k) => `<td class="num ${s[k] === m ? "best" : ""}">${fmt(s[k], 3)}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>` : "";
+    return `<details class="card mc-bt"><summary>Full backtest tables: every rating and model, seasons ${bt.seasons[0]}–${bt.seasons[1]}</summary>
+      <p class="note">Season-ahead: each season predicted by models trained only on earlier seasons. The same games are scored for every model. Betting lines${bt.subsets.torvik_games ? " and T-Rank's stored odds" : ""} are benchmarks, never inputs. ESPN's older consensus lines are soft; its DraftKings lines are sharp.</p>
+      ${table("all", IS_PRO ? "All games" : "All D-I games")}${table("holdout", "The two most recent seasons")}${table("ncaa", IS_PRO ? "Playoff games" : "NCAA tournament games")}
+      ${table("torvik_games", "Games with a T-Rank pre-game probability")}${table("book_line_games", "Games with a sportsbook line (DraftKings)")}${table("consensus_line_games", "Games with an ESPN consensus line")}${perSeason}
+    </details>`;
   }
 
-  async function viewMethodPro() {
-    const bt = await get("backtest.json", true);
-    const L = LEAGUE.toUpperCase();
-    const btHtml = backtestHtml(bt, `Lines are a benchmark only, never a model input. ESPN has carried DraftKings lines for ${L} games in recent seasons. A sportsbook should beat any public-data model over a full season; the gap is the honest yardstick.`);
-    app.innerHTML = `<div class="prose">
-      <div class="page-head"><div><h1>How it works</h1><p class="sub">The ${L} site runs the same pipeline as the college sites (point-in-time ratings, player values, a blended game model, team identities), with the bracket replaced by a playoff model built for best-of-N series.</p></div>${art("mark")}</div>
-      <h2>Backtest</h2>${btHtml}
-      <h2>1 · Data (free and public)</h2>
-      <ul>
-        <li><b>ESPN</b> public API: every ${L} game since 2008 (regular season, ${L === "NBA" ? "play-in, " : ""}playoffs), with full box scores, play-by-play, venues, standings and official playoff seeds. Exhibitions and All-Star games are dropped. Pre-game lines, where ESPN has them, are a benchmark only.</li>
-        <li><b>ESPN's injury report</b> for availability, plus recent missed games and a hand-edited <code>overrides/${LEAGUE}/injuries.yaml</code>.</li>
-        <li>Player heights and years in the league come from ESPN athlete records. Every player rate (usage, TS%, rebound/assist/block/steal rates, box plus/minus) is computed here from the box scores.</li>
-      </ul>
-      <h2>2 · Ratings</h2>
-      <p>A <b>dynamic Kalman rating</b> tracks each team's offense, defense and tempo after every game. Between seasons it starts from last season's rating pulled toward a roster-based preseason prior, harder when fewer minutes return (trades and free agency move a lot of minutes in the pros), and it ignores part of each opponent's 3-point luck. <b>Adjusted efficiency</b> is a recency-weighted ridge regression re-solved before every game day. Elo is kept as a baseline. The Kalman settings were re-tuned on ${L} seasons and checked on the three most recent ones; ${L === "WNBA" ? "the re-tuned settings did better there, so they're used" : "the re-tuned settings did worse there, so the college settings stayed"}.</p>
-      <h2>3 · Players</h2>
-      <p>Player value starts from lineups. Every ${L} lineup stint since 2008 records possessions and points for and against, so impact can be measured directly: <b>RAPM</b> (regularized adjusted plus/minus) regresses each stint's opponent-adjusted offense and defense on the five players on the floor, with a ridge penalty, over rolling three-season windows. A box-score model is then fitted to RAPM, the way Basketball-Reference's BPM is built, so it credits scoring volume and efficiency, threes, playmaking and defense the way lineup data says they matter, instead of crediting a team's rebounds and blocks to whoever recorded them (the old PER bias toward centers). Each game's box line goes through that model, plus a team adjustment so the team's minute-weighted total matches its opponent-adjusted result that night. Values are shrunk toward a prior (last season, years in the league) until minutes pile up. Roster strength is Σ minutes share × value, and the injury report moves it before tip-off.</p>
-      <h2>4 · Team identity</h2>
-      <p>Play-by-play style rates (pace, shot locations, assisted shares, turnover types, rebounding, roster build) are opponent- and venue-adjusted, team strength is regressed out, and factor analysis plus a Gaussian mixture give named dimensions and soft archetypes, fitted on ${L} seasons.</p>
-      <h2>5 · The game model</h2>
-      <p>An antisymmetric <b>matchup network</b> (team embeddings, a pair head and a σ head, 5-seed ensemble) blended with a regularized <b>linear game model</b> on the Kalman margin, the AdjEM margin, home court, travel, rest and availability. Back-to-backs and travel matter a lot more here than in college. The blend weight comes from the backtest, and P(win) = Φ(margin/σ).</p>
-      <h2>6 · Power ratings</h2>
-      <p>Power is the blended model's round-robin on a neutral floor: average predicted margin per 100 possessions against every team, re-centered so 0 = an average ${L} team. Strength of schedule is the average Power of the opponents faced.</p>
-      <h2>7 · Playoffs</h2>
-      <p>College basketball ends in a bracket; the pros play long seasons into seeded best-of-N series, so the forecast plays out the rest of the regular season ${L === "NBA" ? "and the play-in " : ""}${(10000).toLocaleString()} times, applies the tiebreakers, and solves each series exactly from its home and away game probabilities. Every past playoff series was predicted before game 1 by models trained only on earlier seasons and scored against the result. Details are on the <a href="#/playoffs">Playoffs</a> page.</p>
-      <h2>Refresh</h2>
-      <p>The same GitHub Action runs <code>python -m hoop2vec daily --${LEAGUE}</code> every morning and retrains monthly. In between, a lighter job checks ESPN for finished games every 10 minutes. When there are new ones, <code>python -m hoop2vec live --${LEAGUE}</code> fetches just those games and re-publishes the ratings, forecasts, standings, and playoff odds. Past seasons come from a cache, so nothing is re-scraped. The site is static JSON.</p>
-    </div>`;
-  }
-
-  async function viewMethodW() {
-    const bt = await get("backtest.json", true);
-    const btHtml = backtestHtml(bt, "Lines are a benchmark only, never a model input. ESPN carries sportsbook lines for women's games only from 2025-26, and mostly for bigger games, so this is a small, selected sample. The model edges the line there. Women's betting markets are thinner than men's, so that's plausible. As a sanity check, a one-term model on the roster rating alone scores 0.404 log loss on those games, worse than the line (0.396), and the Kalman rating alone is level with it.");
-    app.innerHTML = `<div class="prose">
-      <div class="page-head"><div><h1>How it works</h1><p class="sub">The women's site runs the same pipeline as the men's (point-in-time ratings, player values, a blended game model, exact bracket odds, team identities and WNBA prospects), rebuilt on data that is free for the women's game.</p></div>${art("mark")}</div>
-      <h2>Backtest</h2>${btHtml}
-      <h2>1 · Data (free and public)</h2>
-      <ul>
-        <li><b>ESPN</b> public API: every D-I game since 2019 (schedules, venues and neutral sites, NCAA seeds and rounds, conferences, logos), full box scores, and <b>play-by-play</b> (four 10-minute quarters) with full shot detail since 2020. Player heights and classes come from ESPN athlete records. Pre-game lines, where ESPN has them, are used only as a benchmark.</li>
-        <li><b>basketball-reference.com</b>: WNBA seasons since 2018 and WNBA drafts since 2019 (requests spaced 6 seconds apart).</li>
-        <li>No women's Torvik feed is used, so every player rate (usage, TS%, assist/rebound/block/steal rates, box plus/minus) is computed here from ESPN box scores. There's no free injury feed either: availability comes from recent missed games plus a hand-edited <code>overrides/womens/injuries.yaml</code>.</li>
-      </ul>
-      <h2>2 · Ratings</h2>
-      <p>The same two engines as the men's site. A <b>dynamic Kalman rating</b> tracks each team's offense, defense and tempo after every game. Between seasons it starts from last season's rating pulled toward the roster-based preseason prior, harder when fewer minutes return, and it ignores part of each opponent's 3-point luck. <b>Adjusted efficiency</b> is a recency-weighted ridge regression re-solved before every game day. Elo is kept as a baseline. Possessions use the same 0.475·FTA estimate, and tempo is per 40 minutes.</p>
-      <h2>3 · Players</h2>
-      <p>Player value is a box plus/minus fitted for the women's game: each game's opponent-adjusted team offensive and defensive efficiency (vs the opponent's <i>pre-game</i> Kalman rating, so it uses only what was known before tip-off) is regressed on the team's minute-weighted per-40 box-score rates. A player's value is her share of that fit, plus the team residual, in the same points-per-100 units as the men's site. Values are shrunk toward a prior (last season, class) until minutes pile up, and roster strength is Σ minutes share × value.</p>
-      <h2>4 · Team identity</h2>
-      <p>Play-by-play style rates (transition, shot zones, assisted shares, turnover types, putbacks and more) are opponent- and venue-adjusted, strength is regressed out, and factor analysis plus a Gaussian mixture give named dimensions and soft archetypes. The women's style model is fitted on women's play-by-play (2020–21 onward, about 2,000 team-seasons). Where its dimensions match the men's (most do, closely), the men's names carry over; the archetypes were named by hand from their own profiles.</p>
-      <h2>5 · The game model</h2>
-      <p>The same blend: an antisymmetric <b>matchup network</b> (team embeddings plus a pair head and a σ head, 5-seed ensemble) and a regularized <b>linear game model</b> on the Kalman margin, the AdjEM margin, home court, travel, rest and availability. The weight is chosen by the backtest. P(win) = Φ(margin/σ).</p>
-      <h2>6 · Power ratings</h2>
-      <p>Power is the blended model's neutral-floor round-robin: average predicted margin per 100 possessions against the top-100 teams, re-centered so 0 = an average D-I team. Strength of schedule is the average Power of the opponents faced.</p>
-      <h2>7 · Bracket</h2>
-      <p>The 2027 women's tournament also has <b>76 teams</b>, with a 12-game opening round. First and second rounds are played on the campuses of the top-16 seeds, regionals are in Philadelphia and Las Vegas (two regions each), and the Final Four is in Columbus, Ohio. Before Selection Sunday the field is projected (conference champions plus best at-larges, S-curve seeding). Afterwards it's read from ESPN or <code>overrides/womens/bracket_2027.yaml</code>. Advancement odds are exact, with venue-specific travel.</p>
-      <h2>8 · WNBA prospects</h2>
-      <p>A draft model (P picked in the top 4, 12 or 24, or at all, in the three-round April draft) and a WNBA success model (P of 2.5+ Win Shares in the first three WNBA seasons, starting the summer of the draft), with college comps and "plays like" WNBA comps from a translation model. Trained on every D-I player-season since 2019 and checked against real drafts and careers. Details are on the <a href="#/prospects">Prospects</a> page.</p>
-      <h2>Refresh</h2>
-      <p>The same GitHub Action runs <code>python -m hoop2vec daily --womens</code> every morning in season and retrains monthly. In between, a lighter job checks ESPN for finished games every 10 minutes. When there are new ones, <code>python -m hoop2vec live --womens</code> fetches just those games and re-publishes the ratings, forecasts, bracket, and team and player pages (prospect boards wait for the morning run). Past seasons come from a cache, so nothing is re-scraped. The site is static JSON.</p>
-    </div>`;
-  }
-
-  function methodHtml(bt, btHtml) {
-    return `<div class="prose">
-      <div class="page-head"><div><h1>How it works</h1><p class="sub">Public data → point-in-time ratings, players and styles → a blended game model → ratings, forecasts and the bracket.</p></div>${art("mark")}</div>
-      <h2>Backtest</h2>${btHtml}
-      <h2>1 · Data (free and public)</h2>
-      <ul>
-        <li><b>barttorvik.com</b>: every D-I game since 2008 with box scores, plus player-game logs. Requests are spaced 10 seconds apart, as its robots.txt asks. If Torvik is unreachable, the current season falls back to ESPN box scores.</li>
-        <li><b>ESPN</b> public API: venues and neutral sites, NCAA seeds and rounds, logos, and full <b>play-by-play</b> since 2015. That covers possessions, shot zones and types, assists, turnover types and on-court lineups. It also gives pre-game spreads, used only as a benchmark.</li>
-        <li><b>Covers.com and Rotowire</b> injury reports, plus a hand-edited <code>overrides/injuries.yaml</code>.</li>
-      </ul>
-      <h2>2 · Ratings</h2>
-      <p>Two complementary engines, both strictly point-in-time. A <b>dynamic Kalman rating</b> tracks each team's offense, defense and tempo with an uncertainty. It updates after every game, caps blowouts, and ignores a third of each opponent's 3-point luck (threes made above or below the league rate on its attempts), which says little about the defense. Between seasons it starts from last season's rating pulled toward the same roster-based preseason prior the efficiency ratings use, and the fewer minutes return, the harder the pull. <b>Adjusted efficiency</b> is a recency-weighted ridge regression re-solved before every game day. It gives AdjO/AdjD/AdjEM/tempo and opponent-adjusted four factors, anchored by a preseason prior from the incoming roster and the last three seasons' ratings. The older seasons matter because a program's level lasts beyond any one roster. Elo is kept as a baseline.</p>
-      <h2>3 · Players and availability</h2>
-      <p>Player values blend a prior (last season, class progression, recruiting rank) with this season's minute-weighted game impact. Each game's value is measured against pre-game team ratings, so it uses only what was known at tip-off. Roster strength = Σ minutes share × value. Ratings already reflect the roster that played, so the injury adjustment is <code>Σ (availability now − usual participation) × share × (value − replacement)</code>. Live availability comes from the injury feeds, recent missed games and the overrides file.</p>
-      <h2>4 · Team identity</h2>
-      <p>About 32 play-by-play style rates (transition after steals, rebounds and makes, shot zones, pull-up and isolation proxies, assisted shares, late-clock shots, turnover types, blocks, fouls drawn, putbacks) are opponent- and venue-adjusted with empirical-Bayes shrinkage. Team strength is regressed out, then varimax factor analysis gives named offensive, defensive and personnel dimensions. A Gaussian mixture gives soft archetypes. Cards add evidence, strengths, vulnerabilities and matchup notes.</p>
-      <h2>5 · The game model</h2>
-      <p>Two models, blended on the margin scale with a weight chosen by the backtest:</p>
-      <ul><li>the <b>matchup network</b>: an antisymmetric PyTorch model. Each team's ~40 features (both ratings, four factors O/D, roster, Elo, form, availability, rest, travel) are encoded into an embedding, and a pair head scores <code>[A, B, A⊙B, context]</code> so style interactions can matter. A second head predicts game-specific σ. It's a 5-seed ensemble.</li>
-      <li>the <b>linear game model</b>: a regularized antisymmetric regression on the Kalman margin, the snapshot AdjEM margin, home court, travel (log-miles difference), rest and availability, with σ scaling with expected possessions.</li></ul>
-      <p>Margins blend as <code>w·network + (1−w)·linear</code> with mixture variance, and P(win) = Φ(margin/σ). The Matchup Lab shows the decomposition. Play-by-play style factors add only ~0.001 log loss on all games and nothing measurable in March. So identities stay descriptive, and the network's box-score style inputs carry the matchup effects.</p>
-      <h2>6 · Power ratings</h2>
-      <p>Power is the blended model's round-robin on a neutral floor: each team's average predicted margin <b>per 100 possessions against the top-100 teams</b>, re-centered so 0 = an average D-I team. It's tempo-neutral and measured against tournament-calibre opposition, not by how badly a team beats the weakest D-I teams. Re-centering shifts every team equally, so ranks, gaps between teams and forecasts don't change. Strength of schedule is the average Power of the opponents faced, so 0 is an average D-I schedule.</p>
-      <h2>7 · Bracket</h2>
-      <p>2027 uses the <b>76-team</b> format with a 12-game Opening Round. Before Selection Sunday the field is projected: conference champions (or the best team in each conference), the best at-larges, S-curve seeding, protected seeds at the nearest first-round site. Afterwards it is read from ESPN automatically, or from <code>overrides/bracket_2027.yaml</code>. Advancement odds are exact, from propagating each game's win probability (with venue-specific travel) through the tree. Picks: pool-optimal and most likely.</p>
-      <h2>8 · NBA prospects</h2>
-      <p>A draft model (P picked in the top 5/14/30/60 this June) and an NBA success model (P of 8+ Win Shares in the first four NBA seasons), trained on every D-I player-season since 2008, with NBA careers from basketball-reference.com. Both are checked against real drafts and careers they never saw. Details and backtests are on the <a href="#/prospects">Prospects</a> page.</p>
-      <h2>Refresh</h2>
-      <p>A GitHub Action runs <code>python -m hoop2vec daily</code> every morning in season and retrains monthly (<code>python -m hoop2vec all</code>). In between, a lighter job checks ESPN for finished games every 10 minutes. When there are new ones, <code>python -m hoop2vec live</code> fetches just those games and re-publishes the ratings, forecasts, bracket, and team and player pages (prospect boards wait for the morning run). Past seasons come from a cache, so nothing is re-scraped. The site is static JSON plus this page.</p>
-    </div>`;
+  async function viewMethod() {
+    const [mc, bt] = await Promise.all([get("models.json", true), get("backtest.json", true)]);
+    const groups = mc && mc.models ? mc.groups.map((g, i) => `<section class="mc-group"><h2>${esc(g)}</h2>
+        <div class="mc-grid">${mc.models.filter((m) => m.group === g).map(modelCard).join("")}</div>${i === 0 ? backtestTables(bt) : ""}</section>`).join("")
+      : `<div class="card"><p class="muted">The model cards for this league haven't been published yet.</p></div>`;
+    app.innerHTML = `<div class="page-head"><div><h1>Method</h1><p class="sub">Every model behind this site, one card each: what it does, how it was tested, and how it did on games it never saw.</p></div>${art("mark")}</div>
+      ${mc ? `<p class="mc-intro">${esc(mc.versioning)}</p>${mc.testing ? `<p class="mc-intro">${esc(mc.testing)}</p>` : ""}` : ""}
+      ${groups}
+      <section class="mc-group mc-about"><h2>Data and updates</h2>
+        <p>All free and public: ${esc(SOURCES[LEAGUE] || "")} Every forecast uses only what was known before tip-off.</p>
+        <p>Ratings and forecasts update within minutes of each final. A full rebuild runs every morning, and the game models retrain and rerun their backtests on the first of each month. The code is <a href="https://github.com/mkearney/hoop2vec">open source</a>.</p></section>`;
   }
 
   route();

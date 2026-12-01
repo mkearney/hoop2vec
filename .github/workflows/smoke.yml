@@ -8,8 +8,8 @@ name: smoke
 on:
   push:
     branches: [main]
-    paths: ["docs/assets/**", "hoop2vec/site.py", "hoop2vec/share.py", "hoop2vec/brand.py", "scripts/**",
-            "tests/smoke/**", ".github/workflows/smoke.yml"]
+    paths: ["docs/assets/**", "hoop2vec/site.py", "hoop2vec/model_cards.py", "hoop2vec/share.py", "hoop2vec/brand.py",
+            "scripts/**", "tests/smoke/**", ".github/workflows/smoke.yml"]
   pull_request:
   workflow_run:
     workflows: [daily-refresh]

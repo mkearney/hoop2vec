@@ -153,4 +153,6 @@ def build(games, kpre, pb, d) -> dict:
         tops[end] = R
     coef = fit_box(windows)
     COEF_PATH.write_text(json.dumps(coef, indent=1))
+    from .model_cards import stamp
+    stamp("rapm")
     return coef, tops

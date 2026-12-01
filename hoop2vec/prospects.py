@@ -670,6 +670,8 @@ def run_backtest(T) -> dict:
     except Exception as e:  # comps validation is informative only
         print("comps validation skipped:", e)
     BT_PATH.write_text(json.dumps(_sanitize(S), indent=1))
+    from .model_cards import stamp
+    stamp("prospects_backtest")
     return S
 
 

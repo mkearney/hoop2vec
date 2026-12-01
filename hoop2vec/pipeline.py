@@ -16,6 +16,7 @@ import pandas as pd
 from . import bracket as BR
 from . import features as F
 from . import games as D
+from . import model_cards as MC
 from . import players as PL
 from . import predict as PR
 from .config import (ARTIFACTS, FIRST_SEASON, FIRST_TRAIN_SEASON, POSS_RANGE, PROC, SITE_DATA, current_season,
@@ -154,6 +155,7 @@ def stage_train(feat, n_models=TR.N_MODELS):
     LINEAR_PATH.write_text(json.dumps(lin.to_json()))
     with open(ARTIFACTS / "linear.pkl", "wb") as fh:
         pickle.dump(lin, fh)
+    MC.stamp("game_models")  # the Method page's "last trained" date
     return models, norm, smeans, lin
 
 
@@ -184,11 +186,13 @@ def stage_backtest(feat, seasons=None, n_models=3):
     res = BT.summarize(P, names, ref="linear")
     BT.save(res, P, "backtest")
     publish_backtest(res, P, names)
+    MC.stamp("game_backtest")
     from .config import PRO_LEAGUE
     if PRO_LEAGUE:  # every past playoff series, predicted before game 1 by the season-ahead models
         from . import playoffs as PO
         sb = PO.backtest_series(P, games, names)  # P already holds the honest blend column
         PO.BT_PATH.write_text(json.dumps(sb, indent=1))
+        MC.stamp("playoffs_backtest")
         log(f"  series backtest: {sb.get('n', 0)} series")
     log(f"  blend weight on the network: {w_best}")
     return res
@@ -398,6 +402,8 @@ def stage_prospects(refresh=False, backtest=False):
             log("  prospect backtest (forward-chained by draft year)")
             PRO.run_backtest(T)
         out = PRO.publish(T, write_json, nba=nba, link=link)
+        if out:
+            MC.stamp("prospects")  # publish refits the draft, success, and comps models
         log(f"  {len(out['players']) if out else 0} prospects on the board")
     except Exception as e:  # never block the rest of the site
         log(f"  prospects skipped: {e!r}")

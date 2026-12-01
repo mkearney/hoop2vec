@@ -23,7 +23,8 @@ index.
 * **Bracket / Playoffs:** exact NCAA advancement odds with pool picks, or simulated NBA and WNBA seasons, play-ins,
   and series.
 * **Prospects:** draft and pro-success odds for college players, with college and pro comps.
-* **Styles and Method:** what each team's style dimensions mean, how every model works, and the backtests.
+* **Styles and Method:** what each team's style dimensions mean, and a model card for every model: its version,
+  how it was tested, and how it did on games it never saw.
 
 ## How it compares
 
@@ -376,6 +377,24 @@ Completed seasons are reused exactly, not approximated: the slow per-season step
 features) are stored with a hash of their inputs (`hoop2vec/memo.py`, and the input keys in `snapshots.parquet`'s
 metadata), so a change to any input recomputes that season. Full daily runs get faster too.
 
+## Model cards and versions
+
+The Method page has one card per model: 14 on each college site and 12 on each pro site. A card shows the model's version, what it's for, its out-of-sample
+results with the test period and sample size, how it works, and its main limitation. The text and change logs live in
+`hoop2vec/model_cards.py`. The numbers don't: they're read from the stored backtests in `artifacts/<league>/` every time
+the site is built (`python -m hoop2vec site` writes `docs/<league>/data/models.json`). A model with no out-of-sample test
+says so.
+
+Versions are MAJOR.MINOR.PATCH and come from each card's change log. Major is a new method or architecture, minor is
+a real improvement to features, training, or modeling, and patch is a bug fix. Retraining on new data doesn't change a
+version. The last training run is shown separately, from `artifacts/<league>/runs.json`, which the training and
+backtest steps update. If a model, or anything it's built on, changes after its backtest, the card says the results
+predate that version until the monthly retrain reruns them.
+
+To change a model, add a line to its change log (bump, date, leagues, and what changed) and fix the card's text if the
+method changed. `tests/test_model_cards.py` checks that every card is complete and that its numbers match the
+backtests.
+
 ## Layout
 
 ```
@@ -395,13 +414,15 @@ hoop2vec/            python package
   style/             play-by-play features, EB adjustment, roster, factor model, identity cards, fit.py
   prospects.py       draft + pro success models;  comps.py: college and pro comparisons
   site.py            page shells: league chooser + one page per league
+  model_cards.py     the Method page's model cards: text, change logs and versions, numbers from artifacts/
   predict.py         live team state, blended predictor, Power ratings, upcoming games
   bracket.py         projected/actual bracket, exact probabilities, picks
   pipeline.py        end-to-end + site JSON
   live.py            live updates as games finish: scoreboard check, live refresh, overlay for the Pages deploy
   memo.py            completed seasons' slow steps reused across runs (keyed by a hash of their inputs)
 history/<league>/    compact committed copy of completed seasons (games, players, venues, lines, pro careers)
-artifacts/<league>/  trained models, blend weight, crosswalk, team metadata, style model, backtests
+artifacts/<league>/  trained models, blend weight, crosswalk, team metadata, style model, backtests, runs.json (last
+                     training and backtest dates)
 overrides/<league>/  hand-edited injuries and bracket
 docs/                static site: index.html (choose a league), assets/ (shared app), mens/ womens/ nba/ wnba/
 scripts/site_data.sh publish and fetch the site data (site-data branch)

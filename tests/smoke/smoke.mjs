@@ -83,6 +83,10 @@ for (const lg of leagues) {
         const rows = await page.locator("#app table tbody tr").count();
         if (rows < Math.min(5, ratings.teams.length)) throw new Error(`ratings table has ${rows} rows`);
       }
+      if (v === "method") {
+        const cards = await page.locator("#app .mc").count();
+        if (cards < 5) throw new Error(`method page has ${cards} model cards`);
+      }
     });
   }
   if (team) {

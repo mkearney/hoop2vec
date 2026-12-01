@@ -1,0 +1,787 @@
+"""Model cards: one compact card per model the site uses, shown on each league's Method page.
+
+Every card has a semantic version, MAJOR.MINOR.PATCH, worked out from its change log below:
+
+* MAJOR: a new methodology, architecture, or redesign.
+* MINOR: a meaningful improvement to the features, training, or modeling.
+* PATCH: a bug fix or a small implementation correction.
+
+Retraining on new data never changes a version. The last training run is shown on its own: from
+artifacts/<league>/runs.json, which stamp() updates whenever a model is trained or backtested, or, for models refit
+on every update (ratings, player values), from the published data's own update time.
+
+Performance numbers are read from the stored backtests when the cards are built, never typed in here. A card whose
+model has no out-of-sample test says so, and in-sample numbers are labeled as such. When a model (or one of its
+inputs) changed after its backtest ran, the card says the results predate that version.
+
+``python -m hoop2vec site`` writes docs/<league>/data/models.json for every league (site.write). Standard library
+only: the Pages deploy runs it without numpy or pandas.
+
+To change a model: add a line to its change log (bump, date, leagues, what changed) and update the card's text if the
+method changed. The version follows from the log.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+from statistics import median
+
+ROOT = Path(__file__).resolve().parents[1]
+LEAGUES = ("mens", "womens", "nba", "wnba")
+COLLEGE = ("mens", "womens")
+PRO = ("nba", "wnba")
+ALL = LEAGUES
+RUNS = "runs.json"
+
+VERSIONING = ("Versions are MAJOR.MINOR.PATCH. Major: a new method or architecture. Minor: a meaningful feature, "
+              "training, or modeling improvement. Patch: a bug fix. Retraining on new data doesn't change a version; "
+              "each card shows its last training run separately.")
+TESTING = ("Out-of-sample means scored on games the model never saw. A season-ahead backtest predicts each season with "
+           "models trained only on earlier seasons, from data available the day before; forward-chained tests do the "
+           "same one draft or class at a time. When a model changes after its backtest, its card says so until the "
+           "next monthly rerun.")
+
+GROUPS = {"game": "Game forecasts", "ratings": "Team ratings", "players": "Players",
+          "post": {"college": "NCAA tournament", "pro": "Playoffs"}, "prospects": "Prospects", "style": "Team style"}
+
+
+# ------------------------------------------------------------------------ helpers
+def by(lg: str, v):
+    """Text that differs by league: a dict keyed by league, "college", "pro", or "*" (anything else is as is)."""
+    if not isinstance(v, dict):
+        return v
+    for k in (lg, "college" if lg in COLLEGE else "pro", "*"):
+        if k in v:
+            return v[k]
+    return None
+
+
+def f4(x):
+    return f"{x:.4f}"
+
+
+def pct(x, d=1):
+    return f"{100 * x:.{d}f}%"
+
+
+def num(x):
+    return f"{int(round(x)):,}"
+
+
+def sgn(x, d=4):
+    return f"{x:+.{d}f}".replace("-", "−")
+
+
+def span(a, b):
+    return f"{a}–{b}" if a != b else f"{a}"
+
+
+def stamp(*keys: str, when: dt.date | None = None):
+    """Record today's date as the last run of ``keys`` (e.g. "game_models") in artifacts/<league>/runs.json.
+    Called by the training and backtest steps; the daily and retrain workflows commit artifacts/<league>/."""
+    from .config import ARTIFACTS, today
+    f = ARTIFACTS / RUNS
+    d = json.loads(f.read_text()) if f.exists() else {}
+    for k in keys:
+        d[k] = str(when or today())
+    f.write_text(json.dumps(dict(sorted(d.items())), indent=1) + "\n")
+
+
+class Ctx:
+    """Everything a league's cards read: artifacts/<league>/ and the published docs/<league>/data/."""
+
+    def __init__(self, lg: str, root: Path = ROOT):
+        self.lg = lg
+        self.art = root / "artifacts" / lg
+        self.data = root / "docs" / lg / "data"
+        self._cache = {}
+
+    def _load(self, p: Path):
+        if p not in self._cache:
+            try:
+                self._cache[p] = json.loads(p.read_text())
+            except (OSError, ValueError):
+                self._cache[p] = None
+        return self._cache[p]
+
+    def A(self, name):
+        return self._load(self.art / name)
+
+    def D(self, name):
+        return self._load(self.data / name)
+
+    def run(self, key):
+        return (self.A(RUNS) or {}).get(key)
+
+    def updated(self):
+        u = (self.D("meta.json") or {}).get("updated")
+        return u[:10] if u else None
+
+    def bt(self, sub="all"):
+        """Game backtest subset: {model: metrics} (artifacts/<league>/backtest.json)."""
+        return (self.A("backtest.json") or {}).get(sub) or {}
+
+
+def tiles(m: dict, rmse=True) -> list[dict]:
+    out = [{"k": "Log loss", "v": f4(m["log_loss"]), "h": "Lower is better. A coin flip scores 0.6931."},
+           {"k": "Picked right", "v": pct(m["accuracy"]), "h": "Share of games where the favorite won."},
+           {"k": "Brier", "v": f4(m["brier"]), "h": "Mean squared error of the win probability. Lower is better."}]
+    if rmse and m.get("rmse") is not None:
+        out.append({"k": "Margin RMSE", "v": f"{m['rmse']:.1f}", "h": "Root mean squared error of the predicted margin, in points."})
+    return out
+
+
+def game_eval(c: Ctx, key: str, what: str) -> dict | None:
+    allm = c.bt("all").get(key)
+    if not allm:
+        return None
+    seasons = (c.D("backtest.json") or {}).get("seasons")  # the published copy of the same backtest
+    return {"method": what, "period": f"seasons {span(*seasons)}" if seasons else None,
+            "n": f"{num(allm['n'])} games", "run": c.run("game_backtest")}
+
+
+SEASON_AHEAD = "Season-ahead backtest"
+
+
+# ------------------------------------------------------------------------ performance per card
+def perf_blend(c: Ctx):
+    m = c.bt("all").get("blend")
+    if not m:
+        return None
+    notes = []
+    tv = c.bt("torvik_games")
+    if tv.get("torvik") and tv.get("blend"):
+        notes.append(f"T-Rank's stored pre-game odds: {f4(tv['torvik']['log_loss'])} log loss on the same "
+                     f"{num(tv['blend']['n'])} games (this model {f4(tv['blend']['log_loss'])}).")
+    bk = c.bt("book_line_games")
+    if bk.get("market") and bk.get("blend"):
+        notes.append(f"DraftKings lines: {f4(bk['market']['log_loss'])} on {num(bk['blend']['n'])} games "
+                     f"(this model {f4(bk['blend']['log_loss'])}).")
+    acc = (c.D("meta.json") or {}).get("season_accuracy") or {}
+    if acc.get("n"):
+        season = (c.D("meta.json") or {}).get("season")
+        notes.append(f"Live, {season_label(c.lg, season)}: {num(acc['n'])} games, {pct(acc['accuracy'])} right, "
+                     f"log loss {f4(acc['log_loss'])}.")
+    return {"kind": "oos", "tiles": tiles(m), "notes": notes}
+
+
+def season_label(lg, s):
+    if s is None:
+        return "this season"
+    return str(s) if lg == "wnba" else f"{s - 1}–{str(s)[2:]}"
+
+
+def limits_blend(c: Ctx):
+    bk = c.bt("book_line_games")
+    if bk.get("market") and bk.get("blend"):
+        gap = bk["blend"]["log_loss"] - bk["market"]["log_loss"]
+        if gap > 0:
+            return f"Sportsbook lines still beat it, by {gap:.4f} log loss on DraftKings games."
+        return (f"It edges the DraftKings lines it has been checked against, but on only {num(bk['blend']['n'])} "
+                "games, mostly bigger ones.")
+    return "Sees only public data: no late injury news, lineups, or market moves."
+
+
+def perf_backtest(key):
+    def f(c: Ctx):
+        m = c.bt("all").get(key)
+        if not m:
+            return None
+        notes = []
+        v = m.get("vs_ref")
+        if v and key != "linear":
+            notes.append(f"vs the linear model, same games: {sgn(v['delta'])} log loss "
+                         f"(95% CI {sgn(v['lo'])} to {sgn(v['hi'])}).")
+        return {"kind": "oos", "tiles": tiles(m), "notes": notes}
+    return f
+
+
+def limits_net(c: Ctx):
+    v = (c.bt("all").get("net") or {}).get("vs_ref")
+    if v and v["delta"] > -0.005:
+        return "Hard to interpret, for a small edge over the much simpler linear model."
+    return "Hard to interpret: the Matchup Lab shows a forecast's parts, not its reasons."
+
+
+def perf_none(text):
+    return lambda c: {"kind": "none", "text": text}
+
+
+def perf_player_pro(c: Ctx):
+    b = c.A("box_rapm.json")
+    if not b:
+        return {"kind": "none", "text": "No out-of-sample test of player values."}
+    return {"kind": "insample", "tiles": [
+        {"k": "R² offense", "v": f"{b['r2_o']:.2f}", "h": "How much of offensive RAPM the box model explains, on its own training data."},
+        {"k": "R² defense", "v": f"{b['r2_d']:.2f}", "h": "How much of defensive RAPM the box model explains, on its own training data."},
+        {"k": "Player windows", "v": num(b["n"]), "h": "Player three-season windows with 500+ possessions."}],
+        "text": "In-sample fit of the box model to lineup RAPM. Player values have no out-of-sample test."}
+
+
+AFTER_MISSES = {"mens": (0.52, 0.35, 0.05), "womens": (0.53, 0.37, 0.04), "nba": (0.55, 0.36, 0.12),
+                "wnba": (0.49, 0.34, 0.12)}  # players.AVAIL_AFTER_MISSES: after 1, 2, and the longest absences
+
+
+def perf_avail(c: Ctx):
+    a1, a2, a3 = AFTER_MISSES[c.lg]
+    last = "6+" if c.lg in COLLEGE else "3+"
+    return {"kind": "insample", "tiles": [
+        {"k": "Plays after 1 miss", "v": pct(a1, 0), "h": "Measured share of regulars who played after missing one game."},
+        {"k": "After 2 misses", "v": pct(a2, 0), "h": "Measured share after two missed games in a row."},
+        {"k": f"After {last} misses", "v": pct(a3, 0), "h": "Measured share after the longest absences."}],
+        "text": "Measured frequencies from past seasons (in-sample). The availability estimates have no out-of-sample test."}
+
+
+def perf_bracket(c: Ctx):
+    m = c.bt("ncaa").get("blend")
+    if not m:
+        return {"kind": "none", "text": "Not backtested."}
+    return {"kind": "partial", "tiles": tiles(m, rmse=False),
+            "text": "Game forecasts on past NCAA tournament games (season-ahead). The advancement odds and the field "
+                    "projection themselves have not been backtested."}
+
+
+def eval_bracket(c: Ctx):
+    m = c.bt("ncaa").get("blend")
+    s = c.D("backtest.json") or {}
+    if not m:
+        return None
+    return {"method": "Season-ahead backtest, tournament games only",
+            "period": f"tournaments {span(*s['seasons'])}" if s.get("seasons") else None,
+            "n": f"{num(m['n'])} games", "run": c.run("game_backtest")}
+
+
+def perf_playoffs(c: Ctx):
+    b = c.A("playoffs_backtest.json")
+    if not b or "blend" not in b.get("models", {}):
+        return {"kind": "none", "text": "Not backtested yet."}
+    m, h = b["models"]["blend"], b["models"].get("home_court")
+    notes = []
+    if h:
+        notes.append(f"Picking the home-court team every time: log loss {f4(h['log_loss'])}, {pct(h['accuracy'])} right.")
+    return {"kind": "oos", "tiles": [
+        {"k": "Log loss", "v": f4(m["log_loss"]), "h": "Per series. Lower is better."},
+        {"k": "Picked right", "v": pct(m["accuracy"]), "h": "Share of series the favorite won."},
+        {"k": "Brier", "v": f4(m["brier"]), "h": "Lower is better."}], "notes": notes,
+        "text": "Series odds before game 1. The regular-season simulation and seeding are not backtested."}
+
+
+def eval_playoffs(c: Ctx):
+    b = c.A("playoffs_backtest.json")
+    if not b or not b.get("n"):
+        return None
+    return {"method": "Every past series predicted before game 1 by season-ahead models",
+            "period": f"seasons {span(*b['seasons'])}", "n": f"{num(b['n'])} series", "run": c.run("playoffs_backtest")}
+
+
+def _pb(c: Ctx):
+    return c.A("prospects_backtest.json") or {}
+
+
+def perf_draft(c: Ctx):
+    d = _pb(c).get("draft")
+    if not d:
+        return {"kind": "none", "text": "Not backtested yet."}
+    m, b = d["model"], d["baseline"]
+    return {"kind": "oos", "tiles": [
+        {"k": "AUC, drafted", "v": f"{m['auc_drafted']:.3f}", "h": "Ranks drafted above undrafted players. 1 is perfect, 0.5 is chance."},
+        {"k": "Pick order (ρ)", "v": f"{m['spearman_pick']:.2f}", "h": "Spearman correlation of board rank with actual pick, among drafted players."},
+        {"k": "Board top 30 drafted", "v": f"{m['top30_hits']:.1f}", "h": "Players from the model's top 30 who were drafted, per draft."}],
+        "notes": [f"Baseline logistic model on {'recruiting, BPM, and age' if c.lg == 'mens' else 'class, BPM, and height'}: "
+                  f"AUC {b['auc_drafted']:.3f}, pick order {b['spearman_pick']:.2f}, {b['top30_hits']:.1f} of its top 30 drafted."]}
+
+
+def eval_draft(c: Ctx):
+    d = _pb(c).get("draft")
+    if not d:
+        return None
+    return {"method": "Forward-chained by draft",
+            "period": f"drafts {span(*d['years'])}", "n": f"{num(d['n_rows'])} player-seasons, {num(d['n_drafted'])} drafted",
+            "run": c.run("prospects_backtest")}
+
+
+def perf_success(c: Ctx):
+    s = _pb(c).get("success")
+    if not s:
+        return {"kind": "none", "text": "Not backtested yet."}
+    m, b, ds = s["model"], s["baseline"], s.get("draft_slot") or {}
+    notes = [f"Baseline logistic model: AUC {b['auc_all']:.3f} overall, {b['auc_drafted']:.3f} among drafted players."]
+    if ds.get("auc_drafted"):
+        notes.append(f"Actual draft slot alone, among drafted players: AUC {ds['auc_drafted']:.3f}.")
+    return {"kind": "oos", "tiles": [
+        {"k": "AUC, all players", "v": f"{m['auc_all']:.3f}", "h": "Ranks future successes above everyone else. 1 is perfect."},
+        {"k": "AUC, drafted", "v": f"{m['auc_drafted']:.3f}", "h": "The same, among drafted players only: the hard part."},
+        {"k": "Successes", "v": num(s["n_success"]), "h": "Players in the test classes who met the bar."}], "notes": notes}
+
+
+def eval_success(c: Ctx):
+    s = _pb(c).get("success")
+    if not s:
+        return None
+    return {"method": "Forward-chained by class",
+            "period": f"classes {span(*s['years'])}", "n": f"{num(s['n'])} players, {num(s['n_success'])} successes",
+            "run": c.run("prospects_backtest")}
+
+
+def limits_success(c: Ctx):
+    s = _pb(c).get("success") or {}
+    m, ds = s.get("model", {}), s.get("draft_slot", {})
+    lim = []
+    if ds.get("auc_drafted") and m.get("auc_drafted") and ds["auc_drafted"] > m["auc_drafted"]:
+        lim.append(f"Among drafted players, the real draft slot ranks them better (AUC {ds['auc_drafted']:.3f} vs "
+                   f"{m['auc_drafted']:.3f}).")
+    if s.get("n_success", 99) < 40:
+        lim.append(f"Only {s['n_success']} successes to learn from.")
+    return " ".join(lim) or "Stats only: no workouts, measurements, or scouting."
+
+
+def _comps(c: Ctx):
+    return _pb(c).get("comps")
+
+
+def perf_comps(c: Ctx):
+    k = _comps(c)
+    if not k:
+        return {"kind": "none", "text": "Not validated yet."}
+    tr = list(k["translation_r2"].values())
+    lr, rr = sum(k["learned"].values()) / len(k["learned"]), sum(k["raw"].values()) / len(k["raw"])
+    return {"kind": "oos", "tiles": [
+        {"k": "Translation R²", "v": f"{median(tr):.2f}", "h": f"Median out-of-sample R² across {len(tr)} pro rates."},
+        {"k": "Comps R²", "v": f"{lr:.2f}", "h": "How well the average real pro profile of a player's five comps predicts his own."},
+        {"k": "Raw-stat comps R²", "v": f"{rr:.2f}", "h": "The same with comps picked on raw college stats."}],
+        "notes": ["Comps beat raw-stat comps." if lr > rr else "Comps don't beat raw-stat comps here."]}
+
+
+def eval_comps(c: Ctx):
+    k = _comps(c)
+    if not k:
+        return None
+    return {"method": "Held-out classes; comps drawn from earlier classes only",
+            "period": f"classes {span(*k['classes'])}", "n": f"{num(k['n_players'])} pro players",
+            "run": c.run("prospects_backtest")}
+
+
+def limits_comps(c: Ctx):
+    k = _comps(c)
+    if not k:
+        return "Comps describe a role more than a level."
+    tr = k["translation_r2"]
+    lo = sorted(tr, key=tr.get)[:2]
+    names = " and ".join(k["labels"].get(x, x).lower() for x in lo)
+    return f"Weakest on {names} (R² {tr[lo[0]]:.2f}, {tr[lo[1]]:.2f}): comps say more about role than quality."
+
+
+def perf_style(c: Ctx):
+    p = c.A("style/persistence.json") or {}
+    o = [v[0] for v in p.values() if v[0] > 0]
+    d = [v[1] for v in p.values() if v[1] > 0]
+    out = {"kind": "none", "text": "Descriptive, not predictive: no out-of-sample test, and not an input to the game model."}
+    if o and d:
+        out["tiles"] = [{"k": "Persistence, offense", "v": f"{median(o):.2f}", "h": "Median year-to-year slope of a team's style rates (in-sample)."},
+                        {"k": "Persistence, defense", "v": f"{median(d):.2f}", "h": "The same for defense."}]
+        out["kind"] = "insample"
+        out["text"] += " Persistence: how much of a team's style carries into the next season."
+    return out
+
+
+# ------------------------------------------------------------------------ dynamic text
+def w_net(c: Ctx):
+    b = c.A("blend.json") or {}
+    return f"{round(100 * b['w_net'])}%" if "w_net" in b else "a backtest-chosen share"
+
+
+def kal(c: Ctx, k, default):
+    return (c.A("rating_params.json") or {}).get(k, default)
+
+
+def elo(c: Ctx):
+    p = {"k": 28.0, "hca": 75.0, "carry": 0.72, **(c.A("elo_params.json") or {})}  # ratings/elo.py defaults
+    return p
+
+
+def style_data(c: Ctx):
+    s = c.A("style/style_model.json") or {}
+    ts = s.get("train_seasons") or []
+    src = "ESPN play-by-play"
+    return f"{src}, team-seasons {span(ts[0], ts[-1])}." if ts else f"{src}."
+
+
+def style_feats(c: Ctx):
+    s = c.A("style/style_model.json") or {}
+    b = s.get("blocks") or {}
+    no, nd = len((b.get("offense") or {}).get("cols", [])), len((b.get("defense") or {}).get("cols", []))
+    base = "Transition, shot zones, assisted shares, late-clock shots, turnover types, blocks, fouls drawn, putbacks"
+    return f"{base} ({no} offensive and {nd} defensive rates), plus roster build." if no else base + "."
+
+
+# ------------------------------------------------------------------------ the cards
+D1 = {"college": "D-I", "nba": "NBA", "wnba": "WNBA"}
+GAMES_SINCE = {"mens": "Every D-I game from 2008–09 on", "womens": "Every D-I game from 2019–20 on",
+               "nba": "Every NBA game from 2008–09 on", "wnba": "Every WNBA game from 2009 on"}
+RATINGS_SINCE = {"mens": "Every D-I game since 2007–08", "womens": "Every D-I game since 2018–19",
+                 "nba": "Every NBA game since 2007–08", "wnba": "Every WNBA game since 2008"}
+SCORES_SRC = {"mens": " (barttorvik.com, ESPN for the newest games)", "*": " (ESPN)"}
+
+CARDS = [
+    # ------------------------------------------------------------- game forecasts
+    {"id": "blend", "group": "game", "leagues": ALL, "name": "Game forecast",
+     "purpose": "The live forecast: every game's predicted margin and win probability, and the Power ratings.",
+     "approach": lambda c: (f"Weighted average of the network and linear margins ({w_net(c)} network, chosen by "
+                            "backtest). Win probability = Φ(margin ÷ σ)."),
+     "data": "Both models' season-ahead forecasts, to pick the weight.",
+     "features": "The network's and the linear model's margins and spreads.",
+     "perf": perf_blend,
+     "eval": lambda c: game_eval(c, "blend", SEASON_AHEAD + "; each season's weight picked on earlier seasons"),
+     "limits": limits_blend,
+     "inputs": ["network", "linear"],
+     "trained": ("run", "game_backtest", "weight re-picked at each monthly backtest"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+
+    {"id": "network", "group": "game", "leagues": ALL, "name": "Matchup network",
+     "purpose": "Predicts a game's margin and its uncertainty from both teams' full profiles.",
+     "approach": "Antisymmetric neural network (PyTorch): team embeddings, a matchup head, and a σ head. 5-seed ensemble.",
+     "data": lambda c: f"{GAMES_SINCE[c.lg]}. The live model sees completed seasons only.",
+     "features": ("42 per team: both ratings, four factors, roster strength, availability, height, experience, Elo, "
+                  "form, rest, travel. Plus site and game type."),
+     "perf": perf_backtest("net"),
+     "eval": lambda c: game_eval(c, "net", SEASON_AHEAD + " (3 seeds per season; the live model uses 5)"),
+     "limits": limits_net,
+     "inputs": ["kalman", "efficiency", "elo", "player_value", "availability", "team_prior"],
+     "trained": ("run", "game_models", "retrained monthly"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("minor", "2026-11-28", ALL, "Trains on the pre-game availability estimate it's run on, and centers "
+                  "each game with league averages known that day.")]},
+
+    {"id": "linear", "group": "game", "leagues": ALL, "name": "Linear game model",
+     "purpose": "Predicts the margin from a few rating gaps and the game's setting. The network's steadier partner.",
+     "approach": "Regularized antisymmetric linear regression. Margin ~ Normal(μ, σ), with σ growing with expected possessions.",
+     "data": lambda c: f"{GAMES_SINCE[c.lg]}. The live model sees completed seasons only.",
+     "features": "Kalman margin, efficiency margin (tempo-scaled), home court, travel distance, rest days, availability.",
+     "perf": perf_backtest("linear"),
+     "eval": lambda c: game_eval(c, "linear", SEASON_AHEAD),
+     "limits": "Effects add in straight lines, so it can't see style matchups.",
+     "inputs": ["kalman", "efficiency", "availability", "team_prior"],
+     "trained": ("run", "game_models", "retrained monthly"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("minor", "2026-11-28", ALL, "Trains on the pre-game availability estimate it's run on.")]},
+
+    # ------------------------------------------------------------- team ratings
+    {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",
+     "purpose": "Tracks each team's offense, defense, and tempo after every game, with an uncertainty.",
+     "approach": lambda c: ("Kalman filter on points per 100 possessions. Blowouts are capped, each season starts from "
+                            "last season pulled toward the preseason prior, and it ignores "
+                            f"{round(100 * kal(c, 'luck3_d', 0))}% of opponents' 3-point luck."),
+     "data": lambda c: f"{RATINGS_SINCE[c.lg]}: scores, possessions, and sites{by(c.lg, SCORES_SRC)}.",
+     "features": "Points, possessions, home or neutral site, returning minutes, preseason prior.",
+     "perf": perf_backtest("kalman"),
+     "eval": lambda c: game_eval(c, "kalman", SEASON_AHEAD + " of the rating alone"),
+     "limits": {"nba": "Runs on default settings: tuning for the NBA overfit and lost on held-out seasons.",
+                "*": "Its settings were tuned on most backtest seasons (checked on the last three), so its score is "
+                     "a little optimistic."},
+     "inputs": ["team_prior"],
+     "trained": ("data", "refit with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("minor", "2026-11-28", ALL, "Seasons start from the roster-based prior instead of the league average, "
+                  "part of opponents' 3-point luck is ignored, and settings were re-tuned per league."),
+                 ("minor", "2026-12-01", ("mens",), "Re-tuned for the new three-season preseason prior.")]},
+
+    {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
+     "purpose": "Opponent-adjusted offense, defense, tempo, and four factors, re-solved before every game day.",
+     "approach": lambda c: ("Recency-weighted ridge regression: 45-day half-life, with old games kept at "
+                            f"{by(c.lg, {'college': '70%', 'pro': '40%'})} weight. The preseason prior counts as 5 games."),
+     "data": lambda c: f"{RATINGS_SINCE[c.lg]} with team box scores{by(c.lg, SCORES_SRC)}.",
+     "features": ("Points per possession, tempo, eFG%, turnover, offensive rebound, and free-throw rates, 3-point rate "
+                  "and %, 2P%, block, steal, and assist rates."),
+     "perf": perf_backtest("efficiency"),
+     "eval": lambda c: game_eval(c, "efficiency", SEASON_AHEAD + " of the rating alone"),
+     "limits": "Early in a season it mostly reflects the preseason prior.",
+     "inputs": ["team_prior"],
+     "trained": ("data", "refit with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("minor", "2026-11-28", COLLEGE, "Old games keep 70% weight (was 40%).")]},
+
+    {"id": "elo", "group": "ratings", "leagues": ALL, "name": "Elo",
+     "purpose": "A simple, transparent baseline rating, and one input to the network.",
+     "approach": lambda c: (f"Margin-of-victory Elo: K {elo(c)['k']:g}, "
+                            + (f"home edge {elo(c)['hca']:g} Elo points, " if elo(c)["hca"] else "no home edge, ")
+                            + f"{round(100 * elo(c)['carry'])}% of a rating carried into the next season."),
+     "data": lambda c: f"{RATINGS_SINCE[c.lg]}: winners, margins, and sites.",
+     "features": "Winner, margin, site.",
+     "perf": perf_backtest("elo"),
+     "eval": lambda c: game_eval(c, "elo", SEASON_AHEAD + " of the rating alone"),
+     "limits": "The least accurate rating here: it knows nothing about rosters or possessions.",
+     "trained": ("data", "refit with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("minor", "2026-11-28", COLLEGE, "Settings tuned for each league.")]},
+
+    {"id": "team_prior", "group": "ratings", "leagues": ALL, "name": "Preseason team prior",
+     "purpose": "Estimates each team's offense and defense before its first game.",
+     "approach": {"mens": ("Least-squares regression of a season's final offense and defense on the three previous "
+                           "seasons' ratings and the returning roster's strength."),
+                  "*": ("Least-squares regression of a season's final offense and defense on last season's rating "
+                        "and the returning roster's strength.")},
+     "data": "Final efficiency ratings and season-opening roster values for every completed season. Each season's fit uses earlier seasons only.",
+     "features": {"mens": "Ratings from the last three seasons, roster offense and defense values.",
+                  "*": "Last season's rating, roster offense and defense values."},
+     "perf": perf_none("No standalone out-of-sample score. It's judged through the Kalman and efficiency ratings that start from it."),
+     "eval": None,
+     "limits": "Sees only past ratings and roster values: not coaching changes, schemes, or late transfers.",
+     "trained": ("data", "refit with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("patch", "2026-11-28", ALL, "Each season's fit now uses earlier seasons only (it had learned from its own season)."),
+                 ("minor", "2026-12-01", ("mens",), "Adds ratings from two and three seasons back.")]},
+
+    # ------------------------------------------------------------- players
+    {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",
+     "purpose": lambda c: (f"Rates each player in points per 100 possessions above an average {by(c.lg, D1)} player. "
+                           "Minute-weighted, it sums to roster strength."),
+     "approach": {"mens": ("Torvik's game box plus/minus, re-based on pre-game opponent ratings to remove end-of-season "
+                           "leakage, then shrunk toward a prior worth 300 minutes."),
+                  "womens": ("A box plus/minus fitted for the women's game: opponent-adjusted team results regressed on "
+                             "minute-weighted box rates. Each player gets her share plus the team residual, shrunk "
+                             "toward a prior."),
+                  "pro": ("A box-score model fitted to lineup RAPM (the BPM recipe), plus a team adjustment so each "
+                          "game's values add up to the result. Shrunk toward a prior.")},
+     "data": {"mens": "barttorvik.com player game logs since 2007–08, ESPN box scores for the newest games.",
+              "womens": "ESPN box scores since 2018–19.",
+              "pro": "ESPN box scores and lineup RAPM since 2007–08."},
+     "features": {"mens": "Game box plus/minus, minutes, last season's value, class, recruiting rank.",
+                  "womens": "Box-score rates per 40 minutes, minutes, last season's value, class, height.",
+                  "pro": "Box-score rates per 100 possessions, height, minutes, last season's value, years in the league."},
+     "perf": lambda c: perf_player_pro(c) if c.lg in PRO else {
+         "kind": "none", "text": "No direct out-of-sample test of player values. Their settings were chosen by game-forecast backtests."},
+     "eval": None,
+     "limits": "Box-score based: defense and off-ball work are measured poorly.",
+     "trained": ("data", "refit with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("major", "2026-11-25", PRO, "Values now come from a box model fitted to lineup RAPM, replacing a "
+                  "team-level fit that overrated rebounders and shot blockers."),
+                 ("patch", "2026-11-28", ALL, "Prior fits (class progression, recruiting, newcomers) use earlier seasons only."),
+                 ("minor", "2026-11-28", COLLEGE, "Returning players' values shrink less (last season counts as 125 extra minutes, was 250)."),
+                 ("patch", "2026-11-28", ("mens",), "Torvik and ESPN names now match across commas, nicknames, and short "
+                  "first names, so no player is split in two.")]},
+
+    {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
+     "purpose": "Measures each player's impact from lineup results. It's the target the player-value box model learns.",
+     "approach": ("Ridge regression (penalty 3,000 possessions) of every stint's opponent-adjusted offense and "
+                  "defense on the players on the floor, over rolling three-season windows."),
+     "data": "ESPN play-by-play lineups, every completed season since 2007–08.",
+     "features": "Who was on the floor, possessions, points for and against, the opponent's pre-game rating.",
+     "perf": perf_none("Not evaluated out of sample."),
+     "eval": None,
+     "limits": "Noisy for low-minute players and for players who almost always share the floor.",
+     "trained": ("run", "rapm", "refit at the monthly retrain"),
+     "changes": [("new", "2026-11-25", PRO, "First release.")]},
+
+    {"id": "availability", "group": "players", "leagues": ALL, "name": "Availability",
+     "purpose": "Each player's chance of playing the next game, and what an absence costs the team.",
+     "approach": lambda c: ("Injury status becomes a chance of playing, measured from archived reports once a status "
+                            "has 30 cases. Without a report, the odds come from games missed in a row. Missing minutes "
+                            f"go to a replacement worth {by(c.lg, {'college': '−4', 'pro': '−2'})}."),
+     "data": {"mens": "Covers.com and Rotowire injury reports, a daily report archive, box scores, hand edits.",
+              "womens": "Box scores and hand-edited reports. There's no free injury feed for the women's game.",
+              "pro": "ESPN's injury report, a daily report archive, box scores, hand edits."},
+     "features": {"pro": "Report status, games missed in a row, first playoff game, usual minutes share, player value.",
+                  "*": "Report status, games missed in a row, usual minutes share, player value."},
+     "perf": perf_avail,
+     "eval": None,
+     "limits": {"womens": "No injury feed: an absence shows up only after games are missed, or by hand.",
+                "mens": "Injury feeds miss many college absences; those show up only after games are missed.",
+                "pro": "Rest days are hard to see coming before the report."},
+     "trained": ("data", "refit with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("minor", "2026-11-25", PRO, "Odds of playing after missed games measured for the pros, with a "
+                  "separate rate for the first playoff game."),
+                 ("minor", "2026-11-28", ("mens",), "Odds of playing after missed games measured from history (were guesses)."),
+                 ("minor", "2026-11-28", COLLEGE, "Missing minutes go to a −4 replacement (was −2)."),
+                 ("minor", "2026-11-28", ("womens",), "Odds of playing after missed games measured from history."),
+                 ("minor", "2026-11-28", ALL, "Archived injury reports set pre-game availability, and each status's "
+                  "chance of playing is measured once it has 30 cases."),
+                 ("patch", "2026-11-28", ("mens",), "Name matching fixes: players split by spelling no longer look absent.")]},
+
+    # ------------------------------------------------------------- bracket / playoffs
+    {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",
+     "purpose": lambda c: (f"Each team's chance to reach every round of the {(c.D('meta.json') or {}).get('season') or 'next'} "
+                           "tournament, plus pool picks."),
+     "approach": ("Projects the field (conference champions, best at-larges, S-curve seeds) until Selection Sunday. "
+                  "Then exact round-by-round odds, from each game's win probability at its venue."),
+     "data": "The game forecast, current ratings, conference standings, and the bracket (from ESPN or entered by hand).",
+     "features": "Win probability for every possible matchup at its site, seeds, travel.",
+     "perf": perf_bracket,
+     "eval": eval_bracket,
+     "limits": "Before Selection Sunday the field is a rough stand-in for the committee.",
+     "inputs": ["blend"],
+     "trained": ("data", "recomputed with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens",), "First release.")]},
+
+    {"id": "playoffs", "group": "post", "leagues": PRO, "name": "Playoff odds",
+     "purpose": {"nba": "Seeds, play-in, and series odds from 10,000 simulated seasons.",
+                 "wnba": "Seeds and series odds from 10,000 simulated seasons."},
+     "approach": ("Plays out the rest of the season with the game forecast, shifting team strength by a history-sized "
+                  "amount each run. Tiebreakers, then each series solved exactly from home and away game odds."),
+     "data": "The game forecast, standings, schedule, and the playoff format.",
+     "features": "Every remaining game's win probability at its arena, current records, series scores.",
+     "perf": perf_playoffs,
+     "eval": eval_playoffs,
+     "limits": "Simplified tiebreakers (head-to-head, then conference record, then a coin flip).",
+     "inputs": ["blend"],
+     "trained": ("data", "recomputed with every update"),
+     "changes": [("new", "2026-11-25", PRO, "First release.")]},
+
+    # ------------------------------------------------------------- prospects
+    {"id": "draft", "group": "prospects", "leagues": COLLEGE, "name": "Draft model",
+     "purpose": {"mens": "Each player's chance of going top 5, top 14, top 30, or top 60 in the next NBA draft.",
+                 "womens": "Each player's chance of going top 4, top 12, top 24, or at all in the next WNBA draft."},
+     "approach": ("Gradient-boosted classifiers (scikit-learn HistGradientBoosting), one per draft tier. The board ranks "
+                  "players by expected draft value."),
+     "data": {"mens": "barttorvik.com player seasons since 2007–08, with each player's draft pick.",
+              "womens": "ESPN box scores since 2018–19, WNBA drafts since 2019 (basketball-reference.com)."},
+     "features": {"mens": ("Age, height, class, recruiting, minutes, team and conference strength, about 28 box-score "
+                           "and shooting rates, last season's BPM, role."),
+                  "womens": ("Height, class, minutes, team and conference strength, box-score and shooting rates, last "
+                             "season's BPM, role.")},
+     "perf": perf_draft,
+     "eval": eval_draft,
+     "limits": "Stats only: no workouts, measurements, interviews, or mock drafts.",
+     "trained": ("run", "prospects", "refit each morning"),
+     "changes": [("new", "2026-11-25", COLLEGE, "First release."),
+                 ("minor", "2026-11-26", COLLEGE, "The board ranks by expected draft value instead of the sum of tier chances.")]},
+
+    {"id": "success", "group": "prospects", "leagues": COLLEGE,
+     "name": {"mens": "NBA success model", "womens": "WNBA success model"},
+     "purpose": {"mens": "Chance of 8+ Win Shares in the first four NBA seasons (and 20+), plus expected Win Shares.",
+                 "womens": "Chance of 2.5+ Win Shares in the first three WNBA seasons (and 5+), plus expected Win Shares."},
+     "approach": ("Ridge logistic regression for the two chances, Poisson regression for Win Shares, on standardized "
+                  "features. Probabilities are softened by a Platt fit on past predictions."),
+     "data": {"mens": "College player seasons since 2007–08, matched to basketball-reference.com NBA seasons since 2009.",
+              "womens": "College player seasons since 2018–19, matched to basketball-reference.com WNBA seasons since 2018."},
+     "features": "The draft model's college features.",
+     "perf": perf_success,
+     "eval": eval_success,
+     "limits": limits_success,
+     "trained": ("run", "prospects", "refit each morning"),
+     "changes": [("new", "2026-11-25", COLLEGE, "First release.")]},
+
+    {"id": "comps", "group": "prospects", "leagues": COLLEGE, "name": {"mens": "NBA comps", "womens": "WNBA comps"},
+     "purpose": "Past college players and current pros most like each prospect.",
+     "approach": ("Multi-output ridge regression translates a college season into the pro profile that followed. "
+                  "Comps are the nearest players on that projected profile, plus height."),
+     "data": {"mens": "College players who reached the NBA (500+ minutes) since 2009.",
+              "womens": "College players who reached the WNBA since 2019."},
+     "features": "Projected usage, true shooting, 3-point and free-throw rates, rebound, assist, steal, block, and turnover rates, value; height.",
+     "perf": perf_comps,
+     "eval": eval_comps,
+     "limits": limits_comps,
+     "trained": ("run", "prospects", "refit each morning"),
+     "changes": [("new", "2026-11-25", COLLEGE, "First release.")]},
+
+    # ------------------------------------------------------------- style
+    {"id": "style", "group": "style", "leagues": ALL, "name": "Team style",
+     "purpose": "Describes how a team plays, separate from how good it is.",
+     "approach": ("Play-by-play rates adjusted for opponent and venue, team quality regressed out, varimax factor "
+                  "analysis into dimensions, and Gaussian-mixture archetypes. Names written by hand."),
+     "data": style_data,
+     "features": style_feats,
+     "perf": perf_style,
+     "eval": None,
+     "limits": "Dimension and archetype names are readings of statistical factors, not facts.",
+     "trained": ("run", "style", "refit once a season"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+]
+
+
+# ------------------------------------------------------------------------ versions
+def history(card: dict, lg: str) -> list[dict]:
+    """The card's change log for one league, oldest first, each entry with the version it produced."""
+    v, out = None, []
+    for bump, date, leagues, note in card["changes"]:
+        if lg not in leagues:
+            continue
+        if bump == "new":
+            v = [1, 0, 0]
+        elif v is None:
+            raise ValueError(f"{card['id']}/{lg}: '{bump}' before 'new'")
+        elif bump == "major":
+            v = [v[0] + 1, 0, 0]
+        elif bump == "minor":
+            v = [v[0], v[1] + 1, 0]
+        elif bump == "patch":
+            v = [v[0], v[1], v[2] + 1]
+        else:
+            raise ValueError(f"{card['id']}: unknown bump {bump!r}")
+        out.append({"v": ".".join(map(str, v)), "date": date, "note": note})
+    return out
+
+
+def cards_for(lg: str) -> list[dict]:
+    return [c for c in CARDS if lg in c["leagues"]]
+
+
+# ------------------------------------------------------------------------ build
+def _val(v, c: Ctx):
+    v = by(c.lg, v)
+    return v(c) if callable(v) else v
+
+
+def build(lg: str, root: Path = ROOT) -> dict:
+    c = Ctx(lg, root)
+    hist = {k["id"]: history(k, lg) for k in cards_for(lg)}
+    out = []
+    for k in cards_for(lg):
+        h = hist[k["id"]]
+        ev = _val(k.get("eval"), c)
+        trained = k["trained"]
+        if trained[0] == "run":
+            tr = {"label": "Last trained", "date": c.run(trained[1]), "cadence": trained[2]}
+        else:
+            tr = {"label": "Last refit" if "refit" in trained[1] else "Last run", "date": c.updated(), "cadence": trained[1]}
+        card = {"id": k["id"], "group": by(lg, GROUPS[k["group"]]), "name": _val(k["name"], c),
+                "version": h[-1]["v"], "released": h[-1]["date"],
+                "purpose": _val(k["purpose"], c), "approach": _val(k["approach"], c), "data": _val(k["data"], c),
+                "features": _val(k["features"], c), "perf": _val(k["perf"], c), "eval": ev,
+                "limits": _val(k["limits"], c), "trained": tr, "changelog": list(reversed(h))}
+        if ev and ev.get("run"):  # results older than the model, or than anything it's built on
+            newer = [(hist[i][-1]["date"], i == k["id"], i) for i in upstream(k["id"])
+                     if i in hist and hist[i][-1]["date"] > ev["run"]]
+            if newer:
+                d, _, i = max(newer)  # the newest change; on a tie, the model's own
+                card["stale"] = {"name": None if i == k["id"] else name_of(i, lg, c), "v": hist[i][-1]["v"], "date": d}
+        out.append(card)
+    return {"league": lg, "built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "versioning": VERSIONING, "testing": TESTING, "groups": list(dict.fromkeys(x["group"] for x in out)), "models": out}
+
+
+def upstream(card_id: str) -> list[str]:
+    """The card and every model it's built on, through its inputs' inputs."""
+    seen, todo = [], [card_id]
+    while todo:
+        i = todo.pop()
+        if i not in seen:
+            seen.append(i)
+            todo += next((x.get("inputs", []) for x in CARDS if x["id"] == i), [])
+    return seen
+
+
+def name_of(card_id: str, lg: str, c: Ctx) -> str:
+    k = next(x for x in CARDS if x["id"] == card_id)
+    return _val(k["name"], c)
+
+
+def write_all(root: Path = ROOT):
+    """docs/<league>/data/models.json for every league with published data."""
+    for lg in LEAGUES:
+        d = root / "docs" / lg / "data"
+        if d.is_dir():
+            (d / "models.json").write_text(json.dumps(build(lg, root), ensure_ascii=False, separators=(",", ":")))
