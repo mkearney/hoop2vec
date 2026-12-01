@@ -535,7 +535,6 @@ table.zones td:first-child { min-width: 128px; }
 .team-static .open { display: inline-block; margin: 4px 0 8px; font-weight: 600; }
 
 /* Method page: one compact card per model (model name, version and results first; details below) */
-.mc-intro { max-width: 90ch; margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
 .mc-group { margin-top: 26px; }
 .mc-group > h2 { margin: 0 0 10px; }
 .mc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 14px; }
@@ -546,7 +545,7 @@ table.zones td:first-child { min-width: 128px; }
   background: var(--accent-soft); color: var(--accent-ink); }
 .mc-purpose { margin: -4px 0 0; color: var(--text-2); }
 .mc-perf { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
-.mc-kind { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); margin-bottom: 6px; }
+.mc-kind { width: max-content; cursor: help; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); margin-bottom: 6px; }
 .mc-perf.oos .mc-kind { color: var(--good); }
 .mc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
 .mc-tiles > div { min-width: 0; cursor: help; }
@@ -568,7 +567,6 @@ table.zones td:first-child { min-width: 128px; }
 .mc-bt > summary { cursor: pointer; font-weight: 600; }
 .mc-bt table { font-size: 13px; }
 .mc-bt-h { margin: 18px 0 6px; }
-.mc-about p { max-width: 90ch; color: var(--text-2); }
 @media (max-width: 480px) {
   .mc { padding: 14px; }
   .mc-dl { grid-template-columns: 1fr; gap: 1px 0; }
