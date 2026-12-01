@@ -6,7 +6,7 @@ import pandas as pd
 
 from . import memo
 from . import players as PL
-from .config import PROC, current_season, today
+from .config import LEAGUE, PROC, current_season, today
 from .ratings import efficiency as EF
 from .ratings import elo as ELO
 from .ratings import kalman as KAL
@@ -98,28 +98,62 @@ class _StoredSnaps:
         return self.df[self.df["season"] == season].drop(columns="season").reset_index(drop=True)
 
 
+# Program history in the efficiency prior. Besides last season's rating and the roster, the prior uses the ratings from
+# up to PRIOR_SEASONS seasons back (a team missing an older season uses the next newer one): a program's level carries
+# across years beyond who is on the roster, which is part of what KenPom's and Torvik's preseason ratings use. Men's
+# backtest (research/accuracy_plan.md, 2026-11-30): three seasons cut the blend's log loss by 0.0003 on the dev seasons
+# (95% interval 0.0002 to 0.0004) and 0.0002 on the holdout. The other leagues weren't tested and keep one season.
+PRIOR_SEASONS = 3 if LEAGUE == "mens" else 1
+
+
+def _centered(final: dict, s: int, c: str, index) -> np.ndarray:
+    f = final.get(s)
+    if f is None:
+        return np.full(len(index), np.nan)
+    f = f.drop_duplicates("team").set_index("team")[c]
+    return (f - f.mean()).reindex(index).to_numpy(float)
+
+
+def _lag(k: int, c: str) -> str:
+    return f"prev_{c}" if k == 1 else f"prev{k}_{c}"
+
+
+def _eff_cols(c: str) -> list:
+    return [_lag(1, c), "roster_o", "roster_d"] + [_lag(k, c) for k in range(2, int(PRIOR_SEASONS) + 1)]
+
+
+def _older(final: dict, s: int, c: str, index, pv) -> dict:
+    """Centered ratings from 2..PRIOR_SEASONS seasons before season s; a missing one takes the next newer one."""
+    out, newer = {}, pv
+    for k in range(2, int(PRIOR_SEASONS) + 1):
+        v = _centered(final, s - k, c, index)
+        newer = np.where(np.isnan(v), newer, v)
+        out[_lag(k, c)] = newer
+    return out
+
+
 def fit_priors(final: dict, roster0: pd.DataFrame):
     """Fit how last season's ratings + current roster predict this season's final ratings."""
     recs = []
     for s, f in final.items():
         if s - 1 not in final:
             continue
-        prev = final[s - 1].set_index("team")
         cur = f.set_index("team")
-        prev = prev[~prev.index.duplicated()]
         row = {"season": s, "team": cur.index.to_numpy()}
         for st in EF.STATS:
             for side in ("o", "d"):
                 c = f"{st}_{side}"
                 row[c] = (cur[c] - cur[c].mean()).to_numpy()
-                row[f"prev_{c}"] = (prev[c] - prev[c].mean()).reindex(cur.index).to_numpy()
+                row[f"prev_{c}"] = _centered(final, s - 1, c, cur.index)
+                if st == "eff":
+                    row.update(_older(final, s, c, cur.index, row[f"prev_{c}"]))
         recs.append(pd.DataFrame(row))
     d = pd.concat(recs, ignore_index=True).merge(roster0, on=["season", "team"], how="left")
     coefs = {}
     for st in EF.STATS:
         for side in ("o", "d"):
             c = f"{st}_{side}"
-            cols = [f"prev_{c}"] + (["roster_o", "roster_d"] if st == "eff" else [])
+            cols = _eff_cols(c) if st == "eff" else [f"prev_{c}"]
             sub = d.dropna(subset=[c] + cols)
             if st == "eff" and _enough(sub):
                 X = np.column_stack([sub[cols].to_numpy(), np.ones(len(sub))])
@@ -137,7 +171,7 @@ def fit_priors(final: dict, roster0: pd.DataFrame):
 
 
 def _enough(sub):
-    # 4 coefficients; college seasons have ~350 teams, but a pro league's first fits (12 to 30 teams a season) need
+    # 4 to 6 coefficients; college seasons have ~350 teams, but a pro league's first fits (12 to 30 teams a season) need
     # a lower bar to use the roster terms at all
     return len(sub) > 60
 
@@ -172,7 +206,8 @@ def make_prior(season, final, roster0, coefs, teams):
             v = np.where(~np.isnan(pv), cf["beta"][0] * pv, 6.0 if c == "eff_d" else -6.0)
         elif c.startswith("eff_"):
             b, b2 = cf["beta"], cf["beta_noprev"]
-            full = b[0] * pv + b[1] * ro + b[2] * rd + b[3]
+            t = {_lag(1, c): pv, "roster_o": ro, "roster_d": rd, **_older(final, season, c, teams, pv)}
+            full = sum(bi * t[k] for bi, k in zip(b, cf["cols"])) + b[-1]
             noprev = b2[0] * ro + b2[1] * rd + b2[2]
             weak = 6.0 if c == "eff_d" else -6.0  # unknown team: assume below average
             v = np.where(~np.isnan(full), full,
