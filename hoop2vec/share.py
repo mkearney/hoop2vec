@@ -197,7 +197,7 @@ def render_home(summaries: dict, path: Path):
     _brand(img, d, 56, 48)
     d.text((56, 178), "Basketball ratings and forecasts", font=_font("ExtraBold", 62), fill=C["text"], anchor="ls")
     upd = next((s["updated"] for s in summaries.values() if s.get("updated")), None)
-    sub = "Men's and women's college, NBA and WNBA" + (f" · updated {upd}" if upd else "")
+    sub = "Men's and women's college, NBA, and WNBA" + (f" · updated {upd}" if upd else "")
     d.text((56, 228), sub, font=_font("Medium", 28), fill=C["text2"], anchor="ls")
     cw, gap, top = (W - 2 * 56 - 3 * 20) // 4, 20, 272
     for k, lg in enumerate(("mens", "womens", "nba", "wnba")):

@@ -236,7 +236,7 @@
     app.innerHTML = `
       <div class="page-head"><div>
         <h1>Power Ratings</h1>
-        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(r.updated)}. <b>Power</b> is how many points per 100 possessions a team would beat an average ${LG} team by on a neutral floor (0 = average), from the final game model: a matchup network blended with a dynamic-rating linear model, checked for leakage against betting lines.</p>
+        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(r.updated)}. Power is how many points per 100 possessions a team would beat an average ${LG} team by on a neutral floor (0 = average). It comes from the game model, a matchup neural network blended with a linear model.</p>
       </div>${art("vector")}</div>
       <div class="controls">
         <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" style="width:220px" aria-label="Search teams">
@@ -244,7 +244,7 @@
         ${seg("view", views, R.view)}
       </div>
       <div class="card flush tbl-wrap"><table id="tbl" class="ratings-table"></table></div>
-      <p class="note">Small numbers are national ranks. Shading runs from red (bottom) through clear (median) to blue (top). ▲▼ = change in Power rank since yesterday.</p>`;
+      <p class="note">Small numbers are national ranks. Red is the bottom, clear is the median, and blue is the top. ▲▼ = change in Power rank since yesterday.</p>`;
     $("#q").addEventListener("input", (e) => { R.q = e.target.value; drawRatings(); });
     $("#conf").addEventListener("change", (e) => { R.conf = e.target.value; drawRatings(); });
     onSeg("view", (v) => { R.view = v; if (!["rank", "team", "conf", "wins"].includes(R.sort)) { R.sort = "rank"; R.dir = 1; } drawRatings(); });
@@ -286,7 +286,7 @@
           const v = t[k];
           const p = pctRank(dist[k], v);
           const rk = t[k + "_rank"] ? `<span class="rk">${t[k + "_rank"]}</span>` : "";
-          const txt = k === "injury_pts" ? (Math.abs(v || 0) < 0.05 ? "<span class='faint'>—</span>" : `<span class="${v < 0 ? "neg" : "pos"}">${sgn(v)}</span>`)
+          const txt = k === "injury_pts" ? (Math.abs(v || 0) < 0.05 ? "<span class='faint'>–</span>" : `<span class="${v < 0 ? "neg" : "pos"}">${sgn(v)}</span>`)
             : k === "power" ? `<b>${sgn(v)}</b>` : fmt(v, dg);
           const st = k === "power" || k === "injury_pts" || inv === null ? "" : heat(p, inv);
           return `<td class="${low ? "lowprio" : ""}"><span class="heat" style="${st}">${txt}</span>${rk}</td>`;
@@ -341,8 +341,8 @@
     };
     app.innerHTML = `
       <div class="page-head"><div><h1>Players</h1>
-        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(d.updated)}. <b>Value</b> is a player's points per 100 possessions vs an average ${LG} player when ${he}'s on the floor: box-score plus/minus, re-based on pre-game opponent and team strength so it can't see the future, and shrunk toward a prior (${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, recruiting"}) until minutes pile up. <b>Impact</b> also weighs how much ${he} plays. It's what ${he} adds to ${his} team's rating over a replacement-level player (value ${d.replacement}).</p></div></div>
-      <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Most important players", "Highest Impact: quality × minutes")}</div>
+        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(d.updated)}. Value is points per 100 possessions above an average ${LG} player while ${he}'s on the floor. It's a box plus/minus, which estimates impact from box-score stats. It's adjusted for opponent and team strength as of each game, then shrunk toward a prior (${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}) until the minutes pile up. Impact also counts how much ${he} plays. It's what ${he} adds to ${his} team's rating over a replacement-level player (value ${d.replacement}).</p></div></div>
+      <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Biggest impact", "Highest Impact: quality × minutes")}</div>
       <div class="section controls">
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" style="width:230px" aria-label="Search players">
         <select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
@@ -436,7 +436,7 @@
   }
   const BASE = -5.25, TOP = 34, CORNER_Y = 8;   // baseline and top of the drawn floor (feet from the basket); corner-3 cutoff
   const sy = (y) => +(TOP - y).toFixed(3);       // court y -> svg y (basket near the bottom)
-  const ZONE_INFO = { rim: ["At the rim", "Layups, dunks, tips and shots within 4 ft"], smid: ["Short mid-range", "Twos from 5–14 ft"],
+  const ZONE_INFO = { rim: ["At the rim", "Layups, dunks, tips, and shots within 4 ft"], smid: ["Short mid-range", "Twos from 5–14 ft"],
     lmid: ["Long mid-range", "Twos from 15 ft out to the 3-point line"], c3: ["Corner 3", "Threes from the corners"], ab3: ["Above-the-break 3", "Threes outside the corners"],
     mid: ["Other 2s", "Twos away from the rim"], three: ["3-pointers", "Every three"] };
   const SCHEME_ZONES = { full: ["rim", "smid", "lmid", "c3", "ab3"], dist: ["rim", "smid", "lmid", "three"], coarse: ["rim", "mid", "three"] };
@@ -638,10 +638,10 @@
     const sty = (p.style || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(c.years.split("–")[0] === c.years.split("–")[1] ? c.years.split("–")[0] : c.years)}</div></td><td class="l small">${statLine(c.line)}</td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
     return `<div class="grid xdet" style="padding:6px 2px">
       <div><h3>Projected ${PRO} profile</h3><p class="note" style="margin:-2px 0 8px">What ${his} college game translates to in ${his} first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes).</p>${prof}
-        <p class="note">Comp hit rate: of the ${r.n || 25} most similar finished college careers at this stage, <b>${pct(r.nba)}</b> reached the ${PRO} and <b>${pct(r.success)}</b> became rotation players.</p></div>
+        <p class="note">Comp hit rate: of the ${r.n || 25} most similar finished college careers at this stage, ${pct(r.nba)} reached the ${PRO} and ${pct(r.success)} became rotation players.</p></div>
       <div><h3>College comps → what they became</h3><p class="note" style="margin:-2px 0 8px">Past college players at the same stage whose game projected most like ${his}, each season measured against that year's D-I average. ${PRO} line = first ${w} ${PRO} seasons.</p>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Pick</th><th class="l nosort">${PRO}</th><th class="nosort">WS</th></tr></thead><tbody>${col || `<tr><td class="faint l" colspan="4">No comps.</td></tr>`}</tbody></table></div></div>
-      <div><h3>Plays like</h3><p class="note" style="margin:-2px 0 8px">Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to ${his} projected one: usage, shot mix, rebounding, passing, and defense, each against the league that season. It matches how ${he} plays, not how good ${he}'ll be. Line = career average in ${XD.first}–${XD.last}.</p>
+      <div><h3>Plays like</h3><p class="note" style="margin:-2px 0 8px">Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to ${his} projected one: usage, shot mix, rebounding, passing, and defense. It matches how ${he} plays, not how good ${he}'ll be. Line = career average in ${XD.first}–${XD.last}.</p>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">${PRO} player</th><th class="l nosort">Line</th><th class="nosort">${IS_W ? "WS/40" : "BPM"}</th></tr></thead><tbody>${sty}</tbody></table></div></div></div>`;
   }
 
@@ -674,7 +674,7 @@
     const bt = d.backtest;
     app.innerHTML = `
       <div class="page-head"><div><h1>${d.draft_year} ${PRO} Prospects</h1>
-        <p class="sub">Two models built on every D-I player-season since ${d.train ? d.train.first || (IS_W ? 2019 : 2008) : IS_W ? 2019 : 2008}. The <b>draft model</b> predicts where college players will be picked this ${MONTH}. The <b>success model</b> predicts whether a player becomes an established ${PRO} rotation player: ${d.success_ws}+ Win Shares in ${his} first ${d.window} ${PRO} seasons. Both are trained only on completed seasons and checked out-of-sample against real drafts and real ${PRO} careers. ${IS_W ? "College players only: international prospects aren't modeled. The WNBA has only 36 picks and 144 roster spots, so even very good college players often don't stick; the women's history is also shorter (box scores since 2019), so these models are less certain than the men's." : "College players only: international and G League prospects aren't modeled, so board slots run ahead of real picks. Early in the season, ratings lean on last season and recruiting."}</p></div></div>
+        <p class="sub">Two models, built on every D-I player-season since ${d.train ? d.train.first || (IS_W ? 2019 : 2008) : IS_W ? 2019 : 2008}. The draft model predicts where college players get picked this ${MONTH}. The success model predicts whether a player becomes a ${PRO} rotation player, meaning ${d.success_ws}+ Win Shares in ${his} first ${d.window} seasons. Win Shares estimate how many wins a player added. Both are trained only on finished seasons and tested on drafts and careers they never saw. ${IS_W ? "College players only. The WNBA has just 36 picks and 144 roster spots, so even good college players often don't stick. The women's history is also shorter (box scores since 2019), so these models are less sure than the men's." : "College players only, so international and G League prospects push real picks later than board slots. Early in the season, ratings lean on last season and recruiting."}</p></div></div>
       <div class="grid g2 pros-pair">${draftBoard()}
         ${board("p_success", `Best ${PRO} bets`, `College players likeliest to become established ${PRO} rotation players: ${d.success_ws}+ Win Shares in ${his} first ${d.window} ${PRO} seasons.`,
                 `Chance of ${d.success_ws}+ Win Shares in ${d.window} seasons`, (p) => pct(p.p_success))}</div>
@@ -756,21 +756,21 @@
       <h2>How the prospect models work</h2>
       <div class="grid g2">
         <div class="card"><h2>Draft model</h2>
-          <p class="small muted">Gradient-boosted classifiers give, for every player-season, the probability of being picked in the top ${T.slice(0, 3).join(", ")} or ${T[3]} that ${MONTH}. Labels come from ${IS_W ? "WNBA draft records, matched to college players by name, timing and school," : "each player's recorded draft pick"} and count only on a player's final college season. The board orders players by the sum of the four probabilities. Backtest: each draft ${D.years[0]}–${D.years[1]} predicted by a model trained only on earlier drafts.</p>
+          <p class="small muted">Gradient-boosted classifiers give each player-season the chance of being picked in the top ${T.slice(0, 3).join(", ")}, or ${T[3]} that ${MONTH}. Gradient boosting builds one model out of hundreds of small decision trees. Labels are ${IS_W ? "WNBA draft records, matched to college players by name, timing, and school" : "each player's recorded draft pick"}, counted only on a player's final college season. The board orders players by expected draft value, which weights high picks most. Backtest: drafts ${D.years[0]}–${D.years[1]}, each predicted by a model trained only on earlier drafts.</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Test</th><th class="nosort">Model</th><th class="nosort">Baseline</th></tr></thead><tbody>
             ${row("Who gets drafted (AUC)", fmt(D.model.auc_drafted, 3), fmt(D.baseline.auc_drafted, 3), undefined, D.model.auc_drafted >= D.baseline.auc_drafted ? 0 : 1)}
             ${row(slotT, fmt(D.model.auc_lottery, 3), fmt(D.baseline.auc_lottery, 3), undefined, D.model.auc_lottery >= D.baseline.auc_lottery ? 0 : 1)}
             ${row("Draft order of picked players (Spearman)", fmt(D.model.spearman_pick, 2), fmt(D.baseline.spearman_pick, 2), undefined, D.model.spearman_pick >= D.baseline.spearman_pick ? 0 : 1)}
             ${row(IS_W ? `Actual draftees in the top ${T[1]} (avg)` : "Actual draftees in the top 30 (avg)", fmt(D.model.top30_hits, 1), fmt(D.baseline.top30_hits, 1), undefined, D.model.top30_hits >= D.baseline.top30_hits ? 0 : 1)}
-          </tbody></table></div><p class="note">Baseline: a logistic model on ${IS_W ? "class, BPM and height (recruiting and birth-date data aren't available for women's college players)" : "recruiting score, BPM and age"}.</p></div>
+          </tbody></table></div><p class="note">Baseline: a logistic model on ${IS_W ? "class, BPM, and height (recruiting and birth-date data aren't available for women's college players)" : "recruiting score, BPM, and age"}.</p></div>
         <div class="card"><h2>${PRO} success model</h2>
-          <p class="small muted">Regularized logistic and Poisson models on ~70 college features. Success means ${S.success_ws}+ Win Shares in the first ${S.window} ${PRO} seasons ${IS_W ? "(the rookie season starts a month after the draft)" : "after college"}; a "star start" is ${S.star_ws}+. ${PRO} careers come from basketball-reference.com, matched by ${IS_W ? "draft records, then name and timing" : "name, timing and age"}; a player who never reaches the ${PRO} counts as zero. Backtest: classes ${S.years[0]}–${S.years[1]}, each predicted at its final college season by a model trained on earlier classes.</p>
+          <p class="small muted">Regularized logistic and Poisson models on about 70 college features. Regularized means the weights are pulled toward zero, so the model doesn't chase noise. Success means ${S.success_ws}+ Win Shares in the first ${S.window} ${PRO} seasons ${IS_W ? "(the rookie season starts a month after the draft)" : "after college"}, and a "star start" is ${S.star_ws}+. ${PRO} careers are matched to college players by ${IS_W ? "draft records, then name and timing" : "name, timing, and age"}. A player who never reaches the ${PRO} counts as zero. Backtest: classes ${S.years[0]}–${S.years[1]}, each predicted at its final college season by a model trained on earlier classes.</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Test</th><th class="nosort">Model</th><th class="nosort">Baseline</th><th class="nosort">Draft slot</th></tr></thead><tbody>
             ${row("All players: log loss ↓", fmt(S.model.ll_all, 4), fmt(S.baseline.ll_all, 4), "–", S.model.ll_all <= S.baseline.ll_all ? 0 : 1)}
             ${row("Drafted players: success (AUC)", fmt(S.model.auc_drafted, 3), fmt(S.baseline.auc_drafted, 3), fmt(S.draft_slot.auc_drafted, 3), [S.model.auc_drafted, S.baseline.auc_drafted, S.draft_slot.auc_drafted].indexOf(Math.max(S.model.auc_drafted, S.baseline.auc_drafted, S.draft_slot.auc_drafted)))}
             ${row(`Drafted players: ${yrs} Win Shares (Spearman)`, fmt(S.model.spearman_ws_drafted, 2), "–", fmt(S.draft_slot.spearman_ws_drafted, 2), S.model.spearman_ws_drafted >= S.draft_slot.spearman_ws_drafted ? 0 : 2)}
           </tbody></table></div>
-          <p class="note">${S.draft_slot.auc_drafted > S.model.auc_drafted ? `Honest result: actual draft position is still the better predictor of ${PRO} success (AUC ${fmt(S.draft_slot.auc_drafted, 3)} vs ${fmt(S.model.auc_drafted, 3)}). Teams see workouts, medicals and context that box scores don't` : `The model ranks drafted players' ${PRO} success about as well as or better than draft position (AUC ${fmt(S.model.auc_drafted, 3)} vs ${fmt(S.draft_slot.auc_drafted, 3)}), though with few classes the gap is noisy`}; model + slot together scored ${fmt(S.combined.auc_drafted, 3)}. Before the draft the model is a strong statistical read, and it often flags players teams later passed on.</p></div>
+          <p class="note">${S.draft_slot.auc_drafted > S.model.auc_drafted ? `Draft position still predicts ${PRO} success better (AUC ${fmt(S.draft_slot.auc_drafted, 3)} vs ${fmt(S.model.auc_drafted, 3)}). Teams see workouts, medicals, and context that box scores don't` : `The model ranks drafted players' ${PRO} success at least as well as draft position (AUC ${fmt(S.model.auc_drafted, 3)} vs ${fmt(S.draft_slot.auc_drafted, 3)}), though with few classes the gap is noisy`}. AUC is the chance a random success is ranked above a random miss. Model and slot together score ${fmt(S.combined.auc_drafted, 3)}.</p></div>
       </div>
       <div class="section grid g2">
         <div class="card"><h2>Out of sample: the ${D.last_draft.year} draft</h2><p class="note" style="margin-top:-4px">The model's pre-draft college board (trained only on earlier drafts) vs where players actually went.</p>
@@ -781,13 +781,13 @@
           ${S.last_class.board.map((r) => `<tr><td class="num">${r.rank}</td><td class="l">${esc(r.name)} <span class="faint small">${esc(r.team)}</span></td><td class="num">${pct(r.p_success)}</td><td class="num">${r.pick == null ? "undrafted" : "#" + r.pick}</td><td class="num ${r.success ? "pos" : "faint"}">${fmt(r.ws, 1)}</td></tr>`).join("")}</tbody></table></div></div>
       </div>
       ${bt.comps ? `<div class="section card"><h2>How the ${PRO} comps work</h2>
-        <p class="small muted">A translation model (multi-output ridge regression) learns how a college profile turns into a ${PRO} profile over a player's first ${S.window} ${PRO} seasons. It's trained on ${bt.comps.n_players.toLocaleString()} college players who reached the ${PRO}, ${bt.comps.classes[0]}–${bt.comps.classes[1]}. College comps are the past college players at the same stage (same class${IS_W ? "" : ", age within 1.5 years"}) whose <i>projected</i> ${PRO} profile, plus height, is closest. "Plays like" comps are established ${PRO} players whose <i>actual</i> style is closest to the projection, with level (${IS_W ? "WS/40" : "BPM"}) left out. Every rate, college and pro, is measured against its own season, so a 2010 player and a 2026 player compare fairly. Validation: each held-out class's five comps (chosen from earlier classes) predict the player's real ${PRO} profile. ${(() => { const m = (o) => Object.values(o).reduce((a, b) => a + b, 0) / Object.keys(o).length, l = m(bt.comps.learned), r = m(bt.comps.raw);
+        <p class="small muted">A translation model (multi-output ridge regression) learns how a college profile turns into a ${PRO} profile over a player's first ${S.window} seasons. It's trained on ${bt.comps.n_players.toLocaleString()} college players who reached the ${PRO}, ${bt.comps.classes[0]}–${bt.comps.classes[1]}. College comps are past college players at the same stage (same class${IS_W ? "" : ", age within 1.5 years"}) whose projected ${PRO} profile and height are closest. "Plays like" comps are established ${PRO} players whose actual style is closest to the projection, leaving out level (${IS_W ? "WS/40" : "BPM"}). Every rate is measured against its own season, so a 2010 player and a 2026 player compare fairly. To validate, each held-out class's five comps, chosen from earlier classes, predict the player's real ${PRO} profile. R² is the share of the variation explained (1 = all of it). ${(() => { const m = (o) => Object.values(o).reduce((a, b) => a + b, 0) / Object.keys(o).length, l = m(bt.comps.learned), r = m(bt.comps.raw);
           return `Learned comps ${l > r + 0.01 ? "beat" : l < r - 0.01 ? "trail" : "are about as good as"} comps picked on raw college stats on average (R² ${fmt(l, 2)} vs ${fmt(r, 2)})${l <= r + 0.01 ? ", but they add the projected pro profile that raw stats can't" : ""}.`; })()}${bt.comps.plays_like ? ` For "plays like," a held-out player's own ${PRO} career ranks in the top 25 of the ${bt.comps.plays_like.pool.toLocaleString()} established pros ${pct(bt.comps.plays_like.top25)} of the time (top 5: ${pct(bt.comps.plays_like.top5)}).` : ""}</p>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">${PRO} dimension</th>${Object.keys(bt.comps.translation_r2).map((k) => `<th class="nosort">${esc(bt.comps.labels[k] || k)}</th>`).join("")}</tr></thead><tbody>
           <tr><td class="l">Translation model R²</td>${Object.values(bt.comps.translation_r2).map((v) => `<td class="num">${fmt(v, 2)}</td>`).join("")}</tr>
           <tr><td class="l">Learned comps R²</td>${Object.values(bt.comps.learned).map((v) => `<td class="num">${fmt(v, 2)}</td>`).join("")}</tr>
           <tr><td class="l">Raw-stat comps R²</td>${Object.values(bt.comps.raw).map((v) => `<td class="num">${fmt(v, 2)}</td>`).join("")}</tr></tbody></table></div>
-        <p class="note">Out-of-sample. Rebounding, blocks, assists and 3-point volume carry over from college. Efficiency and overall impact (true shooting, ${IS_W ? "WS/40" : "BPM"}) are much harder to see coming.</p></div>` : ""}
+        <p class="note">Out-of-sample. Rebounding, blocks, assists, and 3-point volume carry over from college. Efficiency and overall impact (true shooting, ${IS_W ? "WS/40" : "BPM"}) are much harder to see coming.</p></div>` : ""}
       <div class="section grid g3">
         <div class="card"><h2>Calibration</h2><p class="note" style="margin-top:-4px">Out-of-sample P(success) vs what happened (before the small Platt correction the live model applies).</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Bin</th><th class="nosort">Players</th><th class="nosort">Pred.</th><th class="nosort">Obs.</th></tr></thead><tbody>
@@ -912,8 +912,8 @@
           <div class="card"><h2>Strengths</h2><ul class="clean plus">${card.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>Nothing stands out yet.</li>"}</ul></div>
           <div class="card"><h2>Vulnerabilities</h2><ul class="clean minus">${card.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>No clear weak spots yet.</li>"}</ul></div></div>
         <div class="section grid g2">
-          <div class="card"><h2>Matchup notes</h2><h3 style="margin-top:6px">Likely to like facing</h3><ul class="clean arrow">${card.matchups.favorable.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>—</li>"}</ul>
-            <h3 style="margin-top:14px">Watch out for</h3><ul class="clean arrow">${card.matchups.risky.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>—</li>"}</ul>
+          <div class="card"><h2>Matchup notes</h2><h3 style="margin-top:6px">Likely to like facing</h3><ul class="clean arrow">${card.matchups.favorable.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>–</li>"}</ul>
+            <h3 style="margin-top:14px">Watch out for</h3><ul class="clean arrow">${card.matchups.risky.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>–</li>"}</ul>
             <p class="note">Descriptive notes from the style profile. The Matchup Lab shows what the game model actually prices in.</p></div>
           <div class="card"><h2>Recent changes &amp; context</h2><ul class="clean warn">${card.changes.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>No significant style shift in recent games.</li>"}</ul>
             <ul class="clean arrow" style="margin-top:10px">${card.context.map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div></div>`;
@@ -966,12 +966,12 @@
     const ep = b.expected_points || {};
     app.innerHTML = `
       <div class="page-head"><div><h1>${b.projected ? "Projected " : ""}${b.season} NCAA Tournament</h1>
-        <p class="sub">${b.field_size}-team field. Every game is priced by the final game model with each team's travel to the actual venue, and advancement odds are exact: win probabilities propagated through the bracket, no simulation noise.</p></div>
+        <p class="sub">${b.field_size}-team field. Every game is priced by the game model, with each team's travel to the real venue. Advancement odds are exact: win probabilities are carried through the bracket, with no simulation noise.</p></div>
         ${seg("mode", [["pool", "Pool-optimal"], ["likely", "Most likely"]], bracketMode)}</div>
       ${b.projected ? `<div class="notice">${esc(b.note)} The official bracket replaces this automatically after Selection Sunday.</div>` : ""}
       <p class="note" style="margin-top:-6px">Pool-optimal picks the likeliest champion, then the likeliest team to reach each game given those picks${isNum(ep.pool) ? ` (expected ${fmt(ep.pool, 1)} points in a 1-2-4-8-16-32 pool` : ""}${isNum(ep.likely) ? `; most likely: ${fmt(ep.likely, 1)})` : isNum(ep.pool) ? ")" : ""}. Most likely takes the favorite in every game.</p>
       <div class="grid g3" style="margin:14px 0 22px">
-        <div class="card champ-card"><h3>Champion pick</h3>${champ ? logo(champ, "lg") : ""}<div style="font-size:22px;font-weight:800;margin-top:6px">${esc(tree.pick || "—")}</div>
+        <div class="card champ-card"><h3>Champion pick</h3>${champ ? logo(champ, "lg") : ""}<div style="font-size:22px;font-weight:800;margin-top:6px">${esc(tree.pick || "–")}</div>
           <div class="muted">${tree.pick ? pct((adv.find((a) => a.team === tree.pick) || {}).champ, 1) + " to win it all" : ""}</div></div>
         <div class="card" style="grid-column: span 2"><h3>Title odds</h3>${adv.slice(0, 8).map((a) => `
           <div class="odds-row">${teamLink(a.team, T[a.team])}<div class="pbar"><span style="width:${(100 * a.champ / adv[0].champ).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${pct(a.champ, 1)}</div></div>`).join("")}</div>
@@ -1115,7 +1115,7 @@
       site: params.get("site") || (IS_PRO ? "a" : "neutral"), type: params.get("type") || (IS_PRO ? "reg" : "ncaa") };
     if (st.a === st.b) st.b = names.find((n) => n !== st.a);
     app.innerHTML = `
-      <div class="page-head"><div><h1>Matchup Lab</h1><p class="sub">Any two teams, any site. The full game model runs in your browser: the matchup network, the dynamic-rating linear model, travel to the venue, injuries and style.</p></div>${art("neural")}</div>
+      <div class="page-head"><div><h1>Matchup Lab</h1><p class="sub">Any two teams, any site. The full game model runs in your browser, including travel to the venue, injuries, and style.</p></div>${art("neural")}</div>
       <div class="card">
         <div class="lab-pick"><div><label>Team A</label><div id="ca"></div></div><div class="vs-mid">vs</div><div><label>Team B</label><div id="cb"></div></div></div>
         <div class="controls" style="margin:12px 0 0">
@@ -1174,7 +1174,7 @@
       styleCmp = `<div class="section grid g3">${BLOCKS.map(([bk, lab]) => `<div class="card"><h2>${lab}</h2>
         <p class="note" style="margin-top:-4px"><span style="color:var(--accent)">●</span> ${esc(A)}: <b>${esc(arch(bk, ca.blocks[bk].primary).name)}</b><br><span style="color:var(--hot)">●</span> ${esc(B)}: <b>${esc(arch(bk, cb.blocks[bk].primary).name)}</b></p>
         <div class="sliders">${STYLE.blocks[bk].factors.map((f, i) => slider(f, ca.blocks[bk].scores[i], 0, ca.blocks[bk].pct[i], false, cb.blocks[bk].scores[i], "b")).join("")}</div></div>`).join("")}</div>
-        <p class="note">Style identities describe how teams play, with strength removed. Matchup effects are learned by the network from game results; in a decade of data they are real but small (see Method).</p>`;
+        <p class="note">Style identities describe how teams play, with strength removed. The network learns matchup effects from game results. Across a decade of games they're real but small (see Method).</p>`;
     }
     $("#mres").innerHTML = `
       <div class="card">
@@ -1277,7 +1277,7 @@
     };
     const tzName = (inTZ(new Date(), { timeZoneName: "short" }).split(" ").pop() || "").replace(/[^A-Za-z0-9+\-:]/g, "");
     app.innerHTML = `
-      <div class="page-head"><div><h1>Games</h1><p class="sub">Forecasts for the next week of ${LG} games, and how this season's pre-game forecasts have done. The current season is never used to train the model, so these numbers are out-of-sample.</p></div>${art("arc")}</div>
+      <div class="page-head"><div><h1>Games</h1><p class="sub">Forecasts for the next week of ${LG} games, and how this season's pre-game forecasts have done. The model never trains on the current season, so these results are out of sample.</p></div>${art("arc")}</div>
       ${acc ? `<div class="tiles">
         <div class="tile"><span class="k">Games this season</span><span class="v num">${acc.n.toLocaleString()}</span></div>
         <div class="tile"><span class="k">Winners called</span><span class="v num">${pct(acc.accuracy, 1)}</span></div>
@@ -1312,7 +1312,7 @@
     const M = (b) => STYLE.blocks[b];
     app.innerHTML = `
       <section class="hero"><div>${art("latent", "hero-spot")}<h1>How every team plays, separate from how good it is</h1>
-          <p>Each ${LG} team gets an offensive, defensive and personnel identity from play-by-play: shot locations, ball movement, pace, pressure, rebounding and roster build. Team strength is regressed out first, so these are styles, not rankings. <a href="#/guide">Style guide →</a></p></div>
+          <p>Each ${LG} team gets an offensive, defensive, and personnel identity from play-by-play: shot locations, ball movement, pace, pressure, rebounding, and roster build. Team strength is removed first, so a style says nothing about how good a team is. <a href="#/guide">Style guide →</a></p></div>
         <div class="kpis"><div class="tile"><span class="v">${d.teams.length}</span><span class="k">teams profiled</span></div><div class="tile"><span class="v">${M("offense").factors.length + M("defense").factors.length + M("roster").factors.length}</span><span class="k">style dimensions</span></div><div class="tile"><span class="v">${M("offense").archetypes.length + M("defense").archetypes.length + M("roster").archetypes.length}</span><span class="k">archetypes</span></div></div></section>
       <section class="section card"><div class="section-head"><h2 style="margin:0">Style map</h2>
           <select id="season" aria-label="Season">${seasons.seasons.slice().reverse().map((x) => `<option value="${x}" ${x === s ? "selected" : ""}>${seasonLabel(x)}</option>`).join("")}</select></div>
@@ -1385,7 +1385,7 @@
     if (!STYLE) { app.innerHTML = `<div class="card">Style identities are not available yet.</div>`; return; }
     const d = await identities();
     const lead = (b, i, dir) => d.teams.slice().sort((x, y) => dir * (y.blocks[b].scores[i] - x.blocks[b].scores[i])).slice(0, 4).map((t) => idLink(t)).join(", ");
-    app.innerHTML = `<div class="page-head"><div><h1>Style guide</h1><p class="sub">Every dimension was found by factor analysis on ${STYLE.n_train.toLocaleString()} team-seasons (${STYLE.train_seasons[0]}–${STYLE.train_seasons[STYLE.train_seasons.length - 1]}) after removing team strength, then named by hand. Archetypes are soft clusters (Gaussian mixture) in that space.</p></div>${art("latent")}</div>
+    app.innerHTML = `<div class="page-head"><div><h1>Style guide</h1><p class="sub">Every dimension comes from a factor analysis of ${STYLE.n_train.toLocaleString()} team-seasons (${STYLE.train_seasons[0]}–${STYLE.train_seasons[STYLE.train_seasons.length - 1]}), with team strength removed, then named by hand. Factor analysis finds the few patterns that explain most of the stats. Archetypes are soft clusters (a Gaussian mixture), so a team can partly belong to more than one.</p></div>${art("latent")}</div>
       ${BLOCKS.map(([b, lab]) => `<section class="section"><h2>${lab} dimensions</h2><div class="grid g3">${STYLE.blocks[b].factors.map((f, i) => `<div class="card factor-card">
           <h2 style="font-size:16px">${esc(f.name)}</h2><p class="small muted" style="margin:2px 0 6px">${esc(f.desc)}</p><div class="poles2"><span>← ${esc(f.low)}</span><span>${esc(f.high)} →</span></div>
           <div class="loads">${f.loadings.slice(0, 6).map((l) => `<div class="load"><span>${esc(l.label)}</span><span class="bar"><i style="${l.w >= 0 ? `left:50%;width:${Math.min(50, Math.abs(l.w) * 50)}%;background:var(--accent)` : `right:50%;width:${Math.min(50, Math.abs(l.w) * 50)}%;background:var(--hot)`}"></i></span></div>`).join("")}</div>
@@ -1452,7 +1452,7 @@
       : inPost ? "The playoffs are under way. Every game played is locked in, and each series is priced from its current score."
       : `${d.remaining_games.toLocaleString()} regular-season games left. Each one is priced by the game model at its arena, and the rest of the season is played out ${d.n_sims.toLocaleString()} times.`;
     app.innerHTML = `<div class="page-head"><div><h1>${esc(seasonLabel(d.season))} ${LEAGUE.toUpperCase()} Playoffs</h1>
-      <p class="sub">${phaseTxt} ${byConf ? "Seeds come from the standings in each conference, with the play-in for seeds 7 to 10." : "The top eight teams overall make the playoffs, regardless of conference."} Series are best-of-${[...new Set(d.format.rounds)].join("/")} with home court to the better seed, and each series is solved exactly from its two home and away game probabilities. Updated ${esc(d.updated || "")}.</p></div></div>
+      <p class="sub">${phaseTxt} ${byConf ? "Seeds come from each conference's standings, with a play-in for seeds 7 to 10." : "The top eight teams make the playoffs, regardless of conference."} Series are best-of-${[...new Set(d.format.rounds)].join("/")}, with home court to the better seed. Each series is solved exactly from its home and away game odds. Updated ${esc(d.updated || "")}.</p></div></div>
       ${done ? `<div class="grid g2">${champCard}${odds}</div>` : odds}
       ${tables}
       ${serHtml}
