@@ -63,7 +63,7 @@ def structured(*, title: str, desc: str, url: str, image: str | None, S: dict, l
     else:
         page["about"] = [{"@type": "SportsOrganization", "name": n} for n in ABOUT.values()]
     site = {"@type": "WebSite", "@id": site_id, "url": f"{SITE_URL}/", "name": "hoop2vec",
-            "description": "Basketball ratings and forecasts from free public data.", "inLanguage": "en"}
+            "description": "Free basketball ratings and forecasts built from play-by-play and box score data.", "inLanguage": "en"}
     return {"@context": "https://schema.org", "@graph": [site, page, *graph_extra]}
 
 
@@ -125,13 +125,12 @@ THEME_BTN = ('<button class="icon-btn" id="theme" title="Toggle theme" aria-labe
              '<path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>')
 LEAGUES = {
     "mens": {"name": "Men's", "full": "men's college basketball", "pro": "NBA",
-             "src": "barttorvik.com, ESPN, Basketball-Reference, Covers, Rotowire",
              "blurb": "Ratings, players, NBA prospects, forecasts and the 2027 bracket."},
-    "womens": {"name": "Women's", "full": "women's college basketball", "pro": "WNBA", "src": "ESPN, Basketball-Reference",
+    "womens": {"name": "Women's", "full": "women's college basketball", "pro": "WNBA",
                "blurb": "Ratings, players, WNBA prospects, forecasts and the 2027 bracket."},
-    "nba": {"name": "NBA", "full": "the NBA", "src": "ESPN",
+    "nba": {"name": "NBA", "full": "the NBA",
             "blurb": "Ratings, players, forecasts and playoff odds with the play-in."},
-    "wnba": {"name": "WNBA", "full": "the WNBA", "src": "ESPN",
+    "wnba": {"name": "WNBA", "full": "the WNBA",
              "blurb": "Ratings, players, forecasts and playoff odds."},
 }
 PRO_LEAGUES = ("nba", "wnba")
@@ -197,9 +196,9 @@ def league_page(league: str, S: dict | None = None) -> str:
   </header>
   <main class="wrap" id="app">{crawl_summary(league, S)}<div class="loading">Loading…</div></main>
   <footer class="wrap footer">
-    <span>hoop2vec · {L['full']} · refreshed daily · free public data: {L['src']}</span>
+    <span>hoop2vec · {L['full']} · refreshed daily · free, no ads</span>
     <span class="updated" id="updated">{html.escape(updated_label(league))}</span>
-    <a href="https://github.com/mkearney/hoop2vec">source</a>
+    <a href="https://github.com/mkearney/hoop2vec">open source</a>
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
   {brand.templates()}
@@ -284,7 +283,7 @@ def chooser_page(summaries: dict | None = None) -> str:
     <section class="choose-hero">
       {brand.mark("hero-mark")}
       <h1>Basketball ratings and forecasts</h1>
-      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating soon after each of its games ends. The same models forecast games, value players and price out the 2027 NCAA tournaments and the pro playoffs. All of it runs on free public data. Each forecast uses only what was known before tip-off, and the models are graded on seasons they never saw.</p>
+      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating soon after each of its games ends. The same models forecast games, value players and price out the 2027 NCAA tournaments and the pro playoffs. Each forecast uses only what was known before tip-off, and the models are graded on seasons they never saw. The site is free and has no ads, and all of the code is open source <a href="https://github.com/mkearney/hoop2vec">on GitHub</a>.</p>
     </section>
     <section class="choices">{cards}
     </section>
@@ -295,7 +294,7 @@ def chooser_page(summaries: dict | None = None) -> str:
       <a class="how-more" href="mens/#/method">Read the full method →</a>
     </section>
   </main>
-  <footer class="wrap footer"><span>hoop2vec · free public data only</span><a href="https://github.com/mkearney/hoop2vec">source</a></footer>
+  <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
   <script>
   (() => {{
     const root = document.documentElement;
@@ -365,7 +364,7 @@ def team_page(league: str, t: dict, updated: str | None = None) -> str:
     <table><tbody>{table}</tbody></table>
     <p class="muted small">{"Updated " + e(str(updated)) + ". " if updated else ""}Power is how many points per 100 possessions {e(name)} would beat an average {"team" if pro else "Division I team"} by on a neutral floor (0 = average). Offense and defense are adjusted points scored and allowed per 100 possessions.</p>
   </main>
-  <footer class="wrap footer"><span>hoop2vec · {L['full']}</span><a href="https://github.com/mkearney/hoop2vec">source</a></footer>
+  <footer class="wrap footer"><span>hoop2vec · {L['full']}</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
 </body>
 </html>
 '''
@@ -419,8 +418,9 @@ def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None
                                            f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n')
     lines = ["# hoop2vec", "",
              "> Daily power ratings, game forecasts, player values and team style identities for men's and women's "
-             "college basketball, the NBA and the WNBA, built only from free public data. Every forecast uses only what "
-             "was known before tip-off, and the models are graded on seasons they never saw, against closing betting lines.",
+             "college basketball, the NBA and the WNBA, built from play-by-play and box score data. Every forecast uses only what "
+             "was known before tip-off, and the models are graded on seasons they never saw, against closing betting lines. "
+             "Free, no ads, and open source.",
              "", "## Leagues", ""]
     for lg, L in LEAGUES.items():
         S = summaries.get(lg, {})
@@ -437,5 +437,5 @@ def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None
               "from a blend of a matchup neural network and a dynamic-rating linear model.",
               "- SOS: the average Power of the opponents a team has faced.",
               "- Win probabilities: P(win) = Φ(predicted margin / σ), with a game-specific σ.", "",
-              "## Source", "", "- [Code and full method](https://github.com/mkearney/hoop2vec)", ""]
+              "## Source", "", "- [Open source: code and full method](https://github.com/mkearney/hoop2vec)", ""]
     (SITE_ROOT / "llms.txt").write_text("\n".join(lines))

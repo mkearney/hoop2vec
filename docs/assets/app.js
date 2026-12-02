@@ -17,7 +17,7 @@
   const LG = IS_PRO ? LEAGUE.toUpperCase() : "D-I";       // "an average D-I team" / "an average NBA team"
   const PRO = FEMALE ? "WNBA" : "NBA";
   const he = FEMALE ? "she" : "he", his = FEMALE ? "her" : "his";
-  const RATE_SRC = ESPN_ONLY ? "ESPN box scores" : "Torvik";
+  const RATE_SRC = ESPN_ONLY ? "box scores" : "season stats";
   const TOPN = IS_PRO ? 8 : 25;
   const seasonLabel = (x) => (LEAGUE === "wnba" ? String(x) : `${x - 1}–${String(x).slice(2)}`);
   const ROUND_NAMES = ["Opening Round", "Round of 64", "Round of 32", "Sweet 16", "Elite 8", "Final Four", "Championship"];
@@ -310,13 +310,13 @@
     overview: [["impact", "Impact", 1, `Team points per 100 possessions ${he} adds over a replacement-level player (value above replacement × minutes share)`],
       ["value", "Value", 1, `Points per 100 possessions vs an average ${LG} player when on the floor: box plus/minus measured against pre-game ratings, shrunk toward a prior`],
       ["o", "Off", 1, "Offensive part of Value"], ["d", "Def", 1, "Defensive part of Value"], ["mpg", "MPG", 1, "Minutes per game"],
-      ["ppg", "PPG", 1, "Points per game (ESPN box scores)"], ["rpg", "RPG", 1], ["apg", "APG", 1], ["usg", "Usg%", 1, `Usage rate (${RATE_SRC})`],
+      ["ppg", "PPG", 1, "Points per game (box scores)"], ["rpg", "RPG", 1], ["apg", "APG", 1], ["usg", "Usg%", 1, `Usage rate (${RATE_SRC})`],
       ["ts", "TS%", 1, `True shooting (${RATE_SRC})`], ["avail", "Avail", 0, `Chance ${he} plays next game`]],
     scoring: [["ppg", "PPG", 1], ["fg_pct", "FG%", 1], ["tpm", "3PM", 1, "Threes made per game"], ["tp_pct", "3P%", 1], ["ft_pct", "FT%", 1],
-      ["ts", "TS%", 1, `True shooting (${RATE_SRC})`], ["efg", "eFG%", 1, `Effective FG% (${RATE_SRC})`], ["usg", "Usg%", 1]].concat(ESPN_ONLY ? [] : [["ortg", "ORtg", 1, "Points produced per 100 possessions used (Torvik)"]]),
+      ["ts", "TS%", 1, `True shooting (${RATE_SRC})`], ["efg", "eFG%", 1, `Effective FG% (${RATE_SRC})`], ["usg", "Usg%", 1]].concat(ESPN_ONLY ? [] : [["ortg", "ORtg", 1, "Points produced per 100 possessions used"]]),
     playmaking: [["apg", "APG", 1], ["tpg", "TOPG", 1, "Turnovers per game"], ["ast_pct", "Ast%", 1, `Assist rate (${RATE_SRC})`], ["to_pct", "TO%", 1, `Turnover rate (${RATE_SRC})`, true],
       ["rpg", "RPG", 1], ["orb_pct", "OR%", 1], ["drb_pct", "DR%", 1], ["spg", "SPG", 1], ["bpg", "BPG", 1], ["stl_pct", "Stl%", 1], ["blk_pct", "Blk%", 1]],
-    profile: [["cls", "Yr", null], ["ht", "Ht", null], ["pos", "Pos", null]].concat(ESPN_ONLY ? [] : [["role", "Role", null, "Torvik role"], ["rec", "Recruit", 1, "Recruiting score (Torvik, 0–100)"]]).concat([
+    profile: [["cls", "Yr", null], ["ht", "Ht", null], ["pos", "Pos", null]].concat(ESPN_ONLY ? [] : [["role", "Role", null, "Role"], ["rec", "Recruit", 1, "Recruiting score (0–100)"]]).concat([
       ["g", "G", 0], ["gs", "GS", 0, "Games started"], ["mpg", "MPG", 1], ["min_pct", "Min%", 1, "Share of team minutes"]]),
   };
   const PF = { sort: "impact", dir: -1, view: "overview", conf: "", team: "", q: "", pool: "rotation", limit: 100 };
@@ -352,7 +352,7 @@
       </div>
       <div class="card flush tbl-wrap"><table id="ptbl" class="ratings-table"></table></div>
       <div id="pmore" style="margin-top:10px"></div>
-      <p class="note">${ESPN_ONLY ? "Per-game stats and rates (usage, TS%, assist/turnover/rebound/block/steal rates) are computed from ESPN box scores." : "Per-game stats come from ESPN box scores; rates (usage, TS%, assist/turnover/rebound/block/steal rates, ORtg) from barttorvik.com."} Shading is a percentile among players in the current filter. ✚ = on an injury report.</p>`;
+      <p class="note">${ESPN_ONLY ? "Per-game stats and rates (usage, TS%, assist/turnover/rebound/block/steal rates) are computed from box scores." : "Per-game stats come from box scores; rates (usage, TS%, assist/turnover/rebound/block/steal rates, ORtg) from aggregated season stats."} Shading is a percentile among players in the current filter. ✚ = on an injury report.</p>`;
     const redraw = () => { PF.limit = 100; drawPlayers(P); };
     $("#pq").addEventListener("input", (e) => { PF.q = e.target.value; redraw(); });
     $("#pconf").addEventListener("change", (e) => { PF.conf = e.target.value; redraw(); });
@@ -523,8 +523,8 @@
     const valLab = ESPN_ONLY ? "Value" : "BPM";
     const cols = [["g", "G", 0], ["mpg", "MPG", 1], ["ppg", "PTS", 1], ["rpg", "REB", 1], ["apg", "AST", 1], ["spg", "STL", 1], ["bpg", "BLK", 1],
       ["fg", "FG%", 1], ["tp", "3P%", 1], ["tpa", "3PA", 1, "Threes attempted per game"], ["ft", "FT%", 1], ["ts", "TS%", 1, "True shooting"]]
-      .concat(ESPN_ONLY ? [] : [["usg", "Usg%", 1, "Usage rate (Torvik)"]])
-      .concat([["val", valLab, 1, ESPN_ONLY ? `Season box plus/minus from hoop2vec's game values (points per 100 vs an average ${LG} player), before the prior` : "Torvik's box plus/minus for the season (points per 100 vs an average D-I player)"]]);
+      .concat(ESPN_ONLY ? [] : [["usg", "Usg%", 1, "Usage rate"]])
+      .concat([["val", valLab, 1, ESPN_ONLY ? `Season box plus/minus from hoop2vec's game values (points per 100 vs an average ${LG} player), before the prior` : "Box plus/minus for the season (points per 100 vs an average D-I player)"]]);
     const body = rows.slice().reverse().map((r) => `<tr><td class="l">${seasonLabel(r.season)}${r.season === cur ? ` <span class="faint small">so far</span>` : ""}</td>
       <td class="l">${TEAMS[r.team] ? teamLink(r.team) : esc(r.team || "")}</td>${IS_PRO ? "" : `<td class="faint">${esc(r.cls || "")}</td>`}
       ${cols.map(([k, , d]) => `<td class="num">${k === "val" ? sgn(r[k], d) : fmt(r[k], d)}</td>`).join("")}</tr>`).join("");
@@ -572,10 +572,10 @@
           <span id="shmode"></span></div></div>
           <div id="shchart"></div><p class="note" id="shnote"></p></div>
         <div class="card"><h2>By zone</h2><div id="shzones"></div>
-          <p class="note">From ESPN play-by-play, ${IS_PRO ? "regular season and playoffs" : "every game"}. Lg = the ${LG} average from that zone that season; Diet = share of ${his} shots / the league's. +/− needs 5+ attempts.</p></div>
+          <p class="note">From play-by-play, ${IS_PRO ? "regular season and playoffs" : "every game"}. Lg = the ${LG} average from that zone that season; Diet = share of ${his} shots / the league's. +/− needs 5+ attempts.</p></div>
       </div>
       <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2>
-        <p class="note" style="margin-top:-4px">${ESPN_ONLY ? `Per-game averages from ESPN box scores (${IS_PRO ? `${LEAGUE.toUpperCase()} since 2008, regular season and playoffs` : "since 2018–19"}).` : "Every D-I season since 2007–08, from barttorvik.com's player tables."} A player who changed teams mid-season has a line for each team.</p></div>
+        <p class="note" style="margin-top:-4px">${ESPN_ONLY ? `Per-game averages from box scores (${IS_PRO ? `${LEAGUE.toUpperCase()} since 2008, regular season and playoffs` : "since 2018–19"}).` : "Every D-I season since 2007–08, from aggregated season stats."} A player who changed teams mid-season has a line for each team.</p></div>
         ${careerTable(rec.career, d.season)}</div>`;
     const draw = () => {
       const has = rec.shots && rec.shots[season];
@@ -588,7 +588,7 @@
       $("#shnote").innerHTML = !seasons.length ? "" : (mode === "loc" && has
         ? `Each dot is a one-foot spot on the floor: bigger = more attempts. Color = ${his} FG% in that zone vs the ${LG} average (blue above, red below, ±10 points at full color).`
         : `Zones colored by ${his} FG% vs the ${LG} average from there (blue above, red below, ±10 points at full color).`)
-        + (L && L.scheme !== "full" ? ` ESPN didn't record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so zones are broader.` : "")
+        + (L && L.scheme !== "full" ? ` The play-by-play didn't record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so zones are broader.` : "")
         + (!has && L && L.scheme === "full" ? " Exact spots weren't kept for this season, so the chart shows zones." : "");
     };
     draw();
@@ -756,13 +756,13 @@
       <h2>How the prospect models work</h2>
       <div class="grid g2">
         <div class="card"><h2>Draft model</h2>
-          <p class="small muted">Gradient-boosted classifiers give, for every player-season, the probability of being picked in the top ${T.slice(0, 3).join(", ")} or ${T[3]} that ${MONTH}. Labels come from ${IS_W ? "basketball-reference.com's WNBA draft pages, matched to college players by name, timing and school," : "barttorvik.com's draft-pick field"} and count only on a player's final college season. The board orders players by the sum of the four probabilities. Backtest: each draft ${D.years[0]}–${D.years[1]} predicted by a model trained only on earlier drafts.</p>
+          <p class="small muted">Gradient-boosted classifiers give, for every player-season, the probability of being picked in the top ${T.slice(0, 3).join(", ")} or ${T[3]} that ${MONTH}. Labels come from ${IS_W ? "WNBA draft records, matched to college players by name, timing and school," : "each player's recorded draft pick"} and count only on a player's final college season. The board orders players by the sum of the four probabilities. Backtest: each draft ${D.years[0]}–${D.years[1]} predicted by a model trained only on earlier drafts.</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Test</th><th class="nosort">Model</th><th class="nosort">Baseline</th></tr></thead><tbody>
             ${row("Who gets drafted (AUC)", fmt(D.model.auc_drafted, 3), fmt(D.baseline.auc_drafted, 3), undefined, D.model.auc_drafted >= D.baseline.auc_drafted ? 0 : 1)}
             ${row(slotT, fmt(D.model.auc_lottery, 3), fmt(D.baseline.auc_lottery, 3), undefined, D.model.auc_lottery >= D.baseline.auc_lottery ? 0 : 1)}
             ${row("Draft order of picked players (Spearman)", fmt(D.model.spearman_pick, 2), fmt(D.baseline.spearman_pick, 2), undefined, D.model.spearman_pick >= D.baseline.spearman_pick ? 0 : 1)}
             ${row(IS_W ? `Actual draftees in the top ${T[1]} (avg)` : "Actual draftees in the top 30 (avg)", fmt(D.model.top30_hits, 1), fmt(D.baseline.top30_hits, 1), undefined, D.model.top30_hits >= D.baseline.top30_hits ? 0 : 1)}
-          </tbody></table></div><p class="note">Baseline: a logistic model on ${IS_W ? "class, BPM and height (there are no free recruiting or birth-date data for women's college players)" : "recruiting score, BPM and age"}.</p></div>
+          </tbody></table></div><p class="note">Baseline: a logistic model on ${IS_W ? "class, BPM and height (recruiting and birth-date data aren't available for women's college players)" : "recruiting score, BPM and age"}.</p></div>
         <div class="card"><h2>${PRO} success model</h2>
           <p class="small muted">Regularized logistic and Poisson models on ~70 college features. Success means ${S.success_ws}+ Win Shares in the first ${S.window} ${PRO} seasons ${IS_W ? "(the rookie season starts a month after the draft)" : "after college"}; a "star start" is ${S.star_ws}+. ${PRO} careers come from basketball-reference.com, matched by ${IS_W ? "draft records, then name and timing" : "name, timing and age"}; a player who never reaches the ${PRO} counts as zero. Backtest: classes ${S.years[0]}–${S.years[1]}, each predicted at its final college season by a model trained on earlier classes.</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Test</th><th class="nosort">Model</th><th class="nosort">Baseline</th><th class="nosort">Draft slot</th></tr></thead><tbody>
@@ -1498,7 +1498,7 @@
     const keys = bt.models.map((m) => m.key);
     const label = Object.fromEntries(bt.models.map((m) => [m.key, m.label]));
     const short = Object.fromEntries(bt.models.map((m) => [m.key, m.short || m.label]));
-    const bench = { market: "<i>Betting line (benchmark)</i>", torvik: "<i>T-Rank pre-game odds (benchmark)</i>" };
+    const bench = { market: "<i>Betting line (benchmark)</i>", torvik: "<i>Outside rating pre-game odds (benchmark)</i>" };
     const table = (sub, title) => {
       const r = bt.subsets[sub]; if (!r) return "";
       const ks = keys.filter((k) => r[k]).concat(["market", "torvik"].filter((k) => r[k]));
@@ -1512,9 +1512,9 @@
     const perSeason = ps.length ? `<h3 class="mc-bt-h">NCAA tournament log loss by season</h3><div class="tbl-wrap"><table><thead><tr><th class="l nosort">Season</th><th class="nosort">Games</th>${psKeys.map((k) => `<th class="nosort" title="${esc(label[k])}">${esc(short[k])}</th>`).join("")}</tr></thead><tbody>
       ${ps.map((s) => { const m = Math.min(...psKeys.map((k) => s[k]).filter(isNum)); return `<tr><td class="l">${s.season}</td><td class="num">${s.n}</td>${psKeys.map((k) => `<td class="num ${s[k] === m ? "best" : ""}">${fmt(s[k], 3)}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>` : "";
     return `<details class="card mc-bt"><summary>Full backtest tables: every rating and model, seasons ${bt.seasons[0]}–${bt.seasons[1]}</summary>
-      <p class="note">Season-ahead: each season predicted by models trained only on earlier seasons. The same games are scored for every model. Betting lines${bt.subsets.torvik_games ? " and T-Rank's stored odds" : ""} are benchmarks, never inputs. ESPN's older consensus lines are soft; its DraftKings lines are sharp.</p>
+      <p class="note">Season-ahead: each season predicted by models trained only on earlier seasons. The same games are scored for every model. Betting lines${bt.subsets.torvik_games ? " and an outside rating system's stored odds" : ""} are benchmarks, never inputs. Older consensus lines are soft; single-sportsbook lines are sharp.</p>
       ${table("all", IS_PRO ? "All games" : "All D-I games")}${table("holdout", "The two most recent seasons")}${table("ncaa", IS_PRO ? "Playoff games" : "NCAA tournament games")}
-      ${table("torvik_games", "Games with a T-Rank pre-game probability")}${table("book_line_games", "Games with a sportsbook line (DraftKings)")}${table("consensus_line_games", "Games with an ESPN consensus line")}${perSeason}
+      ${table("torvik_games", "Games with an outside pre-game probability")}${table("book_line_games", "Games with a sportsbook line")}${table("consensus_line_games", "Games with a consensus line")}${perSeason}
     </details>`;
   }
 
