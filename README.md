@@ -24,8 +24,8 @@ experiments.
 
 ## How it does
 
-Season-ahead backtests: each season is predicted by models trained only on earlier seasons. Log loss, lower is
-better:
+Season-ahead backtests: each season is predicted by models trained only on earlier seasons. Log loss scores each
+win probability, and confident misses cost the most. Lower is better:
 
 | | All games | hoop2vec, games with a line | Sportsbook line, same games |
 |---|---|---|---|
@@ -39,15 +39,12 @@ stored pre-game odds in all 12 seasons (0.5203 against 0.5275).
 
 ## Data
 
-All of it is public:
-
-- [barttorvik.com](https://barttorvik.com): men's college games, box scores, player game logs and seasons, draft
-  picks, and T-Rank's pre-game odds (a benchmark, never an input).
-- ESPN's API: play-by-play, lineups, shot locations, the newest men's games, everything for the women's game and the
-  pros, standings, pro injury reports, closing lines, and the bracket.
-- [Basketball-Reference](https://www.basketball-reference.com): NBA and WNBA seasons, and WNBA drafts.
-- Covers.com and Rotowire: men's college injury reports.
-- [US Cities Database](https://github.com/kelvins/US-Cities-Database): coordinates for travel distance.
+Men's college games, box scores, player stats, and draft picks come from [barttorvik.com](https://barttorvik.com).
+Its T-Rank pre-game odds are a benchmark, never an input. ESPN's public API covers the women's game and the pros. It
+also supplies play-by-play, lineups, shot locations, standings, closing lines, the bracket, and the newest men's games.
+[Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and WNBA drafts. Men's college
+injury reports come from Covers.com and Rotowire. The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
+gives coordinates for travel distance.
 
 Requests identify themselves as `hoop2vec-research/1.0`. Calls to barttorvik.com are at least 10 seconds apart, as
 its robots.txt asks.

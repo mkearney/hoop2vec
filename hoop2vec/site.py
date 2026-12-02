@@ -51,7 +51,7 @@ def structured(*, title: str, desc: str, url: str, image: str | None, S: dict, l
         data_url = f"{SITE_URL}/{league}/data/ratings.json"
         graph_extra.append({"@type": "Dataset", "@id": f"{url}#ratings", "name": f"hoop2vec {ABOUT[league]} power ratings",
                             "description": f"Daily power ratings for every team in {ABOUT[league]}: power, offensive and defensive "
-                                           "efficiency, tempo, roster strength, injuries and strength of schedule.",
+                                           "efficiency, tempo, roster strength, injuries, and strength of schedule.",
                             "url": url, "isAccessibleForFree": True, "creator": {"@id": site_id},
                             **({"dateModified": S["iso"]} if S.get("iso") else {}),
                             "distribution": [{"@type": "DataDownload", "encodingFormat": "application/json", "contentUrl": data_url}]})
@@ -125,13 +125,13 @@ THEME_BTN = ('<button class="icon-btn" id="theme" title="Toggle theme" aria-labe
              '<path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>')
 LEAGUES = {
     "mens": {"name": "Men's", "full": "men's college basketball", "pro": "NBA",
-             "blurb": "Ratings, players, NBA prospects, forecasts and the 2027 bracket."},
+             "blurb": "Ratings, players, NBA prospects, forecasts, and the 2027 bracket."},
     "womens": {"name": "Women's", "full": "women's college basketball", "pro": "WNBA",
-               "blurb": "Ratings, players, WNBA prospects, forecasts and the 2027 bracket."},
+               "blurb": "Ratings, players, WNBA prospects, forecasts, and the 2027 bracket."},
     "nba": {"name": "NBA", "full": "the NBA",
-            "blurb": "Ratings, players, forecasts and playoff odds with the play-in."},
+            "blurb": "Ratings, players, forecasts, and playoff odds with the play-in."},
     "wnba": {"name": "WNBA", "full": "the WNBA",
-             "blurb": "Ratings, players, forecasts and playoff odds."},
+             "blurb": "Ratings, players, forecasts, and playoff odds."},
 }
 PRO_LEAGUES = ("nba", "wnba")
 NAV = [("ratings", "Ratings"), ("players", "Players"), ("prospects", "Prospects"), ("bracket", "Bracket"),
@@ -271,7 +271,7 @@ def chooser_page(summaries: dict | None = None) -> str:
                                 + "".join(card(lg) for lg in lgs) + "\n      </div></div>")
     cards = group("College", ("mens", "womens")) + group("Pro", PRO_LEAGUES)
     H = summaries.get("home", {})
-    alt = "hoop2vec: basketball ratings and forecasts for men's and women's college, the NBA and the WNBA" + "".join(
+    alt = "hoop2vec: basketball ratings and forecasts for men's and women's college, the NBA, and the WNBA" + "".join(
         f". {LEAGUES[lg]['name']} top 3: " + ", ".join(t["team"] for t in summaries[lg]["top"][:3])
         for lg in LEAGUES if summaries.get(lg, {}).get("top"))
     return head(title="hoop2vec · Basketball ratings and forecasts", desc=H.get("desc", ""), path="", root="",
@@ -283,7 +283,7 @@ def chooser_page(summaries: dict | None = None) -> str:
     <section class="choose-hero">
       {brand.mark("hero-mark")}
       <h1>Basketball ratings and forecasts</h1>
-      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating soon after each of its games ends. The same models forecast games, value players and price out the 2027 NCAA tournaments and the pro playoffs. Each forecast uses only what was known before tip-off, and the models are graded on seasons they never saw. The site is free and has no ads, and all of the code is open source <a href="https://github.com/mkearney/hoop2vec">on GitHub</a>.</p>
+      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating a few minutes after each game ends. The same models forecast games, value players, and price out the 2027 NCAA tournaments and the pro playoffs. Forecasts use only what was known before tip-off, and the models are graded on seasons they never saw. The site is free and has no ads, and all of the code is open source <a href="https://github.com/mkearney/hoop2vec">on GitHub</a>.</p>
     </section>
     <section class="choices">{cards}
     </section>
