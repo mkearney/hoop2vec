@@ -126,6 +126,10 @@
     : t.injury_pts < 0 ? `<span class="pill bad" title="Players out vs their usual participation">✚ injuries ${sgn(t.injury_pts)} pts</span>`
       : `<span class="pill good" title="Players back who missed earlier games">↑ returning ${sgn(t.injury_pts)} pts</span>`;
   const teamLink = (name, t = TEAMS[name]) => `<a href="#/team/${slugify(name)}" class="teamcell" title="${esc(name)}">${logo(t)}<span class="nm">${esc(name)}</span></a>`;
+  // the Matchup Lab's symbol, a flask: on every link into the Lab, so a win chance with a flask reads as "open in the Lab"
+  const LAB_ICON = `<svg class="lab-ico" viewBox="0 0 16 16" aria-hidden="true"><path class="liq" d="M4.4 9.4h7.2l1.5 2.9a1.1 1.1 0 0 1-1 1.6H3.9a1.1 1.1 0 0 1-1-1.6z"/><path d="M5.8 1.9h4.4M6.7 1.9v4.2l-3.9 6.3a1.1 1.1 0 0 0 1 1.6h8.4a1.1 1.1 0 0 0 1-1.6L9.3 6.1V1.9"/></svg>`;
+  // loc: 1 = Team A at home, -1 = Team B at home, 0 = neutral. type: the Lab's game type (reg, ncaa, conf)
+  const labHref = (a, b, loc, type = "reg") => `#/matchup?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&site=${loc > 0 ? "a" : loc < 0 ? "b" : "neutral"}&type=${type}`;
   let STYLE = null;
   async function style() {
     if (STYLE) return STYLE;
@@ -180,8 +184,19 @@
       console.error(e);
       app.innerHTML = `<div class="card">Could not load data (${esc(e.message)}). The daily pipeline may not have run yet.</div>`;
     }
+    const y = history.state && history.state.y;
+    if (y) window.scrollTo({ top: y });
   }
   window.addEventListener("hashchange", route);
+  // Back from a player or team page lands where you left the list. A click on an in-app link notes the scroll position
+  // in the history entry it leaves, and route() returns to it when the back button brings that entry back. A new
+  // page opens at the top.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    try { history.replaceState({ ...(history.state || {}), y: window.scrollY }, ""); } catch (err) { /* ignore */ }
+  }, true);
   // structured data (page head) follows the data actually loaded: HTML can be cached, data/*.json never is
   function syncLd(updated, ratings) {
     const el = document.getElementById("ld");
@@ -342,8 +357,8 @@
       const top = qual.slice().sort((a, b) => b[key] - a[key]).slice(0, 10);
       const mx = Math.max(...top.map((p) => p[key]));
       return `<div class="card"><h2>${title}</h2><p class="note" style="margin-top:-4px">${note}</p>${top.map((p, i) => `
-        <div class="odds-row lb-row"><span class="faint num">${i + 1}</span>
-          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm">${playerLink(p)} <span class="faint small">${esc(p.team)}</span></span></span>
+        <div class="odds-row lb-row${p.pid ? " linkrow" : ""}"><span class="faint num">${i + 1}</span>
+          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm">${playerLink(p, "stretch")} <span class="faint small">${esc(p.team)}</span></span></span>
           <div class="pbar lb-bar"><span style="width:${(100 * Math.max(0, p[key]) / mx).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${sgn(p[key])}</div></div>`).join("")}</div>`;
     };
     app.innerHTML = `
@@ -433,7 +448,8 @@
     return back || x.note ? `<div class="inj-note" title="Tap to show all">${esc(back)}${esc(x.note)}</div>` : "";
   };
   document.addEventListener("click", (e) => { const n = e.target.closest(".inj-note"); if (n) n.classList.toggle("open"); });
-  const playerLink = (p) => (p.pid ? `<a href="${playerHref(p.team, p.pid)}" class="plink"><b>${esc(p.name)}</b></a>` : `<b>${esc(p.name)}</b>`);
+  // cls "stretch": the link covers its whole .linkrow, so a tap anywhere on a leaderboard row opens the player
+  const playerLink = (p, cls = "") => (p.pid ? `<a href="${playerHref(p.team, p.pid)}" class="plink ${cls}"><b>${esc(p.name)}</b></a>` : `<b>${esc(p.name)}</b>`);
   // court geometry in feet, basket at (25, 0), y toward half court (ESPN's shot coordinates)
   function courtSpec(season) {
     const s = Number(season);
@@ -643,7 +659,7 @@
       <td class="num">${c.pick ? "#" + c.pick : "undrafted"}</td><td class="l small">${esc(c.pos || "")} · ${statLine(c.line)}</td><td class="num"><b>${fmt(c.ws, 1)}</b><div class="small faint">${c.seasons >= w ? wy : c.done ? `${c.seasons} of first ${w} yrs` : c.seasons + (c.seasons === 1 ? " season" : " seasons") + " so far"}</div></td></tr>`).join("");
     const imp = IS_W ? "ws_per_40" : "bpm";
     const sty = (p.style || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(c.years.split("–")[0] === c.years.split("–")[1] ? c.years.split("–")[0] : c.years)}</div></td><td class="l small">${statLine(c.line)}</td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
-    return `<div class="grid xdet" style="padding:6px 2px">
+    return `${p.pid ? `<p class="xd-link" style="margin:6px 2px 0"><a href="${playerHref(p.team, p.pid)}">${esc(p.name)}: shot chart and career stats →</a></p>` : ""}<div class="grid xdet" style="padding:6px 2px">
       <div><h3>Projected ${PRO} profile</h3><p class="note" style="margin:-2px 0 8px">What ${his} college game translates to in ${his} first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes).</p>${prof}
         <p class="note">Comp hit rate: of the ${r.n || 25} most similar finished college careers at this stage, ${pct(r.nba)} reached the ${PRO} and ${pct(r.success)} became rotation players.</p></div>
       <div><h3>College comps → what they became</h3><p class="note" style="margin:-2px 0 8px">Past college players at the same stage whose game projected most like ${his}, each season measured against that year's D-I average. ${PRO} line = first ${w} ${PRO} seasons.</p>
@@ -667,16 +683,16 @@
     // each board is ranked by the number it shows (ties: overall draft score)
     const board = (key, title, note, head, fmtv) => `<div class="card"><h2>${title}</h2><p class="note" style="margin-top:-4px">${note}</p>
         <div class="odds-row lb-row pros-head"><span class="span">${head}</span></div>${P.slice().sort((a, b) => b[key] - a[key] || b.draft_score - a.draft_score).slice(0, 10).map((p, i) => `
-        <div class="odds-row lb-row"><span class="faint num">${i + 1}</span>
-          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm lb-nm"><b>${esc(p.name)}</b><span class="faint small">${esc(p.cls || "")} · ${esc(p.team)}</span></span></span>
+        <div class="odds-row lb-row linkrow"><span class="faint num">${i + 1}</span>
+          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm lb-nm">${playerLink(p, "stretch")}<span class="faint small">${esc(p.cls || "")} · ${esc(p.team)}</span></span></span>
           <div class="pbar lb-bar"><span style="width:${(100 * p[key] / Math.max(...P.map((x) => x[key]))).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${fmtv(p)}</div></div>`).join("")}</div>`;
     // projected draft order, with the three tier probabilities that explain it
     const tiers = [0, 1, 2];
     const draftBoard = () => `<div class="card"><h2>Projected draft order</h2><p class="note" style="margin-top:-4px">College players ranked by where they're likeliest to be picked this ${MONTH}, weighting high picks most. Columns: chance of going in each range.</p>
         <div class="odds-row db-row db-head pros-head"><span></span><span></span>${tiers.map((i) => `<span class="num">${tierLab[i].replace("1st round", "1st rd")}</span>`).join("")}</div>
         ${P.slice().sort((a, b) => a.board - b.board).slice(0, 10).map((p) => `
-        <div class="odds-row db-row"><span class="faint num">${p.board}</span>
-          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm lb-nm"><b>${esc(p.name)}</b><span class="faint small">${esc(p.cls || "")} · ${esc(p.team)}</span></span></span>
+        <div class="odds-row db-row linkrow"><span class="faint num">${p.board}</span>
+          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm lb-nm">${playerLink(p, "stretch")}<span class="faint small">${esc(p.cls || "")} · ${esc(p.team)}</span></span></span>
           ${tiers.map((i) => `<span class="num db-p${i === 0 ? " lead" : ""}">${pct(p[tierKey[i]])}</span>`).join("")}</div>`).join("")}</div>`;
     const bt = d.backtest;
     app.innerHTML = `
@@ -726,7 +742,9 @@
         if (f === "pct") return `<td><span class="heat num" style="background:color-mix(in srgb, var(--accent) ${Math.round(Math.min(1, v || 0) * 40)}%, transparent)">${v < 0.005 ? "<1%" : pct(v)}</span></td>`;
         return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${fmt(v, f)}</span></td>`;
       }).join("");
-      return `<tr class="xrow" data-pid="${p.pid}" style="cursor:pointer" title="Click for ${PRO} comps"><td class="rankcol">${p.board}</td><td class="l"><b>${esc(p.name)}</b> <span class="faint small">${XOPEN.has(p.pid) ? "▾" : "▸"}</span><div class="small faint">${esc([p.cls, typeof p.ht === "number" ? htFmt(p.ht) : p.ht, p.role].filter(Boolean).join(" · "))}</div></td>
+      // the name opens the player page; the rest of the row, or the arrow, opens the comps below it
+      const open = XOPEN.has(p.pid);
+      return `<tr class="xrow" data-pid="${p.pid}" title="Click for ${PRO} comps. The name opens ${his} stats page."><td class="rankcol">${p.board}</td><td class="l">${playerLink(p)}<button type="button" class="xtog" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} ${PRO} comps for ${esc(p.name)}">${open ? "▾" : "▸"}</button><div class="small faint">${esc([p.cls, typeof p.ht === "number" ? htFmt(p.ht) : p.ht, p.role].filter(Boolean).join(" · "))}</div></td>
         <td class="l">${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td>${IS_W ? "" : `<td class="num">${fmt(p.age, 1)}</td>`}${cells}</tr>`
         + (XOPEN.has(p.pid) ? `<tr class="xdetail"><td colspan="${ncol}" class="l" style="white-space:normal;background:var(--surface-2)">${prospectDetail(p)}</td></tr>` : "");
     }).join("");
@@ -734,9 +752,11 @@
     tbl.innerHTML = head + `<tbody>${body || `<tr><td class="l faint" colspan="9">No prospects match.</td></tr>`}</tbody>`;
     $$("tr.xrow", tbl).forEach((tr) => tr.addEventListener("click", (e) => {
       if (e.target.closest("a")) return;
-      const id = +tr.dataset.pid;
+      const id = +tr.dataset.pid, kb = !!e.target.closest(".xtog");
       if (XOPEN.has(id)) XOPEN.delete(id); else XOPEN.add(id);
       drawProspects(P);
+      // the table is redrawn, so put keyboard focus back on the same arrow
+      if (kb) { const b = $$("tr.xrow", tbl).find((r) => +r.dataset.pid === id); if (b) $(".xtog", b).focus(); }
     }));
     $$("th[data-k]", tbl).forEach((h) => h.addEventListener("click", () => {
       const key = h.dataset.k;
@@ -899,7 +919,11 @@
 
     const sched = d.schedule.map((g) => {
       const opp = T[g.opp];
-      const res = g.played ? `<span class="${g.pts > g.opp_pts ? "pos" : "neg"}"><b>${g.pts > g.opp_pts ? "W" : "L"}</b> ${g.pts}-${g.opp_pts}</span>` : `<span class="muted">${isNum(g.p) ? pct(g.p) : ""}</span>`;
+      // a game to come: the win chance opens it in the Matchup Lab, this team as Team A
+      const type = g.type === "post" ? "ncaa" : g.type === "conftourney" && !IS_PRO ? "conf" : "reg";
+      const res = g.played ? `<span class="${g.pts > g.opp_pts ? "pos" : "neg"}"><b>${g.pts > g.opp_pts ? "W" : "L"}</b> ${g.pts}-${g.opp_pts}</span>`
+        : !isNum(g.p) ? "" : opp ? `<a class="lab-link" href="${labHref(name, g.opp, g.loc, type)}" title="Open this game in the Matchup Lab" aria-label="${esc(`${pct(g.p)} to win. Open this game in the Matchup Lab.`)}">${pct(g.p)}${LAB_ICON}</a>`
+        : `<span class="muted">${pct(g.p)}</span>`;
       const pre = g.played && isNum(g.p) ? `<span class="faint small">pre-game ${pct(g.p)}</span>` : isNum(g.margin) && !g.played ? `<span class="faint small">${sgn(g.margin)}</span>` : "";
       return `<tr><td class="l faint">${g.date.slice(5)}</td><td class="l faint">${locWord(g.loc)}</td><td class="l">${opp ? teamLink(g.opp, opp) : esc(g.opp)}</td><td>${res}</td><td class="hide-sm">${pre}</td></tr>`;
     }).join("");
@@ -936,7 +960,7 @@
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
           <div class="badges"><span class="pill acc">#${t.rank} Power</span><span class="pill">${esc(t.conf || "")}</span><span class="pill">${t.wins}-${t.losses}</span>${injChip}
           ${card ? BLOCKS.map(([b, , ]) => `<span class="tag ${b === "offense" ? "o" : b === "defense" ? "d" : ""}">${esc(arch(b, card.blocks[b].primary).name)}</span>`).join("") : ""}</div></div>
-          <a href="#/matchup?a=${encodeURIComponent(name)}">Open in Matchup Lab →</a></div>
+          <a class="lab-a" href="#/matchup?a=${encodeURIComponent(name)}">${LAB_ICON}Open in Matchup Lab →</a></div>
       </div>
       <div class="section tiles">${tiles}</div>
       ${identityHtml}
@@ -948,7 +972,7 @@
       <div class="section grid g2 top">
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2><p class="note" style="margin-top:-4px">Value = points per 100 possessions above an average ${LG} player (box score + prior). Avail = chance ${he} plays next game (${IS_W ? "recent missed games, overrides" : "injury reports, recent missed games"}).</p></div>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort hide-xs">Yr</th><th class="nosort hide-sm">Ht</th><th class="nosort">MPG</th><th class="nosort">Value</th><th class="nosort hide-sm">Off</th><th class="nosort hide-sm">Def</th><th class="nosort">Avail</th></tr></thead><tbody>${roster}</tbody></table></div></div>
-        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2></div>
+        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2>${d.schedule.some((g) => !g.played) ? `<p class="note" style="margin-top:-4px">Win chance for games to come. Each one opens that game in the Matchup Lab.</p>` : ""}</div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>
       </div>`;
     const pts = (d.history || []).filter((h) => isNum(h.adjem)).map((h) => ({ x: h.date, y: h.adjem, r: h.rank }));
@@ -1273,7 +1297,7 @@
         ${row(x.team_a, ta, true)}${row(x.team_b, tb, false)}
         <div class="prob" role="img" aria-label="${fin ? "Pre-game: " : ""}${esc(x.team_a)} ${pct(x.p_a)}"><i style="width:${x.p_a * 100}%"></i><i style="width:${(1 - x.p_a) * 100}%"></i></div>
         <div class="g-foot small">${foot}
-          <a href="#/matchup?a=${encodeURIComponent(x.team_a)}&b=${encodeURIComponent(x.team_b)}&site=${x.loc > 0 ? "a" : x.loc < 0 ? "b" : "neutral"}&type=reg">Lab →</a></div></div>`;
+          <a class="lab-a" href="${labHref(x.team_a, x.team_b, x.loc)}">${LAB_ICON}Lab →</a></div></div>`;
     };
     const recent = g.recent.slice(-200).reverse();
     const resRow = (x) => {
