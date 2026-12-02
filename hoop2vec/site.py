@@ -283,7 +283,7 @@ def chooser_page(summaries: dict | None = None) -> str:
     <section class="choose-hero">
       {brand.mark("hero-mark")}
       <h1>Basketball ratings and forecasts</h1>
-      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating a few minutes after each game ends. The same models forecast games, value players, and price out the 2027 NCAA tournaments and the pro playoffs. Forecasts use only what was known before tip-off, and the models are graded on seasons they never saw. The site is free and has no ads, and all of the code is open source <a href="https://github.com/mkearney/hoop2vec">on GitHub</a>.</p>
+      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating a few minutes after each game ends. The same models forecast games, rate players, and give each team its odds in the 2027 NCAA tournaments or the pro playoffs. Forecasts use only what was known before tip-off, and the models are graded on seasons they never saw. The site is free and has no ads, and all of the code is open source <a href="https://github.com/mkearney/hoop2vec">on GitHub</a>.</p>
     </section>
     <section class="choices">{cards}
     </section>
