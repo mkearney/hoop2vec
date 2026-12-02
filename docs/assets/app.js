@@ -348,7 +348,7 @@
 
   async function viewPlayers(_, params) {
     const [d] = await Promise.all([get("players.json"), teams()]);
-    if (params.get("team")) { PF.team = params.get("team"); PF.pool = "all"; }
+    if (params.has("team")) { PF.team = params.get("team"); if (PF.team) PF.pool = "all"; }  // "?team=" clears it
     const P = d.players;
     const confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
     const tnames = [...new Set(P.map((p) => p.team))].sort();
@@ -361,11 +361,17 @@
           <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm">${playerLink(p, "stretch")} <span class="faint small">${esc(p.team)}</span></span></span>
           <div class="pbar lb-bar"><span style="width:${(100 * Math.max(0, p[key]) / mx).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${sgn(p[key])}</div></div>`).join("")}</div>`;
     };
-    app.innerHTML = `
+    // A team link (#/players?team=X) opens that team's list: its own heading, no league-wide boards or intro, so the
+    // table is the first thing on a phone screen instead of several screens down.
+    const tv = params.get("team");
+    app.innerHTML = `${tv ? `
+      <div class="page-head"><div><h1>${esc(tv)} players</h1>
+        <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="#/team/${slugify(tv)}">Team page</a> · <a href="#/players?team=">All ${LG} players</a></p></div></div>
+      <div class="section controls">` : `
       <div class="page-head"><div><h1>Players</h1>
         <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(etTime(d.updated))}. Value is points per 100 possessions above an average ${LG} player while ${he}'s on the floor. It's a box plus/minus, which estimates impact from box-score stats. It's adjusted for opponent and team strength as of each game, then shrunk toward a prior (${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}) until the minutes pile up. Impact also counts how much ${he} plays. It's what ${he} adds to ${his} team's rating over a replacement-level player (value ${d.replacement}).</p></div></div>
       <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Biggest impact", "Highest Impact: quality × minutes")}</div>
-      <div class="section controls">
+      <div class="section controls">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" style="width:230px" aria-label="Search players">
         <select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <select id="pteam" aria-label="Team"><option value="">All teams</option>${tnames.map((c) => `<option ${c === PF.team ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
