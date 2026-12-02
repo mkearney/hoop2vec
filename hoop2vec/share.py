@@ -107,7 +107,7 @@ def _desc(league: str, fact: str | None) -> str:
             "nba": "NBA power ratings, game forecasts, player values, and playoff odds, updated as games finish.",
             "wnba": "WNBA power ratings, game forecasts, player values, and playoff odds, updated as games finish.",
             "home": "Power ratings, game forecasts, and player values for men's and women's college basketball, the "
-                    "NBA, and the WNBA, updated as games finish, from free public data."}[league]
+                    "NBA, and the WNBA, updated as games finish. Free, no ads."}[league]
     return f"{base} {fact}" if fact else base
 
 

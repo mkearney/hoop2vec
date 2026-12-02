@@ -604,7 +604,7 @@ def _sanitize(x):
 LABELS = {
     "age": "Age on draft day", "ht": "Height", "cls_n": "Class", "rec": "Recruiting score", "has_rec": "Ranked recruit",
     "n_seasons": "College seasons", "min_pct": "Share of team minutes", "mpg": "Minutes per game",
-    "team_em": "Team strength (adjusted margin)" if WOMENS else "Team strength (T-Rank margin)", "conf_em": "Conference strength", "r_ortg": "Offensive rating",
+    "team_em": "Team strength (adjusted margin)" if WOMENS else "Team strength (adjusted margin)", "conf_em": "Conference strength", "r_ortg": "Offensive rating",
     "r_usg": "Usage", "r_efg": "eFG%", "r_ts": "True shooting", "r_orb_pct": "Off. rebound rate", "r_drb_pct": "Def. rebound rate",
     "r_ast_pct": "Assist rate", "r_to_pct": "Turnover rate", "r_blk_pct": "Block rate", "r_stl_pct": "Steal rate",
     "r_ftr": "Free-throw rate", "r_pfr": "Fouls per 40", "r_bpm": "Box plus/minus", "r_obpm": "Offensive BPM",

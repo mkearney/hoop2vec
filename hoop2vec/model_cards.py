@@ -152,11 +152,11 @@ def perf_blend(c: Ctx):
     notes = []
     tv = c.bt("torvik_games")
     if tv.get("torvik") and tv.get("blend"):
-        notes.append(f"T-Rank's stored pre-game odds: {f4(tv['torvik']['log_loss'])} log loss on the same "
+        notes.append(f"An outside rating system's stored pre-game odds: {f4(tv['torvik']['log_loss'])} log loss on the same "
                      f"{num(tv['blend']['n'])} games (this model {f4(tv['blend']['log_loss'])}).")
     bk = c.bt("book_line_games")
     if bk.get("market") and bk.get("blend"):
-        notes.append(f"DraftKings lines: {f4(bk['market']['log_loss'])} on {num(bk['blend']['n'])} games "
+        notes.append(f"Sportsbook lines: {f4(bk['market']['log_loss'])} on {num(bk['blend']['n'])} games "
                      f"(this model {f4(bk['blend']['log_loss'])}).")
     acc = (c.D("meta.json") or {}).get("season_accuracy") or {}
     if acc.get("n"):
@@ -177,10 +177,10 @@ def limits_blend(c: Ctx):
     if bk.get("market") and bk.get("blend"):
         gap = bk["blend"]["log_loss"] - bk["market"]["log_loss"]
         if gap > 0:
-            return f"Sportsbook lines still beat it, by {gap:.4f} log loss on DraftKings games."
-        return (f"It edges the DraftKings lines it has been checked against, but on only {num(bk['blend']['n'])} "
+            return f"Sportsbook lines still beat it, by {gap:.4f} log loss on the games with a line."
+        return (f"It edges the sportsbook lines it has been checked against, but on only {num(bk['blend']['n'])} "
                 "games, mostly bigger ones.")
-    return "Sees only public data: no late injury news, lineups, or market moves."
+    return "Doesn't see late injury news, lineups, or market moves."
 
 
 def perf_backtest(key):
@@ -409,7 +409,7 @@ def elo(c: Ctx):
 def style_data(c: Ctx):
     s = c.A("style/style_model.json") or {}
     ts = s.get("train_seasons") or []
-    src = "ESPN play-by-play"
+    src = "Play-by-play"
     return f"{src}, team-seasons {span(ts[0], ts[-1])}." if ts else f"{src}."
 
 
@@ -427,7 +427,6 @@ GAMES_SINCE = {"mens": "Every D-I game from 2008–09 on", "womens": "Every D-I 
                "nba": "Every NBA game from 2008–09 on", "wnba": "Every WNBA game from 2009 on"}
 RATINGS_SINCE = {"mens": "Every D-I game since 2007–08", "womens": "Every D-I game since 2018–19",
                  "nba": "Every NBA game since 2007–08", "wnba": "Every WNBA game since 2008"}
-SCORES_SRC = {"mens": " (barttorvik.com, ESPN for the newest games)", "*": " (ESPN)"}
 
 CARDS = [
     # ------------------------------------------------------------- game forecasts
@@ -481,7 +480,7 @@ CARDS = [
      "approach": lambda c: ("Kalman filter on points per 100 possessions. Blowouts are capped, each season starts from "
                             "last season pulled toward the preseason prior, and it ignores "
                             f"{round(100 * kal(c, 'luck3_d', 0))}% of opponents' 3-point luck."),
-     "data": lambda c: f"{RATINGS_SINCE[c.lg]}: scores, possessions, and sites{by(c.lg, SCORES_SRC)}.",
+     "data": lambda c: f"{RATINGS_SINCE[c.lg]}: scores, possessions, and sites.",
      "features": "Points, possessions, home or neutral site, returning minutes, preseason prior.",
      "perf": perf_backtest("kalman"),
      "eval": lambda c: game_eval(c, "kalman", SEASON_AHEAD + " of the rating alone"),
@@ -500,7 +499,7 @@ CARDS = [
      "purpose": "Opponent-adjusted offense, defense, tempo, and four factors, re-solved before every game day.",
      "approach": lambda c: ("Recency-weighted ridge regression: 45-day half-life, with old games kept at "
                             f"{by(c.lg, {'college': '70%', 'pro': '40%'})} weight. The preseason prior counts as 5 games."),
-     "data": lambda c: f"{RATINGS_SINCE[c.lg]} with team box scores{by(c.lg, SCORES_SRC)}.",
+     "data": lambda c: f"{RATINGS_SINCE[c.lg]} with team box scores.",
      "features": ("Points per possession, tempo, eFG%, turnover, offensive rebound, and free-throw rates, 3-point rate "
                   "and %, 2P%, block, steal, and assist rates."),
      "perf": perf_backtest("efficiency"),
@@ -549,16 +548,16 @@ CARDS = [
     {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",
      "purpose": lambda c: (f"Rates each player in points per 100 possessions above an average {by(c.lg, D1)} player. "
                            "Minute-weighted, it sums to roster strength."),
-     "approach": {"mens": ("Torvik's game box plus/minus, re-based on pre-game opponent ratings to remove end-of-season "
+     "approach": {"mens": ("Game box plus/minus, re-based on pre-game opponent ratings to remove end-of-season "
                            "leakage, then shrunk toward a prior worth 300 minutes."),
                   "womens": ("A box plus/minus fitted for the women's game: opponent-adjusted team results regressed on "
                              "minute-weighted box rates. Each player gets her share plus the team residual, shrunk "
                              "toward a prior."),
                   "pro": ("A box-score model fitted to lineup RAPM (the BPM recipe), plus a team adjustment so each "
                           "game's values add up to the result. Shrunk toward a prior.")},
-     "data": {"mens": "barttorvik.com player game logs since 2007–08, ESPN box scores for the newest games.",
-              "womens": "ESPN box scores since 2018–19.",
-              "pro": "ESPN box scores and lineup RAPM since 2007–08."},
+     "data": {"mens": "Player game logs since 2007–08, with box scores filling in the newest games.",
+              "womens": "Box scores since 2018–19.",
+              "pro": "Box scores and lineup RAPM since 2007–08."},
      "features": {"mens": "Game box plus/minus, minutes, last season's value, class, recruiting rank.",
                   "womens": "Box-score rates per 40 minutes, minutes, last season's value, class, height.",
                   "pro": "Box-score rates per 100 possessions, height, minutes, last season's value, years in the league."},
@@ -573,14 +572,14 @@ CARDS = [
                   "team-level fit that overrated rebounders and shot blockers."),
                  ("patch", "2026-11-28", ALL, "Prior fits (class progression, recruiting, newcomers) use earlier seasons only."),
                  ("minor", "2026-11-28", COLLEGE, "Returning players' values shrink less (last season counts as 125 extra minutes, was 250)."),
-                 ("patch", "2026-11-28", ("mens",), "Torvik and ESPN names now match across commas, nicknames, and short "
+                 ("patch", "2026-11-28", ("mens",), "Player names from the two box-score feeds now match across commas, nicknames, and short "
                   "first names, so no player is split in two.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Measures each player's impact from lineup results. It's the target the player-value box model learns.",
      "approach": ("Ridge regression (penalty 3,000 possessions) of every stint's opponent-adjusted offense and "
                   "defense on the players on the floor, over rolling three-season windows."),
-     "data": "ESPN play-by-play lineups, every completed season since 2007–08.",
+     "data": "Play-by-play lineups, every completed season since 2007–08.",
      "features": "Who was on the floor, possessions, points for and against, the opponent's pre-game rating.",
      "perf": perf_none("Not evaluated out of sample."),
      "eval": None,
@@ -593,9 +592,9 @@ CARDS = [
      "approach": lambda c: ("Injury status becomes a chance of playing, measured from archived reports once a status "
                             "has 30 cases. Without a report, the odds come from games missed in a row. Missing minutes "
                             f"go to a replacement worth {by(c.lg, {'college': '−4', 'pro': '−2'})}."),
-     "data": {"mens": "Covers.com and Rotowire injury reports, a daily report archive, box scores, hand edits.",
-              "womens": "Box scores and hand-edited reports. There's no free injury feed for the women's game.",
-              "pro": "ESPN's injury report, a daily report archive, box scores, hand edits."},
+     "data": {"mens": "Injury reports, a daily report archive, box scores, hand edits.",
+              "womens": "Box scores and hand-edited reports.",
+              "pro": "The league injury report, a daily report archive, box scores, hand edits."},
      "features": {"pro": "Report status, games missed in a row, first playoff game, usual minutes share, player value.",
                   "*": "Report status, games missed in a row, usual minutes share, player value."},
      "perf": perf_avail,
@@ -621,7 +620,7 @@ CARDS = [
                            "tournament, plus pool picks."),
      "approach": ("Projects the field (conference champions, best at-larges, S-curve seeds) until Selection Sunday. "
                   "Then exact round-by-round odds, from each game's win probability at its venue."),
-     "data": "The game forecast, current ratings, conference standings, and the bracket (from ESPN or entered by hand).",
+     "data": "The game forecast, current ratings, conference standings, and the bracket (from a feed or entered by hand).",
      "features": "Win probability for every possible matchup at its site, seeds, travel.",
      "perf": perf_bracket,
      "eval": eval_bracket,
@@ -651,8 +650,8 @@ CARDS = [
                  "womens": "Each player's chance of going top 4, top 12, top 24, or at all in the next WNBA draft."},
      "approach": ("Gradient-boosted classifiers (scikit-learn HistGradientBoosting), one per draft tier. The board ranks "
                   "players by expected draft value."),
-     "data": {"mens": "barttorvik.com player seasons since 2007–08, with each player's draft pick.",
-              "womens": "ESPN box scores since 2018–19, WNBA drafts since 2019 (basketball-reference.com)."},
+     "data": {"mens": "Aggregated player seasons since 2007–08, with each player's draft pick.",
+              "womens": "Box scores since 2018–19, WNBA drafts since 2019."},
      "features": {"mens": ("Age, height, class, recruiting, minutes, team and conference strength, about 28 box-score "
                            "and shooting rates, last season's BPM, role."),
                   "womens": ("Height, class, minutes, team and conference strength, box-score and shooting rates, last "
@@ -672,8 +671,8 @@ CARDS = [
                  "womens": "Chance of 2.5+ Win Shares in the first three WNBA seasons (and 5+), plus expected Win Shares."},
      "approach": ("Ridge logistic regression for the two chances, Poisson regression for Win Shares, on standardized "
                   "features. Probabilities are softened by a Platt fit on past predictions."),
-     "data": {"mens": "College player seasons since 2007–08, matched to basketball-reference.com NBA seasons since 2009.",
-              "womens": "College player seasons since 2018–19, matched to basketball-reference.com WNBA seasons since 2018."},
+     "data": {"mens": "College player seasons since 2007–08, matched to NBA seasons since 2009.",
+              "womens": "College player seasons since 2018–19, matched to WNBA seasons since 2018."},
      "features": "The draft model's college features.",
      "perf": perf_success,
      "eval": eval_success,
