@@ -514,6 +514,26 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 /* ------------------------------------------------------------------ player pages: shot chart + career */
 .plink { color: inherit; }
 .plink:hover { color: var(--accent-ink); }
+/* prospect rows: the name opens the player page; the rest of the row, or the arrow button, opens the details */
+tr.xrow { cursor: pointer; }
+.xtog { font: inherit; font-size: 11px; line-height: 1; color: var(--text-3); background: none; border: 0; border-radius: 5px;
+  padding: 5px 6px; margin: -5px 0 -5px 2px; cursor: pointer; vertical-align: 1px; }
+.xtog:hover, tr.xrow:hover .xtog { color: var(--text); background: var(--surface-3); }
+.xd-link { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+/* a leaderboard row that is one link: the player link stretches over the whole row, so a tap anywhere opens it */
+.linkrow { position: relative; border-radius: 7px; margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
+.linkrow:hover { background: var(--surface-2); }
+.linkrow .stretch::after { content: ""; position: absolute; inset: 0; }
+.linkrow .stretch:hover { text-decoration: none; }
+.lb-nm > .plink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the Matchup Lab's flask, and a team schedule's win chance that opens the game there */
+.lab-ico { width: 12px; height: 12px; flex: none; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round; }
+.lab-ico .liq { fill: currentColor; stroke: none; opacity: .3; }
+.lab-a .lab-ico { margin-right: 4px; }
+.lab-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--accent-ink); white-space: nowrap;
+  padding: 5px 6px; margin: -5px -6px; border-radius: 6px; }
+.lab-link:hover { text-decoration: none; background: var(--accent-soft); }
 .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .chart-head h2 { margin: 0; }
 .chart-head .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
