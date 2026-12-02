@@ -13,6 +13,7 @@ import json
 from .config import SITE_ROOT
 
 from . import brand
+from .share import et_time
 
 LOGO = brand.logo()          # the official logo, ⟨●⟩ hoop2vec, as one SVG (it also holds the ball's gradient)
 ICON = brand.favicon()
@@ -166,7 +167,7 @@ def updated_label(league: str) -> str:
     see it too."""
     from .share import _load
     m = _load(league, "meta.json") or {}
-    return f"Updated {m['updated']}" if m.get("updated") else ""
+    return f"Updated {et_time(m['updated'])}" if m.get("updated") else ""
 
 
 def league_page(league: str, S: dict | None = None) -> str:
@@ -227,7 +228,7 @@ def crawl_summary(league: str, S: dict) -> str:
     return f'''<section class="crawl">
     <h1>{L['name']} {"power ratings" if pro else "college basketball power ratings"}</h1>
     <p>{e(S.get("desc", ""))}</p>
-    <p>Updated {e(str(r.get("updated", "")))}. Power is how many points per 100 possessions a team would beat an average {"team" if pro else "Division I team"} by on a neutral floor (0 = average). Offense and defense are adjusted points scored and allowed per 100 possessions, tempo is possessions per {"48" if league == "nba" else "40"} minutes, and SOS is the average Power of the opponents faced.</p>
+    <p>Updated {e(et_time(r.get("updated", "")))}. Power is how many points per 100 possessions a team would beat an average {"team" if pro else "Division I team"} by on a neutral floor (0 = average). Offense and defense are adjusted points scored and allowed per 100 possessions, tempo is possessions per {"48" if league == "nba" else "40"} minutes, and SOS is the average Power of the opponents faced.</p>
     <table><thead><tr><th>Rank</th><th>Team</th><th>Conf</th><th>W-L</th><th>Power</th><th>Offense</th><th>Defense</th><th>Tempo</th><th>SOS</th></tr></thead>
     <tbody>{rows}</tbody></table>
     <p>Data: <a href="data/ratings.json">ratings.json</a>. Method: <a href="#/method">how it works</a>.</p>
@@ -362,7 +363,7 @@ def team_page(league: str, t: dict, updated: str | None = None) -> str:
     <p>{e(desc)}</p>
     <a class="open" href="../../#/team/{slug}">Open the full {e(name)} page: rating history, roster values, and schedule →</a>
     <table><tbody>{table}</tbody></table>
-    <p class="muted small">{"Updated " + e(str(updated)) + ". " if updated else ""}Power is how many points per 100 possessions {e(name)} would beat an average {"team" if pro else "Division I team"} by on a neutral floor (0 = average). Offense and defense are adjusted points scored and allowed per 100 possessions.</p>
+    <p class="muted small">{"Updated " + e(et_time(updated)) + ". " if updated else ""}Power is how many points per 100 possessions {e(name)} would beat an average {"team" if pro else "Division I team"} by on a neutral floor (0 = average). Offense and defense are adjusted points scored and allowed per 100 possessions.</p>
   </main>
   <footer class="wrap footer"><span>hoop2vec · {L['full']}</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
 </body>

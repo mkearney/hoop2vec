@@ -49,6 +49,13 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isNum = (v) => v !== null && v !== undefined && !Number.isNaN(v);
   const fmt = (v, d = 1) => (isNum(v) ? Number(v).toFixed(d) : "–");
+  // update times are stored in UTC ("2026-12-02 01:10 UTC"); readers see Eastern time (Detroit): "Dec 1, 8:10 PM ET"
+  const etTime = (s) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(s || "");
+    if (!m) return s || "";
+    const t = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]));
+    return t.toLocaleString("en-US", { timeZone: "America/Detroit", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
+  };
   const sgn = (v, d = 1) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) : "–");
   const pct = (p, d = 0) => {
     if (!isNum(p)) return "–";
@@ -194,7 +201,7 @@
   }
   Promise.all([get("meta.json", true), get("ratings.json", true)]).then(([m, r]) => syncLd(r && r.updated, r));
   get("meta.json", true).then((m) => {
-    if (m) $("#updated").textContent = `Updated ${m.updated}`;
+    if (m) $("#updated").textContent = `Updated ${etTime(m.updated)}`;
   });
 
   // ================================================================ RATINGS
@@ -236,7 +243,7 @@
     app.innerHTML = `
       <div class="page-head"><div>
         <h1>Power Ratings</h1>
-        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(r.updated)}. Power is how many points per 100 possessions a team would beat an average ${LG} team by on a neutral floor (0 = average). It comes from the game model, a matchup neural network blended with a linear model.</p>
+        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(etTime(r.updated))}. Power is how many points per 100 possessions a team would beat an average ${LG} team by on a neutral floor (0 = average). It comes from the game model, a matchup neural network blended with a linear model.</p>
       </div>${art("vector")}</div>
       <div class="controls">
         <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" style="width:220px" aria-label="Search teams">
@@ -341,7 +348,7 @@
     };
     app.innerHTML = `
       <div class="page-head"><div><h1>Players</h1>
-        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(d.updated)}. Value is points per 100 possessions above an average ${LG} player while ${he}'s on the floor. It's a box plus/minus, which estimates impact from box-score stats. It's adjusted for opponent and team strength as of each game, then shrunk toward a prior (${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}) until the minutes pile up. Impact also counts how much ${he} plays. It's what ${he} adds to ${his} team's rating over a replacement-level player (value ${d.replacement}).</p></div></div>
+        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(etTime(d.updated))}. Value is points per 100 possessions above an average ${LG} player while ${he}'s on the floor. It's a box plus/minus, which estimates impact from box-score stats. It's adjusted for opponent and team strength as of each game, then shrunk toward a prior (${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}) until the minutes pile up. Impact also counts how much ${he} plays. It's what ${he} adds to ${his} team's rating over a replacement-level player (value ${d.replacement}).</p></div></div>
       <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Biggest impact", "Highest Impact: quality × minutes")}</div>
       <div class="section controls">
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" style="width:230px" aria-label="Search players">

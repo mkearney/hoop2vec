@@ -15,6 +15,8 @@ import json
 import os
 from pathlib import Path
 
+from zoneinfo import ZoneInfo
+
 from .config import ROOT, SITE_ROOT
 
 SITE_URL = os.environ.get("HOOP2VEC_SITE_URL", "https://hoop2vec.net").rstrip("/")
@@ -37,11 +39,39 @@ def _load(league: str, name: str):
         return None
 
 
-def _date(updated: str | None) -> dt.date | None:
+ET = ZoneInfo("America/Detroit")
+
+
+def _utc(updated) -> dt.datetime | None:
+    """'2026-12-02 01:10 UTC' (how the data stores update times) -> an aware datetime."""
+    try:
+        return dt.datetime.strptime(str(updated).replace(" UTC", ""), "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def et_time(updated) -> str:
+    """'2026-12-02 01:10 UTC' -> 'Dec 1, 8:10 PM ET'. The sites show times in Eastern time (Detroit)."""
+    t = _utc(updated)
+    if t is None:
+        return str(updated or "")
+    t = t.astimezone(ET)
+    return f"{t:%b} {t.day}, {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'} ET"
+
+
+def et_date(updated) -> dt.date | None:
+    """The Eastern-time calendar date of an update time."""
+    t = _utc(updated)
+    if t is not None:
+        return t.astimezone(ET).date()
     try:
         return dt.date.fromisoformat(str(updated)[:10])
     except ValueError:
         return None
+
+
+def _date(updated: str | None) -> dt.date | None:
+    return et_date(updated)
 
 
 def _iso(updated: str | None) -> str | None:
