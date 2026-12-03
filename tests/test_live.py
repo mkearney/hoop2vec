@@ -75,3 +75,29 @@ def test_memo_reuses_only_identical_inputs(tmp_path, monkeypatch):
     assert len(list(tmp_path.glob("step-2020.*.pkl"))) == 1             # the old result is replaced
     assert memo.key(df, np.arange(3)) != memo.key(df, np.arange(4))
     assert memo.key(df) != memo.key(df.astype({"a": "float32"}))
+
+
+def test_today_is_the_eastern_date_not_the_runners_utc_date(monkeypatch):
+    from hoop2vec import config
+
+    class Clock(dt.datetime):  # 01:30 UTC on Dec 3 = 8:30 p.m. Eastern on Dec 2 (Ohio St. at Nebraska, in progress)
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime(2026, 12, 3, 1, 30, tzinfo=dt.timezone.utc).astimezone(tz)
+
+    monkeypatch.delenv("HOOP2VEC_TODAY", raising=False)
+    monkeypatch.setattr(config.dt, "datetime", Clock)
+    assert config.today() == dt.date(2026, 12, 2)
+
+
+def test_upcoming_keeps_last_nights_unplayed_games(monkeypatch):
+    from hoop2vec import predict as PR
+    monkeypatch.setattr(PR, "today", lambda: dt.date(2026, 12, 3))
+    monkeypatch.setattr(PR, "predict_pairs", lambda bundle, state, pairs: pd.DataFrame(
+        {"team_a": pairs["team_a"].to_numpy(), "team_b": pairs["team_b"].to_numpy()}))
+    games = pd.DataFrame({"team_a": ["Ohio St.", "A", "B"], "team_b": ["Nebraska", "B", "A"], "loc": -1,
+                          "date": pd.to_datetime(["2026-12-02", "2026-12-01", "2026-12-03"]), "played": False,
+                          "type": "conf", "gid": ["g1", "g2", "g3"], "v_lat": 0.0, "v_lon": 0.0, "city": "", "state": ""})
+    state = pd.DataFrame({"season": 2027}, index=["Ohio St.", "Nebraska", "A", "B"])
+    up = PR.upcoming(None, state, games)
+    assert list(up["gid"]) == ["g1", "g3"]  # last night's game stays; two nights ago (postponed) drops

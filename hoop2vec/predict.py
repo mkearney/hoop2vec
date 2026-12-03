@@ -175,7 +175,8 @@ def power_ratings(bundle, state: pd.DataFrame) -> pd.DataFrame:
 
 def upcoming(bundle, state, games: pd.DataFrame, days: int = 7) -> pd.DataFrame:
     t0 = pd.Timestamp(today())
-    g = games[(~games["played"]) & (games["date"] >= t0) & (games["date"] <= t0 + pd.Timedelta(days=days))
+    # unplayed games from yesterday stay in: a late tip-off is still going after midnight Eastern
+    g = games[(~games["played"]) & (games["date"] >= t0 - pd.Timedelta(days=1)) & (games["date"] <= t0 + pd.Timedelta(days=days))
               & (games["type"] != "nond1")]
     g = g[g["team_a"].isin(state.index) & g["team_b"].isin(state.index)]
     if g.empty:

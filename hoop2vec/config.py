@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,11 +53,17 @@ USER_AGENT = os.environ.get("HOOP2VEC_UA", "hoop2vec-research/1.0 (non-commercia
 HOST_MIN_INTERVAL = {"barttorvik.com": 10.0, "basketball-reference.com": 6.0}  # robots: 10s, 3s crawl delays
 
 
+EASTERN = ZoneInfo("America/New_York")
+
+
 def today() -> dt.date:
+    """Today's date on the US Eastern calendar, the one game dates use (ESPN's scoreboard days). The runners' clocks
+    are UTC, which rolls over at 7 or 8 p.m. Eastern: tonight's games would count as yesterday's and drop off the
+    schedule while they're being played. HOOP2VEC_TODAY (tests, backfills) wins when set."""
     override = os.environ.get("HOOP2VEC_TODAY")
     if override:
         return dt.date.fromisoformat(override)
-    return dt.date.today()
+    return dt.datetime.now(EASTERN).date()
 
 
 def season_for(d: dt.date) -> int:
