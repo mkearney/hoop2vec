@@ -2,7 +2,7 @@
 
 Every league shares docs/assets/app.js + style.css; each league's data lives in docs/<league>/data/.
 Each publish rewrites these pages so link previews stay current: the day's summary goes into the description and
-Open Graph / Twitter tags, next to a share image drawn from the same data (share.py).
+Open Graph / Twitter tags, next to a share image drawn from the same data (share.py). Team pages get their own.
 Run ``python -m hoop2vec site`` after changing this file (every publish does it too).
 """
 from __future__ import annotations
@@ -71,8 +71,9 @@ def structured(*, title: str, desc: str, url: str, image: str | None, S: dict, l
 def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp: str | None, img_alt: str,
          modified: str | None = None, home: bool = False, S: dict | None = None, league: str | None = None) -> str:
     """<head> with everything link previews and browsers read: description, canonical URL, Open Graph and Twitter
-    card tags (the day's summary and share image, versioned by date so platforms refetch), icons, theme color and
-    a small schema.org record."""
+    card tags, icons, theme color and a small schema.org record. ``stamp`` versions the share image's URL: it's a
+    hash of the image itself, so the URL changes whenever the picture does and apps that cache previews by image URL
+    fetch the new one."""
     from .share import SITE_URL
     def e(x: str) -> str:  # attributes are double-quoted: escape &, <, > and " (apostrophes stay readable)
         return html.escape(x, quote=False).replace('"', "&quot;")
@@ -104,7 +105,8 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="{e(title)}">
   <meta property="og:description" content="{e(desc)}">
-  <meta property="og:url" content="{e(url)}">
+  <meta property="og:url" content="{e(url)}">{f"""
+  <meta property="og:updated_time" content="{e(S["iso"])}">""" if (S or {}).get("iso") else ""}
   <meta name="twitter:card" content="{"summary_large_image" if image else "summary"}">
   <meta name="twitter:title" content="{e(title)}">
   <meta name="twitter:description" content="{e(desc)}">{og_img}
@@ -177,12 +179,13 @@ def league_page(league: str, S: dict | None = None) -> str:
     pro = league in PRO_LEAGUES
     title = (f"{L['name']} power ratings and playoff odds · hoop2vec" if pro
              else f"{L['name']} college basketball ratings and forecasts · hoop2vec")
-    has_img = (SITE_ROOT / league / "share.png").exists()
+    from .share import version
+    v = S.get("v") or version(SITE_ROOT / league / "share.png")
     alt = (f"hoop2vec {L['name']} {'power ratings' if pro else 'college basketball ratings'}"
            + (f", updated {S['updated']}" if S.get("updated") else "") + (f". {S['headline']}." if S.get("headline") else "")
            + (" Top 5: " + ", ".join(t["team"] for t in S["top"]) + "." if S.get("top") else ""))
-    return head(title=title, desc=S["desc"], path=f"{league}/", root="../", img=f"{league}/share.png" if has_img else None,
-                stamp=S.get("stamp"), img_alt=alt, modified=_modified(S), S=S, league=league) + f'''<body data-league="{league}">
+    return head(title=title, desc=S["desc"], path=f"{league}/", root="../", img=f"{league}/share.png" if v else None,
+                stamp=v, img_alt=alt, modified=_modified(S), S=S, league=league) + f'''<body data-league="{league}">
   <header class="topbar">
     <div class="wrap topbar-inner">
       <a class="brand" href="../" aria-label="hoop2vec home">{LOGO}</a>
@@ -275,8 +278,10 @@ def chooser_page(summaries: dict | None = None) -> str:
     alt = "hoop2vec: basketball ratings and forecasts for men's and women's college, the NBA, and the WNBA" + "".join(
         f". {LEAGUES[lg]['name']} top 3: " + ", ".join(t["team"] for t in summaries[lg]["top"][:3])
         for lg in LEAGUES if summaries.get(lg, {}).get("top"))
+    from .share import version
+    hv = H.get("v") or version(SITE_ROOT / "share.png")
     return head(title="hoop2vec · Basketball ratings and forecasts", desc=H.get("desc", ""), path="", root="",
-                img="share.png" if (SITE_ROOT / "share.png").exists() else None, stamp=H.get("stamp"), img_alt=alt + ".",
+                img="share.png" if hv else None, stamp=hv, img_alt=alt + ".",
                 modified=_modified(H), home=True, S=H) + f'''<body class="chooser">
   <header class="topbar"><div class="wrap topbar-inner"><a class="brand" href="./" aria-label="hoop2vec home">{LOGO}</a>
     <div class="top-right" style="margin-left:auto">{THEME_BTN}</div></div></header>
@@ -334,7 +339,7 @@ def chooser_page(summaries: dict | None = None) -> str:
 '''
 
 
-def team_page(league: str, t: dict, updated: str | None = None) -> str:
+def team_page(league: str, t: dict, updated: str | None = None, img_v: str | None = None) -> str:
     """One static page per team (docs/<league>/team/<slug>/): the team's line from today's ratings in plain HTML, so
     search engines can index every team (the app's own team views are #/team/... routes, which they can't) and a shared
     link shows the team's numbers. It links straight into the app's full team page."""
@@ -354,8 +359,12 @@ def team_page(league: str, t: dict, updated: str | None = None) -> str:
             ("Defense", f(t.get("eff_d")) + rk("eff_d_rank")), ("Tempo", f(t.get("adjt")) + rk("adjt_rank")),
             ("Strength of schedule", sg(t.get("sos")) + rk("sos_rank")), ("Roster", sg(t.get("roster")) + rk("roster_rank"))]
     table = "".join(f"<tr><th>{k}</th><td>{e(str(v))}</td></tr>" for k, v in rows if v not in ("", None))
-    return head(title=title, desc=desc, path=f"{league}/team/{slug}/", root="../../../", img=None, stamp=None, img_alt="",
-                S={}, league=league) + f'''<body data-league="{league}">
+    from .share import _iso
+    alt = (f"{name} {'' if pro else L['full'] + ' '}power rating: #{t['rank']} in {n_teams}, {sg(t.get('power'))} "
+           f"Power, {record}" + (f", updated {et_time(updated)}" if updated else "") + ".").replace("  ", " ")
+    return head(title=title, desc=desc, path=f"{league}/team/{slug}/", root="../../../",
+                img=f"{league}/team/{slug}/share.png" if img_v else None, stamp=img_v, img_alt=alt,
+                S={"iso": _iso(updated)} if updated else {}, league=league) + f'''<body data-league="{league}">
   <header class="topbar"><div class="wrap topbar-inner"><a class="brand" href="../../../" aria-label="hoop2vec home">{LOGO}</a>
     <nav class="nav" aria-label="Sections"><a href="../../#/ratings">{L['name']} ratings</a></nav></div></header>
   <main class="wrap team-static">
@@ -372,21 +381,27 @@ def team_page(league: str, t: dict, updated: str | None = None) -> str:
 
 
 def write_team_pages() -> dict[str, list[str]]:
-    """Writes docs/<league>/team/<slug>/index.html for every team in each league's ratings. Returns the slugs."""
+    """Writes docs/<league>/team/<slug>/index.html, and its share image, for every team in each league's ratings.
+    Returns the slugs."""
     import shutil
-    from .share import _load
+    from .share import _load, render_teams
     out = {}
     for lg in LEAGUES:
         r = _load(lg, "ratings.json") or {}
         base = SITE_ROOT / lg / "team"
         shutil.rmtree(base, ignore_errors=True)
+        try:
+            versions = render_teams(lg)
+        except Exception as e:  # images are optional: the pages still go out without them
+            print(f"  team share images ({lg}) skipped: {e!r}")
+            versions = {}
         out[lg] = []
         for t in r.get("teams") or []:
             if not t.get("slug") or not t.get("team"):
                 continue
             d = base / t["slug"]
             d.mkdir(parents=True, exist_ok=True)
-            (d / "index.html").write_text(team_page(lg, t, r.get("updated")))
+            (d / "index.html").write_text(team_page(lg, t, r.get("updated"), versions.get(t["slug"])))
             out[lg].append(t["slug"])
     return out
 

@@ -36,6 +36,12 @@ jobs:
           ref: main             # the newest commit, including what the calling workflow just pushed
       - name: Published site data (site-data branch)
         run: scripts/site_data.sh pull
+      # Team logos for the share images. They're downloaded once and kept here; any new ones are fetched as needed.
+      - name: Team logos (share images)
+        uses: actions/cache@v5
+        with:
+          path: data/logos
+          key: hoop2vec-logos-v1
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"

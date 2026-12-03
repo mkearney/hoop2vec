@@ -56,7 +56,10 @@ def test_site_pages(tmp_path, monkeypatch):
                                                                               {"team": "Spurs", "p_title": 0.1}]}))
     site.write()
     nba = (tmp_path / "nba" / "index.html").read_text()
-    assert 'property="og:image" content="https://hoop2vec.net/nba/share.png?v=20261125"' in nba
+    import hashlib
+    v = hashlib.sha1((tmp_path / "nba" / "share.png").read_bytes()).hexdigest()[:10]
+    assert f'property="og:image" content="https://hoop2vec.net/nba/share.png?v={v}"' in nba  # versioned by its bytes
+    assert 'property="og:updated_time" content="2026-11-25T17:25:00Z"' in nba
     assert "No. 1 today: Spurs. Title favorite: Celtics (20%)." in nba and 'name="twitter:card" content="summary_large_image"' in nba
     assert (tmp_path / "nba" / "share.png").exists() and (tmp_path / "share.png").exists()
     import re
@@ -99,5 +102,10 @@ def test_team_pages(tmp_path, monkeypatch):
     assert 'rel="canonical" href="https://hoop2vec.net/mens/team/illinois/"' in page
     assert 'href="../../#/team/illinois"' in page and "<td>132.9 (#1)</td>" in page and "#1 in Division I" in page
     assert "Texas A&amp;M" in (tmp_path / "mens" / "team" / "texas-a-m" / "index.html").read_text()
+    from PIL import Image
+    img = tmp_path / "mens" / "team" / "illinois" / "share.png"
+    assert Image.open(img).size == (1200, 630)                    # each team page gets its own card
+    assert f'content="https://hoop2vec.net/mens/team/illinois/share.png?v={share.version(img)}"' in page
+    assert 'name="twitter:card" content="summary_large_image"' in page
     site.write_crawl_files({}, slugs)
     assert "<loc>https://hoop2vec.net/mens/team/texas-a-m/</loc>" in (tmp_path / "sitemap.xml").read_text()
