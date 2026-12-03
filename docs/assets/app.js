@@ -1123,23 +1123,27 @@
   function combo(el, names, value, onPick) {
     el.innerHTML = `<div class="combo"><input type="text" placeholder="Type a team…" value="${esc(value)}" aria-label="Team"><div class="list" role="listbox"></div></div>`;
     const inp = $("input", el), list = $(".list", el);
-    let act = -1;
+    let act = -1, cur = value;
     const render = () => {
       const q = inp.value.trim().toLowerCase();
       const ts = names.filter((n) => !q || n.toLowerCase().includes(q) || (TEAMS[n].location || "").toLowerCase().includes(q)).slice(0, 40);
       list.innerHTML = ts.map((n, i) => `<div class="opt ${i === act ? "act" : ""}" data-n="${esc(n)}" role="option">${logo(TEAMS[n])}${esc(n)} <span class="faint small">#${TEAMS[n].rank}</span></div>`).join("");
       list.classList.add("open");
     };
+    // Fill the box with the picked name. A rejected pick (the other side's team) shows the current team again.
+    const pick = (n) => { if (onPick(n) !== false) cur = n; inp.value = cur; list.classList.remove("open"); inp.blur(); };
     inp.addEventListener("focus", () => { inp.select(); act = -1; render(); });
     inp.addEventListener("input", () => { act = 0; render(); });
     inp.addEventListener("keydown", (e) => {
       const opts = $$(".opt", list);
       if (e.key === "ArrowDown") { act = Math.min(opts.length - 1, act + 1); render(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { act = Math.max(0, act - 1); render(); e.preventDefault(); }
-      else if (e.key === "Enter" && opts[Math.max(0, act)]) { onPick(opts[Math.max(0, act)].dataset.n); list.classList.remove("open"); inp.blur(); }
+      else if (e.key === "Enter" && opts[Math.max(0, act)]) pick(opts[Math.max(0, act)].dataset.n);
+      else if (e.key === "Escape") inp.blur();
     });
-    inp.addEventListener("blur", () => setTimeout(() => list.classList.remove("open"), 150));
-    list.addEventListener("mousedown", (e) => { const o = e.target.closest(".opt"); if (o) { onPick(o.dataset.n); list.classList.remove("open"); } });
+    // Leaving the box without picking puts the current team's name back.
+    inp.addEventListener("blur", () => setTimeout(() => { list.classList.remove("open"); inp.value = cur; }, 150));
+    list.addEventListener("mousedown", (e) => { const o = e.target.closest(".opt"); if (o) { e.preventDefault(); pick(o.dataset.n); } });
   }
 
   async function viewMatchup(_, params) {
@@ -1170,8 +1174,8 @@
       history.replaceState(null, "", `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`);
       renderMatchup(st, T, ids);
     };
-    combo($("#ca"), names, st.a, (n) => { if (n !== st.b) { st.a = n; go(); } });
-    combo($("#cb"), names, st.b, (n) => { if (n !== st.a) { st.b = n; go(); } });
+    combo($("#ca"), names, st.a, (n) => { if (n === st.b) return false; st.a = n; go(); });
+    combo($("#cb"), names, st.b, (n) => { if (n === st.a) return false; st.b = n; go(); });
     $("#site").addEventListener("change", go); $("#gtype").addEventListener("change", go);
     $("#swap").addEventListener("click", () => { [st.a, st.b] = [st.b, st.a]; const s = $("#site").value; if (s === "a" || s === "b") $("#site").value = s === "a" ? "b" : "a"; viewMatchupKeep(st); });
     go();
