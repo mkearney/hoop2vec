@@ -64,3 +64,10 @@ def test_no_exclamation_points():
 def test_site_names_no_sources():
     pat = r"(?<![\w.])(" + "|".join(re.escape(s) for s in SOURCES) + r")(?![\w])"
     assert not hits(pat, site_text()), "describe the type of data instead (the README can name sources)"
+
+
+def test_update_times_shown_in_eastern():
+    """Update times are stored in UTC. Every one the site shows goes through etTime, which prints Eastern (Detroit)."""
+    js = strip_js_comments(JS_FILE.read_text())
+    raw = [m.group(0) for m in re.finditer(r"\$\{[^{}]*\.updated\b[^{}]*\}", js) if "etTime(" not in m.group(0)]
+    assert not raw, raw

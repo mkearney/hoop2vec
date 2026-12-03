@@ -1494,7 +1494,7 @@
       : inPost ? "The playoffs are under way. Every game played is locked in, and each series is priced from its current score."
       : `${d.remaining_games.toLocaleString()} regular-season games left. Each one is priced by the game model at its arena, and the rest of the season is played out ${d.n_sims.toLocaleString()} times.`;
     app.innerHTML = `<div class="page-head"><div><h1>${esc(seasonLabel(d.season))} ${LEAGUE.toUpperCase()} Playoffs</h1>
-      <p class="sub">${phaseTxt} ${byConf ? "Seeds come from each conference's standings, with a play-in for seeds 7 to 10." : "The top eight teams make the playoffs, regardless of conference."} Series are best-of-${[...new Set(d.format.rounds)].join("/")}, with home court to the better seed. Each series is solved exactly from its home and away game odds. Updated ${esc(d.updated || "")}.</p></div></div>
+      <p class="sub">${phaseTxt} ${byConf ? "Seeds come from each conference's standings, with a play-in for seeds 7 to 10." : "The top eight teams make the playoffs, regardless of conference."} Series are best-of-${[...new Set(d.format.rounds)].join("/")}, with home court to the better seed. Each series is solved exactly from its home and away game odds. Updated ${esc(etTime(d.updated))}.</p></div></div>
       ${done ? `<div class="grid g2">${champCard}${odds}</div>` : odds}
       ${tables}
       ${serHtml}
