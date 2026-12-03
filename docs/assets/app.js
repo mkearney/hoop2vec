@@ -1273,7 +1273,8 @@
     const finals = g.recent.filter((x) => gameDay(x) === today).map((x) => ({ ...x, final: true }));
     const done = new Set(finals.map(gkey));
     const byDate = {};
-    [...g.upcoming.filter((x) => !done.has(gkey(x))), ...finals].forEach((x) => (byDate[gameDay(x)] = byDate[gameDay(x)] || []).push(x));
+    // upcoming keeps yesterday's unplayed games (late tip-offs still going); drop them once the board day rolls over
+    [...g.upcoming.filter((x) => !done.has(gkey(x)) && gameDay(x) >= today), ...finals].forEach((x) => (byDate[gameDay(x)] = byDate[gameDay(x)] || []).push(x));
     const acc = g.season_accuracy;
     // Featured: both teams in the league's top tier (top 25 in college, the top third in the pros).
     const nTeams = Object.keys(T).length;

@@ -8,7 +8,6 @@ import os
 import pickle
 import re
 import time
-from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -457,9 +456,7 @@ def season_tracking(feat, season, bundle, starts: dict | None = None):
 def update_power_history(rank: pd.Series) -> dict:
     f = SITE_DATA / "power_history.json"
     h = json.loads(f.read_text()) if f.exists() else {"dates": [], "ranks": {}}
-    # One column per US Eastern day, so live runs after ~7pm ET (past midnight UTC) still update today's column
-    # instead of starting tomorrow's. HOOP2VEC_TODAY (tests, backfills) wins when set.
-    day = (today() if os.environ.get("HOOP2VEC_TODAY") else dt.datetime.now(ZoneInfo("America/New_York")).date()).isoformat()
+    day = today().isoformat()  # one column per US Eastern day
     if h["dates"] and h["dates"][-1] == day:  # re-run on the same day: replace today's column
         h["dates"].pop()
         h["ranks"] = {k: v[:len(h["dates"])] for k, v in h["ranks"].items()}
