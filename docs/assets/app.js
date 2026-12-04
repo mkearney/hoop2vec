@@ -502,10 +502,15 @@
         <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="#/team/${slugify(tv)}">Team page</a> · <a href="#/players?team=">All ${LG} players</a></p></div></div>
       <div class="section controls">` : `
       <div class="page-head"><div><h1>Players</h1>
-        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(etTime(d.updated))}.</p>
-        <p class="sub">Value is how well a player plays while on the floor. It's points per 100 possessions (trips down the floor) compared with an average ${LG} player, so 0 is average.${p90 !== null ? ` The top 10 percent of rotation players are above ${sgn(p90)}.` : ""} It's built from box-score stats and adjusted for the opponent. Until the player's minutes pile up, it leans on ${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}.</p>
-        <p class="sub">Impact is how much a player has added to the team. It starts with how far the player's Value is above a replacement, the kind of backup who'd take those minutes (a Value of ${sgn(repl, 0)}). Then it scales that gap by playing time. A player who played every minute of every game would have an Impact equal to Value plus ${-repl}. A player who's played half the minutes gets half that, and missed games count as zero.</p>
-        <p class="sub">So a star who sits a lot ranks higher in Value than in Impact.${gap ? ` Among rotation players, ${esc(gap.name)} is #${gapI + 1} in Value and #${impRank.get(gap)} in Impact. That player has played ${Math.round(100 * gap.impact / (gap.value - repl))} percent of the available minutes.` : ""} A starter at ${sgn(repl / 2, 0)} who plays most of every game still has a positive Impact, because the backup would be worse.</p></div></div>
+        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(etTime(d.updated))}.</p></div></div>
+      <div class="card defs"><dl>
+        <div class="def"><dt>Value</dt><dd>Points per 100 possessions above an average ${LG} player. 0 is average${p90 !== null ? `; the top 10 percent of rotation players are above ${sgn(p90)}` : ""}.</dd></div>
+        <div class="def"><dt>Impact</dt><dd>How much a player has added to the team: Value above a replacement-level backup (${sgn(repl, 0)}), scaled by share of minutes played.</dd></div></dl>
+        <details><summary>How Value and Impact work</summary>
+          <p>A possession is one trip down the floor. Value comes from box-score stats, adjusted for the opponent. Until a player's minutes pile up, it leans on ${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}.</p>
+          <p>Play every minute of every game and Impact is Value plus ${-repl}. Play half the minutes and it's half that. Missed games count as zero.</p>
+          <p>So a player who sits a lot ranks higher in Value than in Impact.${gap ? ` ${esc(gap.name)} is #${gapI + 1} in Value and #${impRank.get(gap)} in Impact, after playing ${Math.round(100 * gap.impact / (gap.value - repl))} percent of the available minutes.` : ""} A starter at ${sgn(repl / 2, 0)} who plays most of every game still has a positive Impact, because the backup would be worse.</p>
+        </details></div>
       <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Biggest impact", "Highest Impact, 15+ minutes per game")}</div>
       <div class="section controls">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" style="width:230px" aria-label="Search players">
