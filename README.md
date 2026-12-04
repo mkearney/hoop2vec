@@ -38,11 +38,14 @@ sensible: a bigger lead, a better forecast, or the ball can only help.
 
 It learns from game states. The play-by-play ingest keeps the score, the clock, and who has the ball after every
 moment of every NBA game (`game_states` in `hoop2vec/sources/pbp.py`). `hoop2vec/winprob.py` trains on every season
-since 2011-12, each game paired with its pregame forecast from the season-ahead backtest, and exports the model as
+since 2012, each game paired with its pregame forecast from the season-ahead backtest, and exports the model as
 plain decision trees in `artifacts/nba/live_model.json`. `app.js` builds the same states from the live feed and walks
 the trees. `tests/test_winprob.py` checks the state rules and that the exported trees match the fitted model.
 
-WP_BACKTEST_LINE
+In a season-ahead backtest from 2016 to 2026 (4,474,612 moments in 14,041 games), the model's log loss is 0.462 per
+moment. A coin flip scores 0.693. Holding the pregame forecast all game scores 0.614, and the same model without the
+forecast scores 0.493. The forecast matters most early: in the first quarter the model scores 0.594, against 0.614
+for the forecast alone and 0.653 without it. Its stated chances are off by 1.1 percentage points on average.
 
 ## How it does
 
