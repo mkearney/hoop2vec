@@ -656,6 +656,7 @@ def injury_notes(inj_report) -> dict:
 
 
 def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up):
+    from .config import LIVE_GAMES
     s = snaps[snaps["season"] == season].copy()
     s["rk"] = s.groupby("snap")["adjem"].rank(ascending=False, method="min")
     hist = {t: g for t, g in s.groupby("team")}
@@ -700,7 +701,8 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
             sched.append({"date": r.date.strftime("%Y-%m-%d"), "opp": r.team_b if is_a else r.team_a,
                           "loc": int(r.loc if is_a else -r.loc), "played": bool(r.played),
                           "pts": _clean(r.pts_a if is_a else r.pts_b), "opp_pts": _clean(r.pts_b if is_a else r.pts_a),
-                          "p": _clean(p), "margin": _clean(m), "type": r.type})
+                          "p": _clean(p), "margin": _clean(m), "type": r.type,
+                          **({"id": str(r.event_id)} if LIVE_GAMES and r.played and pd.notna(getattr(r, "event_id", None)) else {})})
         write_json(f"teams/{row['slug']}.json", {"team": t, "history": history, "roster": roster, "schedule": sched})
 
 
