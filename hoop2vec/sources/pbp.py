@@ -6,6 +6,8 @@ Each game summary is parsed on the fly into compact rows (we never keep the raw 
   - player_games: one row per player per game (box score + PBP shot diet + on-court stints)
   - lineups:      seconds / possessions / points per 5-man lineup per game
   - shots:        one row per field-goal attempt with an ESPN court location (x, y in feet; player shot charts)
+  - states:       NBA only: the score, the clock, and who has the ball after each moment of the game (the in-game win
+                  probability model's training rows; see ``game_states``)
 """
 from __future__ import annotations
 
@@ -239,6 +241,8 @@ def parse_summary(js: dict, season: int):
                 )
 
     plays = js.get("plays") or []
+    from ..config import LIVE_GAMES
+    states = game_states(plays, hid, aid, game["game_id"]) if LIVE_GAMES and len(plays) > 150 else []
     pbp_ok = len(plays) > 150
     pf = _parse_pbp(plays, hid, aid, opp, starters, pinfo, game) if pbp_ok else None
     game["pbp"] = pbp_ok
@@ -251,7 +255,79 @@ def parse_summary(js: dict, season: int):
         for pid, d in pcounts.items():
             if pid in players:
                 players[pid].update({f"p_{k}": v for k, v in d.items()})
-    return game, list(tg.values()), list(players.values()), lineups, shots
+    return game, list(tg.values()), list(players.values()), lineups, shots, states
+
+
+# --------------------------------------------------------------------------- game states (in-game win probability)
+FT_OF = re.compile(r"(\d) of (\d)")
+
+
+def possession_after(p: dict, poss, hid: str, aid: str):
+    """Who has the ball after one play, from the play's type, text, and team. The browser's copy is ``possAfter`` in
+    docs/assets/app.js; the two have to agree. ``poss`` is the team that had it before (or None)."""
+    typ = str((p.get("type") or {}).get("text") or "").replace("\n", " ")
+    low = str(p.get("text") or "").lower()
+    tid = str((p.get("team") or {}).get("id") or "")
+    if tid not in (hid, aid):
+        return poss
+    other = aid if tid == hid else hid
+    if typ == "Jumpball":
+        return tid
+    if "free throw" in low or typ.startswith("Free Throw"):
+        if "technical" in low or "technical" in typ.lower():
+            return poss
+        if "flagrant" in low or "flagrant" in typ.lower():
+            return tid                                     # the fouled team keeps the ball after flagrant free throws
+        m = FT_OF.search(typ) or FT_OF.search(low)
+        last = m is None or m.group(1) == m.group(2)
+        return other if last and p.get("scoringPlay") else tid
+    if p.get("shootingPlay"):
+        return other if p.get("scoringPlay") else tid      # a miss: the ball is loose until the rebound
+    if "Rebound" in typ:
+        return tid
+    if "Turnover" in typ or "turnover" in low:
+        return other
+    if "Technical" in typ or "technical" in low:
+        return poss
+    if "Foul" in typ:
+        return other                                       # an offensive foul gives the ball away; any other foul, the
+    return poss                                            # fouled team keeps it or shoots free throws
+
+
+def game_states(plays: list, hid: str, aid: str, game_id: str = "") -> list[dict]:
+    """The state of an NBA game at every moment something happened: period, seconds left in it, both scores, and who
+    has the ball (1 home, -1 away, 0 nobody: a loose ball at a period's start in overtime). Plays that share a clock
+    reading collapse to the state after the last of them. Each new period starts with a row at its full clock: the
+    team that lost the opening tip gets the ball in the second and third quarters, the winner in the fourth, and
+    overtime starts with a jump ball. NBA periods: 12-minute quarters, 5-minute overtimes."""
+    hid, aid = str(hid), str(aid)
+    out, poss, opener, q0 = [], None, None, 0
+    hs = as_ = 0
+    for p in plays:
+        q = int((p.get("period") or {}).get("number") or 0)
+        if q < 1:
+            continue
+        if q != q0:
+            if q > 1 and q0:
+                poss = None if q > 4 else (opener if q == 4 else (aid if opener == hid else hid)) if opener else None
+            q0 = q
+            out.append(dict(game_id=game_id, q=q, clock=720.0 if q <= 4 else 300.0, hs=hs, as_=as_,
+                            poss=1 if poss == hid else -1 if poss == aid else 0))
+        poss = possession_after(p, poss, hid, aid)
+        if opener is None and q == 1 and poss is not None:
+            opener = poss
+        if isinstance(p.get("homeScore"), (int, float)) and isinstance(p.get("awayScore"), (int, float)):
+            hs, as_ = int(p["homeScore"]), int(p["awayScore"])
+        typ = str((p.get("type") or {}).get("text") or "")
+        if typ in ("End Period", "End Game"):
+            continue
+        c = clock_secs((p.get("clock") or {}).get("displayValue"))
+        row = dict(game_id=game_id, q=q, clock=c, hs=hs, as_=as_, poss=1 if poss == hid else -1 if poss == aid else 0)
+        if out and out[-1]["q"] == q and out[-1]["clock"] == c:
+            out[-1] = row
+        else:
+            out.append(row)
+    return out
 
 
 def _parse_pbp(plays, hid, aid, opp, starters, pinfo, game):

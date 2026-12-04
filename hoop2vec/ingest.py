@@ -7,6 +7,9 @@ style tables in artifacts/style/); the daily job fetches just the new games of t
 ``shots`` (located field-goal attempts for player shot charts) came later than the other tables. ``shot_games``
 lists the games whose summaries were parsed with it, so games ingested before it can be fetched again once for their
 shots: automatically for the current season, and with ``python -m hoop2vec shots 2008-2026`` for past ones.
+
+``states`` (NBA only: score, clock, and possession through each game, for in-game win probability) works the same
+way, with ``state_games``: ``python -m hoop2vec states 2012-2026 --nba`` fetches past seasons once.
 """
 from __future__ import annotations
 
@@ -19,9 +22,12 @@ import pandas as pd
 from .config import PROC, RAW, current_season, today
 from .sources.pbp import BASE, get_json, parse_summary, scoreboard, season_dates
 
-TABLES = ("games", "team_games", "player_games", "lineups", "shots", "shot_games")
+TABLES = ("games", "team_games", "player_games", "lineups", "shots", "shot_games", "states", "state_games")
 SHOT_TABLES = ("shots", "shot_games")
 PBP = PROC / "pbp"
+# tables added after the first ingest: (rows, games parsed with it). Games ingested before one was kept get fetched
+# again once, for that table alone.
+LATER = {"shots": "shot_games", "states": "state_games"}
 
 
 def season_dir(season: int):
@@ -63,11 +69,15 @@ def _fetch(gid: str, season: int):
         return None
 
 
-def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = None, shots: bool | None = None):
+def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = None, shots: bool | None = None,
+                  states: bool | None = None):
     """Fetch this season's new completed games. ``shots`` (default: current season only) also fetches, once, the
-    games ingested before shot locations were kept, and stores only their shots."""
+    games ingested before shot locations were kept, and stores only their shots. ``states`` does the same for game
+    states (NBA only)."""
+    from .config import LIVE_GAMES
     refresh_recent = season >= current_season() if refresh_recent is None else refresh_recent
     shots = season >= current_season() if shots is None else shots
+    states = LIVE_GAMES and (season >= current_season() if states is None else states)
     t0 = time.time()
     sched = load_schedule(season, refresh_recent)
     sched = sched[sched["completed"].astype(bool)]
@@ -81,12 +91,16 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
     existing = {t: pd.read_parquet(out / f"{t}.parquet") if (out / f"{t}.parquet").exists() else None for t in TABLES}
     done = set(existing["games"]["game_id"].astype(str)) if existing["games"] is not None else set()
     todo = [g for g in sched["game_id"] if g not in done]
-    redo = []
-    if shots and done:
-        have = set(existing["shot_games"]["game_id"].astype(str)) if existing["shot_games"] is not None else set()
-        redo = sorted(done - have)
+    missing = {}   # game -> the later tables it lacks
+    for t, on in (("shots", shots), ("states", states)):
+        if on and done:
+            have = set(existing[LATER[t]]["game_id"].astype(str)) if existing[LATER[t]] is not None else set()
+            for g in done - have:
+                missing.setdefault(g, set()).add(t)
+    redo = sorted(missing)
     print(f"[pbp {season}] {len(sched)} completed games, {len(todo)} to fetch"
-          + (f", {len(redo)} to re-fetch for shot locations" if redo else ""), flush=True)
+          + (f", {len(redo)} to re-fetch for {' and '.join(sorted(set().union(*missing.values())))}" if redo else ""),
+          flush=True)
     acc = {t: [] for t in TABLES}
     n = 0
 
@@ -101,22 +115,26 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
             existing[t] = df
             acc[t] = []
 
-    jobs = [(g, False) for g in todo] + [(g, True) for g in redo]
+    jobs = [(g, None) for g in todo] + [(g, missing[g]) for g in redo]
     with ThreadPoolExecutor(workers) as ex:
-        futs = {ex.submit(_fetch, g, season): (g, shots_only) for g, shots_only in jobs}
+        futs = {ex.submit(_fetch, g, season): (g, only) for g, only in jobs}
         for fu in as_completed(futs):
-            gid, shots_only = futs[fu]
+            gid, only = futs[fu]
             r = fu.result()
             if r is None:
                 continue
-            g, tg, pg, lu, sh = r
-            if not shots_only:
+            g, tg, pg, lu, sh, st = r
+            if only is None:
                 acc["games"].append(g)
                 acc["team_games"] += tg
                 acc["player_games"] += pg
                 acc["lineups"] += lu
-            acc["shots"] += sh
-            acc["shot_games"].append({"game_id": str(g["game_id"])})
+            if only is None or "shots" in only:
+                acc["shots"] += sh
+                acc["shot_games"].append({"game_id": str(g["game_id"])})
+            if LIVE_GAMES and (only is None or "states" in only):
+                acc["states"] += st
+                acc["state_games"].append({"game_id": str(g["game_id"])})
             n += 1
             if n % 1000 == 0:
                 flush()

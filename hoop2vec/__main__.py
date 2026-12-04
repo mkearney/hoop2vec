@@ -14,6 +14,8 @@ history   after a season ends: refresh the committed history/ bundle
 ingest    play-by-play ingest for seasons, e.g. `ingest 2015-2026` (needed to refit identities)
 shots     one-time backfill of shot locations for seasons ingested before they were kept, e.g. `shots 2008-2026`
           (player shot charts; the daily job does the current season by itself). Then `publish` to re-export.
+states    NBA: one-time backfill of game states (score, clock, possession) for in-game win probability, e.g.
+          `states 2012-2026 --nba`. Then `train` refits the model.
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 site      rewrite the static page shells (docs/index.html chooser + docs/<league>/index.html)
@@ -45,12 +47,17 @@ if __name__ == "__main__":
         from .site import write
         write()
         raise SystemExit(0)
-    if mode in ("ingest", "shots"):
+    if mode in ("ingest", "shots", "states"):
         from .ingest import ingest_season
         arg = sys.argv[2] if len(sys.argv) > 2 else ""
         a, _, b = arg.partition("-")
         for s in range(int(a), int(b or a) + 1):
-            ingest_season(s, shots=True) if mode == "shots" else ingest_season(s)
+            if mode == "shots":
+                ingest_season(s, shots=True)
+            elif mode == "states":
+                ingest_season(s, states=True)
+            else:
+                ingest_season(s)
         raise SystemExit(0)
     if mode == "live":
         from .live import run as live_run
