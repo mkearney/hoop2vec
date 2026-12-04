@@ -1,5 +1,6 @@
 /* hoop2vec — one design system for ratings, identities, matchups and the bracket.
-   Palette: validated categorical slots (blue = team A / accent, orange = team B / brand),
+   Palette: validated categorical slots (blue = accent, orange = brand), each team's own colors wherever teams face off
+   (app.js picks them: --ta and --tb for the two teams, --tc for one; blue and orange stand in for a team without colors),
    diverging blue <-> red heat with a neutral midpoint, status red for injuries (always with a label). */
 :root {
   color-scheme: light;
@@ -11,10 +12,10 @@
   --text: #0b0b0b;
   --text-2: #52514e;
   --text-3: #6b6a65;
-  --accent: #2a78d6;      /* series 1: team A, links, highlights */
+  --accent: #2a78d6;      /* series 1: links, highlights */
   --accent-soft: #cde2fb;
   --accent-ink: #1c5cab;
-  --hot: #eb6834;         /* series 2: team B, brand */
+  --hot: #eb6834;         /* series 2: brand */
   --hot-soft: #fde3d7;
   --brand: #f26a1b;       /* the logo's 2 and the ball in the spot art */
   --ball-hi: #ff8a22;     /* the logo's ball: a gradient, top to bottom */
@@ -211,13 +212,14 @@ td.wrap .pill { white-space: normal; border-radius: 8px; }
 .pbar > span { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 999px; }
 .split { display: flex; height: 40px; border-radius: 11px; overflow: hidden; font-weight: 700; color: #fff; gap: 2px; }
 .split > div { display: flex; align-items: center; padding: 0 12px; min-width: 0; white-space: nowrap; transition: width .35s ease; }
-.split > div:first-child { background: var(--accent); }
-.split > div:last-child { background: var(--hot); justify-content: flex-end; }
+.split > div:first-child { background: var(--ta, var(--accent)); color: var(--ta-on, #fff); }
+.split > div:last-child { background: var(--tb, var(--hot)); color: var(--tb-on, #fff); justify-content: flex-end; }
 .prob { height: 6px; border-radius: 4px; overflow: hidden; display: flex; gap: 2px; background: var(--surface-2); }
-.prob i { display: block; background: var(--accent); }
-.prob i + i { background: var(--hot); }
+.prob i { display: block; background: var(--ta, var(--accent)); }
+.prob i + i { background: var(--tb, var(--hot)); }
 
 /* ------------------------------------------------------------------ team page */
+.team-card { background: linear-gradient(120deg, color-mix(in srgb, var(--tc, var(--accent)) 22%, var(--surface)), var(--surface) 55%); }
 .team-hero { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .team-hero .meta { flex: 1; min-width: 220px; }
 .team-hero h1 { font-size: 32px; margin: 0; }
@@ -253,8 +255,8 @@ td.wrap .pill { white-space: normal; border-radius: 8px; }
 .slider .track { position: relative; height: 10px; border-radius: 6px; background: var(--surface-2); }
 .slider .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--surface-3); }
 .slider .band { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; background: var(--accent-soft); }
-.slider .pt { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
-.slider .pt.b { background: var(--hot); }
+.slider .pt { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--ta, var(--accent)); border: 2px solid var(--surface); }
+.slider .pt.b { background: var(--tb, var(--hot)); }
 .slider .pt.r { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--hot); border-width: 1.5px; }
 .slider .pct { font-size: 12px; color: var(--text-2); }
 .slider .poles { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-top: 3px; gap: 8px; }
