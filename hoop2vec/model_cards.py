@@ -145,6 +145,40 @@ SEASON_AHEAD = "Season-ahead backtest"
 
 
 # ------------------------------------------------------------------------ performance per card
+def _wp(c: Ctx):
+    return c.A("wp_backtest.json") or {}
+
+
+def perf_wp(c: Ctx):
+    b = _wp(c)
+    if not b.get("full"):
+        return {"kind": "none", "text": "Not backtested yet."}
+    m, q = b["full"], b.get("by_quarter") or {}
+    worst = max(b.get("calibration") or [], key=lambda x: abs(x["pred"] - x["obs"]), default=None)
+    notes = [f"The pregame forecast alone, held all game: {f4(b['pre']['log_loss'])}. The same model without the "
+             f"pregame forecast: {f4(b['bare']['log_loss'])}."]
+    if q.get("Q1") and q.get("Q4"):
+        notes.append(f"By quarter: {f4(q['Q1']['full'])} in the first (pregame forecast alone "
+                     f"{f4(q['Q1']['pre'])}), {f4(q['Q4']['full'])} in the fourth.")
+    if worst:
+        notes.append(f"Its widest miss: moments given {round(100 * worst['pred'])} percent were won "
+                     f"{round(100 * worst['obs'])} percent of the time.")
+    return {"kind": "oos", "tiles": [
+        {"k": "Log loss", "v": f4(m["log_loss"]), "h": "Per moment of the game. Lower is better. A coin flip scores 0.6931."},
+        {"k": "Brier", "v": f4(m["brier"]), "h": "Mean squared error of the win probability, per moment. Lower is better."},
+        {"k": "Calibration gap", "v": f"{100 * b['ece']:.1f}%", "h": (
+            "Moments grouped by their win probability in tenths: the average gap between the predicted and actual win "
+            "rate, in percentage points.")}], "notes": notes}
+
+
+def eval_wp(c: Ctx):
+    b = _wp(c)
+    if not b.get("full"):
+        return None
+    return {"method": "Season-ahead backtest, moment by moment", "period": f"seasons {span(*b['seasons'])}",
+            "n": f"{num(b['states'])} game moments in {num(b['games'])} games", "run": c.run("wp_backtest")}
+
+
 def perf_blend(c: Ctx):
     m = c.bt("all").get("blend")
     if not m:
@@ -473,6 +507,24 @@ CARDS = [
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", ALL, "Trains on the pre-game availability estimate it's run on.")]},
+
+    {"id": "wp", "group": "game", "leagues": ("nba",), "name": "In-game win probability",
+     "purpose": "The live game page: after every play, the chance that each team wins.",
+     "approach": ("Gradient-boosted classifier (scikit-learn HistGradientBoosting, 200 trees). A bigger lead, a better "
+                  "pregame forecast, and having the ball can only raise a team's chance. It runs in the reader's "
+                  "browser, on the same plays the page shows."),
+     "data": ("Every NBA game since 2011–12, one row for each moment something happened, each with that game's "
+              "pregame forecast from the season-ahead backtest."),
+     "features": ("Score difference, the pregame predicted margin, seconds left, who has the ball, home court, "
+                  "overtime, and two combinations: the expected final margin over the square root of the time left, "
+                  "and the ball's worth on the same scale."),
+     "perf": perf_wp,
+     "eval": eval_wp,
+     "limits": ("Doesn't see fouls, the bonus, timeouts, the shot clock, or who's on the floor. Who has the ball comes "
+                "from the play-by-play, so it can be a beat behind after a jump ball or a held ball."),
+     "inputs": ["blend"],
+     "trained": ("run", "wp", "retrained monthly"),
+     "changes": [("new", "2026-12-04", ("nba",), "First release.")]},
 
     # ------------------------------------------------------------- team ratings
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",

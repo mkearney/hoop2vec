@@ -345,11 +345,15 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         neutral = PR.predict_pairs(bundle, state, up[["team_a", "team_b"]].assign(loc=0))
         up["edge"] = neutral["margin"].to_numpy() - ptsg * up["poss_exp"].to_numpy() / 100
     starts = start_times(season, gcur)  # tip-off times: the site shows them in each visitor's time zone
-    recent, acc = season_tracking(feat, season, bundle, starts)
-    gcols = ["date", "start", "team_a", "team_b", "loc", "city", "p_a", "margin", "pts_a", "pts_b", "edge"]
+    from .config import LIVE_GAMES
+    events = event_ids(gcur) if LIVE_GAMES else None   # game page links (#/game/<ESPN event id>)
+    recent, acc = season_tracking(feat, season, bundle, starts, events)
+    gcols = ["date", "start", "team_a", "team_b", "loc", "city", "p_a", "margin", "pts_a", "pts_b", "edge"] + (["id"] if events else [])
     soon = up[up["date"] <= pd.Timestamp(today()) + pd.Timedelta(days=7)] if len(up) else up
     if len(soon):
         soon = soon.assign(start=soon["gid"].map(starts))
+        if events:
+            soon = soon.assign(id=soon["gid"].map(events))
     upcoming = records(soon[gcols].sort_values("date")) if len(soon) else []
     write_json("games.json", {"upcoming": upcoming, "recent": recent[-500:], "season_accuracy": acc})
 
@@ -425,7 +429,15 @@ def start_times(season: int, games: pd.DataFrame) -> dict:
     return {gid: by_event[str(ev)] for gid, ev in zip(g["gid"], g["event_id"]) if str(ev) in by_event}
 
 
-def season_tracking(feat, season, bundle, starts: dict | None = None):
+def event_ids(games: pd.DataFrame) -> dict:
+    """gid -> ESPN event id, for the links to live game pages."""
+    if "event_id" not in games.columns:
+        return {}
+    g = games[games["event_id"].notna()]
+    return {gid: str(ev) for gid, ev in zip(g["gid"], g["event_id"])}
+
+
+def season_tracking(feat, season, bundle, starts: dict | None = None, events: dict | None = None):
     """This season's played games with the forecast the model would have made the day before."""
     from . import lines as L
     f = BT.add_derived(feat[(feat["season"] == season) & feat["played"]])
@@ -436,7 +448,11 @@ def season_tracking(feat, season, bundle, starts: dict | None = None):
     f["pred_margin"], f["p_a"] = mu, p
     f = f.sort_values("date")
     f["start"] = f["gid"].map(starts or {}) if "gid" in f.columns else None
-    recent = records(f[["date", "start", "team_a", "team_b", "loc", "pts_a", "pts_b", "p_a", "pred_margin"]])
+    cols = ["date", "start", "team_a", "team_b", "loc", "pts_a", "pts_b", "p_a", "pred_margin"]
+    if events and "gid" in f.columns:
+        f["id"] = f["gid"].map(events)
+        cols.append("id")
+    recent = records(f[cols])
     y = f["margin"].to_numpy() > 0
     acc = {"n": int(len(f)), "accuracy": float(np.mean((f["p_a"] > 0.5) == y)), "log_loss": BT.log_loss(y, f["p_a"]),
            "mae": float(np.mean(np.abs(f["margin"] - f["pred_margin"])))}
@@ -745,6 +761,21 @@ def load_cached():
     return games, meta, pg, conf, feat, snaps, live, extras, inj
 
 
+def stage_winprob(mode: str):
+    """NBA: in-game win probability for the live game pages (winprob.py), refit with the game models. It trains on
+    past seasons' game states, fetched once for any season that lacks them, and on the season-ahead backtest's
+    pregame forecasts, so it waits for a backtest run."""
+    from . import winprob
+    from .config import LIVE_GAMES
+    if not LIVE_GAMES or mode not in ("train", "backtest", "all"):
+        return
+    from .ingest import ingest_season
+    log("in-game win probability")
+    for s in range(winprob.FIRST, current_season()):
+        ingest_season(s, states=True)
+    winprob.train(run_backtest=mode in ("backtest", "all"))
+
+
 def run(mode="daily"):
     """mode: daily | train | backtest | all | publish | offline | live. ``live`` is the daily refresh as games finish
     during the day (live.py): ESPN only (the men's Torvik download stays with the overnight job), completed seasons
@@ -770,6 +801,7 @@ def run(mode="daily"):
         if not PRO_LEAGUE:
             from . import prospects as PRO
             PRO.run_backtest(PRO.build_table()[0])
+    stage_winprob(mode)
     if not (feat["season"].eq(current_season()) & feat["played"]).any():
         log("no games played yet this season - keeping last published site")
         return

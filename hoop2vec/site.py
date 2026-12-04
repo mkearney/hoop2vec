@@ -418,6 +418,18 @@ def write():
     write_crawl_files(summaries, write_team_pages())
     from . import model_cards
     model_cards.write_all()  # docs/<league>/data/models.json: the Method page's model cards
+    copy_live_models()
+
+
+def copy_live_models():
+    """The live game page's model (in-game win probability, as plain trees) goes from artifacts/<league>/
+    live_model.json, where the retrain commits it, to docs/<league>/data/."""
+    import shutil
+    from .config import ROOT
+    for lg in LEAGUES:
+        src, dst = ROOT / "artifacts" / lg / "live_model.json", SITE_ROOT / lg / "data"
+        if src.exists() and dst.is_dir():
+            shutil.copyfile(src, dst / "live_model.json")
 
 
 def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None):

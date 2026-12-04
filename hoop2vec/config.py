@@ -17,6 +17,7 @@ if LEAGUE not in LEAGUES:
 WOMENS = LEAGUE == "womens"          # women's college (ESPN-built data)
 PRO_LEAGUE = LEAGUE in ("nba", "wnba")  # pro leagues: ESPN-built data, playoff series instead of a bracket
 COLLEGE = not PRO_LEAGUE
+LIVE_GAMES = LEAGUE == "nba"          # live game pages with in-game win probability (hoop2vec/winprob.py)
 ESPN_DATA = LEAGUE != "mens"         # everything from ESPN (men's college uses barttorvik.com first)
 
 DATA = ROOT / "data" / LEAGUE       # local cache (not committed)
