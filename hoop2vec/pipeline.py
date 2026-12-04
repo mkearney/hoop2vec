@@ -551,8 +551,8 @@ def _espn_box(season, st) -> pd.DataFrame:
 def write_players(st, live, pg, inj_report, season):
     """players.json: every D-I player this season. Model value/impact/availability + ESPN per-game box stats +
     Torvik's advanced rates. Value is the point-in-time, prior-shrunk box plus/minus (pts per 100 vs an average D-I
-    player); impact = minutes share x (value - replacement), i.e. what he adds to his team's rating per 100. The share is
-    his minutes over every minute of every team game, missed games included (1 = never sat); min_pct is it in percent."""
+    player); impact = minutes share x (value - replacement), i.e. what the player adds to the team's rating per 100. The share is
+    the player's minutes over every minute of every team game, missed games included (1 = never sat); min_pct is it in percent."""
     from .sources.injuries import norm_name
     names = pg[pg["season"] == season].drop_duplicates("pid", keep="last").set_index("pid")
     ps = PL.load_player_seasons([season], refresh_current=False)

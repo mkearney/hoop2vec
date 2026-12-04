@@ -22,7 +22,7 @@ The last row is new. `games.parquet` already carries `torvik_p_a`, T-Rank's win 
 table. The blend beats it in all 12 seasons, by 0.003 to 0.009, even after rescaling Torvik's numbers with the
 best single factor fit in hindsight. The README says hoop2vec has never been tested head to head with Torvik. That
 needs one check first: that `torvik_p_a` is frozen before tip-off. If Torvik recomputes it later with end-of-season
-ratings, his numbers had hindsight and still lost, so the comparison is conservative either way.
+ratings, Torvik's numbers had hindsight and still lost, so the comparison is conservative either way.
 
 That leaves the sharp market as the real target. The gap to DraftKings is 0.0050 log loss, with a standard error
 of 0.0018.
@@ -314,7 +314,7 @@ forecasts as a network input, though.
 Two refinements, both fit season-ahead (`players.PRIOR_V2`). Recruits: the straight line in recruiting rank
 overrated middling recruits by about 1 BPM and underrated the top 2 percent by 2.5, so it became a curve through
 rank-bin averages. Transfers: with last season's information only, a transfer whose new team was much better than
-his old one beat his prior by 2.6 BPM, against 0.4 for one who moved down, so the prior gained a term in the two
+the old one beat the player's prior by 2.6 BPM, against 0.4 for one who moved down, so the prior gained a term in the two
 teams' quality. Together they cut the men's player-prior error from 3.16 to 3.11 (transfers 2.98 to 2.63). Game
 forecasts didn't move: men's +0.00002, women's +0.0004, NBA +0.0001, WNBA +0.0001 on dev seasons. Team ratings
 learn from games within weeks, so a better preseason guess about individual players fades fast. Left off.
@@ -371,7 +371,7 @@ moved in every league but the WNBA; accuracy barely moved anywhere, as expected 
 The model now uses the injury archive as it grows. Where a player has a report dated the day of a game, the report
 replaces the missed-games estimate in that game's pre-game availability, in training, backtests, and live
 predictions alike. What each status means is measured from the archive (how often a "questionable" player actually
-logged minutes on days his team played), and a status keeps its fixed value until it has 30 cases. The archive held
+logged minutes on days the team played), and a status keeps its fixed value until it has 30 cases. The archive held
 one day when this shipped, so it changes nothing yet; it switches on by itself. Of the 115 men's reports in that
 first snapshot, 65 didn't match a player, and every one of those players had yet to play this season, so nothing
 was lost. Remaining step for spring: once a season of reports exists, check the backtest on that season with and

@@ -7,7 +7,7 @@ bias. The NBA and WNBA play-by-play has every five-player lineup, so impact can 
 1. RAPM. For every lineup stint (per team per game: possessions, points for and against) the opponent-adjusted
    offensive and defensive efficiency (vs the opponent's *pre-game* rating) is regressed on the five players on
    the floor, with a ridge penalty. Fit on rolling three-season windows, weighted by possessions.
-2. Box model. Each player's RAPM (offense and defense separately) is regressed on his box-score rates per 100
+2. Box model. Each player's RAPM (offense and defense separately) is regressed on the player's box-score rates per 100
    possessions on the floor (scoring volume and efficiency, threes, free throws, assists, turnovers, rebounds,
    steals, blocks, fouls) plus height, weighted by possessions. That gives weights that reward creation and spacing
    the way lineup data says they matter, the way Basketball-Reference's BPM is built.

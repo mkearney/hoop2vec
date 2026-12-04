@@ -348,13 +348,13 @@ def perf_comps(c: Ctx):
     lr, rr = sum(k["learned"].values()) / len(k["learned"]), sum(k["raw"].values()) / len(k["raw"])
     tiles = [
         {"k": "Translation R²", "v": f"{median(tr):.2f}", "h": f"Median out-of-sample R² across {len(tr)} pro rates."},
-        {"k": "Comps R²", "v": f"{lr:.2f}", "h": "How well the average real pro profile of a player's five comps predicts his own."},
+        {"k": "Comps R²", "v": f"{lr:.2f}", "h": "How well the average real pro profile of a player's five comps predicts that player's own."},
         {"k": "Raw-stat comps R²", "v": f"{rr:.2f}", "h": "The same with comps picked on raw college stats."}]
     pl = k.get("plays_like")
     if pl:
         tiles.append({"k": "Plays like, top 25", "v": pct(pl["top25"], 0),
                       "h": f"How often a held-out player's own pro career ranks in the top 25 of the {num(pl['pool'])} "
-                           "established pros matched to his projection."})
+                           "established pros matched to that player's projection."})
     return {"kind": "oos", "tiles": tiles,
             "notes": ["Comps beat raw-stat comps." if lr > rr else "Comps don't beat raw-stat comps here."]}
 
@@ -551,7 +551,7 @@ CARDS = [
      "approach": {"mens": ("Game box plus/minus, re-based on pre-game opponent ratings to remove end-of-season "
                            "leakage, then shrunk toward a prior worth 300 minutes."),
                   "womens": ("A box plus/minus fitted for the women's game: opponent-adjusted team results regressed on "
-                             "minute-weighted box rates. Each player gets her share plus the team residual, shrunk "
+                             "minute-weighted box rates. Each player gets a share plus the team residual, shrunk "
                              "toward a prior."),
                   "pro": ("A box-score model fitted to lineup RAPM (the BPM recipe), plus a team adjustment so each "
                           "game's values add up to the result. Shrunk toward a prior.")},
