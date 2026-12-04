@@ -175,6 +175,13 @@ th { position: sticky; top: 0; background: var(--surface); color: var(--text-3);
 th:hover { color: var(--text); }
 th.sorted { color: var(--accent-ink); }
 th.nosort { cursor: default; }
+/* a dotted underline marks a header with a definition (app.js shows it on hover or tap) */
+thead th[title]:not([title=""]), thead th[data-tip] { text-decoration: underline dotted; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
+.coltip { max-width: min(300px, calc(100vw - 16px)); text-transform: none; letter-spacing: 0; font-weight: 400; }
+/* floating copy of the header row of the table being scrolled (app.js floatHead) */
+.fhead { position: fixed; z-index: 15; overflow: hidden; background: var(--surface); box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .3); }
+.fhead table { table-layout: fixed; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: var(--surface-2); }
 th.l, td.l { text-align: left; }

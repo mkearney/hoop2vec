@@ -551,7 +551,8 @@ def _espn_box(season, st) -> pd.DataFrame:
 def write_players(st, live, pg, inj_report, season):
     """players.json: every D-I player this season. Model value/impact/availability + ESPN per-game box stats +
     Torvik's advanced rates. Value is the point-in-time, prior-shrunk box plus/minus (pts per 100 vs an average D-I
-    player); impact = minutes share x (value - replacement), i.e. what he adds to his team's rating per 100."""
+    player); impact = minutes share x (value - replacement), i.e. what he adds to his team's rating per 100. The share is
+    his minutes over every minute of every team game, missed games included (1 = never sat); min_pct is it in percent."""
     from .sources.injuries import norm_name
     names = pg[pg["season"] == season].drop_duplicates("pid", keep="last").set_index("pid")
     ps = PL.load_player_seasons([season], refresh_current=False)
@@ -584,7 +585,7 @@ def write_players(st, live, pg, inj_report, season):
                  "ht": _clean(names["inches"].get(pid)), "pos": b.pos if b is not None else None,
                  "role": (str(t.get("role")) if t is not None and isinstance(t.get("role"), str) else None),
                  "rec": tv("rec_rank"), "g": int(p.games), "mpg": p.minutes / max(p.games, 1),
-                 "min_pct": 100 * p.share / 5, "value": p.value, "o": p.o_value, "d": p.d_value,
+                 "min_pct": 100 * p.share, "value": p.value, "o": p.o_value, "d": p.d_value,
                  "impact": p.share * (p.value - PL.V_REPL), "avail": p.avail, "status": inj.get((team, pid)),
                  "usg": tv("usg"), "ortg": tv("ortg"), "ts": tv("ts"), "efg": tv("efg"), "ast_pct": tv("ast_pct"),
                  "to_pct": tv("to_pct"), "orb_pct": tv("orb_pct"), "drb_pct": tv("drb_pct"), "blk_pct": tv("blk_pct"),
