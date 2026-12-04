@@ -10,7 +10,7 @@ game models, bracket / playoffs, identities, prospects) runs unchanged:
 * athletes     height and class year per player from ESPN's athlete endpoint (fetched once, cached, committed).
 * player games player box scores with a box-score plus/minus per game. The value of a game is the player's
                box-score line (per-40 rates through a regression fit at team level) plus an equal share of what
-               his team's opponent-adjusted performance in that game leaves unexplained, so a team's minute-weighted
+               the team's opponent-adjusted performance in that game leaves unexplained, so a team's minute-weighted
                player values add up to its game. Opponent strength is the opponent's pre-game Kalman rating, so a
                game value only ever uses information available before tip-off plus that game itself.
 * player seasons  season aggregates of the above (for priors and display).

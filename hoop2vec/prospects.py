@@ -7,10 +7,10 @@ Data (free, public):
   (the NBA-success label), matched to college players by name, timing and age.
 
 Labels
-* drafted / pick: the pick a player went at in the draft right after a season, counted only on his final college
+* drafted / pick: the pick a player went at in the draft right after a season, counted only on the player's final college
   season ("drafted this June"). Earlier seasons of a future pick are "not drafted this year".
-* NBA outcome: his first four NBA seasons after leaving college: minutes, Win Shares, VORP, BPM. A player
-  counts as an **NBA success** if he averaged rotation-level production: 4-year Win Shares >= SUCCESS_WS.
+* NBA outcome: the player's first four NBA seasons after leaving college: minutes, Win Shares, VORP, BPM. A player
+  counts as an **NBA success** if the player averaged rotation-level production: 4-year Win Shares >= SUCCESS_WS.
   A player who never reaches the NBA has an outcome of zero.
 
 Everything a model sees is knowable at the time: rates through that season, age on draft day, team strength,
@@ -142,7 +142,7 @@ def wnba_drafts() -> pd.DataFrame:
 
 
 def attach_wnba_picks(c: pd.DataFrame, dr: pd.DataFrame) -> pd.DataFrame:
-    """Draft pick per college player: same normalized name, drafted the April after her last college season
+    """Draft pick per college player: same normalized name, drafted the April after the player's last college season
     (college name checked when it disambiguates). Stored like Torvik's pick column (on every season)."""
     c = c.copy()
     last = c.groupby("pid")["season"].max()
@@ -246,7 +246,7 @@ def match_nba(col: pd.DataFrame, nba: pd.DataFrame) -> pd.DataFrame:
 
 
 def outcomes(col: pd.DataFrame, nba: pd.DataFrame, link: pd.DataFrame) -> pd.DataFrame:
-    """First WINDOW NBA seasons after leaving college, per pid (zeros if he never played)."""
+    """First WINDOW NBA seasons after leaving college, per pid (zeros if the player never played)."""
     last = col.groupby("pid")["season"].max().rename("last")
     o = link.merge(last, left_on="pid", right_index=True).merge(nba, on="bbref_id")
     o = o[(o["season"] >= o["last"] + OFFSET) & (o["season"] < o["last"] + OFFSET + WINDOW)]

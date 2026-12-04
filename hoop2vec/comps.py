@@ -3,7 +3,7 @@
 Three outputs, all built on a learned translation from college to NBA:
 
 1. Translation model. A multi-output ridge regression maps a college player-season (the prospect FEATURES) to
-   the NBA profile he went on to have in his first NBA seasons: usage, true shooting, 3-point and free-throw rate,
+   the NBA profile that player went on to have in the first NBA seasons: usage, true shooting, 3-point and free-throw rate,
    rebound/assist/steal/block/turnover rates and BPM, all minutes-weighted. It's trained on every college player
    who reached the NBA (500+ minutes) since 2009. Each dimension's out-of-sample R^2 is measured forward-chained
    by class. Distances use all dimensions equally (R^2 weights validated slightly worse) plus height.
@@ -21,17 +21,17 @@ Three outputs, all built on a learned translation from college to NBA:
 
 3. "Plays like": established NBA players (STYLE_MP+ minutes, internationals included) whose actual style is
    closest to the prospect's projected one. Style only: BPM (WS/40 for the WNBA) is left out, so the match says
-   how he plays, not how good he'll be. A projection is an average, so it sits nearer the middle than any real
+   how the player plays, not how good the player will be. A projection is an average, so it sits nearer the middle than any real
    player (its spread is 0.5-0.8 of the real one on each rate). Matched as is, it found the NBA's most ordinary
    players, and those are below average: 96 percent of comps had a negative career BPM and one player was in 14
    percent of all lists. So each side is put on its own scale first: the projection as a z-score among the
    projections of college players who reached the NBA, each pro as a z-score within the pool. A soft position
    term (1 = point guard, 5 = center) keeps guards with guards. Pros who sit near many projections ("hubs", a
    known nearest-neighbor problem in many dimensions) are discounted the way CSLS does it for word translation:
-   each pro's distance gets back half his mean distance to his 10 nearest projections.
+   each pro's distance gets back half that pro's mean distance to the 10 nearest projections.
 
 The metric is validated: for held-out classes, the average actual NBA profile of a player's five comps (chosen
-from earlier classes) should predict his real NBA profile. We compare against comps chosen on raw college stats.
+from earlier classes) should predict that player's real NBA profile. We compare against comps chosen on raw college stats.
 "Plays like" is checked the same way: where does a held-out player's own NBA career rank among the pool?
 """
 from __future__ import annotations
@@ -61,7 +61,7 @@ POS_NUM = {"PG": 1.0, "SG": 2.0, "SF": 3.0, "PF": 4.0, "C": 5.0, "G": 1.5, "GF":
 ROLE_NUM = {"Pure PG": 1.0, "Scoring PG": 1.25, "Combo G": 1.5, "Wing G": 2.25, "Wing F": 3.0, "Stretch 4": 3.75,
             "PF/C": 4.25, "C": 5.0}
 POS_W = 0.25   # "plays like" distance added per squared step of position (validated; a hard guard/wing/big split hurt)
-HUB_K, HUB_W = 10, 0.5  # hub discount: half the mean distance from a pro to his 10 nearest projections (validated)
+HUB_K, HUB_W = 10, 0.5  # hub discount: half the mean distance from a pro to the 10 nearest projections (validated)
 RAW_COLS = ["age", "ht", "r_bpm", "r_obpm", "r_dbpm", "r_usg", "r_ts", "r_ast_pct", "r_to_pct", "r_blk_pct", "r_stl_pct",
             "r_tpa40", "r_drb_pct", "r_orb_pct", "r_ftr", "rec"]
 if WOMENS:
@@ -187,7 +187,7 @@ def _final_rows(T, early):
 class StyleSpace:
     """"Plays like" matching. The projection is a z-score among the projections of college players who reached
     the NBA (``F``, the translator's training rows), each pro a z-score within the pool, on STYLE_DIMS only.
-    Each pro's hub discount is HUB_W times his mean distance to his HUB_K nearest projections of ``F``."""
+    Each pro's hub discount is HUB_W times that pro's mean distance to the HUB_K nearest projections of ``F``."""
 
     def __init__(self, tm: Translator, F: pd.DataFrame, pool: pd.DataFrame):
         self.idx = [NBA_DIMS.index(d) for d in STYLE_DIMS]

@@ -147,8 +147,8 @@ def _pid_index(season: int):
 
 
 def last_name_match(by_last: dict, team: str, nk: str, taken: set) -> int | None:
-    """The team's only player with this last name, if the first names start with the same letter and he isn't
-    already in this game's box score under his own name. Catches "Kam Taylor" / "Kameron Taylor" and
+    """The team's only player with this last name, if the first names start with the same letter and that player isn't
+    already in this game's box score under their own name. Catches "Kam Taylor" / "Kameron Taylor" and
     "Jay King" / "Julius King, Jr."; leaves "Pops Dunson" / "Gregory Dunson Jr." alone."""
     w = nk.split()
     if len(w) < 2:

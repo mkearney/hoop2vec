@@ -16,35 +16,34 @@
   const ESPN_ONLY = LEAGUE !== "mens";                    // every stat from ESPN box scores (no Torvik)
   const LG = IS_PRO ? LEAGUE.toUpperCase() : "D-I";       // "an average D-I team" / "an average NBA team"
   const PRO = FEMALE ? "WNBA" : "NBA";
-  const he = FEMALE ? "she" : "he", his = FEMALE ? "her" : "his", He = FEMALE ? "She" : "He", His = FEMALE ? "Her" : "His";
   const GAME_MIN = LEAGUE === "nba" ? 48 : 40;
   const RATE_SRC = ESPN_ONLY ? "box scores" : "season stats";
   // Column definitions, shown when you hover over or tap a column header (see "column headers" below). Plain language
   // on purpose: the Method page and the code have the details. Player columns are keyed by their players.json field.
   const PDEF = {
-    value: `How well ${he} plays while ${he}'s on the floor. It's points per 100 possessions compared with an average ${LG} player, so 0 is average.`,
-    impact: `How much ${he}'s added to ${his} team. It's how far ${his} Value is above a typical backup's, times the share of the minutes ${he}'s played. Missed games count as zero.`,
+    value: `How well a player plays while on the floor. It's points per 100 possessions compared with an average ${LG} player, so 0 is average.`,
+    impact: `How much a player has added to the team. It's how far the player's Value is above a typical backup's, times the share of the minutes played. Missed games count as zero.`,
     o: "The offense part of Value.", d: "The defense part of Value.",
-    mpg: `Minutes per game, in games ${he} played.`, ppg: "Points per game.", rpg: "Rebounds per game.", apg: "Assists per game.",
+    mpg: "Minutes per game, in games played.", ppg: "Points per game.", rpg: "Rebounds per game.", apg: "Assists per game.",
     spg: "Steals per game.", bpg: "Blocks per game.", tpg: "Turnovers per game.", tpm: "Threes made per game.", tpa: "Threes attempted per game.",
-    usg: `Usage rate: the share of ${his} team's plays that end with ${his} shot, free throws, or turnover while ${he}'s on the floor.`,
+    usg: "Usage rate: the share of the team's plays that end with the player's shot, free throws, or turnover while on the floor.",
     ts: "True shooting percentage. It measures scoring efficiency and counts the extra point on threes and the points from free throws.",
     efg: "Effective field goal percentage. It's FG% with a made three counted as one and a half makes, since it's worth 50 percent more.",
-    fg_pct: `Field goal percentage: the share of ${his} shots that go in. Free throws don't count.`,
+    fg_pct: "Field goal percentage: the share of shots that go in. Free throws don't count.",
     tp_pct: "Three-point percentage.", ft_pct: "Free throw percentage.",
-    ortg: `Offensive rating: points ${he} produces per 100 possessions ${he} ends.`,
-    ast_pct: `Assist rate: the share of ${his} teammates' baskets ${he} assisted while on the floor.`,
-    to_pct: `Turnover rate: the share of ${his} plays that end in a turnover. Lower is better.`,
-    orb_pct: `Offensive rebound rate: the share of ${his} team's misses ${he} grabs while on the floor.`,
-    drb_pct: `Defensive rebound rate: the share of opponents' misses ${he} grabs while on the floor.`,
-    stl_pct: `Steal rate: steals per 100 opponent possessions while ${he}'s on the floor.`,
-    blk_pct: `Block rate: the share of opponents' two-point shots ${he} blocks while on the floor.`,
-    avail: `Chance ${he} plays in the next game, from ${IS_W ? "recent missed games and hand-entered reports" : "injury reports and recent missed games"}.`,
+    ortg: "Offensive rating: points produced per 100 possessions the player ends.",
+    ast_pct: "Assist rate: the share of teammates' baskets the player assisted while on the floor.",
+    to_pct: "Turnover rate: the share of the player's plays that end in a turnover. Lower is better.",
+    orb_pct: "Offensive rebound rate: the share of the team's misses the player grabs while on the floor.",
+    drb_pct: "Defensive rebound rate: the share of opponents' misses the player grabs while on the floor.",
+    stl_pct: "Steal rate: steals per 100 opponent possessions while on the floor.",
+    blk_pct: "Block rate: the share of opponents' two-point shots the player blocks while on the floor.",
+    avail: `Chance the player plays in the next game, from ${IS_W ? "recent missed games and hand-entered reports" : "injury reports and recent missed games"}.`,
     cls: IS_PRO ? "Years in the league. R is a rookie." : "Class: freshman, sophomore, junior, or senior.",
-    ht: "Height.", pos: "Position.", role: `${His} role, from ${his} stats and height.`,
-    rec: `Recruiting score from 0 to 100, based on ${his} high school ranking. Higher is better.`,
+    ht: "Height.", pos: "Position.", role: "The player's role, from stats and height.",
+    rec: "Recruiting score from 0 to 100, based on high school ranking. Higher is better.",
     g: "Games played.", gs: "Games started.",
-    min_pct: `Percent of the available minutes ${he}'s played, counting games ${he} missed. 100 would be every minute of every game.`,
+    min_pct: `Percent of the available minutes played, counting missed games. 100 would be every minute of every game.`,
   };
   const TOPN = IS_PRO ? 8 : 25;
   const seasonLabel = (x) => (LEAGUE === "wnba" ? String(x) : `${x - 1}–${String(x).slice(2)}`);
@@ -340,7 +339,7 @@
       ["eff_d", "AdjD", 1, true, "Adjusted defense: points allowed per 100 possessions against an average offense. Lower is better."],
       ["adjem", "AdjEM", 1, false, "Adjusted efficiency margin: AdjO minus AdjD, or how many points per 100 possessions this team would beat an average team by."],
       ["adjt", "Tempo", 1, null, `Possessions per ${GAME_MIN} minutes against an average opponent.`, true],
-      ["roster", "Roster", 1, false, `Strength from the players alone: each player's Value times the share of minutes ${he} plays, added up. Points per 100 possessions.`, true],
+      ["roster", "Roster", 1, false, `Strength from the players alone: each player's Value times the player's share of minutes, added up. Points per 100 possessions.`, true],
       ["injury_pts", "Inj", 1, false, "Points the next game's forecast gains or loses from who's expected to play, compared with recent games. Negative means a regular is likely out."],
       ["sos", "SOS", 1, false, `Strength of schedule: the average Power of the opponents faced. 0 is an average ${LG} schedule.`, true],
     ],
@@ -362,7 +361,7 @@
       ["stl_d", "Stl%", 1, false, "Steal rate: steals per 100 opponent possessions."],
     ],
     roster: [
-      ["roster", "Roster", 1, false, `Strength from the players alone: each player's Value times the share of minutes ${he} plays, added up. Points per 100 possessions.`],
+      ["roster", "Roster", 1, false, `Strength from the players alone: each player's Value times the player's share of minutes, added up. Points per 100 possessions.`],
       ["star", "Best player", 1, false, "Value of the team's best regular, a player who's on the floor for at least a quarter of the game."],
       ["height", "Height", 1, false, "Average height in inches, weighted by minutes."],
       ["experience", "Exp.", 2, false, IS_PRO ? "Average years in the league, weighted by minutes." : "Average class, weighted by minutes: 1 is all freshmen and 4 is all seniors."],
@@ -479,8 +478,8 @@
     const tnames = [...new Set(P.map((p) => p.team))].sort();
     const qual = P.filter((p) => p.g >= 3 && p.mpg >= 15);
     // The Value and Impact note uses live numbers from the rotation players on the two boards: where the top 10 percent
-    // by Value start, and the best player whose Impact rank is far below his Value rank (he sits a lot or has missed
-    // games). Impact = share of minutes x (Value - replacement), so his share comes straight back out of it.
+    // by Value start, and the best player whose Impact rank is far below their Value rank (they sit a lot or have missed
+    // games). Impact = share of minutes x (Value - replacement), so their share comes straight back out of it.
     const repl = d.replacement;
     const byVal = qual.filter((p) => isNum(p.value) && isNum(p.impact)).sort((a, b) => b.value - a.value);
     const impRank = new Map(byVal.slice().sort((a, b) => b.impact - a.impact).map((p, i) => [p, i + 1]));
@@ -504,9 +503,9 @@
       <div class="section controls">` : `
       <div class="page-head"><div><h1>Players</h1>
         <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(etTime(d.updated))}.</p>
-        <p class="sub">Value is how well a player plays while ${he}'s on the floor. It's points per 100 possessions (trips down the floor) compared with an average ${LG} player, so 0 is average.${p90 !== null ? ` The top 10 percent of rotation players are above ${sgn(p90)}.` : ""} It's built from box-score stats and adjusted for the opponent. Until ${his} minutes pile up, it leans on ${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}.</p>
-        <p class="sub">Impact is how much ${he}'s added to ${his} team. It starts with how far ${his} Value is above a replacement, the kind of backup who'd take ${his} minutes (a Value of ${sgn(repl, 0)}). Then it scales that gap by how much ${he}'s played. If ${he} played every minute of every game, ${his} Impact would be ${his} Value plus ${-repl}. If ${he}'s played half the minutes, it's half that, and missed games count as zero.</p>
-        <p class="sub">So a star who sits a lot ranks higher in Value than in Impact.${gap ? ` Among rotation players, ${esc(gap.name)} is #${gapI + 1} in Value and #${impRank.get(gap)} in Impact. ${He}'s played ${Math.round(100 * gap.impact / (gap.value - repl))} percent of the minutes ${he} could have.` : ""} A starter at ${sgn(repl / 2, 0)} who plays most of every game still has a positive Impact, because ${his} backup would be worse.</p></div></div>
+        <p class="sub">Value is how well a player plays while on the floor. It's points per 100 possessions (trips down the floor) compared with an average ${LG} player, so 0 is average.${p90 !== null ? ` The top 10 percent of rotation players are above ${sgn(p90)}.` : ""} It's built from box-score stats and adjusted for the opponent. Until the player's minutes pile up, it leans on ${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}.</p>
+        <p class="sub">Impact is how much a player has added to the team. It starts with how far the player's Value is above a replacement, the kind of backup who'd take those minutes (a Value of ${sgn(repl, 0)}). Then it scales that gap by playing time. A player who played every minute of every game would have an Impact equal to Value plus ${-repl}. A player who's played half the minutes gets half that, and missed games count as zero.</p>
+        <p class="sub">So a star who sits a lot ranks higher in Value than in Impact.${gap ? ` Among rotation players, ${esc(gap.name)} is #${gapI + 1} in Value and #${impRank.get(gap)} in Impact. That player has played ${Math.round(100 * gap.impact / (gap.value - repl))} percent of the available minutes.` : ""} A starter at ${sgn(repl / 2, 0)} who plays most of every game still has a positive Impact, because the backup would be worse.</p></div></div>
       <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Biggest impact", "Highest Impact, 15+ minutes per game")}</div>
       <div class="section controls">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" style="width:230px" aria-label="Search players">
@@ -682,7 +681,7 @@
     const rows = keys.map((k) => { const s = z[k]; return `<tr><td class="l wrap"><span class="zdot" style="background:${zoneFill(s.d)}"></span>${esc(ZONE_INFO[k][0])}<div class="small faint hide-sm">${esc(ZONE_INFO[k][1])}</div></td>
       <td class="num">${s.m}/${s.a}</td><td class="num"><b>${isNum(s.fg) ? fmt(s.fg) : "–"}</b></td><td class="num faint">${isNum(s.lfg) ? fmt(s.lfg) : "–"}</td>
       <td class="num ${isNum(s.d) ? (s.d >= 0 ? "pos" : "neg") : "faint"}">${isNum(s.d) ? sgn(s.d) : "–"}</td><td class="num">${(100 * s.share).toFixed(0)}%<span class="faint small hide-sm"> / ${(100 * s.lshare).toFixed(0)}%</span></td></tr>`; }).join("");
-    return `<div class="tbl-wrap"><table class="zones"><thead><tr><th class="l nosort">Zone</th><th class="nosort">FGM/A</th><th class="nosort">FG%</th><th class="nosort" title="League FG% from this zone">Lg</th><th class="nosort" title="FG% minus the league's, in points">+/−</th><th class="nosort" title="Share of ${his} attempts / the league's">Diet</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="tbl-wrap"><table class="zones"><thead><tr><th class="l nosort">Zone</th><th class="nosort">FGM/A</th><th class="nosort">FG%</th><th class="nosort" title="League FG% from this zone">Lg</th><th class="nosort" title="FG% minus the league's, in points">+/−</th><th class="nosort" title="Share of the player's attempts / the league's">Diet</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function careerTable(rows, cur) {
     if (!rows || !rows.length) return `<p class="muted">No season lines yet.</p>`;
@@ -740,7 +739,7 @@
           <span id="shmode"></span></div></div>
           <div id="shchart"></div><p class="note" id="shnote"></p></div>
         <div class="card"><h2>By zone</h2><div id="shzones"></div>
-          <p class="note">From play-by-play, ${IS_PRO ? "regular season and playoffs" : "every game"}. Lg = the ${LG} average from that zone that season; Diet = share of ${his} shots / the league's. +/− needs 5+ attempts.</p></div>
+          <p class="note">From play-by-play, ${IS_PRO ? "regular season and playoffs" : "every game"}. Lg = the ${LG} average from that zone that season; Diet = share of the player's shots / the league's. +/− needs 5+ attempts.</p></div>
       </div>
       <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2>
         <p class="note" style="margin-top:-4px">${ESPN_ONLY ? `Per-game averages from box scores (${IS_PRO ? `${LEAGUE.toUpperCase()} since 2008, regular season and playoffs` : "since 2018–19"}).` : "Every D-I season since 2007–08, from aggregated season stats."} A player who changed teams mid-season has a line for each team.</p></div>
@@ -754,8 +753,8 @@
       $("#shzones").innerHTML = seasons.length ? zoneTable(String(season), rec, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
       const L = lg && lg.seasons[String(season)];
       $("#shnote").innerHTML = !seasons.length ? "" : (mode === "loc" && has
-        ? `Each dot is a one-foot spot on the floor: bigger = more attempts. Color = ${his} FG% in that zone vs the ${LG} average (blue above, red below, ±10 points at full color).`
-        : `Zones colored by ${his} FG% vs the ${LG} average from there (blue above, red below, ±10 points at full color).`)
+        ? `Each dot is a one-foot spot on the floor: bigger = more attempts. Color = the player's FG% in that zone vs the ${LG} average (blue above, red below, ±10 points at full color).`
+        : `Zones colored by the player's FG% vs the ${LG} average from there (blue above, red below, ±10 points at full color).`)
         + (L && L.scheme !== "full" ? ` The play-by-play didn't record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so zones are broader.` : "")
         + (!has && L && L.scheme === "full" ? " Exact spots weren't kept for this season, so the chart shows zones." : "");
     };
@@ -771,7 +770,7 @@
     const T = d.thresholds || [5, 14, 30, 60], sw = d.success_ws, st = d.star_ws, w = d.window;
     const tierLab = IS_W ? ["Top " + T[0], "1st round", "Top " + T[2], "Drafted"] : ["Top 5", "Lottery", "1st round", "Drafted"];
     const tierKey = T.map((t) => "p" + t);
-    const yrs = `${his} first ${w} ${PRO} seasons`;
+    const yrs = `the first ${w} ${PRO} seasons`;
     XV = {
       draft: tierKey.map((k, i) => [k, tierLab[i], "pct", i === 3 ? `P(drafted at all this ${MONTH})` : `P(picked in the top ${T[i]} this ${MONTH})`]).concat([
         ["p_success", `${PRO} success`, "pct", `P(${sw}+ Win Shares in ${yrs})`], ["bpm", "BPM", 1, `Box plus/minus this season (${RATE_SRC})`],
@@ -805,11 +804,11 @@
     const imp = IS_W ? "ws_per_40" : "bpm";
     const sty = (p.style || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(c.years.split("–")[0] === c.years.split("–")[1] ? c.years.split("–")[0] : c.years)}</div></td><td class="l small">${statLine(c.line)}</td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
     return `${p.pid ? `<p class="xd-link" style="margin:6px 2px 0"><a href="${playerHref(p.team, p.pid)}">${esc(p.name)}: shot chart and career stats →</a></p>` : ""}<div class="grid xdet" style="padding:6px 2px">
-      <div><h3>Projected ${PRO} profile</h3><p class="note" style="margin:-2px 0 8px">What ${his} college game translates to in ${his} first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes).</p>${prof}
+      <div><h3>Projected ${PRO} profile</h3><p class="note" style="margin:-2px 0 8px">What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes).</p>${prof}
         <p class="note">Comp hit rate: of the ${r.n || 25} most similar finished college careers at this stage, ${pct(r.nba)} reached the ${PRO} and ${pct(r.success)} became rotation players.</p></div>
-      <div><h3>College comps → what they became</h3><p class="note" style="margin:-2px 0 8px">Past college players at the same stage whose game projected most like ${his}, each season measured against that year's D-I average. ${PRO} line = first ${w} ${PRO} seasons.</p>
+      <div><h3>College comps → what they became</h3><p class="note" style="margin:-2px 0 8px">Past college players at the same stage whose game projected most like this player's, each season measured against that year's D-I average. ${PRO} line = first ${w} ${PRO} seasons.</p>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Pick</th><th class="l nosort">${PRO}</th><th class="nosort">WS</th></tr></thead><tbody>${col || `<tr><td class="faint l" colspan="4">No comps.</td></tr>`}</tbody></table></div></div>
-      <div><h3>Plays like</h3><p class="note" style="margin:-2px 0 8px">Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to ${his} projected one: usage, shot mix, rebounding, passing, and defense. It matches how ${he} plays, not how good ${he}'ll be. Line = career average in ${XD.first}–${XD.last}.</p>
+      <div><h3>Plays like</h3><p class="note" style="margin:-2px 0 8px">Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to this player's projected one: usage, shot mix, rebounding, passing, and defense. It matches how the player plays, not how good the player will be. Line = career average in ${XD.first}–${XD.last}.</p>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">${PRO} player</th><th class="l nosort">Line</th><th class="nosort">${IS_W ? "WS/40" : "BPM"}</th></tr></thead><tbody>${sty}</tbody></table></div></div></div>`;
   }
 
@@ -842,9 +841,9 @@
     const bt = d.backtest;
     app.innerHTML = `
       <div class="page-head"><div><h1>${d.draft_year} ${PRO} Prospects</h1>
-        <p class="sub">Two models, built on every D-I player-season since ${d.train ? d.train.first || (IS_W ? 2019 : 2008) : IS_W ? 2019 : 2008}. The draft model predicts where college players get picked this ${MONTH}. The success model predicts whether a player becomes a ${PRO} rotation player, meaning ${d.success_ws}+ Win Shares in ${his} first ${d.window} seasons. Win Shares estimate how many wins a player added. Both are trained only on finished seasons and tested on drafts and careers they never saw. ${IS_W ? "College players only. The WNBA has just 36 picks and 144 roster spots, so even good college players often don't stick. The women's history is also shorter (box scores since 2019), so these models are less sure than the men's." : "College players only, so international and G League prospects push real picks later than board slots. Early in the season, ratings lean on last season and recruiting."}</p></div></div>
+        <p class="sub">Two models, built on every D-I player-season since ${d.train ? d.train.first || (IS_W ? 2019 : 2008) : IS_W ? 2019 : 2008}. The draft model predicts where college players get picked this ${MONTH}. The success model predicts whether a player becomes a ${PRO} rotation player, meaning ${d.success_ws}+ Win Shares in the first ${d.window} seasons. Win Shares estimate how many wins a player added. Both are trained only on finished seasons and tested on drafts and careers they never saw. ${IS_W ? "College players only. The WNBA has just 36 picks and 144 roster spots, so even good college players often don't stick. The women's history is also shorter (box scores since 2019), so these models are less sure than the men's." : "College players only, so international and G League prospects push real picks later than board slots. Early in the season, ratings lean on last season and recruiting."}</p></div></div>
       <div class="grid g2 pros-pair">${draftBoard()}
-        ${board("p_success", `Best ${PRO} bets`, `College players likeliest to become established ${PRO} rotation players: ${d.success_ws}+ Win Shares in ${his} first ${d.window} ${PRO} seasons.`,
+        ${board("p_success", `Best ${PRO} bets`, `College players likeliest to become established ${PRO} rotation players: ${d.success_ws}+ Win Shares in the first ${d.window} ${PRO} seasons.`,
                 `Chance of ${d.success_ws}+ Win Shares in ${d.window} seasons`, (p) => pct(p.p_success))}</div>
       <div class="section controls">
         <input type="search" id="xq" placeholder="Search prospects or teams…" style="width:230px" value="${esc(XF.q)}" aria-label="Search prospects">
@@ -889,7 +888,7 @@
       }).join("");
       // the name opens the player page; the rest of the row, or the arrow, opens the comps below it
       const open = XOPEN.has(p.pid);
-      return `<tr class="xrow" data-pid="${p.pid}" title="Click for ${PRO} comps. The name opens ${his} stats page."><td class="rankcol">${p.board}</td><td class="l">${playerLink(p)}<button type="button" class="xtog" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} ${PRO} comps for ${esc(p.name)}">${open ? "▾" : "▸"}</button><div class="small faint">${esc([p.cls, typeof p.ht === "number" ? htFmt(p.ht) : p.ht, p.role].filter(Boolean).join(" · "))}</div></td>
+      return `<tr class="xrow" data-pid="${p.pid}" title="Click for ${PRO} comps. The name opens the player's stats page."><td class="rankcol">${p.board}</td><td class="l">${playerLink(p)}<button type="button" class="xtog" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} ${PRO} comps for ${esc(p.name)}">${open ? "▾" : "▸"}</button><div class="small faint">${esc([p.cls, typeof p.ht === "number" ? htFmt(p.ht) : p.ht, p.role].filter(Boolean).join(" · "))}</div></td>
         <td class="l">${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td>${IS_W ? "" : `<td class="num">${fmt(p.age, 1)}</td>`}${cells}</tr>`
         + (XOPEN.has(p.pid) ? `<tr class="xdetail"><td colspan="${ncol}" class="l" style="white-space:normal;background:var(--surface-2)">${prospectDetail(p)}</td></tr>` : "");
     }).join("");
@@ -1115,7 +1114,7 @@
       </div>
       ${styleHtml}
       <div class="section grid g2 top">
-        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2><p class="note" style="margin-top:-4px">Value = points per 100 possessions above an average ${LG} player (box score + prior). Avail = chance ${he} plays next game (${IS_W ? "recent missed games, overrides" : "injury reports, recent missed games"}).</p></div>
+        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2><p class="note" style="margin-top:-4px">Value = points per 100 possessions above an average ${LG} player (box score + prior). Avail = chance the player plays next game (${IS_W ? "recent missed games, overrides" : "injury reports, recent missed games"}).</p></div>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th>${[["cls", "Yr", "hide-xs"], ["ht", "Ht", "hide-sm"], ["mpg", "MPG"], ["value", "Value"], ["o", "Off", "hide-sm"], ["d", "Def", "hide-sm"], ["avail", "Avail"]].map(([k, l, c]) => `<th class="nosort ${c || ""}" title="${esc(PDEF[k])}">${l}</th>`).join("")}</tr></thead><tbody>${roster}</tbody></table></div></div>
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2>${d.schedule.some((g) => !g.played) ? `<p class="note" style="margin-top:-4px">Win chance for games to come. Each one opens that game in the Matchup Lab.</p>` : ""}</div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>

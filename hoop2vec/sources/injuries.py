@@ -260,7 +260,7 @@ def _raw_archive() -> pd.DataFrame:
 
 def status_rates(pg: pd.DataFrame, archive: pd.DataFrame | None = None) -> dict:
     """P(plays) for each report status, measured from the archive: a report dated the day the player's team played,
-    and whether he logged minutes that day. Statuses with fewer than MIN_STATUS_CASES cases keep the fixed STATUS
+    and whether the player logged minutes that day. Statuses with fewer than MIN_STATUS_CASES cases keep the fixed STATUS
     values. Hand-entered overrides are left out (they carry their own availability)."""
     d = _raw_archive() if archive is None else archive
     d = d[d["source"] != "manual"]

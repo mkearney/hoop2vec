@@ -166,7 +166,7 @@ def test_plays_like_matches_style_not_the_shrunken_projection():
     pool = pd.DataFrame(truth, columns=CP.REL).assign(posn=np.nan)
     shrunk = 0.5 * truth + rng.normal(scale=0.05, size=(n, k))
 
-    class Projection:  # stands in for a fitted Translator: each player's projection is half his real profile
+    class Projection:  # stands in for a fitted Translator: each player's projection is half their real profile
         def predict_z(self, X):
             return shrunk[X.index]
 
