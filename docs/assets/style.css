@@ -604,3 +604,13 @@ table.zones td:first-child { min-width: 128px; }
   .mc-tiles { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; }
   .mc-tiles b { font-size: 18px; }
 }
+
+/* Players intro: a short key to the main columns, one row per term, with the longer explanation folded away */
+.defs { max-width: 820px; margin-bottom: 18px; padding: 2px 18px 0; }
+.defs dl { margin: 0; }
+.def { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.def dt { font-weight: 650; }
+.def dd { margin: 0; color: var(--text-2); }
+.defs details { padding: 10px 0 12px; }
+.defs summary { cursor: pointer; color: var(--accent-ink); font-weight: 500; width: max-content; max-width: 100%; }
+.defs details p { color: var(--text-2); margin: 8px 0 0; max-width: 72ch; }
