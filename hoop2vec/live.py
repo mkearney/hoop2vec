@@ -1,6 +1,7 @@
 """Live updates: re-publish a league as its games finish, between the full overnight refreshes.
 
-The overnight job (``daily``) rebuilds everything. During the day the live workflow runs every 10 minutes:
+The overnight job (``daily``) rebuilds everything. In season the live workflow runs every 10 minutes (each run starts
+the next one; see .github/workflows/live.yml):
 
 check     Standard library only (nothing to install): reads ESPN's scoreboard for yesterday and today (US Eastern)
           for every league in season and prints the leagues with a finished game that the last live publish had
@@ -87,9 +88,11 @@ def new_games() -> list[str]:
     return [g for g in done if g not in have]
 
 
-def check_all() -> list[str]:
-    """Leagues with new finished games. Each league is checked in its own process (config is per league)."""
-    leagues = []
+def check_all() -> tuple[list[str], bool]:
+    """Leagues with new finished games, and whether any league is in season (or couldn't be checked).
+
+    Each league is checked in its own process (config is per league)."""
+    leagues, active = [], False
     for lg in LEAGUES:
         env = {**os.environ, "HOOP2VEC_LEAGUE": lg}
         r = subprocess.run([sys.executable, "-m", "hoop2vec.live", "check-one"], env=env, cwd=ROOT,
@@ -98,7 +101,8 @@ def check_all() -> list[str]:
         print(f"{lg}: {out}" + (f"\n{r.stderr.strip()}" if r.returncode else ""), flush=True)
         if r.returncode == 0 and out.startswith("new"):
             leagues.append(lg)
-    return leagues
+        active = active or out != "off-season"
+    return leagues, active
 
 
 def run():
@@ -154,9 +158,9 @@ if __name__ == "__main__":
         n = new_games()
         print(f"new {len(n)}" if n else ("none" if in_season() else "off-season"))
     elif cmd == "check":
-        lg = check_all()
+        lg, active = check_all()
         print(json.dumps(lg))
-        _github_output(leagues=json.dumps(lg))
+        _github_output(leagues=json.dumps(lg), active=str(active).lower())
     elif cmd == "overlay":
         overlay()
     else:

@@ -141,3 +141,16 @@ def test_college_live_pages_go_to_top_25_and_tournament_games(monkeypatch):
     assert pipeline.live_events(games, rank, hist) == {"g1": "1", "g4": "4", "g5": "5", "g7": "7"}
     monkeypatch.setattr(config, "PRO_LEAGUE", True)                                  # the pros: every game
     assert set(pipeline.live_events(games, rank, hist)) == {f"g{k}" for k in range(1, 8)}
+
+
+def test_check_reports_whether_any_league_is_in_season(monkeypatch):
+    def fake(outs):
+        it = iter(outs)
+        return lambda *a, **k: type("R", (), {"returncode": 0, "stdout": next(it) + "\n", "stderr": ""})()
+
+    monkeypatch.setattr(live.subprocess, "run", fake(["new 3", "none", "off-season", "off-season"]))
+    assert live.check_all() == (["mens"], True)
+    monkeypatch.setattr(live.subprocess, "run", fake(["off-season"] * 4))
+    assert live.check_all() == ([], False)          # no league in season: the chain of runs stops
+    monkeypatch.setattr(live.subprocess, "run", fake(["error", "off-season", "off-season", "off-season"]))
+    assert live.check_all() == ([], True)           # a failed check keeps it going
