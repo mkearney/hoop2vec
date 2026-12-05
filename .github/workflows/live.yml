@@ -3,10 +3,15 @@ name: live-refresh
 # Every 10 minutes: re-publish the leagues whose games have just finished (hoop2vec/live.py). A run with nothing new
 # ends after the check job (a few seconds, nothing installed). Live data goes to Pages and the Actions cache, never to
 # git; the overnight daily refresh stays the published record (site-data branch) and takes over again each morning.
+#
+# The 10-minute pace comes from the runs themselves: in season, the "next" job waits until 10 minutes after its run
+# started and dispatches the next run. GitHub's cron can't be relied on for this. Over Nov 26 to Dec 5, 2026 it
+# delivered about 2 of every day's 144 ticks, hours late, and the same thing happened in other repos on this account.
+# The cron below only restarts the chain if it breaks (a failed dispatch, the start of a season).
 
 on:
   schedule:
-    - cron: "3,13,23,33,43,53 * * * *"   # every 10 minutes (GitHub may start runs a few minutes late)
+    - cron: "3,13,23,33,43,53 * * * *"   # restarts the chain; GitHub delivers few of these, and late
   workflow_dispatch:
     inputs:
       force:
@@ -23,6 +28,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       leagues: ${{ steps.check.outputs.leagues }}
+      active: ${{ steps.check.outputs.active }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -141,3 +147,36 @@ jobs:
       contents: read
       pages: write
       id-token: write
+
+  next:
+    # Starts the next run 10 minutes after this one started, while any league is in season. If a newer live run
+    # (scheduled or started by hand) is already going, that run carries on instead, so there's only ever one chain.
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.active != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write         # workflow_dispatch; a dispatch made with GITHUB_TOKEN does start a run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUNS: repos/${{ github.repository }}/actions
+    steps:
+      - name: Wait until 10 minutes after this run started
+        run: |
+          started=$(gh api "$RUNS/runs/${{ github.run_id }}" --jq .run_started_at)
+          wait=$(( $(date -d "$started" +%s) + 600 - $(date +%s) ))
+          echo "run started $started; waiting ${wait}s"
+          [ "$wait" -gt 0 ] && sleep "$wait" || true
+      - name: Start the next run (unless a newer one is already going)
+        run: |
+          newer=$(gh api -X GET "$RUNS/workflows/live.yml/runs" -F per_page=20 \
+                    --jq "[.workflow_runs[] | select(.id > ${{ github.run_id }} and .status != \"completed\")] | length")
+          if [ "${newer:-0}" -gt 0 ]; then
+            echo "a newer live run is already going; it starts the next one"
+            exit 0
+          fi
+          for i in 1 2 3 4; do
+            gh api -X POST "$RUNS/workflows/live.yml/dispatches" -f ref=main && exit 0
+            sleep $((i * 15))
+          done
+          echo "::warning::could not start the next live run; the chain waits for the cron or a manual run"
