@@ -1543,6 +1543,11 @@
   }
 
   // ================================================================ GAMES
+  // the Games page's college filters, kept per league so a fan's conference sticks between visits
+  const GKEY = `hoop2vec-games-${LEAGUE}`;
+  const GV = { top: true, conf: "", day: "", q: "", nres: 50 };
+  try { const v = JSON.parse(localStorage.getItem(GKEY) || "{}"); if (typeof v.top === "boolean") GV.top = v.top; if (typeof v.conf === "string") GV.conf = v.conf; } catch (e) { /* storage blocked */ }
+  const saveGV = () => { try { localStorage.setItem(GKEY, JSON.stringify({ top: GV.top, conf: GV.conf })); } catch (e) { /* ignore */ } };
   async function viewGames() {
     const g = await get("games.json");
     const T = await teams();
@@ -1613,6 +1618,26 @@
         <span class="r pre small ${ok ? "pos" : "neg"}">${ok ? "✓" : "✗"} pre ${pct(Math.max(x.p_a, 1 - x.p_a))}</span></div>`;
     };
     const tzName = (inTZ(new Date(), { timeZoneName: "short" }).split(" ").pop() || "").replace(/[^A-Za-z0-9+\-:]/g, "");
+    // College has a few hundred games a week, so its schedule shows one day at a time, narrowed to games with a top-25
+    // team (and tournament games, which have their own pages) or to a conference. A team search looks at every day.
+    const PICK = !IS_PRO;
+    const confs = [...new Set(Object.values(T).map((t) => t.conf).filter(Boolean))].sort();
+    if (GV.conf && !confs.includes(GV.conf)) GV.conf = "";
+    const confOf = (n) => (T[n] || {}).conf;
+    const keep = (x) => !PICK || ((!GV.conf || confOf(x.team_a) === GV.conf || confOf(x.team_b) === GV.conf)
+      && (!GV.top || rk(x.team_a) <= topN || rk(x.team_b) <= topN || !!x.id));
+    const query = () => ($("#gq").value || "").trim().toLowerCase();
+    const hit = (x, q) => x.team_a.toLowerCase().includes(q) || x.team_b.toLowerCase().includes(q);
+    const days = Object.keys(byDate).sort();
+    if (!days.includes(GV.day)) GV.day = days.includes(today) ? today : days[0] || "";
+    const dayLong = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+    const tmrw = dayKey(new Date(Date.parse(today + "T12:00:00") + 864e5));
+    const dayShort = (d) => (d === today ? "Today" : d === tmrw ? "Tomorrow" : `${new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" })} ${+d.slice(8)}`);
+    const sortDay = (xs) => xs.sort((a, b) => (tip(a) - tip(b)) || (featured(b) - featured(a)) || (rk(a.team_a) + rk(a.team_b) - rk(b.team_a) - rk(b.team_b)));
+    const dayBlock = (d, ys) => {
+      const nf = ys.filter(featured).length, nd = ys.filter((x) => x.final).length;
+      return `<h2 class="day">${dayLong(d)} <span class="faint small">${ys.length} games${nd ? ` · ${nd} final` : ""}${nf ? ` · ${nf} featured` : ""}</span></h2><div class="games">${sortDay(ys).map(card).join("")}</div>`;
+    };
     app.innerHTML = `
       <div class="page-head"><div><h1>Games</h1><p class="sub">Forecasts for the next week of ${LG} games, and how this season's pre-game forecasts have done. The model never trains on the current season, so these results are out of sample.</p></div>${art("arc")}</div>
       ${acc ? `<div class="tiles">
@@ -1620,22 +1645,51 @@
         <div class="tile"><span class="k">Winners called</span><span class="v num">${pct(acc.accuracy, 1)}</span></div>
         <div class="tile"><span class="k">Avg margin error</span><span class="v num">${fmt(acc.mae)}</span><span class="r">points</span></div>
         <div class="tile"><span class="k">Log loss</span><span class="v num">${fmt(acc.log_loss, 3)}</span>${isNum(acc.market_log_loss) ? `<span class="r">betting line ${fmt(acc.market_log_loss, 3)} on ${acc.market_n} games (model ${fmt(acc.model_log_loss_on_market_games, 3)})</span>` : ""}</div></div>` : ""}
-      <div class="section-head" style="margin-top:20px"><h2 style="margin:0">Schedule</h2><input type="search" id="gq" placeholder="Filter by team…" aria-label="Filter by team"></div>
-      <p class="note" style="margin-top:-4px">Tip-off times are in your time zone${tzName ? ` (${esc(tzName)})` : ""}. Today's finals stay here with the score until the day is over.</p>
+      <div class="section-head" style="margin-top:20px"><h2 style="margin:0">Schedule</h2><input type="search" id="gq" placeholder="Find a team…" aria-label="Find a team" value="${esc(GV.q)}"></div>
+      ${PICK ? `<div class="controls">${seg("gtop", [["1", `Top ${topN}`], ["0", "All games"]], GV.top ? "1" : "0")}
+        <select id="gconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === GV.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+        <div id="gdays" class="days" role="group" aria-label="Day"></div>` : ""}
+      <p class="note"${PICK ? "" : ` style="margin-top:-4px"`}>${PICK ? `Top ${topN} shows games with a team in the top ${topN} by Power, plus tournament games. A conference shows every game its teams play. ` : ""}Tip-off times are in your time zone${tzName ? ` (${esc(tzName)})` : ""}. Today's finals stay here with the score until the day is over.</p>
       <div id="up"></div>
       <h2 class="day" style="margin-top:28px">Recent results</h2>
-      <div class="card flush">${recent.map(resRow).join("") || `<p class="faint" style="padding:16px">No games yet.</p>`}</div>`;
+      <div id="res"></div>`;
     const draw = () => {
-      const q = ($("#gq").value || "").toLowerCase();
-      $("#up").innerHTML = Object.entries(byDate).sort(([a], [b]) => a.localeCompare(b)).map(([d, xs]) => {
-        const ys = xs.filter((x) => !q || x.team_a.toLowerCase().includes(q) || x.team_b.toLowerCase().includes(q))
-          .sort((a, b) => (tip(a) - tip(b)) || (featured(b) - featured(a)) || (rk(a.team_a) + rk(a.team_b) - rk(b.team_a) - rk(b.team_b)));
-        const nf = ys.filter(featured).length, nd = ys.filter((x) => x.final).length;
-        return ys.length ? `<h2 class="day">${new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })} <span class="faint small">${ys.length} games${nd ? ` · ${nd} final` : ""}${nf ? ` · ${nf} featured` : ""}</span></h2><div class="games">${ys.map(card).join("")}</div>` : "";
-      }).join("") || `<p class="faint">No ${LG} games scheduled in the next week${q ? " for that filter" : ""}.</p>`;
+      const q = query();
+      if (PICK) {
+        $("#gdays").innerHTML = q ? "" : days.map((d) => {
+          const n = byDate[d].filter(keep).length;
+          return `<button data-v="${d}" class="${d === GV.day ? "on" : ""}${n ? "" : " none"}" aria-pressed="${d === GV.day}">${esc(dayShort(d))}<span class="n num">${n}</span></button>`;
+        }).join("");
+      }
+      let html;
+      if (q) html = days.map((d) => { const ys = byDate[d].filter((x) => hit(x, q)); return ys.length ? dayBlock(d, ys) : ""; }).join("");
+      else if (PICK) {
+        const all = byDate[GV.day] || [], ys = all.filter(keep);
+        html = ys.length ? dayBlock(GV.day, ys)
+          : all.length ? `<p class="faint" style="margin-top:16px">No games for these filters on ${dayLong(GV.day)}. There are ${all.length} in all.</p>` : "";
+      } else html = days.map((d) => dayBlock(d, byDate[d])).join("");
+      $("#up").innerHTML = html || `<p class="faint">No ${LG} games scheduled in the next week${q ? " for that team" : ""}.</p>`;
     };
-    $("#gq").addEventListener("input", draw);
-    draw();
+    const drawRes = () => {
+      const q = query();
+      const rs = recent.filter((x) => (q ? hit(x, q) : keep(x)));
+      $("#res").innerHTML = `<div class="card flush">${rs.slice(0, GV.nres).map(resRow).join("") || `<p class="faint" style="padding:16px">No games yet${rs.length === recent.length ? "" : " for these filters"}.</p>`}</div>
+        ${rs.length > GV.nres ? `<div style="margin-top:10px"><span class="small muted">Showing ${GV.nres} of ${rs.length} results.</span> <button class="chip" id="resmore">Show 50 more</button></div>` : ""}`;
+      const m = $("#resmore");
+      if (m) m.addEventListener("click", () => { GV.nres += 50; drawRes(); });
+    };
+    const both = () => { GV.nres = 50; draw(); drawRes(); };
+    $("#gq").addEventListener("input", (e) => { GV.q = e.target.value; both(); });
+    if (PICK) {
+      onSeg("gtop", (v) => { GV.top = v === "1"; saveGV(); both(); });
+      $("#gconf").addEventListener("change", (e) => {
+        GV.conf = e.target.value;
+        if (GV.conf && GV.top) { GV.top = false; $$("#gtop button").forEach((b) => b.classList.toggle("on", b.dataset.v === "0")); }   // a conference means all its games
+        saveGV(); both();
+      });
+      $("#gdays").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b) { GV.day = b.dataset.v; draw(); } });
+    }
+    draw(); drawRes();
     if (LIVE_ON) {   // live scores: redraw the schedule when the scoreboard has news
       SB.subs.add(draw);
       teardown = () => SB.subs.delete(draw);
