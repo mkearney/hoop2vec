@@ -108,6 +108,9 @@ python -m hoop2vec states 2012-2026 --nba   # game states for in-game win probab
 Add `--womens`, `--nba`, or `--wnba` for the other leagues (men's is the default). Hand edits for injuries and the
 bracket go in `overrides/<league>/`.
 
+Big downloads get a copy in our own S3 bucket, so a backfill reads from there before asking the source again.
+`scripts/s3_data.sh pull` and `push` do the copying, and `design/s3_data.md` has the details.
+
 Site data changes several times a day, so it lives on the `site-data` branch instead of `main`. To preview locally,
 run `scripts/site_data.sh pull`, then `python -m hoop2vec site`, then `cd docs && python -m http.server`.
 
