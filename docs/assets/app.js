@@ -1633,7 +1633,9 @@
     const dayLong = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
     const tmrw = dayKey(new Date(Date.parse(today + "T12:00:00") + 864e5));
     const dayShort = (d) => (d === today ? "Today" : d === tmrw ? "Tomorrow" : `${new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" })} ${+d.slice(8)}`);
-    const sortDay = (xs) => xs.sort((a, b) => (tip(a) - tip(b)) || (featured(b) - featured(a)) || (rk(a.team_a) + rk(a.team_b) - rk(b.team_a) - rk(b.team_b)));
+    // finished games go to the bottom of the day, in tip-off order like the rest
+    const over = (x) => { if (x.final) return 1; const b = LIVE_ON ? boardFor(x) : null; return b && b.state === "post" ? 1 : 0; };
+    const sortDay = (xs) => xs.sort((a, b) => (over(a) - over(b)) || (tip(a) - tip(b)) || (featured(b) - featured(a)) || (rk(a.team_a) + rk(a.team_b) - rk(b.team_a) - rk(b.team_b)));
     const dayBlock = (d, ys) => {
       const nf = ys.filter(featured).length, nd = ys.filter((x) => x.final).length;
       return `<h2 class="day">${dayLong(d)} <span class="faint small">${ys.length} games${nd ? ` · ${nd} final` : ""}${nf ? ` · ${nf} featured` : ""}</span></h2><div class="games">${sortDay(ys).map(card).join("")}</div>`;
