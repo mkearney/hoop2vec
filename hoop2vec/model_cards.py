@@ -482,8 +482,8 @@ CARDS = [
      "purpose": "Predicts a game's margin and its uncertainty from both teams' full profiles.",
      "approach": "Antisymmetric neural network (PyTorch): team embeddings, a matchup head, and a σ head. 5-seed ensemble.",
      "data": lambda c: f"{GAMES_SINCE[c.lg]}. The live model sees completed seasons only.",
-     "features": ("42 per team: both ratings, four factors, roster strength, availability, height, experience, Elo, "
-                  "form, rest, travel. Plus site and game type."),
+     "features": ("43 per team: both ratings, four factors, roster strength, availability, height, experience, Elo, "
+                  "form, rest, whether the team played the day before, travel. Plus site and game type."),
      "perf": perf_backtest("net"),
      "eval": lambda c: game_eval(c, "net", SEASON_AHEAD + " (3 seeds per season; the live model uses 5)"),
      "limits": limits_net,
@@ -492,13 +492,17 @@ CARDS = [
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", ALL, "Trains on the pre-game availability estimate it's run on, and centers "
-                  "each game with league averages known that day.")]},
+                  "each game with league averages known that day."),
+                 ("minor", "2026-12-05", ALL, "Adds whether each team played the day before. Days of rest alone missed "
+                  "it: those teams lost by about 1.6 points more than forecast in men's college and 1.1 in the NBA. "
+                  "Upcoming games now use real days of rest (they were all counted as 4).")]},
 
     {"id": "linear", "group": "game", "leagues": ALL, "name": "Linear game model",
      "purpose": "Predicts the margin from a few rating gaps and the game's setting. The network's steadier partner.",
      "approach": "Regularized antisymmetric linear regression. Margin ~ Normal(μ, σ), with σ growing with expected possessions.",
      "data": lambda c: f"{GAMES_SINCE[c.lg]}. The live model sees completed seasons only.",
-     "features": "Kalman margin, efficiency margin (tempo-scaled), home court, travel distance, rest days, availability.",
+     "features": ("Kalman margin, efficiency margin (tempo-scaled), home court, travel distance, rest days, whether "
+                  "each team played the day before, availability."),
      "perf": perf_backtest("linear"),
      "eval": lambda c: game_eval(c, "linear", SEASON_AHEAD),
      "limits": "Effects add in straight lines, so it can't see style matchups.",
@@ -506,7 +510,9 @@ CARDS = [
      "trained": ("run", "game_models", "retrained monthly"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
-                 ("minor", "2026-11-28", ALL, "Trains on the pre-game availability estimate it's run on.")]},
+                 ("minor", "2026-11-28", ALL, "Trains on the pre-game availability estimate it's run on."),
+                 ("minor", "2026-12-05", ALL, "Adds whether each team played the day before, worth about 1.8 points "
+                  "against the team that did. Upcoming games now use real days of rest (they were all counted as 4).")]},
 
     {"id": "wp", "group": "game", "leagues": ("nba",), "name": "In-game win probability",
      "purpose": "The live game page: after every play, the chance that each team wins.",

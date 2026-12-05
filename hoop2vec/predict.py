@@ -173,19 +173,32 @@ def power_ratings(bundle, state: pd.DataFrame) -> pd.DataFrame:
     return out, (teams, M, P)
 
 
+def schedule_rest(games: pd.DataFrame) -> pd.DataFrame:
+    """Days since each side's previous game in ``games`` (played or scheduled), counted as features.build counts them,
+    added as columns rest_a and rest_b. A team's first game here, or a second game on the same day (a postponed game
+    moved to today), gets NaN, which pair_frame reads as an ordinary 4 days."""
+    long = pd.concat([games[["date", "team_a"]].set_axis(["date", "team"], axis=1).assign(side="a", row=range(len(games))),
+                      games[["date", "team_b"]].set_axis(["date", "team"], axis=1).assign(side="b", row=range(len(games)))])
+    long = long.sort_values(["team", "date"], kind="stable")
+    d = long.groupby("team")["date"].diff().dt.days
+    long["rest"] = d.where(d >= 1).clip(upper=10)
+    r = long.pivot(index="row", columns="side", values="rest").reindex(range(len(games)))
+    return games.assign(rest_a=r["a"].to_numpy(), rest_b=r["b"].to_numpy())
+
+
 def upcoming(bundle, state, games: pd.DataFrame, days: int = 7) -> pd.DataFrame:
     t0 = pd.Timestamp(today())
+    games = schedule_rest(games)  # from the whole schedule passed in, before the date window below
     # unplayed games from yesterday stay in: a late tip-off is still going after midnight Eastern
     g = games[(~games["played"]) & (games["date"] >= t0 - pd.Timedelta(days=1)) & (games["date"] <= t0 + pd.Timedelta(days=days))
               & (games["type"] != "nond1")]
     g = g[g["team_a"].isin(state.index) & g["team_b"].isin(state.index)]
     if g.empty:
         return pd.DataFrame()
-    pairs = g[["team_a", "team_b", "loc", "v_lat", "v_lon", "date", "type", "gid", "city", "state"]].copy()
+    pairs = g[["team_a", "team_b", "loc", "v_lat", "v_lon", "date", "type", "gid", "city", "state", "rest_a", "rest_b"]].copy()
     pairs["is_conftourney"] = (pairs["type"] == "conftourney").astype(float)
     pairs["is_post"] = (pairs["type"] == "post").astype(float)
     pairs["day"] = (pairs["date"] - pd.Timestamp(season_start(int(state['season'].iloc[0])))).dt.days
-    last = state.get("last_date")
     df = predict_pairs(bundle, state, pairs)
     df["date"] = pairs["date"].to_numpy()
     df["gid"] = pairs["gid"].to_numpy()

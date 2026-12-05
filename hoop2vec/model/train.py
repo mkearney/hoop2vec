@@ -28,6 +28,16 @@ POST_WEIGHT, EARLY_WEIGHT = 1.5, 0.6  # sample weights: postseason games, games 
 # (2026-11-28) weight 1 made the blend worse by 0.0004 on dev seasons and 0.0010 on the holdout, probably because most
 # past lines are ESPN's soft consensus lines. Worth another look once a few seasons of sportsbook lines exist.
 LINE_WEIGHT, LINE_SD = 0.0, 6.0
+# A played-yesterday flag (rest of one day or less) follows each team's rest input. Days of rest alone didn't teach the
+# network the back-to-back: on the season-ahead backtest (2026-12-05) it missed those games by 1.6 points in men's
+# college and 1.1 in the NBA, against 0.4 and 0.1 with the flag.
+B2B_INPUT = True
+
+
+def input_names(b2b: bool | None = None) -> list[str]:
+    """The network's inputs for one team, in order: TEAM_FEATS, with the played-yesterday flag right after rest."""
+    b2b = B2B_INPUT if b2b is None else b2b
+    return [x for c in TEAM_FEATS for x in ([c, "b2b"] if c == "rest" and b2b else [c])]
 
 
 def season_means(feat: pd.DataFrame) -> pd.DataFrame:
@@ -56,7 +66,8 @@ def season_means_asof(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def team_matrix(df: pd.DataFrame, side: str, smeans: pd.DataFrame, feats=None,
-                row_means: pd.DataFrame | None = None) -> np.ndarray:
+                row_means: pd.DataFrame | None = None, b2b: bool | None = None) -> np.ndarray:
+    b2b = B2B_INPUT if b2b is None else b2b
     out = []
     sm = row_means if row_means is not None else smeans.reindex(df["season"].to_numpy())
     for c in feats or TEAM_FEATS:
@@ -68,7 +79,11 @@ def team_matrix(df: pd.DataFrame, side: str, smeans: pd.DataFrame, feats=None,
         elif c == "games":
             v = np.log1p(np.nan_to_num(v))
         elif c == "rest":
-            v = np.clip(v, 0, 10)
+            if b2b:
+                out.append(np.clip(v, 0, 10))
+                v = (v <= 1).astype(float)
+            else:
+                v = np.clip(v, 0, 10)
         out.append(v)
     return np.column_stack(out)
 
@@ -99,9 +114,9 @@ class Normalizer:
         return {"mean": self.mean.tolist(), "std": self.std.tolist()}
 
 
-def prepare(df, smeans, norm=None, feats=None, row_means=None):
-    xa = team_matrix(df, "a", smeans, feats, row_means)
-    xb = team_matrix(df, "b", smeans, feats, row_means)
+def prepare(df, smeans, norm=None, feats=None, row_means=None, b2b=None):
+    xa = team_matrix(df, "a", smeans, feats, row_means, b2b)
+    xb = team_matrix(df, "b", smeans, feats, row_means, b2b)
     if norm is None:
         norm = Normalizer().fit(xa, xb)
     return norm(xa), norm(xb), ctx_matrix(df), norm
@@ -174,8 +189,13 @@ def predict_raw(models, xa, xb, cx):
     return mu, np.sqrt(var)
 
 
+def has_b2b(models, feats=None) -> bool:
+    """Whether these networks take the played-yesterday flag (ones saved before it was added take one input fewer)."""
+    return models[0].enc[0].in_features > len(feats or TEAM_FEATS)
+
+
 def predict_df(models, norm, smeans, df, feats=None, row_means=None):
-    xa, xb, cx, _ = prepare(df, smeans, norm, feats=feats, row_means=row_means)
+    xa, xb, cx, _ = prepare(df, smeans, norm, feats=feats, row_means=row_means, b2b=has_b2b(models, feats))
     mu, sg = predict_raw(models, xa, xb, cx)
     return mu, sg, norm_cdf(mu / sg)
 
@@ -194,7 +214,7 @@ def log_loss(y, p):
 
 # ---------------------------------------------------------------- persistence / web
 def save(models, norm, smeans, path):
-    torch.save({"state": [m.state_dict() for m in models], "d_team": len(TEAM_FEATS),
+    torch.save({"state": [m.state_dict() for m in models], "d_team": models[0].enc[0].in_features,
                 "h": models[0].enc[0].out_features, "e": models[0].enc[3].out_features,
                 "norm": norm.to_dict(), "smeans": smeans.reset_index().to_dict(orient="list")}, path)
 
@@ -225,6 +245,6 @@ def export_web(models, norm, path, extra=None):
             "skip": r(m.skip.weight)[0], "hca": float(m.hca.detach()),
             "sig0": [r(m.sig[0].weight), r(m.sig[0].bias)], "sig1": [r(m.sig[2].weight), r(m.sig[2].bias)],
         })
-    blob = {"features": TEAM_FEATS, "ctx": CTX, "norm": norm.to_dict(), "nets": nets, **(extra or {})}
+    blob = {"features": input_names(has_b2b(models)), "ctx": CTX, "norm": norm.to_dict(), "nets": nets, **(extra or {})}
     with open(path, "w") as f:
         json.dump(blob, f, separators=(",", ":"))

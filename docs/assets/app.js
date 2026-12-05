@@ -1339,13 +1339,17 @@
   }
   // opts: {loc: 1 (A home) | -1 (B home) | 0, venue: {lat, lon} | null, type: "reg" | "conf" | "ncaa"}
   function predict(A, B, opts) {
-    const F = MODEL.features, iRest = F.indexOf("rest"), iDist = F.indexOf("dist");
+    const F = MODEL.features, iRest = F.indexOf("rest"), iB2b = F.indexOf("b2b"), iDist = F.indexOf("dist");
     const z = (i, v) => Math.max(-5, Math.min(5, (v - MODEL.norm.mean[i]) / MODEL.norm.std[i]));
     const dist = (name) => {
       if (opts.loc !== 0) { const home = opts.loc > 0 ? A : B; return name === home ? 0 : (km(VEC.loc[home], VEC.loc[name]) ?? 800); }
       return opts.venue ? (km([opts.venue.lat, opts.venue.lon], VEC.loc[name]) ?? 800) : 800;
     };
-    const build = (name) => { const x = VEC.teams[name].slice(); x[iRest] = z(iRest, 4); x[iDist] = z(iDist, Math.log1p(dist(name))); return x; };
+    const build = (name) => {
+      const x = VEC.teams[name].slice(); x[iRest] = z(iRest, 4); x[iDist] = z(iDist, Math.log1p(dist(name)));
+      if (iB2b >= 0) x[iB2b] = z(iB2b, 0);  // both teams rested, as rest: 4 above
+      return x;
+    };
     const xa = build(A), xb = build(B);
     const same = VEC.conf[A] && VEC.conf[A] === VEC.conf[B] ? 1 : 0;
     const ncaa = opts.type === "ncaa" ? 1 : 0;
