@@ -25,3 +25,9 @@ stats). It can say, briefly, that it's free, has no ads, and is open source. The
 
 `tests/test_style.py` checks the mechanical rules: no em dashes, banned words, exclamation points, or source names in
 site text.
+
+## Data downloads
+
+Before any backfill or other large pull (more than a few hundred files), run `scripts/s3_data.sh pull LEAGUE [PATH]`
+so the fetch code only asks the source for files we don't already have. Afterward, run `scripts/s3_data.sh push LEAGUE
+[PATH]`. `design/s3_data.md` explains the layout and rules.
