@@ -1942,7 +1942,7 @@
     return shot ? `${shot.text}, then ${who === nameIn(shot.text) ? "" : `${who} `}${ftT}` : `${who} ${ftT}`;
   }
   function swingsHTML(G) {
-    const top = swingsOf(G);
+    const top = swingsOf(G).sort((a, b) => a.i - b.i);   // picked by size, shown in game order
     if (!top.length) return `<p class="faint small">Nothing yet.</p>`;
     const names = {};
     for (const blk of G.box.players || []) for (const a of ((blk.statistics || [])[0] || {}).athletes || []) if (a.athlete) names[String(a.athlete.id)] = a.athlete.shortName || a.athlete.displayName;
