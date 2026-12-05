@@ -160,6 +160,9 @@ def perf_wp(c: Ctx):
     if q.get("Q1") and q.get("Q4"):
         notes.append(f"By quarter: {f4(q['Q1']['full'])} in the first (pregame forecast alone "
                      f"{f4(q['Q1']['pre'])}), {f4(q['Q4']['full'])} in the fourth.")
+    elif q.get("H1") and q.get("H2"):
+        notes.append(f"By half: {f4(q['H1']['full'])} in the first (pregame forecast alone "
+                     f"{f4(q['H1']['pre'])}), {f4(q['H2']['full'])} in the second.")
     if worst:
         notes.append(f"Its widest miss: moments given {round(100 * worst['pred'])} percent were won "
                      f"{round(100 * worst['obs'])} percent of the time.")
@@ -461,6 +464,8 @@ GAMES_SINCE = {"mens": "Every D-I game from 2008–09 on", "womens": "Every D-I 
                "nba": "Every NBA game from 2008–09 on", "wnba": "Every WNBA game from 2009 on"}
 RATINGS_SINCE = {"mens": "Every D-I game since 2007–08", "womens": "Every D-I game since 2018–19",
                  "nba": "Every NBA game since 2007–08", "wnba": "Every WNBA game since 2008"}
+WP_SINCE = {"mens": "D-I game with play-by-play since 2014–15", "womens": "D-I game with play-by-play since 2021–22",
+            "nba": "NBA game since 2011–12"}
 
 CARDS = [
     # ------------------------------------------------------------- game forecasts
@@ -514,28 +519,34 @@ CARDS = [
                  ("minor", "2026-12-05", ALL, "Adds whether each team played the day before, worth about 1.8 points "
                   "against the team that did. Upcoming games now use real days of rest (they were all counted as 4).")]},
 
-    {"id": "wp", "group": "game", "leagues": ("nba",), "name": "In-game win probability",
-     "purpose": "The live game page: after every play, the chance that each team wins.",
+    {"id": "wp", "group": "game", "leagues": ("mens", "womens", "nba"), "name": "In-game win probability",
+     "purpose": {"nba": "The live game page: after every play, the chance that each team wins.",
+                 "*": ("The live game page: after every play, the chance that each team wins. Games get a page when "
+                       "either team is in the top 25 by Power, and in conference and NCAA tournaments.")},
      "approach": lambda c: ("Gradient-boosted classifier (scikit-learn HistGradientBoosting, 200 trees). A bigger lead, "
                             "a better pregame forecast, and having the ball can only raise a team's chance. On seasons "
                             "they hadn't seen, the trees alone were too sure of themselves, so every forecast is pulled "
                             "toward 50-50 by one factor fitted on the season-ahead backtest (log-odds times "
                             f"{_wp(c).get('temp', 1.0):.2f}). It runs in the reader's browser, on the same plays the "
                             "page shows."),
-     "data": ("Every NBA game since 2011–12, one row for each moment something happened, each with that game's "
-              "pregame forecast from the season-ahead backtest."),
+     "data": lambda c: (f"Every {WP_SINCE[c.lg]}, one row for each moment something happened, each with that "
+                        "game's pregame forecast from the season-ahead backtest."),
      "features": ("Score difference, the pregame predicted margin, seconds left, who has the ball, home court, "
                   "overtime, and two combinations: the expected final margin over the square root of the time left, "
                   "and the ball's worth on the same scale."),
      "perf": perf_wp,
      "eval": eval_wp,
-     "limits": ("Doesn't see fouls, the bonus, timeouts, the shot clock, or who's on the floor. Who has the ball comes "
-                "from the play-by-play, so it can be a beat behind after a jump ball or a held ball."),
+     "limits": {"nba": ("Doesn't see fouls, the bonus, timeouts, the shot clock, or who's on the floor. Who has the ball "
+                        "comes from the play-by-play, so it can be a beat behind after a jump ball or a held ball."),
+                "*": ("Doesn't see fouls, the bonus, timeouts, the shot clock, or who's on the floor. Who has the ball "
+                      "comes from the play-by-play. A half or quarter starts with nobody's ball until its first play, "
+                      "since college uses a possession arrow that held balls also turn.")},
      "inputs": ["blend"],
      "trained": ("run", "wp", "retrained monthly"),
      "changes": [("new", "2026-12-04", ("nba",), "First release."),
                  ("minor", "2026-12-04", ("nba",), "Forecasts pulled toward 50-50 by a factor fitted on the "
-                  "season-ahead backtest. Before, a team given 85 percent won about 83 percent of the time.")]},
+                  "season-ahead backtest. Before, a team given 85 percent won about 83 percent of the time."),
+                 ("new", "2026-12-05", ("mens", "womens"), "First release, with its own model for the college game.")]},
 
     # ------------------------------------------------------------- team ratings
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",

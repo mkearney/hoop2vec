@@ -1,8 +1,8 @@
 # hoop2vec
 
 Power ratings, game forecasts, player values, and team styles for men's and women's college basketball, the NBA, and
-the WNBA. The college sites add draft prospects and NCAA bracket odds. The pro sites add playoff odds, and NBA games
-get live pages with win probability after every play. The site is
+the WNBA. The college sites add draft prospects and NCAA bracket odds. The pro sites add playoff odds. NBA games and
+the biggest college games get live pages with win probability after every play. The site is
 [hoop2vec.net](https://hoop2vec.net). It's free, has no ads, and everything that runs it is in this repository.
 
 Ratings update a few minutes after each game ends and are rebuilt from scratch every morning. Every forecast uses
@@ -26,9 +26,12 @@ experiments.
 ## Live games
 
 Every NBA game has its own page with the score, win probability through the game, the biggest swings, team and
-player numbers, and every play. The reader's browser polls ESPN's live game feed every 20 seconds while the game is
-on. No server is involved, so there's nothing to scale on a busy night. The Games page cards update the same way,
-from the scoreboard feed. The other leagues don't have game pages yet.
+player numbers, and every play. Men's and women's college games get the same page when either team is in the top 25
+by Power going into the game, and so does every conference tournament and NCAA tournament game. The pipeline decides
+which games qualify (`live_events` in `hoop2vec/pipeline.py`) and gives only those an ESPN id in the site data. The
+reader's browser polls ESPN's live game feed every 20 seconds while the game is on. No server is involved, so there's
+nothing to scale on a busy night. The Games page cards update the same way, from the scoreboard feed. The WNBA
+doesn't have game pages yet.
 
 Win probability comes from the site's own model. It's a gradient-boosted classifier (scikit-learn's
 HistGradientBoosting) on the score, the time left, who has the ball, home court, and the pregame forecast. Two inputs
@@ -36,16 +39,31 @@ combine these the way a simple model of a basketball game would: the margin the 
 divided by the square root of the time left, and the ball's worth on the same scale. Monotonic constraints keep it
 sensible: a bigger lead, a better forecast, or the ball can only help.
 
-It learns from game states. The play-by-play ingest keeps the score, the clock, and who has the ball after every
-moment of every NBA game (`game_states` in `hoop2vec/sources/pbp.py`). `hoop2vec/winprob.py` trains on every season
-since 2012, each game paired with its pregame forecast from the season-ahead backtest, and exports the model as
-plain decision trees in `artifacts/nba/live_model.json`. `app.js` builds the same states from the live feed and walks
-the trees. `tests/test_winprob.py` checks the state rules and that the exported trees match the fitted model.
+Each league has its own model, since the clock and the rules differ. The men's college game has two 20-minute
+halves, the women's has four 10-minute quarters, and the NBA has four 12-minute quarters. In the NBA the rules say who
+gets the ball at the start of each quarter. College uses a possession arrow that held balls also turn, so a college
+period starts with nobody's ball until its first play.
 
-In a season-ahead backtest from 2016 to 2026 (4,474,612 moments in 14,041 games), the model's log loss is 0.462 per
-moment. A coin flip scores 0.693. Holding the pregame forecast all game scores 0.614, and the same model without the
-forecast scores 0.493. The forecast matters most early: in the first quarter the model scores 0.594, against 0.614
-for the forecast alone and 0.653 without it. Its stated chances are off by 1.1 percentage points on average.
+It learns from game states. The play-by-play ingest keeps the score, the clock, and who has the ball after every
+moment of every game (`game_states` in `hoop2vec/sources/pbp.py`). `hoop2vec/winprob.py` trains on every game with
+play-by-play and a season-ahead pregame forecast: NBA seasons since 2012, men's since 2015, and women's since 2022.
+Each game is paired with its forecast from the season-ahead backtest. The model is exported as plain decision trees in
+`artifacts/<league>/live_model.json`. `app.js` builds the same states from the live feed and walks the trees.
+`tests/test_winprob.py` checks the state rules and that the exported trees match the fitted model.
+
+In a season-ahead backtest from 2016 to 2026 (4,474,612 moments in 14,041 games), the NBA model's log loss is 0.462
+per moment. A coin flip scores 0.693. Holding the pregame forecast all game scores 0.614, and the same model without
+the forecast scores 0.493. The forecast matters most early: in the first quarter the model scores 0.594, against
+0.614 for the forecast alone and 0.653 without it. Its stated chances are off by 1.1 percentage points on average.
+
+The men's model, graded from 2019 to 2026 (8,657,573 moments in 39,207 games), scores 0.383. The pregame forecast
+alone scores 0.521, and the model without it scores 0.438. In the first half it scores 0.469, against 0.519 for the
+forecast alone and 0.557 without it. Its stated chances are off by 0.2 percentage points on average.
+
+The women's model, graded from 2024 to 2026 (3,896,386 moments in 16,222 games), scores 0.323. The pregame forecast
+alone scores 0.451, and the model without it scores 0.396. In the first quarter it scores 0.428, against 0.448 for
+the forecast alone. Its stated chances are off by 0.3 percentage points on average. College games are more lopsided
+than NBA games, so every score is lower.
 
 ## How it does
 

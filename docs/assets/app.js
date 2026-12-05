@@ -1186,7 +1186,7 @@
       const opp = T[g.opp];
       // a game to come: the win chance opens it in the Matchup Lab, this team as Team A
       const type = g.type === "post" ? "ncaa" : g.type === "conftourney" && !IS_PRO ? "conf" : "reg";
-      // a finished game links to its own page (NBA): win probability through the game and every play
+      // a finished game with a live page links to it: win probability through the game and every play
       const score = LIVE_ON && g.id ? `<a class="num" href="#/game/${esc(g.id)}" title="Open the game: win probability and every play">${g.pts}-${g.opp_pts}</a>` : `${g.pts}-${g.opp_pts}`;
       const res = g.played ? `<span class="${g.pts > g.opp_pts ? "pos" : "neg"}"><b>${g.pts > g.opp_pts ? "W" : "L"}</b> ${score}</span>`
         : !isNum(g.p) ? "" : opp ? `<a class="lab-link" href="${labHref(name, g.opp, g.loc, type)}" title="Open this game in the Matchup Lab" aria-label="${esc(`${pct(g.p)} to win. Open this game in the Matchup Lab.`)}">${pct(g.p)}${LAB_ICON}</a>`
@@ -1565,19 +1565,22 @@
     // a game in progress: the live score, the clock, and win probability, from the scoreboard feed
     const liveCard = (x, b) => {
       const ta = T[x.team_a], tb = T[x.team_b];
-      const w = boardWP(b, isNum(x.margin) ? -x.margin : 0);   // the home team's chance
-      const clk = /HALFTIME/.test(b.name || "") ? "Halftime" : /END_PERIOD/.test(b.name || "") ? `End of ${b.q >= 5 ? "OT" : ord(b.q)}` : `${b.q >= 5 ? qName(b.q) : ord(b.q)} ${b.disp || ""}`;
+      const aHome = aIsHome(x, b.home.id), sa = aHome ? b.home : b.away, sb = aHome ? b.away : b.home;
+      const w = boardWP(b, isNum(x.margin) ? (aHome ? x.margin : -x.margin) : 0);   // the home team's chance
+      const wa = isNum(w) ? (aHome ? w : 1 - w) : null;                             // team_a's chance
+      const clk = /HALFTIME/.test(b.name || "") ? "Halftime" : /END_PERIOD/.test(b.name || "") ? `End of ${isOT(b.q) ? "OT" : qOf(b.q)}` : `${qName(b.q)} ${b.disp || ""}`;
       const row = (t, team, s, o, p) => `<div class="g-team${s.score > o.score ? " fav" : ""}">${logo(team)}<a href="#/team/${slugify(t)}">${esc(t)}${b.poss === s.id && !/HALFTIME|END_PERIOD/.test(b.name || "") ? `<span class="sr"> has the ball</span>${BALL}` : ""}</a><span class="small faint">${isNum(p) ? `${pct(p)} to win` : ""}</span><b class="num">${s.score}</b></div>`;
-      const pa = isNum(w) ? 1 - w : x.p_a;
-      return `<div class="game live"><div class="g-meta small faint"><span class="ellip">${x.loc === 0 ? `neutral${x.city ? " · " + esc(x.city) : ""}` : `at ${esc(x.team_b)}`}</span><span class="live-pill"><i></i>${esc(clk)}</span></div>
-        ${row(x.team_a, ta, b.away, b.home, isNum(w) ? 1 - w : null)}${row(x.team_b, tb, b.home, b.away, w)}
+      const pa = isNum(wa) ? wa : x.p_a;
+      return `<div class="game live"><div class="g-meta small faint"><span class="ellip">${x.loc === 0 ? `neutral${x.city ? " · " + esc(x.city) : ""}` : `at ${esc(x.loc > 0 ? x.team_a : x.team_b)}`}</span><span class="live-pill"><i></i>${esc(clk)}</span></div>
+        ${row(x.team_a, ta, sa, sb, wa)}${row(x.team_b, tb, sb, sa, isNum(wa) ? 1 - wa : null)}
         <div class="prob${isNum(w) ? "" : " stale"}" data-tc="${esc(tcPair(ta, tb, x.loc > 0 ? "1" : x.loc < 0 ? "2" : ""))}"><i style="width:${pa * 100}%"></i><i style="width:${(1 - pa) * 100}%"></i></div>
         <div class="g-foot small"><span class="muted">Win probability after every play</span><a class="lab-a stretch" href="#/game/${esc(b.id)}">Follow live →</a></div></div>`;
     };
     const card = (x0) => {
       const b = LIVE_ON ? boardFor(x0) : null;
       if (b && b.state === "in") return liveCard(x0, b);
-      const x = b && b.state === "post" && !x0.final ? { ...x0, final: true, pts_a: b.away.score, pts_b: b.home.score } : x0;
+      const aH = b ? aIsHome(x0, b.home.id) : false;
+      const x = b && b.state === "post" && !x0.final ? { ...x0, final: true, pts_a: (aH ? b.home : b.away).score, pts_b: (aH ? b.away : b.home).score } : x0;
       const gid = LIVE_ON ? x.id || (b && b.id) : null;
       const ta = T[x.team_a], tb = T[x.team_b];
       const feat = featured(x);
@@ -1640,20 +1643,25 @@
     }
   }
 
-  // ================================================================ LIVE (NBA)
+  // ================================================================ LIVE (NBA, college)
   // A game's own page (#/game/<id>): score, win probability through the game, the biggest swings, team and player
-  // numbers, and every play. Win probability comes from the site's own model, run here in the browser from
+  // numbers, and every play. Every NBA game has one. In college, games.json gives an id (and so a page) to games with a
+  // team in the top 25 by Power, conference tournament games, and NCAA tournament games (pipeline.live_events). Win probability comes from the site's own model, run here in the browser from
   // data/live_model.json (hoop2vec/winprob.py writes it, as plain trees), on the game states the play-by-play gives:
   // the score, the clock, and who has the ball. While a game is on, the page re-reads the game feed every 20 seconds,
   // only while the tab is visible. The Games page reads the scoreboard feed the same way, for live scores and win
   // probability on its cards.
-  const LIVE_ON = LEAGUE === "nba";
-  const FEED = `https://site.api.espn.com/apis/site/v2/sports/basketball/${LEAGUE}`;
+  const LIVE_ON = LEAGUE === "nba" || LEAGUE === "mens" || LEAGUE === "womens";
+  const FEED = `https://site.api.espn.com/apis/site/v2/sports/basketball/${{ mens: "mens-college-basketball", womens: "womens-college-basketball" }[LEAGUE] || LEAGUE}`;
+  const BOARD_Q = IS_PRO ? "" : "?groups=50&limit=500";   // college: every Division I game, not just the featured ones
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const secs = (s) => { const t = String(s ?? ""); const m = /^(\d+):(\d+(?:\.\d+)?)/.exec(t); return m ? +m[1] * 60 + +m[2] : /^\d+(\.\d+)?$/.test(t) ? +t : NaN; };
-  const QLEN = 720, OTLEN = 300, GAME_S = 2880;
-  const plen = (q) => (q >= 5 ? OTLEN : QLEN);
-  const tAt = (q, c) => (q <= 4 ? (q - 1) * QLEN + (QLEN - c) : GAME_S + (q - 5) * OTLEN + (OTLEN - Math.min(c, OTLEN)));
+  // regulation: two 20-minute halves in the men's college game, four quarters elsewhere (12 minutes in the NBA)
+  const REG = LEAGUE === "mens" ? 2 : 4, QLEN = { mens: 1200, nba: 720 }[LEAGUE] || 600, OTLEN = 300, GAME_S = REG * QLEN;
+  const HALVES = REG === 2;
+  const isOT = (q) => q > REG;
+  const plen = (q) => (isOT(q) ? OTLEN : QLEN);
+  const tAt = (q, c) => (!isOT(q) ? (q - 1) * QLEN + (QLEN - c) : GAME_S + (q - REG - 1) * OTLEN + (OTLEN - Math.min(c, OTLEN)));
   let LIVE = null;   // the model, false when there is none
   async function liveModel() { if (LIVE === null) LIVE = (LIVE_ON && (await get("live_model.json", true))) || false; return LIVE; }
   function forest(m, x) {
@@ -1664,9 +1672,9 @@
   // the home team's chance to win. s: {diff, pre, q, clock, poss, home}, as winprob.features builds them (home view;
   // poss 1 home, -1 visitors, 0 nobody; home 1, or 0.5 on a neutral floor)
   function wpOf(s) {
-    const left = s.q >= 5 ? Math.min(s.clock, OTLEN) : (4 - clamp(s.q, 1, 4)) * QLEN + s.clock;
+    const left = isOT(s.q) ? Math.min(s.clock, OTLEN) : (REG - clamp(s.q, 1, REG)) * QLEN + s.clock;
     const sc = Math.sqrt(Math.max(left, 1) / GAME_S);
-    const x = [s.diff, s.pre, left, (s.diff + (s.pre * left) / GAME_S) / sc, s.poss, (s.poss * (LIVE.poss_pts || 1)) / sc, s.q >= 5 ? 1 : 0, s.home];
+    const x = [s.diff, s.pre, left, (s.diff + (s.pre * left) / GAME_S) / sc, s.poss, (s.poss * (LIVE.poss_pts || 1)) / sc, isOT(s.q) ? 1 : 0, s.home];
     return 1 / (1 + Math.exp(-forest(LIVE.wp, x)));
   }
   // who has the ball after a play, as hoop2vec/sources/pbp.py's possession_after decides it (the two have to agree)
@@ -1675,7 +1683,7 @@
     const typ = p.typ, low = p.low, tid = p.team;
     if (tid !== hid && tid !== aid) return poss;
     const other = tid === hid ? aid : hid;
-    if (typ === "Jumpball") return tid;
+    if (typ === "Jumpball") return low.includes("lost by") ? other : tid;   // college lists the winner and loser apart
     if (low.includes("free throw") || typ.startsWith("Free Throw")) {
       if (low.includes("technical") || typ.toLowerCase().includes("technical")) return poss;
       if (low.includes("flagrant") || typ.toLowerCase().includes("flagrant")) return tid;
@@ -1689,6 +1697,8 @@
     if (typ.includes("Foul")) return other;
     return poss;
   }
+  // a team's short name in the feed: the nickname in the pros ("Heat"), the school in college ("Michigan", not "Wolverines")
+  const feedNick = (t) => (IS_PRO ? t.name || t.shortDisplayName : t.location || t.shortDisplayName || t.name) || "";
   const isFT = (p) => /free throw/i.test(p.typ) || /free throw/.test(p.low);
   const isOther = (p) => !p.team || /Substitution|Timeout|TimeOut|End Period|End Game|Challenge|Review|Delay of Game/i.test(p.typ);
   const playOf = (p) => {
@@ -1699,16 +1709,27 @@
       pid: String((((p.participants || [])[0] || {}).athlete || {}).id || "") };
   };
 
-  // the pregame forecast for a game, from games.json: by ESPN id, else by the two teams and the date
-  function pregameFor(games, id, awayNick, homeNick, date) {
+  // the pregame forecast for a game, from games.json: by ESPN id, else by the two teams and the date. team_a is the
+  // visitors in the pros; in college it can be either team, so the home team is found by its ESPN id.
+  function pregameFor(games, id, awayNick, homeNick, date, homeId) {
     if (!games) return null;
     const near = (d) => !date || !d || Math.abs(Date.parse(d + "T12:00:00Z") - Date.parse(date)) < 1.6 * 864e5;
     const all = [...(games.upcoming || []).map((g) => ({ ...g, up: true })), ...(games.recent || [])];
     const g = all.find((x) => x.id && String(x.id) === String(id)) || all.find((x) => x.team_a === awayNick && x.team_b === homeNick && near(x.date));
     if (!g) return null;
     const mA = isNum(g.margin) ? g.margin : g.pred_margin;
-    return { p_home: 1 - g.p_a, pre: isNum(mA) ? -mA : 0, pts_home: g.up ? g.pts_b : null, pts_away: g.up ? g.pts_a : null,
+    const aHome = aIsHome(g, homeId, homeNick);
+    return { p_home: aHome ? g.p_a : 1 - g.p_a, pre: isNum(mA) ? (aHome ? mA : -mA) : 0,
+      pts_home: g.up ? (aHome ? g.pts_a : g.pts_b) : null, pts_away: g.up ? (aHome ? g.pts_b : g.pts_a) : null,
       team_a: g.team_a, team_b: g.team_b, loc: g.loc };
+  }
+  // whether a games.json game's team_a is the feed's home team: by ESPN id, else by name, else by the site's loc
+  function aIsHome(g, homeId, homeNick) {
+    const a = TEAMS[g.team_a] || {}, b = TEAMS[g.team_b] || {};
+    if (homeId && a.espn_id && String(a.espn_id) === String(homeId)) return true;
+    if (homeId && b.espn_id && String(b.espn_id) === String(homeId)) return false;
+    if (homeNick) { if (g.team_a === homeNick) return true; if (g.team_b === homeNick) return false; }
+    return g.loc > 0;
   }
 
   // The feed's summary of one game -> everything the page shows. pg: the pregame forecast, if any.
@@ -1719,10 +1740,11 @@
     let home = null, away = null;
     for (const c of comp.competitors || []) {
       const t = c.team || {};
-      const o = { id: String(t.id), abbr: t.abbreviation, nick: t.name || t.shortDisplayName, name: t.displayName || t.name,
+      const o = { id: String(t.id), abbr: t.abbreviation, nick: feedNick(t), name: t.displayName || t.name,
         color: t.color, alt_color: t.alternateColor, logo: (t.logos && t.logos[0] && t.logos[0].href) || t.logo, score: Number(c.score) || 0,
         side: c.homeAway, record: ((c.record || []).find((r) => r.type === "total") || {}).summary, lines: (c.linescores || []).map((l) => l.displayValue) };
-      o.site = BY_ESPN[o.id] || TEAMS[o.nick] || null;
+      o.site = BY_ESPN[o.id] || (IS_PRO && TEAMS[o.nick]) || null;
+      if (o.site && !IS_PRO) o.nick = o.site.team;   // the site's name for the school
       T[o.id] = o;
       if (c.homeAway === "home") home = o; else away = o;
     }
@@ -1752,7 +1774,9 @@
       const q = p.q;
       if (q < 1) return;
       if (q !== q0) {
-        if (q > 1 && q0) poss = q > 4 ? null : opener ? (q === 4 ? opener : opener === hid ? aid : hid) : null;
+        // pros: the team that lost the opening tip has the ball in the 2nd and 3rd quarters, the winner in the 4th; college
+        // uses a possession arrow that held balls also turn, so a period starts with nobody's ball until its first play
+        if (q > 1 && q0) poss = !IS_PRO || isOT(q) ? null : opener ? (q === REG ? opener : opener === hid ? aid : hid) : null;
         q0 = q;
         pts.push({ q, c: plen(q), t: tAt(q, plen(q)), wp: now(q, plen(q)), start: true, hs, as, plays: [] });
       }
@@ -1772,7 +1796,7 @@
     }
     if (G.final) {
       const lastT = pts.length ? pts[pts.length - 1].t : GAME_S;
-      pts.push({ q: 9, t: Math.max(lastT, G.q >= 5 ? tAt(G.q, 0) : GAME_S), wp: G.final.hs > G.final.as ? 1 : G.final.hs < G.final.as ? 0 : 0.5, end: true, hs: G.final.hs, as: G.final.as, plays: [] });
+      pts.push({ q: 99, t: Math.max(lastT, isOT(G.q) ? tAt(G.q, 0) : GAME_S), wp: G.final.hs > G.final.as ? 1 : G.final.hs < G.final.as ? 0 : 0.5, end: true, hs: G.final.hs, as: G.final.as, plays: [] });
     }
     // a moment's change in win probability goes to its first made shot (an and-one's shot, not its free throw), else to
     // its last real play (not a substitution or timeout); never across the end of a period, where the ball goes where
@@ -1792,15 +1816,17 @@
 
   // ---------------------------------------------------------------- page pieces
   const dpct = (d) => (!isNum(d) ? "" : Math.abs(d) < 0.005 ? "0%" : `${d > 0 ? "+" : "−"}${Math.round(Math.abs(d) * 100)}%`);
-  const qName = (q) => (q >= 5 ? (q === 5 ? "OT" : `${q - 4}OT`) : ord(q));
-  const qLong = (q) => (q >= 5 ? (q === 5 ? "Overtime" : `${q - 4}OT`) : `${ord(q)} quarter`);
+  const otName = (q) => (q === REG + 1 ? "OT" : `${q - REG}OT`);
+  const qName = (q) => (isOT(q) ? otName(q) : HALVES ? `${q}H` : ord(q));
+  const qLong = (q) => (isOT(q) ? (q === REG + 1 ? "Overtime" : otName(q)) : `${ord(q)} ${HALVES ? "half" : "quarter"}`);
+  const qOf = (q) => (isOT(q) ? (q === REG + 1 ? "overtime" : otName(q)) : `${ord(q)}${HALVES ? " half" : ""}`);   // "the 1st", "the 1st half"
   const sideCls = (G, id) => (id === G.home.id ? "h" : "a");
   function statusLine(G) {
     const st = G.status, t = st.type || {};
     if (G.state === "pre") return `Tip-off ${new Date(G.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}, ${timeFmt(G.date)}`;
-    if (G.state === "post") return G.q >= 5 ? "Final, overtime" : "Final";
+    if (G.state === "post") return isOT(G.q) ? "Final, overtime" : "Final";
     if (/HALFTIME/.test(t.name || "")) return "Halftime";
-    if (/END_PERIOD/.test(t.name || "")) return `End of the ${G.q >= 5 ? "overtime" : ord(G.q)}`;
+    if (/END_PERIOD/.test(t.name || "")) return `End of the ${qOf(G.q)}`;
     return `${qLong(G.q)} · ${esc(st.displayClock || "")}`;
   }
   const BALL = `<svg class="poss" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.5"/><path d="M.5 6h11M6 .5v11M2.1 2.1q2.6 3.9 0 7.8M9.9 2.1q-2.6 3.9 0 7.8"/></svg>`;
@@ -1843,10 +1869,10 @@
       ${wpLine}`;
   }
   function lineScore(G) {
-    const n = Math.max(G.home.lines.length, G.away.lines.length, 4);
-    const hd = Array.from({ length: n }, (_, k) => `<th>${k < 4 ? k + 1 : k === 4 ? "OT" : `${k - 3}OT`}</th>`).join("");
+    const n = Math.max(G.home.lines.length, G.away.lines.length, REG);
+    const hd = Array.from({ length: n }, (_, k) => `<th>${k < REG ? k + 1 : otName(k + 1)}</th>`).join("");
     const row = (t) => `<tr><th scope="row">${esc(t.abbr)}</th>${Array.from({ length: n }, (_, k) => `<td>${esc(t.lines[k] ?? "")}</td>`).join("")}<td class="tot">${t.score}</td></tr>`;
-    return `<table class="lg-lines" aria-label="Score by quarter"><thead><tr><th></th>${hd}<th class="tot">T</th></tr></thead><tbody>${row(G.away)}${row(G.home)}</tbody></table>`;
+    return `<table class="lg-lines" aria-label="Score by ${HALVES ? "half" : "quarter"}"><thead><tr><th></th>${hd}<th class="tot">T</th></tr></thead><tbody>${row(G.away)}${row(G.home)}</tbody></table>`;
   }
 
   // the win probability chart: the visitors' chance on top and the home team's below, the same order as the score,
@@ -1854,7 +1880,7 @@
   function wpChart(el, G) {
     const pts = G.points;
     if (pts.length < 2) { el.innerHTML = `<p class="faint small lg-empty">${G.state === "pre" ? "The chart starts at tip-off." : "Waiting for the first plays."}</p>`; return; }
-    const nOT = Math.max(0, G.q - 4, ...pts.map((p) => (p.t > GAME_S ? Math.ceil((p.t - GAME_S) / OTLEN) : 0)));
+    const nOT = Math.max(0, G.q - REG, ...pts.map((p) => (p.t > GAME_S ? Math.ceil((p.t - GAME_S) / OTLEN) : 0)));
     const T = GAME_S + nOT * OTLEN;
     const W = Math.round(clamp(el.clientWidth || 720, 280, 1100)), H = W < 520 ? 210 : 260, P = { l: 40, r: 10, t: 14, b: 26 };
     const x = (t) => P.l + (clamp(t, 0, T) / T) * (W - P.l - P.r);
@@ -1862,8 +1888,8 @@
     const y50 = y(0.5);
     const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.wp).toFixed(1)}`).join("");
     const area = `${line}L${x(pts[pts.length - 1].t).toFixed(1)},${y50}L${x(pts[0].t).toFixed(1)},${y50}Z`;
-    const qs = [1, 2, 3].map((k) => k * QLEN).concat([...Array(nOT).keys()].map((k) => GAME_S + k * OTLEN));
-    const qLab = [...Array(4).keys()].map((k) => `<text x="${x(k * QLEN + QLEN / 2)}" y="${H - 7}" text-anchor="middle">${ord(k + 1)}</text>`).join("")
+    const qs = [...Array(REG - 1).keys()].map((k) => (k + 1) * QLEN).concat([...Array(nOT).keys()].map((k) => GAME_S + k * OTLEN));
+    const qLab = [...Array(REG).keys()].map((k) => `<text x="${x(k * QLEN + QLEN / 2)}" y="${H - 7}" text-anchor="middle">${qLong(k + 1).replace(" quarter", "")}</text>`).join("")
       + [...Array(nOT).keys()].map((k) => `<text x="${x(GAME_S + (k + 0.5) * OTLEN)}" y="${H - 7}" text-anchor="middle">${k ? `${k + 1}OT` : "OT"}</text>`).join("");
     const grid = [0.25, 0.75].map((w) => `<line class="grid-line" x1="${P.l}" x2="${W - P.r}" y1="${y(w)}" y2="${y(w)}"/><text x="${P.l - 7}" y="${y(w) + 4}" text-anchor="end" class="${w > 0.5 ? "th" : "ta"}">75%</text>`).join("")
       + `<line class="mid-line" x1="${P.l}" x2="${W - P.r}" y1="${y50}" y2="${y50}"/><text x="${P.l - 7}" y="${y50 + 4}" text-anchor="end">50%</text>`
@@ -1888,7 +1914,7 @@
       hl.setAttribute("x1", x(best.t)); hl.setAttribute("x2", x(best.t)); hl.style.display = "";
       hp.setAttribute("cx", x(best.t)); hp.setAttribute("cy", y(best.wp)); hp.setAttribute("class", `hover-pt ${best.wp >= 0.5 ? "h" : "a"}`); hp.style.display = "";
       const pl = best.play;
-      const when = best.end ? "Final" : best.now ? `${qName(best.q)} ${esc(G.status.displayClock || "")}` : best.start && !pl ? `Start of the ${best.q >= 5 ? qName(best.q) : ord(best.q)}` : `${qName(best.q)} ${esc(pl ? pl.clk : "")}`;
+      const when = best.end ? "Final" : best.now ? `${qName(best.q)} ${esc(G.status.displayClock || "")}` : best.start && !pl ? `Start of the ${qOf(best.q)}` : `${qName(best.q)} ${esc(pl ? pl.clk : "")}`;
       showTip(`<div class="wp-tip"><div class="wp-tip-h"><b>${when}</b><span class="faint">${esc(G.away.abbr)} ${best.as}, ${esc(G.home.abbr)} ${best.hs}</span></div>
         <div class="wp-tip-p"><span class="${best.wp >= 0.5 ? "h" : "a"}">${esc(best.wp >= 0.5 ? G.home.nick : G.away.nick)} ${pct(Math.max(best.wp, 1 - best.wp))}</span></div>
         ${pl && !best.end && !best.now ? `<div class="wp-tip-t">${esc(pl.text.slice(0, 180))}</div>` : ""}</div>`, e);
@@ -2024,8 +2050,9 @@
     if (!ps.length) return `<p class="faint small">Nothing yet.</p>`;
     const link = (p) => { const t = G.T[p.team].site; return t && p.pid ? `<a href="${playerHref(t.team, p.pid)}" title="${esc(p.full)}">${esc(p.name)}</a>` : esc(p.name); };
     const pm = (v) => { const x = parseFloat(v); return isNum(x) ? `<span class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}</span>` : "–"; };
-    const row = (p) => `<tr><td class="l"><span class="teamcell">${logo(G.T[p.team])}<span class="nm"><b>${link(p)}</b></span></span></td><td class="num hide-xs">${p.min}</td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${pm(p.pm)}</td></tr>`;
-    return `<table class="lg-pl"><thead><tr><th class="l" scope="col">Player</th><th scope="col" class="hide-xs" title="Minutes played.">Min</th><th scope="col" title="Points.">Pts</th><th scope="col" title="Rebounds.">Reb</th><th scope="col" title="Assists.">Ast</th><th scope="col" title="Plus-minus: the team's points minus the other team's while the player was on the floor.">+/−</th></tr></thead>
+    const hasPM = ps.some((p) => isNum(parseFloat(p.pm)));   // college box scores don't have plus-minus
+    const row = (p) => `<tr><td class="l"><span class="teamcell">${logo(G.T[p.team])}<span class="nm"><b>${link(p)}</b></span></span></td><td class="num hide-xs">${p.min}</td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td>${hasPM ? `<td class="num">${pm(p.pm)}</td>` : ""}</tr>`;
+    return `<table class="lg-pl"><thead><tr><th class="l" scope="col">Player</th><th scope="col" class="hide-xs" title="Minutes played.">Min</th><th scope="col" title="Points.">Pts</th><th scope="col" title="Rebounds.">Reb</th><th scope="col" title="Assists.">Ast</th>${hasPM ? `<th scope="col" title="Plus-minus: the team's points minus the other team's while the player was on the floor.">+/−</th>` : ""}</tr></thead>
       <tbody>${ps.slice(0, 10).map(row).join("")}</tbody></table>
       <p class="note">The game's top 10 scorers.</p>`;
   }
@@ -2093,11 +2120,12 @@
       const prev = G;
       if (!pg) {
         const comp = (js.header && js.header.competitions || [])[0] || {}, side = (k) => ((comp.competitors || []).find((c) => c.homeAway === k) || {}).team || {};
-        pg = pregameFor(games, id, side("away").name, side("home").name, comp.date);
+        const siteName = (t) => (BY_ESPN[String(t.id)] || {}).team || feedNick(t);
+        pg = pregameFor(games, id, siteName(side("away")), siteName(side("home")), comp.date, side("home").id);
       }
       G = readGame(js, pg);
       const title = `${G.away.abbr} ${G.state === "pre" ? "at" : `${G.away.score}, ${G.home.abbr} ${G.home.score}`}${G.state === "pre" ? ` ${G.home.abbr}` : ""}`;
-      document.title = `${G.state === "in" ? "● " : ""}${title} · ${G.state === "post" ? "Final" : G.state === "in" ? `${qName(G.q)} ${G.status.displayClock || ""}` : PRO} · hoop2vec`;
+      document.title = `${G.state === "in" ? "● " : ""}${title} · ${G.state === "post" ? "Final" : G.state === "in" ? `${qName(G.q)} ${G.status.displayClock || ""}` : IS_PRO ? PRO : "Preview"} · hoop2vec`;
       if (!prev) {
         app.innerHTML = `<div class="lg-page" data-tc="${esc(tcPair(G.away, G.home, G.neutral ? "" : "2"))}">
           <div class="lg-top"><a class="back" href="#/games">← Games</a><span class="lg-state" id="lg-state"></span></div>
@@ -2181,14 +2209,14 @@
   const SB = { map: new Map(), names: new Map(), at: 0, timer: 0, subs: new Set() };
   const gameWindow = (games) => {
     const now = Date.now();
-    return (games ? games.upcoming : []).some((g) => { const k = Date.parse(g.start || ""); return !isNaN(k) && k - 10 * 60e3 <= now && now <= k + 4 * 3600e3; });
+    return (games ? games.upcoming : []).some((g) => { const k = Date.parse(g.start || ""); return (IS_PRO || g.id) && !isNaN(k) && k - 10 * 60e3 <= now && now <= k + 4 * 3600e3; });
   };
   function readBoard(js) {
     const m = new Map();
     for (const e of js.events || []) {
       const c = (e.competitions || [])[0] || {}, st = c.status || e.status || {}, sit = c.situation || {};
       const t = {};
-      for (const x of c.competitors || []) t[x.homeAway] = { id: String(x.team.id), abbr: x.team.abbreviation, nick: x.team.name || x.team.shortDisplayName, score: Number(x.score) || 0 };
+      for (const x of c.competitors || []) t[x.homeAway] = { id: String(x.team.id), abbr: x.team.abbreviation, nick: feedNick(x.team), score: Number(x.score) || 0 };
       if (!t.home || !t.away) continue;
       // who has the ball: the feed's own flag when it has one, else from the last play
       let poss = sit.possession ? String(sit.possession) : null;
@@ -2204,7 +2232,8 @@
     return wpOf({ diff: b.home.score - b.away.score, pre: isNum(pre) ? pre : 0, q: b.q, clock: b.clock,
       poss: b.poss === b.home.id ? 1 : b.poss === b.away.id ? -1 : 0, home: b.neutral ? 0.5 : 1 });
   }
-  const boardFor = (x) => SB.map.get(String(x.id || "")) || SB.names.get(`${x.team_a}|${x.team_b}`) || null;
+  // by ESPN id; the pros also by the two names (team_a is the visitors there). A college game without an id has no page.
+  const boardFor = (x) => SB.map.get(String(x.id || "")) || (IS_PRO && SB.names.get(`${x.team_a}|${x.team_b}`)) || null;
   async function sbTick() {
     clearTimeout(SB.timer);
     if (!LIVE_ON) return;
@@ -2213,7 +2242,7 @@
     if (!on()) { setNavLive(false); return; }
     if (!document.hidden) {
       try {
-        const r = await fetch(`${FEED}/scoreboard`);
+        const r = await fetch(`${FEED}/scoreboard${BOARD_Q}`);
         if (r.ok) {
           SB.map = readBoard(await r.json()); SB.at = Date.now();
           SB.names = new Map([...SB.map.values()].map((b) => [`${b.away.nick}|${b.home.nick}`, b]));

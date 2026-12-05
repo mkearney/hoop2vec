@@ -102,17 +102,22 @@ for (const lg of leagues) {
   }
 }
 
-// a live NBA game page, with the game feed answered from a recorded third-quarter snapshot
-const GAME = JSON.parse(await readFile(new URL("fixtures/nba_game.json", import.meta.url), "utf8"));
-if (leagues.includes("nba")) {
+// live game pages, with the game feed answered from recorded snapshots: an NBA game in the third quarter and a men's
+// college game (two halves) in the second half
+const LIVE_GAMES = [["nba", "nba_game.json", ["73", "62"], 3, "3rd quarter"], ["mens", "mens_game.json", ["54", "64"], 2, "2nd half"]];
+for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
+  if (!leagues.includes(lg)) continue;
+  const GAME = JSON.parse(await readFile(new URL(`fixtures/${file}`, import.meta.url), "utf8"));
   const id = GAME.header.id;
-  await visit(`nba #/game/${id}`, `${base}/nba/#/game/${id}`, async (page) => {
+  await visit(`${lg} #/game/${id}`, `${base}/${lg}/#/game/${id}`, async (page) => {
     await page.waitForSelector("#lg-hero .lg-score", { timeout: 30000 });
     const score = (await page.locator("#lg-hero .lg-score").allInnerTexts()).join(" ");
-    if (!/73/.test(score) || !/62/.test(score)) throw new Error(`hero score reads "${score}"`);
+    if (!scores.every((x) => score.includes(x))) throw new Error(`hero score reads "${score}"`);
     const periods = await page.locator("#lg-plays details.per").count();
-    if (periods !== 3) throw new Error(`${periods} periods in the play-by-play`);
-    try { await stat(join(ROOT, "nba", "data", "live_model.json")); } catch { return; }   // no model: no chart
+    if (periods !== nPer) throw new Error(`${periods} periods in the play-by-play`);
+    const clock = await page.locator("#lg-hero .lg-clock").innerText();
+    if (!clock.toLowerCase().includes(perName)) throw new Error(`clock reads "${clock}"`);
+    try { await stat(join(ROOT, lg, "data", "live_model.json")); } catch { return; }   // no model: no chart
     await page.waitForSelector("#lg-chart svg.wp-svg path.wp-line", { timeout: 10000 });
     const wp = await page.locator("#lg-hero .lg-wp-nums").innerText();
     if (!/\d+%/.test(wp)) throw new Error(`win probability reads "${wp}"`);
