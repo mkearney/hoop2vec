@@ -14,8 +14,8 @@ history   after a season ends: refresh the committed history/ bundle
 ingest    play-by-play ingest for seasons, e.g. `ingest 2015-2026` (needed to refit identities)
 shots     one-time backfill of shot locations for seasons ingested before they were kept, e.g. `shots 2008-2026`
           (player shot charts; the daily job does the current season by itself). Then `publish` to re-export.
-states    NBA: one-time backfill of game states (score, clock, possession) for in-game win probability, e.g.
-          `states 2012-2026 --nba`. Then `train` refits the model.
+states    one-time backfill of game states (score, clock, possession) for in-game win probability, e.g.
+          `states 2012-2026 --nba` or `states 2015-2026` (men's). Then `train` refits the model.
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 site      rewrite the static page shells (docs/index.html chooser + docs/<league>/index.html)

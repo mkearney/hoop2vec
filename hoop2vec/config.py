@@ -17,7 +17,7 @@ if LEAGUE not in LEAGUES:
 WOMENS = LEAGUE == "womens"          # women's college (ESPN-built data)
 PRO_LEAGUE = LEAGUE in ("nba", "wnba")  # pro leagues: ESPN-built data, playoff series instead of a bracket
 COLLEGE = not PRO_LEAGUE
-LIVE_GAMES = LEAGUE == "nba"          # live game pages with in-game win probability (hoop2vec/winprob.py)
+LIVE_GAMES = LEAGUE in ("mens", "womens", "nba")  # live game pages with in-game win probability (hoop2vec/winprob.py)
 ESPN_DATA = LEAGUE != "mens"         # everything from ESPN (men's college uses barttorvik.com first)
 
 DATA = ROOT / "data" / LEAGUE       # local cache (not committed)
@@ -36,8 +36,9 @@ for _p in (RAW, PROC, CACHE, ARTIFACTS, SITE_DATA):
 
 ESPN_SPORT = {"mens": "mens-college-basketball", "womens": "womens-college-basketball", "nba": "nba", "wnba": "wnba"}[LEAGUE]
 ESPN_BASE = f"https://site.api.espn.com/apis/site/v2/sports/basketball/{ESPN_SPORT}"
-REG_PERIODS = 2 if LEAGUE == "mens" else 4  # men's college: two 20-minute halves; everyone else: four quarters
-PERIOD_SECONDS = {"mens": 1200, "womens": 600, "nba": 720, "wnba": 600}[LEAGUE]
+# regulation periods and their length in seconds: men's college plays two 20-minute halves, everyone else four quarters
+PERIODS = {"mens": (2, 1200), "womens": (4, 600), "nba": (4, 720), "wnba": (4, 600)}
+REG_PERIODS, PERIOD_SECONDS = PERIODS[LEAGUE]
 GAME_MINUTES = REG_PERIODS * PERIOD_SECONDS / 60   # 40, or 48 in the NBA
 PRO = "WNBA" if LEAGUE in ("womens", "wnba") else "NBA"   # the pro league a college player is projected to
 LEAGUE_NAME = {"mens": "men's college", "womens": "women's college", "nba": "NBA", "wnba": "WNBA"}[LEAGUE]

@@ -1,9 +1,11 @@
-"""In-game win probability for the NBA, and the browser copy of it.
+"""In-game win probability for the leagues with live game pages (NBA, men's and women's college), and the browser copy.
 
 At every moment of a game, the chance that the home team wins. The inputs are the score difference, the seconds
 left, who has the ball, home court, and the pregame forecast (the game model's predicted margin; for past games, the
-season-ahead backtest's blend). A gradient boosted classifier learns from every game since 2012 how much each of
-these matters at each point in a game. The score difference, the pregame forecast, and having the ball can only push
+season-ahead backtest's blend). A gradient boosted classifier learns from every game with play-by-play and a
+season-ahead forecast (since 2012 in the NBA, 2015 in the men's game, 2022 in the women's) how much each of these
+matters at each point in a game. Each league gets its own model: the clock runs differently (halves in the men's
+college game, quarters elsewhere), and so do the rules for who gets the ball. The score difference, the pregame forecast, and having the ball can only push
 the home team's chances up (monotonic constraints).
 
 Two inputs combine the others the way a simple model of a basketball game would. ``z`` is the margin the home team
@@ -11,16 +13,16 @@ can expect at the end (the current lead plus the forecast's share of the time le
 the time left: a 5-point lead with a minute to go is worth more than one at halftime. ``poss_z`` is the possession's
 worth on the same scale. The trees learn how far to trust them.
 
-The trees' log-odds come out too extreme on seasons they haven't seen: a calibration slope of about 0.92, worst at
-tip-off and in the last minute. So the backtest also fits one temperature, the number that multiplies the log-odds
-to give the best log loss on its season-ahead predictions (about 0.91), and the browser copy is scaled by it. Each
+In the NBA the trees' log-odds come out too extreme on seasons they haven't seen: a calibration slope of about 0.92,
+worst at tip-off and in the last minute. So the backtest also fits one temperature, the number that multiplies the log-odds
+to give the best log loss on its season-ahead predictions (about 0.91 in the NBA), and the browser copy is scaled by it. Each
 graded season is scored with a temperature fitted on earlier graded seasons only. A temperature by phase of the game,
 damping each move toward the value a minute earlier, stiffer trees, fewer rounds, recent seasons weighted more, and
 games weighted equally did no better (research/wp_calibration.md).
 
 The game states come from the play-by-play (sources/pbp.py ``game_states``): one row per moment something happened,
 with the score and who has the ball after it. The live game page runs this model in the browser on the same states.
-``export`` writes it as plain decision trees (artifacts/nba/live_model.json), and ``forest_predict`` is the same walk
+``export`` writes it as plain decision trees (artifacts/<league>/live_model.json), and ``forest_predict`` is the same walk
 the browser does, so a test can check the copy against the fitted model.
 """
 from __future__ import annotations
@@ -31,16 +33,26 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from .config import ARTIFACTS, today
+from .config import ARTIFACTS, LEAGUE, PERIODS, today
 
 WP_PATH = ARTIFACTS / "wp_model.pkl"
 LIVE_PATH = ARTIFACTS / "live_model.json"        # the browser copy: plain trees
 WP_BACKTEST = ARTIFACTS / "wp_backtest.json"
-FIRST = 2012                                      # first season with a season-ahead pregame forecast
-FIRST_TEST = 2016                                 # graded seasons start here
-GAME = 2880                                       # seconds in regulation (four 12-minute quarters)
-QLEN, OTLEN = 720, 300
+# first season with play-by-play and a season-ahead pregame forecast, and the first graded season
+SEASONS = {"nba": (2012, 2016), "mens": (2015, 2019), "womens": (2022, 2024)}
+FIRST, FIRST_TEST = SEASONS.get(LEAGUE, SEASONS["nba"])
+OTLEN = 300                                       # every league's overtime is five minutes
 POSS_PTS = 1.0                                    # a possession's worth in points, for poss_z
+
+
+def clock_rules(league: str = LEAGUE) -> tuple[int, int, int]:
+    """Regulation periods, seconds in each, and seconds in regulation: (4, 720, 2880) in the NBA, (2, 1200, 2400) in
+    the men's college game, (4, 600, 2400) in the women's."""
+    n, plen = PERIODS[league]
+    return n, plen, n * plen
+
+
+REG, QLEN, GAME = clock_rules()
 TEMP_BOUNDS = (0.5, 1.5)
 
 FEATURES = ["diff", "pre", "left", "z", "poss", "poss_z", "ot", "home"]
@@ -50,21 +62,23 @@ PARAMS = dict(max_iter=200, learning_rate=0.05, max_leaf_nodes=16, min_samples_l
 
 
 # ------------------------------------------------------------------ features
-def seconds_left(q, clock):
+def seconds_left(q, clock, league: str = LEAGUE):
     """Seconds left in regulation (overtime: seconds left in the overtime period)."""
+    reg, qlen, _ = clock_rules(league)
     q = np.asarray(q, float)
     c = np.asarray(clock, float)
-    return np.where(q >= 5, np.minimum(c, OTLEN), (4 - np.clip(q, 1, 4)) * QLEN + c)
+    return np.where(q > reg, np.minimum(c, OTLEN), (reg - np.clip(q, 1, reg)) * qlen + c)
 
 
-def features(diff, pre, q, clock, poss, home) -> pd.DataFrame:
+def features(diff, pre, q, clock, poss, home, league: str = LEAGUE) -> pd.DataFrame:
     """The model's inputs, from the home team's view. ``poss`` is 1 when the home team has the ball, -1 the visitors,
     0 nobody. ``home`` is 1, or 0.5 on a neutral floor. The browser builds the same row (wpOf in app.js)."""
+    reg, _, game = clock_rules(league)
     diff, pre, poss = (np.asarray(x, float) for x in (diff, pre, poss))
-    left = seconds_left(q, clock)
-    ot = (np.asarray(q, float) >= 5).astype(float)
-    scale = np.sqrt(np.maximum(left, 1.0) / GAME)
-    z = (diff + pre * left / GAME) / scale
+    left = seconds_left(q, clock, league)
+    ot = (np.asarray(q, float) > reg).astype(float)
+    scale = np.sqrt(np.maximum(left, 1.0) / game)
+    z = (diff + pre * left / game) / scale
     return pd.DataFrame({"diff": diff, "pre": pre, "left": left, "z": z, "poss": poss,
                          "poss_z": poss * POSS_PTS / scale, "ot": ot,
                          "home": np.broadcast_to(np.asarray(home, float), diff.shape).copy()})
@@ -80,7 +94,7 @@ def load_states(seasons) -> pd.DataFrame:
         if not (d / "states.parquet").exists():
             continue
         st = pd.read_parquet(d / "states.parquet")
-        g = pd.read_parquet(d / "games.parquet", columns=["game_id", "home_score", "away_score", "neutral"])
+        g = pd.read_parquet(d / "games.parquet", columns=["game_id", "home_id", "home_score", "away_score", "neutral"])
         st["game_id"] = st["game_id"].astype(str)
         g["game_id"] = g["game_id"].astype(str)
         st = st.merge(g.drop_duplicates("game_id"), on="game_id")
@@ -91,16 +105,30 @@ def load_states(seasons) -> pd.DataFrame:
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
 
-def pregame_margins() -> pd.Series:
-    """The season-ahead backtest's pregame margin for the home team, by ESPN event id. (In the NBA data team_a is
-    always the visitor, and gid is "E" plus the event id.)"""
+def pregame_margins() -> pd.DataFrame:
+    """The season-ahead backtest's pregame margin for team_a, by ESPN event id, with team_a's ESPN id (``a_id``), so
+    each game can be turned to the home team's view. The backtest's games carry their ESPN event id in the league's
+    games table (in the ESPN-built leagues gid is "E" plus the event id)."""
+    from .config import PROC
     bt = pd.read_parquet(ARTIFACTS / "backtest_games.parquet", columns=["gid", "mu_blend"]).drop_duplicates("gid")
-    return pd.Series(-bt["mu_blend"].to_numpy(float), index=bt["gid"].astype(str).str.lstrip("E"))
+    g = pd.read_parquet(PROC / "games.parquet", columns=["gid", "event_id", "a_id"]).dropna(subset=["event_id", "a_id"])
+    g = g.assign(event_id=g["event_id"].astype(str).str.replace(r"\.0$", "", regex=True),
+                 a_id=g["a_id"].astype(str).str.replace(r"\.0$", "", regex=True))
+    m = bt.merge(g.drop_duplicates("gid"), on="gid").drop_duplicates("event_id")
+    return m.set_index("event_id")[["mu_blend", "a_id"]]
 
 
-def frame(states: pd.DataFrame, pre_home: pd.Series | None) -> pd.DataFrame:
-    """One row per game state: the features, the season and game, and whether the home team won."""
-    pre = states["game_id"].map(pre_home).fillna(0).to_numpy(float) if pre_home is not None else np.zeros(len(states))
+def home_margins(states: pd.DataFrame, pre: pd.DataFrame) -> np.ndarray:
+    """Each state's pregame margin for the home team (0 for a game the backtest doesn't have)."""
+    mu = states["game_id"].map(pre["mu_blend"]).to_numpy(float)
+    a_home = (states["game_id"].map(pre["a_id"]) == states["home_id"].astype(str)).to_numpy()
+    return np.nan_to_num(np.where(a_home, mu, -mu))
+
+
+def frame(states: pd.DataFrame, pre_home: np.ndarray | None) -> pd.DataFrame:
+    """One row per game state: the features, the season and game, and whether the home team won. ``pre_home`` is
+    each state's pregame margin for the home team."""
+    pre = np.asarray(pre_home, float) if pre_home is not None else np.zeros(len(states))
     home = np.where(states["neutral"].astype(bool).to_numpy(), 0.5, 1.0)
     F = features(states["hs"] - states["as_"], pre, states["q"], states["clock"], states["poss"], home)
     won = (states["home_score"] > states["away_score"]).astype(float).to_numpy()
@@ -153,7 +181,7 @@ def tempered(G: pd.DataFrame) -> np.ndarray:
 
 
 def backtest(F: pd.DataFrame, sigma: float = 12.0) -> dict:
-    """Season-ahead, moment by moment: each season from 2016 is predicted by a model trained only on earlier seasons,
+    """Season-ahead, moment by moment: each season from FIRST_TEST is predicted by a model trained only on earlier seasons,
     its log-odds scaled by a temperature fitted on earlier graded seasons. Compared with the same model unscaled
     ("raw"), without the pregame forecast, and with the pregame forecast alone (held fixed all game, as a normal curve
     with a 12-point spread). ``temp`` is the temperature fitted on every graded season: the live model's."""
@@ -181,8 +209,9 @@ def backtest(F: pd.DataFrame, sigma: float = 12.0) -> dict:
     def score(k):
         return {"log_loss": float(_ll(y, G[k]).mean()), "brier": float(((G[k] - y) ** 2).mean())}
     by_q = {}
-    for q, lab in ((1, "Q1"), (2, "Q2"), (3, "Q3"), (4, "Q4"), (5, "OT")):
-        m = ((G["q"] >= 5) if q == 5 else (G["q"] == q)).to_numpy()
+    periods = [(q, f"H{q}" if REG == 2 else f"Q{q}") for q in range(1, REG + 1)] + [(REG + 1, "OT")]
+    for q, lab in periods:
+        m = ((G["q"] > REG) if q > REG else (G["q"] == q)).to_numpy()
         if m.any():
             by_q[lab] = {k: float(_ll(y[m], G.loc[m, k]).mean()) for k in ("full", "bare", "pre")} | {"n": int(m.sum())}
     cal = calibration(y, G["full"].to_numpy())
@@ -240,7 +269,8 @@ def forest_predict(spec: dict, X: np.ndarray) -> np.ndarray:
 
 def export(wp, bt: dict | None = None) -> dict:
     temp = float((bt or {}).get("temp", 1.0))
-    spec = {"version": 1, "trained": str(today()), "game": GAME, "poss_pts": POSS_PTS, "temp": temp,
+    spec = {"version": 1, "trained": str(today()), "game": GAME, "periods": REG, "period": QLEN, "ot": OTLEN,
+            "poss_pts": POSS_PTS, "temp": temp,
             "wp": {"features": FEATURES, **trees(wp, temp)}}
     if bt:
         spec["backtest"] = {k: bt[k] for k in ("seasons", "states", "games", "full", "ece")}
@@ -258,15 +288,16 @@ def train(run_backtest: bool = False) -> dict | None:
     summary, or None when the inputs aren't there yet (no backtest run, or no stored game states)."""
     from .config import current_season
     if not (ARTIFACTS / "backtest_games.parquet").exists():
-        print("  win probability: no season-ahead backtest yet (python -m hoop2vec backtest --nba)", flush=True)
+        print(f"  win probability: no season-ahead backtest yet (python -m hoop2vec backtest --{LEAGUE})", flush=True)
         return None
     pre = pregame_margins()
     S = load_states(range(FIRST, current_season()))
     if S.empty:
-        print("  win probability: no game states yet (python -m hoop2vec states 2012-2026 --nba)", flush=True)
+        print(f"  win probability: no game states yet (python -m hoop2vec states {FIRST}-{current_season() - 1} "
+              f"--{LEAGUE})", flush=True)
         return None
     S = S[S["game_id"].isin(pre.index)]
-    F = frame(S, pre)
+    F = frame(S, home_margins(S, pre))
     print(f"  win probability: {len(F):,} states in {F['game_id'].nunique():,} games, "
           f"seasons {F['season'].min()}-{F['season'].max()}", flush=True)
     if run_backtest or not WP_BACKTEST.exists() or "temp" not in json.loads(WP_BACKTEST.read_text()):

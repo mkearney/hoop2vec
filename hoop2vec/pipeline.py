@@ -347,7 +347,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         up["edge"] = neutral["margin"].to_numpy() - ptsg * up["poss_exp"].to_numpy() / 100
     starts = start_times(season, gcur)  # tip-off times: the site shows them in each visitor's time zone
     from .config import LIVE_GAMES
-    events = event_ids(gcur) if LIVE_GAMES else None   # game page links (#/game/<ESPN event id>)
+    events = live_events(gcur, st["rank"], hist) if LIVE_GAMES else None   # game page links (#/game/<ESPN event id>)
     recent, acc = season_tracking(feat, season, bundle, starts, events)
     gcols = ["date", "start", "team_a", "team_b", "loc", "city", "p_a", "margin", "pts_a", "pts_b", "edge"] + (["id"] if events else [])
     soon = up[up["date"] <= pd.Timestamp(today()) + pd.Timedelta(days=7)] if len(up) else up
@@ -356,10 +356,11 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         if events:
             soon = soon.assign(id=soon["gid"].map(events))
     upcoming = records(soon[gcols].sort_values("date")) if len(soon) else []
-    write_json("games.json", {"upcoming": upcoming, "recent": recent[-500:], "season_accuracy": acc})
+    no_page = lambda rows: [{k: v for k, v in r.items() if k != "id" or v is not None} for r in rows]  # noqa: E731
+    write_json("games.json", {"upcoming": no_page(upcoming), "recent": no_page(recent[-500:]), "season_accuracy": acc})
 
     log("team pages")
-    write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up)
+    write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events)
 
     log("players")
     pdf = write_players(st, live, pg, inj_report, season)
@@ -435,7 +436,37 @@ def event_ids(games: pd.DataFrame) -> dict:
     if "event_id" not in games.columns:
         return {}
     g = games[games["event_id"].notna()]
-    return {gid: str(ev) for gid, ev in zip(g["gid"], g["event_id"])}
+    return {gid: str(ev).removesuffix(".0") for gid, ev in zip(g["gid"], g["event_id"])}
+
+
+LIVE_TOP = 25   # college: a game with a team ranked this high by Power gets a live page
+
+
+def live_events(games: pd.DataFrame, rank: pd.Series, hist: dict | None = None) -> dict:
+    """gid -> ESPN event id for the games that get a live page. In the pros, every game. In college, a game where
+    either team is in the top 25 by Power, a conference tournament game, or an NCAA tournament game. A played game
+    uses each team's rank going into it (the last day of the power history before the game), a game to come today's
+    rank."""
+    ev = event_ids(games)
+    from .config import PRO_LEAGUE
+    if PRO_LEAGUE or not ev:
+        return ev
+    dates, ranks = (hist or {}).get("dates", []), (hist or {}).get("ranks", {})
+
+    def rank_on(team, day: str):
+        k = max((i for i, d in enumerate(dates) if d < day), default=None)
+        r = (ranks.get(team) or [])[k] if k is not None and k < len(ranks.get(team) or []) else None
+        return r if r is not None else rank.get(team)
+
+    out = {}
+    for r in games[games["gid"].isin(ev)].itertuples():
+        day = r.date.strftime("%Y-%m-%d")
+        tourney = r.type == "conftourney" or bool(getattr(r, "is_ncaa", False))
+        top = any((x := (rank_on(t, day) if r.played else rank.get(t))) is not None and x <= LIVE_TOP
+                  for t in (r.team_a, r.team_b))
+        if tourney or top:
+            out[r.gid] = ev[r.gid]
+    return out
 
 
 def season_tracking(feat, season, bundle, starts: dict | None = None, events: dict | None = None):
@@ -656,8 +687,7 @@ def injury_notes(inj_report) -> dict:
     return out
 
 
-def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up):
-    from .config import LIVE_GAMES
+def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events=None):
     s = snaps[snaps["season"] == season].copy()
     s["rk"] = s.groupby("snap")["adjem"].rank(ascending=False, method="min")
     hist = {t: g for t, g in s.groupby("team")}
@@ -703,7 +733,7 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
                           "loc": int(r.loc if is_a else -r.loc), "played": bool(r.played),
                           "pts": _clean(r.pts_a if is_a else r.pts_b), "opp_pts": _clean(r.pts_b if is_a else r.pts_a),
                           "p": _clean(p), "margin": _clean(m), "type": r.type,
-                          **({"id": str(r.event_id)} if LIVE_GAMES and r.played and pd.notna(getattr(r, "event_id", None)) else {})})
+                          **({"id": events[r.gid]} if r.played and r.gid in (events or {}) else {})})
         write_json(f"teams/{row['slug']}.json", {"team": t, "history": history, "roster": roster, "schedule": sched})
 
 
@@ -765,7 +795,7 @@ def load_cached():
 
 
 def stage_winprob(mode: str):
-    """NBA: in-game win probability for the live game pages (winprob.py), refit with the game models. It trains on
+    """In-game win probability for the live game pages (winprob.py), refit with the game models. It trains on
     past seasons' game states, fetched once for any season that lacks them, and on the season-ahead backtest's
     pregame forecasts, so it waits for a backtest run."""
     from . import winprob

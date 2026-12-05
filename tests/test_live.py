@@ -119,3 +119,25 @@ def test_upcoming_games_get_rest_days_from_the_schedule(monkeypatch):
     assert list(p["gid"]) == ["g3"] and p["rest_a"].iloc[0] == 1 and p["rest_b"].iloc[0] == 3
     r = PR.schedule_rest(games)
     assert np.isnan(r["rest_a"].iloc[0]) and np.isnan(r["rest_b"].iloc[1])
+
+
+def test_college_live_pages_go_to_top_25_and_tournament_games(monkeypatch):
+    from hoop2vec import config, pipeline
+    monkeypatch.setattr(config, "PRO_LEAGUE", False)
+    d = pd.Timestamp
+    games = pd.DataFrame([
+        # gid, date, type, is_ncaa, team_a, team_b, played, event_id
+        ("g1", d("2026-12-01"), "nonconf", False, "Duke", "Elon", True, 1.0),       # Duke was 20th going in
+        ("g2", d("2026-12-03"), "nonconf", False, "Duke", "Elon", True, 2.0),       # Duke was 30th going in
+        ("g3", d("2026-12-01"), "conf", False, "Elon", "Towson", True, 3.0),
+        ("g4", d("2027-03-10"), "conftourney", False, "Elon", "Towson", False, 4.0),
+        ("g5", d("2027-03-20"), "post", True, "Elon", "Towson", False, 5.0),
+        ("g6", d("2027-03-20"), "post", False, "Elon", "Towson", False, 6.0),        # the NIT
+        ("g7", d("2026-12-06"), "conf", False, "Elon", "Duke", False, 7.0),         # Duke is 24th today
+        ("g8", d("2026-12-06"), "conf", False, "Elon", "Towson", False, None)],     # no ESPN game: no page
+        columns=["gid", "date", "type", "is_ncaa", "team_a", "team_b", "played", "event_id"])
+    rank = pd.Series({"Duke": 24, "Elon": 200, "Towson": 150})
+    hist = {"dates": ["2026-11-30", "2026-12-02"], "ranks": {"Duke": [20, 30], "Elon": [210, 205]}}
+    assert pipeline.live_events(games, rank, hist) == {"g1": "1", "g4": "4", "g5": "5", "g7": "7"}
+    monkeypatch.setattr(config, "PRO_LEAGUE", True)                                  # the pros: every game
+    assert set(pipeline.live_events(games, rank, hist)) == {f"g{k}" for k in range(1, 8)}

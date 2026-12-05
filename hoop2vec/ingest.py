@@ -8,8 +8,8 @@ style tables in artifacts/style/); the daily job fetches just the new games of t
 lists the games whose summaries were parsed with it, so games ingested before it can be fetched again once for their
 shots: automatically for the current season, and with ``python -m hoop2vec shots 2008-2026`` for past ones.
 
-``states`` (NBA only: score, clock, and possession through each game, for in-game win probability) works the same
-way, with ``state_games``: ``python -m hoop2vec states 2012-2026 --nba`` fetches past seasons once.
+``states`` (leagues with live game pages: score, clock, and possession through each game, for in-game win probability)
+works the same way, with ``state_games``: ``python -m hoop2vec states 2012-2026 --nba`` fetches past seasons once.
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
                   states: bool | None = None):
     """Fetch this season's new completed games. ``shots`` (default: current season only) also fetches, once, the
     games ingested before shot locations were kept, and stores only their shots. ``states`` does the same for game
-    states (NBA only)."""
+    states (leagues with live game pages)."""
     from .config import LIVE_GAMES
     refresh_recent = season >= current_season() if refresh_recent is None else refresh_recent
     shots = season >= current_season() if shots is None else shots
