@@ -510,9 +510,12 @@ CARDS = [
 
     {"id": "wp", "group": "game", "leagues": ("nba",), "name": "In-game win probability",
      "purpose": "The live game page: after every play, the chance that each team wins.",
-     "approach": ("Gradient-boosted classifier (scikit-learn HistGradientBoosting, 200 trees). A bigger lead, a better "
-                  "pregame forecast, and having the ball can only raise a team's chance. It runs in the reader's "
-                  "browser, on the same plays the page shows."),
+     "approach": lambda c: ("Gradient-boosted classifier (scikit-learn HistGradientBoosting, 200 trees). A bigger lead, "
+                            "a better pregame forecast, and having the ball can only raise a team's chance. On seasons "
+                            "they hadn't seen, the trees alone were too sure of themselves, so every forecast is pulled "
+                            "toward 50-50 by one factor fitted on the season-ahead backtest (log-odds times "
+                            f"{_wp(c).get('temp', 1.0):.2f}). It runs in the reader's browser, on the same plays the "
+                            "page shows."),
      "data": ("Every NBA game since 2011–12, one row for each moment something happened, each with that game's "
               "pregame forecast from the season-ahead backtest."),
      "features": ("Score difference, the pregame predicted margin, seconds left, who has the ball, home court, "
@@ -524,7 +527,9 @@ CARDS = [
                 "from the play-by-play, so it can be a beat behind after a jump ball or a held ball."),
      "inputs": ["blend"],
      "trained": ("run", "wp", "retrained monthly"),
-     "changes": [("new", "2026-12-04", ("nba",), "First release.")]},
+     "changes": [("new", "2026-12-04", ("nba",), "First release."),
+                 ("minor", "2026-12-04", ("nba",), "Forecasts pulled toward 50-50 by a factor fitted on the "
+                  "season-ahead backtest. Before, a team given 85 percent won about 83 percent of the time.")]},
 
     # ------------------------------------------------------------- team ratings
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",
