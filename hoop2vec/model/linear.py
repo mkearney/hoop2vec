@@ -1,6 +1,6 @@
 """Linear game model (from mmkm): margin ~ Normal(mu, sigma) from dynamic ratings, style, availability and context.
 
-mu  = b_k * kalman_margin + b_r * ridge_margin + home + travel + rest + availability
+mu  = b_k * kalman_margin + b_r * ridge_margin + home + travel + rest + back-to-back + availability
       + style main effects + learned offense x defense interactions (ridge-penalized)
 sigma = s0 * sqrt(poss / 68)
 
@@ -14,7 +14,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-CORE = ["k_margin", "r_margin", "loc", "travel", "rest", "avail"]
+# b2b: did each team play the day before (a back-to-back)? The difference of the two flags, on top of the rest term,
+# which is linear in days and missed most of it: teams on the second night lost by 1.7 more points than forecast in
+# men's college (mostly conference tournaments) and 1.0 more in the NBA (2026-12-05, research/experiments.jsonl).
+CORE = ["k_margin", "r_margin", "loc", "travel", "rest", "b2b", "avail"]
 
 
 def frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -27,6 +30,7 @@ def frame(df: pd.DataFrame) -> pd.DataFrame:
         "loc": df["loc"].to_numpy(float),
         "travel": (df["b_dist"] - df["a_dist"]).fillna(0).to_numpy(float),
         "rest": (df["a_rest"].clip(upper=7) - df["b_rest"].clip(upper=7)).fillna(0).to_numpy(float),
+        "b2b": ((df["a_rest"] <= 1).astype(float) - (df["b_rest"] <= 1).astype(float)).to_numpy(float),
         "avail": ((df["a_avail_delta"] - df["b_avail_delta"]).fillna(0) * poss / 100).to_numpy(float),
         "y": (df["margin"] if "margin" in df else pd.Series(np.nan, index=df.index)).to_numpy(float),
     })
@@ -109,24 +113,27 @@ class GameModel:
         self.use_style = use_style
 
     def _design(self, X):
-        core = X[CORE].fillna(0.0).to_numpy()
+        # the core columns this model was fit with (a model saved before a column was added lacks core_)
+        cols = getattr(self, "core_", None) or [c for c in self.cols_ if c in CORE]
+        core = X[cols].fillna(0.0).to_numpy()
         if not self.use_style:
             return core, []
         S = style_terms(X)
         return np.c_[core, S.to_numpy()], list(S.columns)
 
     def fit(self, X: pd.DataFrame):
+        self.core_ = list(CORE)
         Z, scols = self._design(X)
         y = X["y"].to_numpy()
         # antisymmetric: swapping teams flips every feature and the margin -> no intercept, no centering
         self.mu_, self.sd_ = np.zeros(Z.shape[1]), np.sqrt(np.mean(Z ** 2, 0))
         self.sd_[self.sd_ == 0] = 1
         Zs = Z / self.sd_
-        pen = np.r_[np.full(len(CORE), 1e-3), np.full(len(scols), self.alpha)]
+        pen = np.r_[np.full(len(self.core_), 1e-3), np.full(len(scols), self.alpha)]
         A = Zs.T @ Zs + np.diag(pen)
         self.coef_ = np.linalg.solve(A, Zs.T @ y)
         self.icpt_ = 0.0
-        self.cols_ = CORE + scols
+        self.cols_ = self.core_ + scols
         r = y - self.predict_mu(X)
         w = np.sqrt(X["poss"].to_numpy() / 68)
         self.s0_ = float(np.sqrt(np.mean((r / w) ** 2)))

@@ -101,3 +101,21 @@ def test_upcoming_keeps_last_nights_unplayed_games(monkeypatch):
     state = pd.DataFrame({"season": 2027}, index=["Ohio St.", "Nebraska", "A", "B"])
     up = PR.upcoming(None, state, games)
     assert list(up["gid"]) == ["g1", "g3"]  # last night's game stays; two nights ago (postponed) drops
+
+
+def test_upcoming_games_get_rest_days_from_the_schedule(monkeypatch):
+    from hoop2vec import predict as PR
+    monkeypatch.setattr(PR, "today", lambda: dt.date(2026, 12, 3))
+    seen = {}
+    monkeypatch.setattr(PR, "predict_pairs", lambda bundle, state, pairs: seen.setdefault("pairs", pairs.copy()))
+    # A played on the 2nd and plays again on the 3rd (a back-to-back); B last played on the 30th
+    games = pd.DataFrame({"team_a": ["A", "B", "A"], "team_b": ["D", "E", "B"], "loc": 1,
+                          "date": pd.to_datetime(["2026-12-02", "2026-11-30", "2026-12-03"]),
+                          "played": [True, True, False], "type": "conf", "gid": ["g1", "g2", "g3"], "v_lat": 0.0,
+                          "v_lon": 0.0, "city": "", "state": ""})
+    state = pd.DataFrame({"season": 2027}, index=["A", "B", "D", "E"])
+    PR.upcoming(None, state, games)
+    p = seen["pairs"]
+    assert list(p["gid"]) == ["g3"] and p["rest_a"].iloc[0] == 1 and p["rest_b"].iloc[0] == 3
+    r = PR.schedule_rest(games)
+    assert np.isnan(r["rest_a"].iloc[0]) and np.isnan(r["rest_b"].iloc[1])

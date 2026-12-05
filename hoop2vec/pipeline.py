@@ -328,10 +328,11 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         pro_extra = {"post_day": int((lp["date"].min() - pd.Timestamp(season_start(season - 1))).days) if len(lp) else 180,
                      "playoff_format": {"rounds": cfg["rounds"], "patterns": cfg.get("patterns", {})}}
     vec_df = PR.pair_frame(state, pd.DataFrame({"team_a": state.index, "team_b": state.index, "loc": 0}))
-    z = norm(TR.team_matrix(vec_df, "a", smeans))
+    b2b = TR.has_b2b(models)
+    z = norm(TR.team_matrix(vec_df, "a", smeans, b2b=b2b))
     raw = {t: {"k_o": _clean(st.at[t, "k_o"]), "k_d": _clean(st.at[t, "k_d"]), "k_t": _clean(st.at[t, "k_t"]),
                "adjem": _clean(st.at[t, "adjem"]), "avail": _clean(st.at[t, "avail_delta"])} for t in state.index}
-    write_json("vectors.json", {"features": F.TEAM_FEATS, "teams": {t: [round(float(v), 4) for v in z[i]] for i, t in enumerate(state.index)},
+    write_json("vectors.json", {"features": TR.input_names(b2b), "teams": {t: [round(float(v), 4) for v in z[i]] for i, t in enumerate(state.index)},
                                 "raw": raw, "loc": {t: [_clean(st.at[t, "lat"]), _clean(st.at[t, "lon"])] for t in st.index},
                                 "conf": {t: st.at[t, "conf"] for t in st.index},
                                 "day": int((pd.Timestamp(today()) - pd.Timestamp(season_start(season))).days),

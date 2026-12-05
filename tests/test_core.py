@@ -32,6 +32,42 @@ def test_linear_model_is_antisymmetric():
     assert np.allclose(m.predict_mu(X), -m.predict_mu(flip))
 
 
+def test_linear_model_reads_back_to_backs_and_models_saved_before_them():
+    rng = np.random.default_rng(1)
+    n = 3000
+    rest = pd.DataFrame({"a_rest": rng.integers(1, 6, n), "b_rest": rng.integers(1, 6, n)}).astype(float)
+    df = pd.DataFrame({"k_margin": rng.normal(scale=8, size=n), "a_adjem": 0.0, "b_adjem": 0.0, "loc": 0.0,
+                       "a_dist": 0.0, "b_dist": 0.0, "a_avail_delta": 0.0, "b_avail_delta": 0.0, **rest})
+    X = LIN.frame(df)
+    assert set(X.loc[(df["a_rest"] == 1) & (df["b_rest"] > 1), "b2b"]) == {1.0}
+    assert set(X.loc[(df["a_rest"] == 1) & (df["b_rest"] == 1), "b2b"]) == {0.0}
+    X["y"] = X["k_margin"] - 2 * X["b2b"] + rng.normal(scale=6, size=n)
+    m = LIN.GameModel(use_style=False).fit(X)
+    assert -2.6 < m.coefficients()["b2b"] < -1.4
+    # a model pickled before b2b existed has no core_ and six core columns: it still predicts from those
+    old = LIN.GameModel(use_style=False)
+    old.cols_, old.coef_, old.mu_, old.sd_, old.icpt_, old.s0_ = (
+        [c for c in LIN.CORE if c != "b2b"], np.r_[1.0, 0, 0, 0, 0, 0], np.zeros(6), np.ones(6), 0.0, 10.0)
+    assert np.allclose(old.predict_mu(X), X["k_margin"])
+
+
+def test_network_inputs_add_the_back_to_back_flag_after_rest():
+    from hoop2vec.features import TEAM_FEATS
+    from hoop2vec.model import train as TR
+    names = TR.input_names(True)
+    assert len(names) == len(TEAM_FEATS) + 1 and names[names.index("rest") + 1] == "b2b"
+    assert TR.input_names(False) == list(TEAM_FEATS)
+    df = pd.DataFrame({f"a_{c}": 0.0 for c in TEAM_FEATS} | {"season": 2026}, index=range(3))
+    df["a_rest"] = [1.0, 2.0, 12.0]
+    sm = pd.DataFrame({c: [0.0] for c in TR.CENTER_SEASON}, index=[2026])
+    x = TR.team_matrix(df, "a", sm, b2b=True)
+    i = names.index("rest")
+    assert x.shape[1] == len(names) and list(x[:, i]) == [1, 2, 10] and list(x[:, i + 1]) == [1, 0, 0]
+    assert TR.team_matrix(df, "a", sm, b2b=False).shape[1] == len(TEAM_FEATS)
+    # networks saved before the flag take one input fewer, and predictions follow their width
+    assert TR.has_b2b([MatchupNet(len(names))]) and not TR.has_b2b([MatchupNet(len(TEAM_FEATS))])
+
+
 def test_expected_shares_follow_prior_value():
     v = np.array([1.0, 5.0, -2.0, 3.0, 0.0, -4.0, 2.0, -1.0, 4.0])
     s = PL.expected_shares(v)
