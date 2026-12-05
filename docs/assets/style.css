@@ -325,9 +325,11 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .bd-bar { position: relative; height: 12px; background: var(--surface-2); border-radius: 4px; }
 .bd-bar .zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text-3); }
 .bd-bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-.duel { display: grid; grid-template-columns: minmax(0, 1fr) 130px minmax(0, 1fr); gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.duel { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .duel:last-child { border-bottom: 0; }
-.duel .r { text-align: right; }
+.duel-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+.duel-b { display: grid; grid-template-columns: minmax(0, 1fr) 130px minmax(0, 1fr); gap: 10px; align-items: center; }
+.duel-b .r { text-align: right; }
 .cmp { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
 .cmp span { display: block; height: 100%; }
 
@@ -429,7 +431,7 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .lab-pick { grid-template-columns: 1fr; }
   .vs-mid { display: none; }
   .bd-row { grid-template-columns: 110px minmax(0, 1fr) 52px; }
-  .duel { grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr); }
+  .duel-b { grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr); }
   .odds-row { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) 50px; }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .games { grid-template-columns: minmax(0, 1fr); }
