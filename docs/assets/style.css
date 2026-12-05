@@ -735,6 +735,7 @@ table.lg-lines { width: auto; font-size: 12px; margin-top: 2px; }
 .sw-who { font-size: 10px; font-weight: 700; letter-spacing: .06em; opacity: .85; margin-top: 2px; }
 .sw-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sw-text { font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sw-n { white-space: nowrap; }
 
 /* by the numbers, players */
 table.lg-num, table.lg-pl { font-size: 13.5px; }

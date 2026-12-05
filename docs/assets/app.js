@@ -1685,12 +1685,14 @@
     if (typ.includes("Foul")) return other;
     return poss;
   }
+  const isFT = (p) => /free throw/i.test(p.typ) || /free throw/.test(p.low);
   const isOther = (p) => !p.team || /Substitution|Timeout|TimeOut|End Period|End Game|Challenge|Review|Delay of Game/i.test(p.typ);
   const playOf = (p) => {
     const typ = String((p.type || {}).text || "").replace(/\n/g, " "), text = String(p.text || "").replace(/\s*\n\s*/g, " ").trim();
     return { id: String(p.id), typ, text, low: String(p.text || "").toLowerCase(), team: p.team && p.team.id ? String(p.team.id) : "",
       q: (p.period || {}).number || 0, clk: (p.clock || {}).displayValue || "", clock: secs((p.clock || {}).displayValue),
-      hs: p.homeScore, as: p.awayScore, scoring: !!p.scoringPlay, shooting: !!p.shootingPlay };
+      hs: p.homeScore, as: p.awayScore, scoring: !!p.scoringPlay, shooting: !!p.shootingPlay,
+      pid: String((((p.participants || [])[0] || {}).athlete || {}).id || "") };
   };
 
   // the pregame forecast for a game, from games.json: by ESPN id, else by the two teams and the date
@@ -1768,14 +1770,17 @@
       const lastT = pts.length ? pts[pts.length - 1].t : GAME_S;
       pts.push({ q: 9, t: Math.max(lastT, G.q >= 5 ? tAt(G.q, 0) : GAME_S), wp: G.final.hs > G.final.as ? 1 : G.final.hs < G.final.as ? 0 : 0.5, end: true, hs: G.final.hs, as: G.final.as, plays: [] });
     }
-    // a moment's change in win probability goes to its last real play (not a substitution or timeout); never across
-    // the end of a period, where the ball goes where the rules put it, not where the last play left it
+    // a moment's change in win probability goes to its first made shot (an and-one's shot, not its free throw), else to
+    // its last real play (not a substitution or timeout); never across the end of a period, where the ball goes where
+    // the rules put it, not where the last play left it
     pts.forEach((x, k) => {
-      const lead = [...x.plays].reverse().find((p) => !isOther(p)) || null;
+      const real = x.plays.filter((p) => !isOther(p));
+      const lead = real.find((p) => p.scoring && !isFT(p)) || real[real.length - 1] || null;
       x.play = lead || x.plays[x.plays.length - 1] || null;
       x.plays.forEach((p) => { p.wpA = x.wp; });
       const prev = pts[k - 1];
-      if (lead && prev && prev.q === x.q) lead.dwp = x.wp - prev.wp;
+      x.dwp = lead && prev && prev.q === x.q ? x.wp - prev.wp : 0;
+      if (lead && prev && prev.q === x.q) lead.dwp = x.dwp;
     });
     G.points = pts;
     G.wp = pts.length ? pts[pts.length - 1].wp : null;
@@ -1891,13 +1896,70 @@
     hit.addEventListener("pointercancel", out);
   }
 
+  // The biggest swings: single moments and runs, whichever moved win probability the most, none overlapping, so a run
+  // counts once instead of as three separate threes. A run is up to four minutes of game clock in which the team it
+  // helped scored at least twice, outscored the other team, and lost no more than 10 points of win probability on any
+  // one moment (late in a close game every basket is its own swing). Its change is the sum of its moments' changes, so
+  // not the jumps at period breaks.
+  const SWING_S = 240, SWING_BACK = 0.1;
+  function swingsOf(G, n = 5) {
+    const pts = G.points.filter((x) => !x.end && !x.now);
+    const cum = [];
+    pts.forEach((x, k) => { cum[k] = (k ? cum[k - 1] : 0) + (k ? x.dwp || 0 : 0); });
+    const scores = (x, side) => (side > 0 ? x.hs - x.plays[0].hs0 : x.as - x.plays[0].as0) > 0;   // that side scored here
+    const taken = [], out = [];
+    while (out.length < n) {
+      let best = null;
+      for (let i = 0; i < pts.length; i++) {
+        let hi = 0, lo = 0, hn = 0, an = 0;   // the worst moment each way so far, and each side's scoring moments
+        for (let j = i + 1; j < pts.length && pts[j].t - pts[i].t <= SWING_S; j++) {
+          const x = pts[j];
+          if (x.plays.length) { hi = Math.max(hi, x.dwp || 0); lo = Math.min(lo, x.dwp || 0); hn += scores(x, 1); an += scores(x, -1); }
+          if (!x.plays.length || taken.some(([a, b]) => i < b && j > a)) continue;
+          const d = cum[j] - cum[i], net = (x.hs - pts[i].hs) - (x.as - pts[i].as);
+          if (j > i + 1 && (Math.sign(net) !== Math.sign(d) || (d > 0 ? hn < 2 || lo < -SWING_BACK : an < 2 || hi > SWING_BACK))) continue;
+          if (!best || Math.abs(d) > Math.abs(best.d)) best = { i, j, d };
+        }
+      }
+      if (!best || Math.abs(best.d) < 0.005) break;
+      while (best.j > best.i + 1 && !pts[best.i + 1].dwp) best.i++;   // start at the first moment that moved anything
+      taken.push([best.i, best.j]);
+      out.push({ ...best, from: pts[best.i], moments: pts.slice(best.i + 1, best.j + 1) });
+    }
+    return out;
+  }
+  const nameIn = (text) => (/^(.+?) (?:makes|misses) /.exec(text) || [])[1] || "";
+  // one moment's plays in a line: the shot and its free throw read as one play
+  function momentText(x) {
+    const real = x.plays.filter((p) => !isOther(p));
+    const fts = real.filter(isFT), shot = real.find((p) => p.scoring && !isFT(p));
+    if (!shot && !fts.length) return real.slice(-3).map((p) => p.text).join(". ") || (x.play || {}).text || "";   // a stop: the miss and the rebound
+    if (!fts.length || (!shot && fts.length === 1)) return (shot || fts[0]).text;
+    const made = fts.filter((p) => p.scoring).length;
+    if (shot && fts.length === 1) return `${shot.text}, ${made ? "and the free throw" : "but misses the free throw"}`;
+    const who = nameIn(fts[0].text);
+    const ftT = made === 0 ? `misses ${fts.length === 2 ? "both" : `all ${fts.length}`} free throws` : `makes ${made} of ${fts.length} free throws`;
+    return shot ? `${shot.text}, then ${who === nameIn(shot.text) ? "" : `${who} `}${ftT}` : `${who} ${ftT}`;
+  }
   function swingsHTML(G) {
-    const top = G.plays.filter((p) => isNum(p.dwp)).sort((a, b) => Math.abs(b.dwp) - Math.abs(a.dwp)).slice(0, 5);
+    const top = swingsOf(G);
     if (!top.length) return `<p class="faint small">Nothing yet.</p>`;
-    return `<ol class="swings">${top.map((p) => {
-      const t = p.dwp > 0 ? G.home : G.away;
-      return `<li><span class="sw-amt ${sideCls(G, t.id)}">${dpct(Math.abs(p.dwp)).replace("+", "")}<span class="sw-who">${esc(t.abbr)}</span></span>
-        <span class="sw-body"><span class="small faint">${qName(p.q)} ${esc(p.clk)} · ${esc(G.away.abbr)} ${p.as1}, ${esc(G.home.abbr)} ${p.hs1}</span><span class="sw-text">${esc(p.text)}</span></span></li>`;
+    const names = {};
+    for (const blk of G.box.players || []) for (const a of ((blk.statistics || [])[0] || {}).athletes || []) if (a.athlete) names[String(a.athlete.id)] = a.athlete.shortName || a.athlete.displayName;
+    const pts = (p) => (p.hs1 - p.hs0) + (p.as1 - p.as0);
+    return `<ol class="swings">${top.map(({ d, from, moments }) => {
+      const t = d > 0 ? G.home : G.away, o = t === G.home ? G.away : G.home, x = moments[moments.length - 1], first = moments[0];
+      const run = moments.length > 1, clk = (m) => `${qName(m.q)} ${esc(m.play.clk)}`;
+      let when = clk(x), text = esc(momentText(x));
+      if (run) {
+        const by = (side) => (side === G.home ? x.hs - from.hs : x.as - from.as);
+        const who = new Map();
+        for (const m of moments) for (const p of m.plays) if (pts(p) > 0 && p.team === t.id) { const k = names[p.pid] || nameIn(p.text); if (k) who.set(k, (who.get(k) || 0) + pts(p)); }
+        when = `${clk(first)} to ${first.q === x.q ? esc(x.play.clk) : clk(x)}`;
+        text = `<span class="sw-n">${esc(t.abbr)} ${by(t)}-${by(o)} run</span>: ${[...who].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="sw-n">${esc(k)} ${v}</span>`).join(", ")}`;
+      }
+      return `<li><span class="sw-amt ${sideCls(G, t.id)}">${dpct(Math.abs(d)).replace("+", "")}<span class="sw-who">${esc(t.abbr)}</span></span>
+        <span class="sw-body"><span class="small faint">${when} · ${esc(G.away.abbr)} ${x.as}, ${esc(G.home.abbr)} ${x.hs}</span><span class="sw-text">${text}</span></span></li>`;
     }).join("")}</ol>`;
   }
 
