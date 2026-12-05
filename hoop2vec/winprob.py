@@ -11,6 +11,13 @@ can expect at the end (the current lead plus the forecast's share of the time le
 the time left: a 5-point lead with a minute to go is worth more than one at halftime. ``poss_z`` is the possession's
 worth on the same scale. The trees learn how far to trust them.
 
+The trees' log-odds come out too extreme on seasons they haven't seen: a calibration slope of about 0.92, worst at
+tip-off and in the last minute. So the backtest also fits one temperature, the number that multiplies the log-odds
+to give the best log loss on its season-ahead predictions (about 0.91), and the browser copy is scaled by it. Each
+graded season is scored with a temperature fitted on earlier graded seasons only. A temperature by phase of the game,
+damping each move toward the value a minute earlier, stiffer trees, fewer rounds, recent seasons weighted more, and
+games weighted equally did no better (research/wp_calibration.md).
+
 The game states come from the play-by-play (sources/pbp.py ``game_states``): one row per moment something happened,
 with the score and who has the ball after it. The live game page runs this model in the browser on the same states.
 ``export`` writes it as plain decision trees (artifacts/nba/live_model.json), and ``forest_predict`` is the same walk
@@ -34,6 +41,7 @@ FIRST_TEST = 2016                                 # graded seasons start here
 GAME = 2880                                       # seconds in regulation (four 12-minute quarters)
 QLEN, OTLEN = 720, 300
 POSS_PTS = 1.0                                    # a possession's worth in points, for poss_z
+TEMP_BOUNDS = (0.5, 1.5)
 
 FEATURES = ["diff", "pre", "left", "z", "poss", "poss_z", "ot", "home"]
 MONO = [1, 1, 0, 1, 1, 1, 0, 1]
@@ -125,10 +133,30 @@ def calibration(y, p, bins: int = 10) -> list[dict]:
     return out
 
 
+def temperature(z, y) -> float:
+    """The number that multiplies log-odds ``z`` to give the best log loss on results ``y``."""
+    from scipy.optimize import minimize_scalar
+    z, y = np.asarray(z, float), np.asarray(y, float)
+    return float(minimize_scalar(lambda t: _ll(y, 1 / (1 + np.exp(-t * z))).mean(), bounds=TEMP_BOUNDS,
+                                 method="bounded").x)
+
+
+def tempered(G: pd.DataFrame) -> np.ndarray:
+    """Each graded season's log-odds (column ``z``) times the temperature fitted on earlier graded seasons (the
+    first is left as is), as win probabilities."""
+    out = 1 / (1 + np.exp(-G["z"].to_numpy(float)))
+    for s in sorted(G["season"].unique())[1:]:
+        tr, te = (G["season"] < s).to_numpy(), (G["season"] == s).to_numpy()
+        t = temperature(G.loc[tr, "z"], G.loc[tr, "y"])
+        out[te] = 1 / (1 + np.exp(-t * G.loc[te, "z"].to_numpy(float)))
+    return out
+
+
 def backtest(F: pd.DataFrame, sigma: float = 12.0) -> dict:
-    """Season-ahead, moment by moment: each season from 2016 is predicted by a model trained only on earlier seasons.
-    Compared with the same model without the pregame forecast, and with the pregame forecast alone (held fixed all
-    game, as a normal curve with a 12-point spread)."""
+    """Season-ahead, moment by moment: each season from 2016 is predicted by a model trained only on earlier seasons,
+    its log-odds scaled by a temperature fitted on earlier graded seasons. Compared with the same model unscaled
+    ("raw"), without the pregame forecast, and with the pregame forecast alone (held fixed all game, as a normal curve
+    with a 12-point spread). ``temp`` is the temperature fitted on every graded season: the live model's."""
     from scipy.stats import norm
     no_pre = [f for f in FEATURES if f not in ("pre", "z")] + ["z0"]
     F = F.assign(z0=(F["diff"] / np.sqrt(np.maximum(F["left"], 1.0) / GAME)))   # z without the forecast
@@ -141,11 +169,13 @@ def backtest(F: pd.DataFrame, sigma: float = 12.0) -> dict:
         bare = _fit_bare(tr, no_pre)
         rows.append(pd.DataFrame({"season": s, "q": te["q"].to_numpy(), "game_id": te["game_id"].to_numpy(),
                                   "y": te["won"].to_numpy(),
-                                  "full": full.predict_proba(te[FEATURES].to_numpy(float))[:, 1],
+                                  "z": full.decision_function(te[FEATURES].to_numpy(float)),
                                   "bare": bare.predict_proba(te[no_pre].to_numpy(float))[:, 1],
                                   "pre": norm.cdf(te["pre"].to_numpy(float) / sigma)}))
         print(f"  [wp backtest {s}] {len(te)} states", flush=True)
     G = pd.concat(rows, ignore_index=True)
+    G["raw"] = 1 / (1 + np.exp(-G["z"].to_numpy(float)))
+    G["full"] = tempered(G)
     y = G["y"].to_numpy(float)
 
     def score(k):
@@ -158,8 +188,9 @@ def backtest(F: pd.DataFrame, sigma: float = 12.0) -> dict:
     cal = calibration(y, G["full"].to_numpy())
     ece = sum(c["n"] * abs(c["pred"] - c["obs"]) for c in cal) / len(G)
     return {"seasons": [int(G["season"].min()), int(G["season"].max())], "states": int(len(G)),
-            "games": int(G["game_id"].nunique()), "full": score("full"), "bare": score("bare"),
-            "pre": score("pre"), "by_quarter": by_q, "calibration": cal, "ece": float(ece), "run": str(today())}
+            "games": int(G["game_id"].nunique()), "full": score("full"), "raw": score("raw"), "bare": score("bare"),
+            "pre": score("pre"), "temp": temperature(G["z"], y), "by_quarter": by_q, "calibration": cal,
+            "ece": float(ece), "run": str(today())}
 
 
 def _fit_bare(F, feats):
@@ -171,21 +202,27 @@ def _fit_bare(F, feats):
 
 
 # ------------------------------------------------------------------ browser export
-def trees(model) -> dict:
+def trees(model, temp: float = 1.0) -> dict:
     """A fitted HistGradientBoosting model as plain trees. Each tree is four lists over its nodes: feature (-1 for a
     leaf), threshold (or the leaf's value), left child, right child. A row goes left when its value is <= the
-    threshold. The output is base + the sum of the leaves it lands in (log-odds)."""
+    threshold. The output is base + the sum of the leaves it lands in (log-odds). The base and every leaf are
+    multiplied by ``temp``, which multiplies the log-odds by it."""
     out = []
     for it in model._predictors:
         f, t, lt, rt = [], [], [], []
         for n in it[0].nodes:
             if n["is_leaf"]:
-                f.append(-1); t.append(round(float(n["value"]), 6)); lt.append(0); rt.append(0)  # noqa: E702
+                f.append(-1); t.append(round(temp * float(n["value"]), 6)); lt.append(0); rt.append(0)  # noqa: E702
             else:
                 f.append(int(n["feature_idx"])); t.append(float(n["num_threshold"]))  # noqa: E702
                 lt.append(int(n["left"])); rt.append(int(n["right"]))  # noqa: E702
         out.append([f, t, lt, rt])
-    return {"base": float(np.ravel(model._baseline_prediction)[0]), "trees": out}
+    return {"base": temp * float(np.ravel(model._baseline_prediction)[0]), "trees": out}
+
+
+def predict(wp, X, temp: float = 1.0) -> np.ndarray:
+    """The live model's win probability: the fitted model's log-odds times the temperature."""
+    return 1 / (1 + np.exp(-temp * wp.decision_function(np.asarray(X, float))))
 
 
 def forest_predict(spec: dict, X: np.ndarray) -> np.ndarray:
@@ -202,8 +239,9 @@ def forest_predict(spec: dict, X: np.ndarray) -> np.ndarray:
 
 
 def export(wp, bt: dict | None = None) -> dict:
-    spec = {"version": 1, "trained": str(today()), "game": GAME, "poss_pts": POSS_PTS,
-            "wp": {"features": FEATURES, **trees(wp)}}
+    temp = float((bt or {}).get("temp", 1.0))
+    spec = {"version": 1, "trained": str(today()), "game": GAME, "poss_pts": POSS_PTS, "temp": temp,
+            "wp": {"features": FEATURES, **trees(wp, temp)}}
     if bt:
         spec["backtest"] = {k: bt[k] for k in ("seasons", "states", "games", "full", "ece")}
     LIVE_PATH.write_text(json.dumps(spec, separators=(",", ":")))
@@ -231,7 +269,7 @@ def train(run_backtest: bool = False) -> dict | None:
     F = frame(S, pre)
     print(f"  win probability: {len(F):,} states in {F['game_id'].nunique():,} games, "
           f"seasons {F['season'].min()}-{F['season'].max()}", flush=True)
-    if run_backtest or not WP_BACKTEST.exists():
+    if run_backtest or not WP_BACKTEST.exists() or "temp" not in json.loads(WP_BACKTEST.read_text()):
         bt = backtest(F)
         WP_BACKTEST.write_text(json.dumps(bt, indent=1))
         from .model_cards import stamp

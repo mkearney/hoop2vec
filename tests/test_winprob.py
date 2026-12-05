@@ -99,9 +99,22 @@ def test_browser_copy_matches_the_fitted_model(model):
     spec, wp = model
     assert spec["wp"]["features"] == W.FEATURES and spec["poss_pts"] == W.POSS_PTS and spec["game"] == W.GAME
     X = _rows(300, np.random.default_rng(0))[W.FEATURES].to_numpy()
-    want = wp.predict_proba(X)[:, 1]
+    want = W.predict(wp, X, spec["temp"])
     got = 1 / (1 + np.exp(-W.forest_predict(spec["wp"], X)))
     assert np.abs(got - want).max() < 1e-4
+
+
+def test_temperature_finds_the_scale_that_was_applied():
+    rng = np.random.default_rng(0)
+    z = rng.normal(0, 2, 200_000)
+    y = (rng.random(len(z)) < 1 / (1 + np.exp(-0.8 * z))).astype(float)
+    assert abs(W.temperature(z, y) - 0.8) < 0.02
+    # graded seasons use only earlier seasons' temperature; the first is left as is
+    G = pd.DataFrame({"season": np.repeat([2016, 2017], len(z) // 2), "z": z, "y": y})
+    p = W.tempered(G)
+    first = (G["season"] == 2016).to_numpy()
+    assert np.allclose(p[first], 1 / (1 + np.exp(-z[first])))
+    assert np.allclose(p[~first], 1 / (1 + np.exp(-W.temperature(z[first], y[first]) * z[~first])))
 
 
 def test_win_probability_rises_with_the_lead_and_the_ball(model):
