@@ -1444,22 +1444,21 @@
     const edge = reg.mu - gap;
     const all = Object.values(T);
     const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
-    const duels = [["Shooting", "efg_o", 1, "efg_d", 1], ["Ball security", "tov_o", -1, "tov_d", -1], ["Off. rebounding", "orb_o", 1, "orb_d", 1],
-      ["Getting to the line", "ftr_o", 1, "ftr_d", 1], ["3-pt shooting", "tp_o", 1, "tp_d", 1], ["Inside scoring", "twop_o", 1, "twop_d", 1]];
+    // the four factors, in order of how much of a team's efficiency margin each explains (shooting most, free throws least)
+    const duels = [["Shooting", "efg_o", 1, "efg_d", 1], ["Turnovers", "tov_o", -1, "tov_d", -1],
+      ["Offensive rebounding", "orb_o", 1, "orb_d", 1], ["Free throws", "ftr_o", 1, "ftr_d", 1]];
     // rank among every team with the stat, 1st = best; better = higher when the sign is positive
-    const rankOf = (k, v, sign) => { const xs = all.map((t) => t[k]).filter(isNum); return { rank: 1 + xs.filter((x) => sign * (x - v) > 0).length, n: xs.length }; };
-    const duel = (off, def) => duels.map(([lab, ko, so, kd, sd]) => {
-      const po = so > 0 ? P(ko, off[ko]) : 1 - P(ko, off[ko]);
-      const pd = sd > 0 ? 1 - P(kd, def[kd]) : P(kd, def[kd]);
-      return { lab, po, pd, adv: po - pd, ro: rankOf(ko, off[ko], so), rd: rankOf(kd, def[kd], -sd) };
-    }).sort((x, y) => Math.abs(y.adv) - Math.abs(x.adv)).slice(0, 4);
+    const rankOf = (k, v, sign) => 1 + all.map((t) => t[k]).filter((x) => isNum(x) && sign * (x - v) > 0).length;
+    const duel = (off, def) => duels.map(([lab, ko, so, kd, sd]) => ({ lab,
+      po: so > 0 ? P(ko, off[ko]) : 1 - P(ko, off[ko]), pd: sd > 0 ? 1 - P(kd, def[kd]) : P(kd, def[kd]),
+      ro: rankOf(ko, off[ko], so), rd: rankOf(kd, def[kd], -sd) }));
     const nTeams = all.filter((t) => isNum(t.efg_o)).length;
     // oc, dc: the offense's and the defense's team colors
     const duelHtml = (off, def, on, dn, oc, dc) => duel(off, def).map((d) => `<div class="duel">
-      <div class="duel-h"><span>${esc(d.lab)}</span>${d.adv > 0.25 ? `<span class="pill edge">${esc(on)} edge</span>` : d.adv < -0.25 ? `<span class="pill edge">${esc(dn)} edge</span>` : `<span class="faint small">close</span>`}</div>
-      <div class="duel-b"><div><b>${esc(on)}</b> <span class="muted">${ord(d.ro.rank)}</span></div>
+      <div class="duel-h">${esc(d.lab)}</div>
+      <div class="duel-b"><div><b>${esc(on)}</b> <span class="muted">${ord(d.ro)}</span></div>
       <div class="cmp" title="each side's bar is longer the better that team ranks"><span style="width:${d.po * 50}%;background:${oc}"></span><span style="width:${(1 - d.po) * 50 + (1 - d.pd) * 50}%"></span><span style="width:${d.pd * 50}%;background:${dc}"></span></div>
-      <div class="r"><span class="muted">${ord(d.rd.rank)}</span> <b>${esc(dn)}</b></div></div></div>`).join("");
+      <div class="r"><span class="muted">${ord(d.rd)}</span> <b>${esc(dn)}</b></div></div></div>`).join("");
     // decomposition of the blended margin: (1-w) x linear parts + w x network margin
     const w = MODEL.w_net;
     const comps = [["Team strength (ratings)", r.parts.ratings], ["Site, travel & rest", r.parts.site],
@@ -1494,7 +1493,8 @@
         <div class="card"><h2>How the forecast is built</h2><p class="note" style="margin-top:-4px">The linear game model's terms, plus the matchup network's adjustment (its ${Math.round(w * 100)}% share of the gap between the two models). Positive = helps ${esc(A)}.</p>
           <div class="breakdown">${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div>
           <p class="note">Matchup effect = how these two teams' styles fit together, in points: the neutral-floor margin minus the Power gap. It's already in the predicted margin.</p></div>
-        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2><p class="note" style="margin-top:-4px">The four biggest gaps on each end. Numbers are ranks among all ${nTeams} teams, offense on the left and defense on the right, and 1st is best. A longer bar means a better rank.</p>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}</div>
+        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2><p class="note" style="margin-top:-4px">The four stats that explain most of the gap between good and bad teams. Numbers are ranks among all ${nTeams} teams, where 1st is best. A longer bar means a better rank.</p>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}
+          <p class="note">Shooting is effective field-goal percentage, where a three counts as one and a half makes. Turnovers are per possession. Offensive rebounding is the share of misses the offense gets back. Free throws are attempts per shot. The forecast already includes all four. This card shows how each team gets there.</p></div>
       </div>
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
       ${styleCmp}`;
