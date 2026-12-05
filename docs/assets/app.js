@@ -1446,15 +1446,20 @@
     const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
     const duels = [["Shooting", "efg_o", 1, "efg_d", 1], ["Ball security", "tov_o", -1, "tov_d", -1], ["Off. rebounding", "orb_o", 1, "orb_d", 1],
       ["Getting to the line", "ftr_o", 1, "ftr_d", 1], ["3-pt shooting", "tp_o", 1, "tp_d", 1], ["Inside scoring", "twop_o", 1, "twop_d", 1]];
+    // rank among every team with the stat, 1st = best; better = higher when the sign is positive
+    const rankOf = (k, v, sign) => { const xs = all.map((t) => t[k]).filter(isNum); return { rank: 1 + xs.filter((x) => sign * (x - v) > 0).length, n: xs.length }; };
     const duel = (off, def) => duels.map(([lab, ko, so, kd, sd]) => {
       const po = so > 0 ? P(ko, off[ko]) : 1 - P(ko, off[ko]);
       const pd = sd > 0 ? 1 - P(kd, def[kd]) : P(kd, def[kd]);
-      return { lab, po, pd, adv: po - pd };
+      return { lab, po, pd, adv: po - pd, ro: rankOf(ko, off[ko], so), rd: rankOf(kd, def[kd], -sd) };
     }).sort((x, y) => Math.abs(y.adv) - Math.abs(x.adv)).slice(0, 4);
+    const nTeams = all.filter((t) => isNum(t.efg_o)).length;
     // oc, dc: the offense's and the defense's team colors
-    const duelHtml = (off, def, on, dn, oc, dc) => duel(off, def).map((d) => `<div class="duel"><div><b>${esc(on)}</b> ${esc(d.lab.toLowerCase())} <span class="faint">${ord(d.po * 100)}</span></div>
-      <div class="cmp" title="offense percentile vs defense percentile"><span style="width:${d.po * 50}%;background:${oc}"></span><span style="width:${(1 - d.po) * 50 + (1 - d.pd) * 50}%"></span><span style="width:${d.pd * 50}%;background:${dc}"></span></div>
-      <div class="r"><b>${esc(dn)}</b> D <span class="faint">${ord(d.pd * 100)}</span> ${d.adv > 0.25 ? `<span class="pill good">O edge</span>` : d.adv < -0.25 ? `<span class="pill bad">D edge</span>` : ""}</div></div>`).join("");
+    const duelHtml = (off, def, on, dn, oc, dc) => duel(off, def).map((d) => `<div class="duel">
+      <div class="duel-h"><span>${esc(d.lab)}</span>${d.adv > 0.25 ? `<span class="pill edge">${esc(on)} edge</span>` : d.adv < -0.25 ? `<span class="pill edge">${esc(dn)} edge</span>` : `<span class="faint small">close</span>`}</div>
+      <div class="duel-b"><div><b>${esc(on)}</b> <span class="muted">${ord(d.ro.rank)}</span></div>
+      <div class="cmp" title="each side's bar is longer the better that team ranks"><span style="width:${d.po * 50}%;background:${oc}"></span><span style="width:${(1 - d.po) * 50 + (1 - d.pd) * 50}%"></span><span style="width:${d.pd * 50}%;background:${dc}"></span></div>
+      <div class="r"><span class="muted">${ord(d.rd.rank)}</span> <b>${esc(dn)}</b></div></div></div>`).join("");
     // decomposition of the blended margin: (1-w) x linear parts + w x network margin
     const w = MODEL.w_net;
     const comps = [["Team strength (ratings)", r.parts.ratings], ["Site, travel & rest", r.parts.site],
@@ -1489,7 +1494,7 @@
         <div class="card"><h2>How the forecast is built</h2><p class="note" style="margin-top:-4px">The linear game model's terms, plus the matchup network's adjustment (its ${Math.round(w * 100)}% share of the gap between the two models). Positive = helps ${esc(A)}.</p>
           <div class="breakdown">${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div>
           <p class="note">Matchup effect = how these two teams' styles fit together, in points: the neutral-floor margin minus the Power gap. It's already in the predicted margin.</p></div>
-        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}</div>
+        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2><p class="note" style="margin-top:-4px">The four biggest gaps on each end. Numbers are ranks among all ${nTeams} teams, offense on the left and defense on the right, and 1st is best. A longer bar means a better rank.</p>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}</div>
       </div>
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
       ${styleCmp}`;
@@ -1514,11 +1519,14 @@
     const aHome = predict(A, B, { loc: 1, type: t, venue: null }).p, aAway = predict(A, B, { loc: -1, type: t, venue: null }).p;
     const rows = lens.map((n) => {
       const pA = seriesProb(aHome, aAway, n, pat(n)), pB = 1 - seriesProb(1 - aAway, 1 - aHome, n, pat(n));
-      return `<tr><td class="l">Best of ${n}</td><td class="num"><b>${pct(pA, 1)}</b></td><td class="num">${pct(pB, 1)}</td></tr>`;
+      return `<tr><td class="l">Best of ${n}</td><td class="num"><b>${pct(pA, 1)}</b></td><td class="num"><b>${pct(pB, 1)}</b></td></tr>`;
     }).join("");
-    return `<div class="section card"><h2>Playoff series</h2><p class="note" style="margin-top:-4px">P(${esc(A)} wins the series), priced game by game at each arena with playoff context. Game ${esc(A)} hosts: ${pct(aHome, 1)} · game ${esc(B)} hosts: ${pct(aAway, 1)} for ${esc(A)}.</p>
-      <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Series</th><th class="nosort">${esc(A)} has home court</th><th class="nosort">${esc(B)} has home court</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="note">Home pattern ${lens.map((n) => `best-of-${n}: ${pat(n).map((x) => (x ? "H" : "A")).join("")}`).join(" · ")} (H = the team with home court hosts).</p></div>`;
+    // the games the team with home court hosts: "1, 2, 5, and 7"
+    const hosts = (n) => { const g = pat(n).map((x, i) => (x ? i + 1 : 0)).filter(Boolean); return g.length > 2 ? `${g.slice(0, -1).join(", ")}, and ${g.at(-1)}` : g.join(" and "); };
+    const say = (p) => pct(p, 0).replace("%", " percent");
+    return `<div class="section card"><h2>Playoff series</h2><p class="note" style="margin-top:-4px">How often the ${esc(A)} win a playoff series against the ${esc(B)}.</p>
+      <table class="series"><thead><tr><th class="l nosort">${esc(A)} win</th><th class="nosort">With home court</th><th class="nosort">Without</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="note">In a single playoff game, the ${esc(A)} win ${say(aHome)} of the time at home and ${say(aAway)} on the road. The series odds account for where each game is played. With home court, a team hosts ${lens.map((n) => `games ${hosts(n)} of a best-of-${n}`).join("; ")}.</p></div>`;
   }
 
   // ================================================================ GAMES
