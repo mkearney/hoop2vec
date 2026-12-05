@@ -701,7 +701,7 @@ table.lg-lines { width: auto; font-size: 12px; margin-top: 2px; }
 .lg-empty { padding: 40px 0; text-align: center; margin: 0; }
 
 /* chart */
-.wp-svg { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.wp-svg { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chart .wp-svg text.th, .chart .wp-svg .wp-team.h text { fill: var(--tb-ink); }
 .chart .wp-svg text.ta, .chart .wp-svg .wp-team.a text { fill: var(--ta-ink); }
 .wp-svg .wp-team text { font-size: 12px; font-weight: 700; }
