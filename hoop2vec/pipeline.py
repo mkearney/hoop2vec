@@ -349,10 +349,14 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     from .config import LIVE_GAMES
     events = live_events(gcur, st["rank"], hist) if LIVE_GAMES else None   # game page links (#/game/<ESPN event id>)
     recent, acc = season_tracking(feat, season, bundle, starts, events)
-    gcols = ["date", "start", "team_a", "team_b", "loc", "city", "p_a", "margin", "pts_a", "pts_b", "edge"] + (["id"] if events else [])
+    # eid (ESPN event) and a_espn (team_a's ESPN id) on every game let hoop2vec/market.py pair each line with our forecast
+    gcols = ["date", "start", "team_a", "team_b", "loc", "city", "p_a", "margin", "pts_a", "pts_b", "edge", "eid",
+             "a_espn"] + (["id"] if events else [])
     soon = up[up["date"] <= pd.Timestamp(today()) + pd.Timedelta(days=7)] if len(up) else up
     if len(soon):
-        soon = soon.assign(start=soon["gid"].map(starts))
+        ga = gcur.dropna(subset=["a_id"]) if "a_id" in gcur else gcur.iloc[:0]
+        a_espn = dict(zip(ga["gid"], ga["a_id"].astype(str).str.removesuffix(".0")))
+        soon = soon.assign(start=soon["gid"].map(starts), eid=soon["gid"].map(event_ids(gcur)), a_espn=soon["gid"].map(a_espn))
         if events:
             soon = soon.assign(id=soon["gid"].map(events))
     upcoming = records(soon[gcols].sort_values("date")) if len(soon) else []
