@@ -15,7 +15,7 @@
 set -euo pipefail
 
 REPO=hoop2vec
-LEAGUES="mens womens nba wnba"
+LEAGUES="mens womens nba wnba market"   # market: betting-line snapshots for all leagues (hoop2vec/market.py)
 
 usage() { echo "usage: s3_data.sh pull|push|ls LEAGUE [PATH]   (LEAGUE: $LEAGUES)" >&2; exit 2; }
 

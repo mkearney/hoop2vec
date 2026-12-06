@@ -111,6 +111,9 @@ bracket go in `overrides/<league>/`.
 Big downloads get a copy in our own S3 bucket, so a backfill reads from there before asking the source again.
 `scripts/s3_data.sh pull` and `push` do the copying, and `design/s3_data.md` has the details.
 
+Every live check also saves the betting lines and our published forecasts for all five leagues (basketball here,
+football from hike2vec) to the same bucket. `design/market.md` explains what's in each snapshot and how to use it.
+
 Site data changes several times a day, so it lives on the `site-data` branch instead of `main`. To preview locally,
 run `scripts/site_data.sh pull`, then `python -m hoop2vec site`, then `cd docs && python -m http.server`.
 

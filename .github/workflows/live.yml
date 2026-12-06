@@ -8,6 +8,9 @@ name: live-refresh
 # started and dispatches the next run. GitHub's cron can't be relied on for this. Over Nov 26 to Dec 5, 2026 it
 # delivered about 2 of every day's 144 ticks, hours late, and the same thing happened in other repos on this account.
 # The cron below only restarts the chain if it breaks (a failed dispatch, the start of a season).
+#
+# Each check also saves a snapshot of the betting lines and our published forecasts for every league, basketball and
+# football (hoop2vec/market.py, design/market.md), to S3 when the AWS secrets are set and as a run artifact otherwise.
 
 on:
   schedule:
@@ -29,10 +32,17 @@ jobs:
     outputs:
       leagues: ${{ steps.check.outputs.leagues }}
       active: ${{ steps.check.outputs.active }}
+    env:                     # S3 copy of the market snapshots (design/market.md); blank until the secrets are set
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+      S3_BUCKET: ${{ secrets.S3_BUCKET }}
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: hoop2vec
+          sparse-checkout: |
+            hoop2vec
+            scripts
       - name: Restore live state (mens)
         uses: actions/cache/restore@v5
         with:
@@ -62,6 +72,23 @@ jobs:
         env:
           HOOP2VEC_LIVE_FORCE: ${{ inputs.force && '1' || '' }}
         run: python3 -m hoop2vec.live check
+      # Betting lines and our published forecasts for all five leagues, every run (standard library only). It never
+      # fails the check: a missed snapshot only leaves a gap in the record.
+      - name: Market snapshot (lines and our forecasts; hoop2vec/market.py)
+        continue-on-error: true
+        run: python3 -m hoop2vec.market snapshot
+      - name: Save the snapshot to S3
+        if: env.S3_BUCKET != '' && hashFiles('data/market/raw/**') != ''
+        continue-on-error: true
+        run: scripts/s3_data.sh push market
+      - name: Keep the snapshot as a run artifact (no S3 secrets yet)
+        if: env.S3_BUCKET == '' && hashFiles('data/market/raw/**') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-${{ github.run_id }}
+          path: data/market/raw
+          retention-days: 90
 
   refresh:
     needs: check
