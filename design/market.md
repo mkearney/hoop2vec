@@ -89,6 +89,30 @@ At -110 a bet breaks even at 52.4 percent. So a bet needs a gap of about 0.06 * 
 at 12, that's 3.6 points. The gap is capped at its 99th percentile from the backtest. A bigger gap usually means
 news our forecast hasn't seen yet.
 
+### What the backtest says
+
+Fit on 2026-12-07 from a scratch rerun of the season-ahead backtest (three networks). The replay walks forward one
+season at a time with b fit on earlier seasons only. "Bets" are the picks with a positive expected return at -110.
+
+| | b | Games | Replay bets | Win rate | Return per bet | Every pick |
+|---|---|---|---|---|---|---|
+| Men's college | 0.34 ± 0.03 | 45,773 | 5,215-4,560 | 53.4% | +1.9% | 51.4% |
+| NBA | 0.09 ± 0.04 | 13,817 | 483-478 | 50.3% | −4.1% | 50.1% |
+
+The NBA has nothing: a bet needs a gap of almost 9 points, and those don't win either. Women's college and the WNBA
+have too few sportsbook lines of their own, so they borrow b from men's college and the NBA until their backtests
+have 2,000 games with one. Their files start with the sibling's sd and cap too, and get their own at the next
+backtest.
+
+Men's college is the open question. The lines are sound: T-Rank's frozen pre-game forecast, on the same games,
+goes 22,512-22,513 against them. Our edge holds in every season and every month. But it isn't there in each team's
+first three games (b 0.16, 50.8 percent on every pick), and it appears from the fourth game on (b 0.35 to 0.46).
+That's when this season's player game values start to count. Those values come from a source that builds them with
+end-of-season team ratings. `players.deleak_bpm` takes that out at the team level, and a leftover would look exactly
+like this. So would real information in the box scores. The backtest can't tell the two apart. The live record
+can, because a published forecast can't know the future. hike2vec found a leak this way: its NFL slope fell from
+0.28 to 0.12 when the backtest stopped using a quarterback fact that's only known after the game.
+
 ## Simulated bets
 
 `hoop2vec/bets.py` turns each snapshot into a public record. No money is involved. It runs in the same check job,
