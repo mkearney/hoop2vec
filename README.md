@@ -111,8 +111,14 @@ bracket go in `overrides/<league>/`.
 Big downloads get a copy in our own S3 bucket, so a backfill reads from there before asking the source again.
 `scripts/s3_data.sh pull` and `push` do the copying, and `design/s3_data.md` has the details.
 
-Every live check also saves the betting lines and our published forecasts for all five leagues (basketball here,
+Every live check also saves the betting lines and our published forecasts for all six leagues (basketball here,
 football from hike2vec) to the same bucket. `design/market.md` explains what's in each snapshot and how to use it.
+
+The same check keeps a public record of simulated bets, with no money involved. A small edge model
+(`hoop2vec/edge.py`) estimates how often our side of a line wins, from the gap between our forecast and the line. The
+game models never see a line. `hoop2vec/bets.py` saves a pick for each game before it starts, flags the ones the edge
+model expects to make money, and grades them. The record lives on the `bets` branch, one commit per change, and the
+site shows it at `/bets/`. `design/market.md` has the rules.
 
 Site data changes several times a day, so it lives on the `site-data` branch instead of `main`. To preview locally,
 run `scripts/site_data.sh pull`, then `python -m hoop2vec site`, then `cd docs && python -m http.server`.

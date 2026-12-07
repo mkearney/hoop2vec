@@ -1,6 +1,6 @@
 # Tracking the betting market
 
-Starting December 2026, the live workflow saves a snapshot of the betting lines every 10 minutes, for all five
+Starting December 2026, the live workflow saves a snapshot of the betting lines every 10 minutes, for all six
 leagues: men's and women's college basketball, the NBA, the WNBA, the NFL, and college football. Each snapshot also
 holds the forecast our site was showing for that game at that moment. The code is `hoop2vec/market.py`.
 
@@ -66,11 +66,60 @@ the close), our forecast at each of those times, the no-vig closing moneyline pr
 
 ## The plan
 
-There are three steps, in order. The first is closing line value by league, which `report` prints. If our forecasts
-don't move the line our way, there's no edge to find, and we stop there. The second is a model of line moves: given
-the opener, our forecast, and the time to tip-off, where does the line close? The third is a model of the residual
-between the result and the close, using our forecast's gap from the line as an input. The 2014 to 2026 closing lines
-are enough to start that one now; the snapshots add the timing.
+There are three steps. The first is closing line value by league, which `report` prints. If our forecasts don't move
+the line our way, there's little to find. The second is a model of line moves: given the opener, our forecast, and
+the time to tip-off, where does the line close? That one waits for a season of snapshots. The third is a model of the
+residual between the result and the line, using our forecast's gap from the line as an input. It's built, and it
+drives the simulated bets below.
+
+## The edge model
+
+The game models never see a line. The edge model is a separate layer on top of them, so the forecasts stay
+comparable to the market. It fits one number per league and market:
+
+    result - line = b * (our forecast - line)
+
+If b were 1, our forecast would be right and the line would add nothing. If b were 0, the line would already hold
+everything our forecast knows. `hoop2vec/edge.py` fits b on the season-ahead backtest against sportsbook closing
+spreads and writes `artifacts/<league>/edge.json`. Football's version is `hike2vec/edge.py` in the hike2vec
+repository, which also fits totals. Both refit whenever the backtest reruns.
+
+The chance that our side of a line wins is Phi(b * |gap| / sd), where sd is the spread of results around the line.
+At -110 a bet breaks even at 52.4 percent. So a bet needs a gap of about 0.06 * sd / b points: with b at 0.2 and sd
+at 12, that's 3.6 points. The gap is capped at its 99th percentile from the backtest. A bigger gap usually means
+news our forecast hasn't seen yet.
+
+## Simulated bets
+
+`hoop2vec/bets.py` turns each snapshot into a public record. No money is involved. It runs in the same check job,
+right after the snapshot, with the standard library only.
+
+There are three steps for each game. The first is the pick. Once a game is inside its window (12 hours before a
+basketball game, 48 before a football game) and the snapshot has both a line and our forecast, one pick is saved per
+market: our side of the line, at the line and price posted then. A pick is never changed. It's flagged as a bet when
+the edge model's expected return at that price is above zero. The second is the close. In the last 25 minutes before
+the start, the line is saved again, so each pick has its closing line value. The third is the grade, when a snapshot
+has the final score. A bet risks 1 unit. A game with no final after 5 days is void.
+
+Every pick is kept, flagged or not. The unflagged ones are the control: they show what betting our side of every
+line would have done.
+
+The record lives on the `bets` branch: `ledger.jsonl` (one pick per line) and `bets.json` (the summary the site's
+page reads). `scripts/bets_data.sh` pulls and pushes it. Each change is a normal commit on top of the last, so every
+pick has a public commit time before its game started. The page is `docs/bets/`, built by `hoop2vec/site.py` and
+drawn by `docs/assets/bets.js`.
+
+To see the record locally:
+
+```bash
+scripts/bets_data.sh pull
+python -m hoop2vec.bets summary
+```
+
+The backtest slopes are a starting point. They come from forecasts made with hindsight-free inputs against closing
+lines, and the live forecasts are bet hours earlier, against lines that are still moving. Once the snapshots hold a
+few thousand graded games per league, b should be refit on them: what we published, the line at that moment, and
+the result.
 
 ## Limits
 

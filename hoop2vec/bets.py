@@ -1,0 +1,349 @@
+"""Simulated bets: a public, timestamped record of what our forecasts would have bet, and how those bets did.
+
+No money is involved. Each run of the live workflow's check job reads the market snapshot it just saved
+(hoop2vec/market.py: one sportsbook's lines next to the forecast our site was showing at that moment) and does three
+things, for all six leagues:
+
+pick    Once a game is inside its pick window (WINDOW_H before the start) and the snapshot has both a line and our
+        forecast, it records one pick per market (spread and total): the side our forecast likes against the line,
+        at the line and price posted right then. A pick is made once and never changed. The edge model (below) says
+        how likely the pick is to win; when the price makes that worth more than MIN_EV per unit risked, the pick is
+        flagged as a bet. Every other pick stays in the record as the control: what happens if you bet our side of
+        every line.
+close   In the last CLOSE_MIN minutes before the start it stores the line again. That's the closing line, for
+        closing line value: did the line move toward our side after we picked?
+grade   When the snapshot has the final score, the pick is graded at the line it was made at. A bet risks 1 unit. A
+        game with no final VOID_DAYS after its start is void (stake back).
+
+The edge model is the layer between our forecasts and the market. It predicts the residual, result minus line, from
+the gap between our forecast and the line: residual = b * gap. The game models never see a line. b and the
+residual's spread sd come from each league's season-ahead backtest against sportsbook closing lines
+(hoop2vec/edge.py here, hike2vec/edge.py for football; artifacts/<league>/edge.json). P(pick wins) =
+Phi(b * |gap| / sd). The gap is capped at "cap" points: a bigger gap usually means news our forecast hasn't seen,
+not a bigger edge. Past 2 * cap the pick is recorded but never flagged as a bet.
+
+The record lives on the repository's `bets` branch (scripts/bets_data.sh), one commit per change, so every pick has
+a public commit time before its game started. ledger.jsonl is the full record, one pick per line. bets.json is the
+summary the site's page reads (docs/bets/).
+
+Standard library only: the check job installs nothing.
+
+    python3 -m hoop2vec.bets run       read the newest snapshot, update the ledger; prints "changed" when it did
+    python3 -m hoop2vec.bets summary   rebuild bets.json from the ledger and print the record
+"""
+from __future__ import annotations
+
+import datetime as dt
+import gzip
+import json
+import math
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TICKS = ROOT / "data" / "market" / "raw" / "ticks"
+OUT = ROOT / "data" / "bets"
+LEDGER, PAGE = "ledger.jsonl", "bets.json"
+
+FOOTBALL = ("nfl", "cfb")
+LEAGUE_ORDER = ("mens", "womens", "nba", "wnba", "nfl", "cfb")
+# Hours before the start when a pick can first be made. Football teams have a week between games, so our forecast
+# is current two days out. Basketball teams can play the night before, so picks wait for the morning of the game.
+WINDOW_H = {"basketball": 12, "football": 48}
+CLOSE_MIN = 25          # the line this close to the start counts as the closing line (two or three snapshots)
+STALE_MIN = 30          # a snapshot older than this isn't a price anyone could still get
+VOID_DAYS = 5
+MIN_EV = 0.0            # a pick is a bet when its expected return per unit risked is above this
+DEFAULT_ODDS = -110.0   # when the snapshot has a line but no price
+VERSION = 1
+# Each league's edge model is read from its repository's main branch: football's are fit in hike2vec. A local copy
+# (artifacts/<league>/edge.json in a full checkout) is used first; the check job's sparse checkout doesn't have one.
+EDGE_URL = "https://raw.githubusercontent.com/mkearney/{repo}/main/artifacts/{league}/edge.json"
+MARKETS = {  # market -> (line field, forecast field, price field for the high side, price field for the low side)
+    "spread": ("home_spread_cur", "model_margin_home", "home_spread_odds_cur", "away_spread_odds_cur"),
+    "total": ("total_cur", "model_total", "over_odds_cur", "under_odds_cur"),
+}
+SIDES = {"spread": ("home", "away"), "total": ("over", "under")}
+
+
+# ------------------------------------------------------------------------------------------------ edge model
+def _fetch(url: str, timeout: int = 20):
+    req = urllib.request.Request(url, headers={"User-Agent": "hoop2vec-research/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+_PARAMS: dict[str, dict | None] = {}
+
+
+def params(league: str) -> dict | None:
+    """The league's edge model: {"spread": {"b", "sd", "cap"}, "total": {...}}. None when it can't be read (no picks
+    are made for the league on that run; the next run tries again)."""
+    if league not in _PARAMS:
+        try:
+            local = ROOT / "artifacts" / league / "edge.json"
+            if league not in FOOTBALL and local.exists():
+                _PARAMS[league] = json.loads(local.read_text())
+            else:
+                repo = "hike2vec" if league in FOOTBALL else "hoop2vec"
+                _PARAMS[league] = _fetch(EDGE_URL.format(repo=repo, league=league))
+        except Exception as e:
+            print(f"bets: no edge model for {league}: {e!r}", file=sys.stderr)
+            _PARAMS[league] = None
+    return _PARAMS[league]
+
+
+def payout(odds: float) -> float:
+    """Profit per unit risked at an American price (-110 pays 0.909, +120 pays 1.2)."""
+    return 100.0 / -odds if odds < 0 else odds / 100.0
+
+
+def win_prob(gap: float, m: dict) -> float:
+    """P(the side our forecast likes beats the line), from the edge model."""
+    edge = m["b"] * min(abs(gap), m["cap"])
+    return 0.5 * (1.0 + math.erf(edge / m["sd"] / math.sqrt(2.0)))
+
+
+def _f(v) -> float | None:
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(v) else v
+
+
+def _time(s) -> dt.datetime | None:
+    if not s:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def _iso(t: dt.datetime) -> str:
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def make_pick(row: dict, market: str, prm: dict | None) -> dict | None:
+    """One pick from one snapshot row, or None when the row lacks the line, our forecast, or an edge model."""
+    line_k, model_k, hi_k, lo_k = MARKETS[market]
+    line, model = _f(row.get(line_k)), _f(row.get(model_k))
+    m = (prm or {}).get(market)
+    if line is None or model is None or not m or not m.get("sd"):
+        return None
+    gap = model + line if market == "spread" else model - line     # spread: our home margin minus the market's
+    if gap == 0:
+        return None
+    hi = gap > 0                                                    # home covers, or the game goes over
+    odds = _f(row.get(hi_k if hi else lo_k))
+    assumed = odds is None or abs(odds) < 100
+    if assumed:
+        odds = DEFAULT_ODDS
+    p = win_prob(gap, m)
+    ev = p * payout(odds) - (1.0 - p)
+    trusted = abs(gap) <= 2 * m["cap"]
+    rec = {"id": f"{row['league']}:{row['event_id']}:{market}", "league": row["league"], "event_id": str(row["event_id"]),
+           "market": market, "season": row.get("season"), "start": row.get("start"), "home": row.get("home"),
+           "away": row.get("away"), "at": row.get("ts"), "model_at": row.get("model_at"), "line": line,
+           "model": round(model, 2), "gap": round(gap, 2), "side": SIDES[market][0 if hi else 1], "odds": odds,
+           "p": round(p, 4), "ev": round(ev, 4), "bet": bool(trusted and ev > MIN_EV), "b": m["b"], "sd": m["sd"],
+           "cap": m["cap"], "v": VERSION}
+    if assumed:
+        rec["odds_assumed"] = True
+    if not trusted:
+        rec["note"] = "gap too large to trust"
+    return rec
+
+
+def cover(rec: dict, home_score: float, away_score: float) -> float:
+    """How far the pick beat its line, in points (negative: it lost; zero: a push)."""
+    if rec["market"] == "spread":
+        d = home_score - away_score + rec["line"]
+        return d if rec["side"] == "home" else -d
+    d = home_score + away_score - rec["line"]
+    return d if rec["side"] == "over" else -d
+
+
+def grade(rec: dict, home_score: float, away_score: float):
+    c = cover(rec, home_score, away_score)
+    rec["home_score"], rec["away_score"] = home_score, away_score
+    rec["result"] = "win" if c > 0 else "loss" if c < 0 else "push"
+    rec["units"] = round(payout(rec["odds"]), 4) if c > 0 else -1.0 if c < 0 else 0.0
+
+
+def clv(rec: dict) -> float | None:
+    """Closing line value in points: how far the line moved toward our side after the pick."""
+    if rec.get("close") is None:
+        return None
+    d = rec["line"] - rec["close"]              # home spread fell, or the total fell
+    return d if rec["side"] in ("home", "under") else -d
+
+
+# ------------------------------------------------------------------------------------------------ the ledger
+def load(out: Path | None = None) -> dict[str, dict]:
+    f = (out or OUT) / LEDGER
+    if not f.exists():
+        return {}
+    recs = (json.loads(x) for x in f.read_text().splitlines() if x.strip())
+    return {r["id"]: r for r in recs}
+
+
+def save(ledger: dict[str, dict], now: dt.datetime, out: Path | None = None):
+    out = out or OUT
+    out.mkdir(parents=True, exist_ok=True)
+    (out / LEDGER).write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in ledger.values()))
+    (out / PAGE).write_text(json.dumps(page(ledger, now), separators=(",", ":")))
+
+
+def newest_tick(root: Path | None = None) -> list[dict]:
+    files = sorted((root or TICKS).rglob("*.jsonl.gz"))
+    if not files:
+        return []
+    with gzip.open(files[-1], "rt") as fh:
+        return [json.loads(x) for x in fh if x.strip()]
+
+
+def sport(league: str) -> str:
+    return "football" if league in FOOTBALL else "basketball"
+
+
+def update(ledger: dict[str, dict], rows: list[dict], now: dt.datetime, get_params=params) -> int:
+    """Apply one snapshot to the ledger: new picks, closing lines, grades, voids. Returns how many records changed."""
+    n = 0
+    for row in rows:
+        lg, ts, start = row.get("league"), _time(row.get("ts")), _time(row.get("start"))
+        if lg not in LEAGUE_ORDER or ts is None:
+            continue
+        if row.get("state") == "post":
+            hs, as_ = _f(row.get("home_score")), _f(row.get("away_score"))
+            if hs is None or as_ is None:
+                continue
+            for market in MARKETS:
+                rec = ledger.get(f"{lg}:{row['event_id']}:{market}")
+                if rec and "result" not in rec:
+                    grade(rec, hs, as_)
+                    n += 1
+            continue
+        fresh = (now - ts).total_seconds() <= STALE_MIN * 60
+        if row.get("state") != "pre" or row.get("book_rank", 0) not in (0, None) or start is None or not fresh:
+            continue
+        left = (start - ts).total_seconds() / 60.0
+        if left <= 0:
+            continue                             # listed as not started, but past its start time: no price to take
+        for market, (line_k, _, hi_k, lo_k) in MARKETS.items():
+            rid = f"{lg}:{row['event_id']}:{market}"
+            rec = ledger.get(rid)
+            if rec is None:
+                if left <= WINDOW_H[sport(lg)] * 60 and (new := make_pick(row, market, get_params(lg))):
+                    ledger[rid] = new
+                    n += 1
+            elif "result" not in rec and left <= CLOSE_MIN:
+                line = _f(row.get(line_k))
+                if line is not None and (rec.get("close") != line or rec.get("close_at") is None):
+                    rec["close"], rec["close_at"] = line, row.get("ts")
+                    rec["close_odds"] = _f(row.get(hi_k if rec["side"] in ("home", "over") else lo_k))
+                    n += 1
+    for rec in ledger.values():                  # never played (postponed, cancelled): stake back
+        start = _time(rec.get("start"))
+        if "result" not in rec and start and now - start > dt.timedelta(days=VOID_DAYS):
+            rec["result"], rec["units"] = "void", 0.0
+            n += 1
+    return n
+
+
+# ------------------------------------------------------------------------------------------------ the page's data
+def _record(recs: list[dict]) -> dict:
+    w = sum(r["result"] == "win" for r in recs)
+    l = sum(r["result"] == "loss" for r in recs)
+    push = sum(r["result"] == "push" for r in recs)
+    units = sum(r["units"] for r in recs)
+    cl = [c for r in recs if (c := clv(r)) is not None]
+    out = {"n": w + l + push, "w": w, "l": l, "push": push, "units": round(units, 2),
+           "roi": round(units / (w + l + push), 4) if w + l + push else None,
+           "win": round(w / (w + l), 4) if w + l else None}
+    if cl:
+        out["clv"], out["clv_n"] = round(sum(cl) / len(cl), 3), len(cl)
+        out["clv_beat"] = round(sum(c > 0 for c in cl) / len(cl), 4)
+    return out
+
+
+def _slim(r: dict) -> dict:
+    keep = ("league", "market", "start", "home", "away", "at", "line", "model", "side", "odds", "p", "ev", "close",
+            "home_score", "away_score", "result", "units")
+    return {k: r[k] for k in keep if r.get(k) is not None}
+
+
+def page(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
+    """bets.json: the record by league and market (bets, and every pick as the control), open bets, the latest
+    settled bets, and running units by day for each league."""
+    recs = list(ledger.values())
+    done = [r for r in recs if r.get("result") in ("win", "loss", "push")]
+    rows = []
+    for lg in ("all",) + LEAGUE_ORDER:
+        for market in ("all",) + tuple(MARKETS):
+            d = [r for r in done if lg in ("all", r["league"]) and market in ("all", r["market"])]
+            if d:
+                rows.append({"league": lg, "market": market, "bets": _record([r for r in d if r["bet"]]),
+                             "picks": _record(d)})
+    curves = {}
+    for lg in ("all",) + LEAGUE_ORDER:           # running units by the day the game started
+        days: dict[str, list[float]] = {}
+        for r in done:
+            if r["bet"] and lg in ("all", r["league"]):
+                d = days.setdefault((r["start"] or "")[:10], [0.0, 0])
+                d[0] += r["units"]
+                d[1] += 1
+        total, pts = 0.0, []
+        for day, (u, k) in sorted(days.items()):
+            total += u
+            pts.append([day, round(total, 2), k])
+        if pts:
+            curves[lg] = pts
+    openb = sorted((r for r in recs if r["bet"] and "result" not in r), key=lambda r: r["start"] or "")
+    settled = sorted((r for r in done if r["bet"]), key=lambda r: r["start"] or "", reverse=True)
+    first = min((r["at"] for r in recs if r.get("at")), default=None)
+    return {"updated": _iso(now), "since": first, "picks": len(recs), "summary": rows, "curves": curves,
+            "open": [_slim(r) for r in openb], "settled": [_slim(r) for r in settled[:recent]],
+            "rules": {"window_h": WINDOW_H, "min_ev": MIN_EV, "stake": 1}}
+
+
+def run(now: dt.datetime | None = None, rows: list[dict] | None = None, out: Path | None = None) -> int:
+    now = now or dt.datetime.now(dt.timezone.utc)
+    rows = newest_tick() if rows is None else rows
+    ledger = load(out)
+    n = update(ledger, rows, now)
+    if n or not ((out or OUT) / PAGE).exists():
+        save(ledger, now, out)
+    return n
+
+
+def text_summary(ledger: dict[str, dict], now: dt.datetime) -> str:
+    lines = []
+    for r in page(ledger, now)["summary"]:
+        b, p = r["bets"], r["picks"]
+        fmt = lambda x: (f"{x['w']}-{x['l']}-{x['push']}, {x['units']:+.2f} units"  # noqa: E731
+                         + (f", CLV {x['clv']:+.2f} on {x['clv_n']}" if "clv" in x else ""))
+        lines.append(f"{r['league']:7s} {r['market']:7s} bets {fmt(b)} | every pick {fmt(p)}")
+    pending = sum("result" not in r for r in ledger.values())
+    return "\n".join(lines + [f"{len(ledger)} picks, {pending} waiting on a result"])
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
+    if cmd == "run":
+        try:
+            k = run()
+            print("changed" if k else "unchanged", k)
+        except Exception as e:      # never stops the live check
+            print(f"bets: run failed: {e!r}", file=sys.stderr)
+            print("unchanged 0")
+    elif cmd == "summary":
+        t = dt.datetime.now(dt.timezone.utc)
+        led = load()
+        save(led, t)
+        print(text_summary(led, t))
+    else:
+        raise SystemExit("usage: python -m hoop2vec.bets run | summary")

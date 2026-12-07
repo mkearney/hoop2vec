@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "hoop2vec"
 PY_FILES = [PKG / "site.py", PKG / "share.py", PKG / "model_cards.py"]
-JS_FILE = ROOT / "docs" / "assets" / "app.js"
+JS_FILES = [ROOT / "docs" / "assets" / "app.js", ROOT / "docs" / "assets" / "bets.js"]
 
 BANNED = ["delve", "journey", "landscape", "navigate", "tapestry", "realm", "crucial", "robust", "leverage",
           "unlock", "game-changer", "seamless", "testament", "nuanced", "profound", "vibrant", "in today's world",
@@ -36,7 +36,7 @@ def strip_js_comments(text: str) -> str:
 
 def site_text() -> list[tuple[str, str]]:
     out = [(p.name, strip_js_comments(s)) for p in PY_FILES for s in py_strings(p)]
-    return out + [(JS_FILE.name, strip_js_comments(JS_FILE.read_text()))]
+    return out + [(f.name, strip_js_comments(f.read_text())) for f in JS_FILES]
 
 
 def all_text() -> list[tuple[str, str]]:
@@ -68,6 +68,6 @@ def test_site_names_no_sources():
 
 def test_update_times_shown_in_eastern():
     """Update times are stored in UTC. Every one the site shows goes through etTime, which prints Eastern (Detroit)."""
-    js = strip_js_comments(JS_FILE.read_text())
+    js = strip_js_comments(JS_FILES[0].read_text())
     raw = [m.group(0) for m in re.finditer(r"\$\{[^{}]*\.updated\b[^{}]*\}", js) if "etTime(" not in m.group(0)]
     assert not raw, raw

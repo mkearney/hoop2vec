@@ -11,6 +11,8 @@ name: live-refresh
 #
 # Each check also saves a snapshot of the betting lines and our published forecasts for every league, basketball and
 # football (hoop2vec/market.py, design/market.md), to S3 when the AWS secrets are set and as a run artifact otherwise.
+# The same snapshot feeds the simulated bets (hoop2vec/bets.py): new picks, closing lines, and grades go to the `bets`
+# branch, one commit per change, so each pick has a public commit time before its game.
 
 on:
   schedule:
@@ -29,6 +31,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write        # the simulated-bet record is pushed to the bets branch (scripts/bets_data.sh)
     outputs:
       leagues: ${{ steps.check.outputs.leagues }}
       active: ${{ steps.check.outputs.active }}
@@ -72,7 +76,7 @@ jobs:
         env:
           HOOP2VEC_LIVE_FORCE: ${{ inputs.force && '1' || '' }}
         run: python3 -m hoop2vec.live check
-      # Betting lines and our published forecasts for all five leagues, every run (standard library only). It never
+      # Betting lines and our published forecasts for all six leagues, every run (standard library only). It never
       # fails the check: a missed snapshot only leaves a gap in the record.
       - name: Market snapshot (lines and our forecasts; hoop2vec/market.py)
         continue-on-error: true
@@ -81,6 +85,17 @@ jobs:
         if: env.S3_BUCKET != '' && hashFiles('data/market/raw/**') != ''
         continue-on-error: true
         run: scripts/s3_data.sh push market
+      # Simulated bets from the snapshot just saved (standard library only). Like the snapshot, it never fails the
+      # check. If another run pushed first, this push is refused and the next run picks up from the new record.
+      - name: Simulated bets (picks, closing lines, grades; hoop2vec/bets.py)
+        continue-on-error: true
+        run: |
+          git config user.name "Michael W. Kearney"
+          git config user.email "13401460+mkearney@users.noreply.github.com"
+          scripts/bets_data.sh pull
+          out=$(python3 -m hoop2vec.bets run | tail -n1)
+          echo "$out"
+          if [[ "$out" == changed* ]]; then scripts/bets_data.sh push "Bets $(date -u +'%F %H:%M') UTC"; fi
       - name: Keep the snapshot as a run artifact (no S3 secrets yet)
         if: env.S3_BUCKET == '' && hashFiles('data/market/raw/**') != ''
         continue-on-error: true

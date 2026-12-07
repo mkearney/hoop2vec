@@ -202,6 +202,7 @@ def league_page(league: str, S: dict | None = None) -> str:
   <footer class="wrap footer">
     <span>hoop2vec · {L['full']} · refreshed daily · free, no ads</span>
     <span class="updated" id="updated">{html.escape(updated_label(league))}</span>
+    <a href="../bets/">simulated bets</a>
     <a href="https://github.com/mkearney/hoop2vec">open source</a>
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
@@ -300,7 +301,7 @@ def chooser_page(summaries: dict | None = None) -> str:
       <a class="how-more" href="mens/#/method">Read the full method →</a>
     </section>
   </main>
-  <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
+  <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="bets/">simulated bets</a><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
   <script>
   (() => {{
     const root = document.documentElement;
@@ -380,6 +381,68 @@ def team_page(league: str, t: dict, updated: str | None = None, img_v: str | Non
 '''
 
 
+BETS_DESC = ("A public record of simulated bets: our basketball and football forecasts against a sportsbook's lines. "
+             "No money is involved. Every pick is saved before its game starts.")
+BETS_LEDGER = "https://github.com/mkearney/hoop2vec/commits/bets/"
+
+
+def bets_record(d: dict | None) -> str:
+    """The record so far as one plain sentence, for readers without JavaScript (the page's script draws the rest)."""
+    row = next((r for r in (d or {}).get("summary", []) if r["league"] == "all" and r["market"] == "all"), None)
+    if not row or not row["bets"]["n"]:
+        return "No bets have settled yet."
+    b, p = row["bets"], row["picks"]
+    sign = lambda v: ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):.2f}"  # noqa: E731
+    return (f"So far the bets are {b['w']}-{b['l']}, {sign(b['units'])} units. Our side of every line is "
+            f"{p['w']}-{p['l']}, {sign(p['units'])} units.")
+
+
+def bets_page(d: dict | None = None) -> str:
+    """docs/bets/: the simulated-bet record (hoop2vec/bets.py). assets/bets.js draws it from bets.json."""
+    return head(title="Simulated bets · hoop2vec", desc=BETS_DESC, path="bets/", root="../", img="share.png",
+                stamp=None, img_alt="hoop2vec simulated bets") + f'''<body class="bets-page">
+  <header class="topbar"><div class="wrap topbar-inner"><a class="brand" href="../" aria-label="hoop2vec home">{LOGO}</a>
+    <nav class="nav" aria-label="Sections"><a href="../">Leagues</a><a class="active" href="./" aria-current="page">Simulated bets</a></nav>
+    <div class="top-right">{THEME_BTN}</div></div></header>
+  <main class="wrap">
+    <div class="page-head"><div>
+      <h1>Simulated bets</h1>
+      <p class="sub">No money is on any of this. It's a public test of whether our forecasts can beat a sportsbook's lines, in six leagues. Every pick is saved before its game starts and never edited.</p>
+    </div></div>
+    <div id="bets-app"><p class="note">{html.escape(bets_record(d))}</p></div>
+    <section class="card section prose">
+      <h2>How it works</h2>
+      <p>Our game models never see a betting line. A second, much smaller model sits on top of them. It looks at the gap between our forecast and the line and estimates how often our side of the line wins. Over past seasons the closing line already held most of what our forecasts knew, so that model is cautious.</p>
+      <p>There are three rules. The first is timing. A pick is saved about 12 hours before a basketball game and 48 hours before a football game, at the line and price posted then. The second is what counts as a bet. Every game gets a pick: our side of the spread, and of the total in football. A pick becomes a bet only when the model expects it to make money at the posted price. The third is grading. Each bet risks one unit and is graded against the line it was saved at.</p>
+      <p>The usual price is −110, which means risking 110 to win 100. At that price a bettor has to win 52.4 percent of the time to break even. An edge that small takes thousands of bets to show, so this record will need a few seasons before it says much. The line's move after a pick is a faster signal. If lines keep moving toward our side before games start, the picks are finding something.</p>
+      <p>Every change to the record is a public commit with a time on it. <a href="{BETS_LEDGER}">The full ledger and its history are here.</a> The football forecasts come from <a href="https://hike2vec.com/">hike2vec</a>.</p>
+    </section>
+  </main>
+  <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
+  <div id="tooltip" class="tooltip" role="tooltip"></div>
+  <script src="../assets/bets.js?v={asset_v("bets.js")}"></script>
+</body>
+</html>
+'''
+
+
+def write_bets_page():
+    """docs/bets/index.html, plus the copy of bets.json that the page falls back to when it can't reach the bets
+    branch (data/bets/bets.json, there after scripts/bets_data.sh pull)."""
+    import shutil
+    from .config import ROOT
+    src, out = ROOT / "data" / "bets" / "bets.json", SITE_ROOT / "bets"
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    d = None
+    if src.exists():
+        shutil.copyfile(src, out / "data" / "bets.json")
+        try:
+            d = json.loads(src.read_text())
+        except ValueError:
+            d = None
+    (out / "index.html").write_text(bets_page(d))
+
+
 def write_team_pages() -> dict[str, list[str]]:
     """Writes docs/<league>/team/<slug>/index.html, and its share image, for every team in each league's ratings.
     Returns the slugs."""
@@ -415,6 +478,7 @@ def write():
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.html").write_text(league_page(lg, summaries.get(lg)))
     (SITE_ROOT / ".nojekyll").touch()
+    write_bets_page()
     write_crawl_files(summaries, write_team_pages())
     from . import model_cards
     model_cards.write_all()  # docs/<league>/data/models.json: the Method page's model cards
@@ -438,6 +502,7 @@ def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None
     from .share import SITE_URL
     (SITE_ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
     pages = [("", summaries.get("home", {}))] + [(f"{lg}/", summaries.get(lg, {})) for lg in LEAGUES]
+    pages.append(("bets/", {}))
     pages += [(f"{lg}/team/{slug}/", summaries.get(lg, {})) for lg, slugs in (teams or {}).items() for slug in slugs]
     urls = "".join(f"  <url><loc>{SITE_URL}/{p}</loc>" + (f"<lastmod>{S['iso']}</lastmod>" if S.get("iso") else "")
                    + ("<changefreq>hourly</changefreq>" if "/team/" not in p else "<changefreq>daily</changefreq>")
@@ -454,6 +519,8 @@ def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None
         S = summaries.get(lg, {})
         top = ", ".join(f"{t['rank']}. {t['team']}" for t in S.get("top", []))
         lines.append(f"- [{L['name']}]({SITE_URL}/{lg}/): {L['blurb']}" + (f" Top 5 on {S['updated']}: {top}." if top else ""))
+    lines += ["", "## Simulated bets", "",
+              f"- [Simulated bets]({SITE_URL}/bets/): {BETS_DESC} [Data]({SITE_URL}/bets/data/bets.json)."]
     lines += ["", "## Data (static JSON, rebuilt every morning and updated as games finish)", ""]
     for lg, L in LEAGUES.items():
         base = f"{SITE_URL}/{lg}/data"

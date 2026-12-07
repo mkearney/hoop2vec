@@ -36,6 +36,10 @@ jobs:
           ref: main             # the newest commit, including what the calling workflow just pushed
       - name: Published site data (site-data branch)
         run: scripts/site_data.sh pull
+      # The simulated-bet record (bets branch, hoop2vec/bets.py): the bets page falls back to this copy.
+      - name: Simulated-bet record (bets branch)
+        continue-on-error: true
+        run: scripts/bets_data.sh pull
       # Team logos for the share images. They're downloaded once and kept here; any new ones are fetched as needed.
       - name: Team logos (share images)
         uses: actions/cache@v5
