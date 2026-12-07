@@ -120,6 +120,12 @@ game models never see a line. `hoop2vec/bets.py` saves a pick for each game befo
 model expects to make money, and grades them. The record lives on the `bets` branch, one commit per change, and the
 site shows it at `/bets/`. `design/market.md` has the rules.
 
+Each league's Track record tab reads the same picks. It compares the forecast we locked about 12 hours before each
+game with the line posted at that moment. It shows how often ours was closer to the final margin, the average miss for
+each, and our side against the spread. A model update can't change a past result, because the picks are never
+edited. `bets.py` writes the summary to `track.json` on the `bets` branch, and hike2vec's tab reads the football
+leagues from the same file.
+
 Site data changes several times a day, so it lives on the `site-data` branch instead of `main`. To preview locally,
 run `scripts/site_data.sh pull`, then `python -m hoop2vec site`, then `cd docs && python -m http.server`.
 

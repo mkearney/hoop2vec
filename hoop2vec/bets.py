@@ -44,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TICKS = ROOT / "data" / "market" / "raw" / "ticks"
 OUT = ROOT / "data" / "bets"
-LEDGER, PAGE = "ledger.jsonl", "bets.json"
+LEDGER, PAGE, TRACK = "ledger.jsonl", "bets.json", "track.json"
 
 FOOTBALL = ("nfl", "cfb")
 LEAGUE_ORDER = ("mens", "womens", "nba", "wnba", "nfl", "cfb")
@@ -127,6 +127,15 @@ def _iso(t: dt.datetime) -> str:
     return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def no_vig(row: dict) -> float | None:
+    """The home team's chance from the moneyline, with the book's margin taken out."""
+    h, a = _f(row.get("home_ml_cur")), _f(row.get("away_ml_cur"))
+    if h is None or a is None or abs(h) < 100 or abs(a) < 100:
+        return None
+    imp = lambda o: -o / (-o + 100.0) if o < 0 else 100.0 / (o + 100.0)  # noqa: E731
+    return imp(h) / (imp(h) + imp(a))
+
+
 def make_pick(row: dict, market: str, prm: dict | None) -> dict | None:
     """One pick from one snapshot row, or None when the row lacks the line, our forecast, or an edge model."""
     line_k, model_k, hi_k, lo_k = MARKETS[market]
@@ -151,6 +160,11 @@ def make_pick(row: dict, market: str, prm: dict | None) -> dict | None:
            "model": round(model, 2), "gap": round(gap, 2), "side": SIDES[market][0 if hi else 1], "odds": odds,
            "p": round(p, 4), "ev": round(ev, 4), "bet": bool(trusted and ev > MIN_EV), "b": m["b"], "sd": m["sd"],
            "cap": m["cap"], "v": VERSION}
+    if market == "spread":                      # locked with the pick, for the track record's win chances and logos
+        for k, v in (("model_p", _f(row.get("model_p_home"))), ("market_p", no_vig(row)),
+                     ("home_id", row.get("home_id")), ("away_id", row.get("away_id"))):
+            if v is not None:
+                rec[k] = round(v, 4) if isinstance(v, float) else str(v)
     if assumed:
         rec["odds_assumed"] = True
     if not trusted:
@@ -196,6 +210,7 @@ def save(ledger: dict[str, dict], now: dt.datetime, out: Path | None = None):
     out.mkdir(parents=True, exist_ok=True)
     (out / LEDGER).write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in ledger.values()))
     (out / PAGE).write_text(json.dumps(page(ledger, now), separators=(",", ":")))
+    (out / TRACK).write_text(json.dumps(track(ledger, now), separators=(",", ":")))
 
 
 def newest_tick(root: Path | None = None) -> list[dict]:
@@ -308,6 +323,66 @@ def page(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
     return {"updated": _iso(now), "since": first, "picks": len(recs), "summary": rows, "curves": curves,
             "open": [_slim(r) for r in openb], "settled": [_slim(r) for r in settled[:recent]],
             "rules": {"window_h": WINDOW_H, "min_ev": MIN_EV, "stake": 1}}
+
+
+# ------------------------------------------------------------------------------------------------ the track record
+def miss(rec: dict) -> tuple[float, float] | None:
+    """How far our forecast and the line each missed the final margin, in points (spread picks with a score)."""
+    hs, as_ = _f(rec.get("home_score")), _f(rec.get("away_score"))
+    if rec["market"] != "spread" or hs is None or as_ is None:
+        return None
+    m = hs - as_
+    return abs(m - rec["model"]), abs(m + rec["line"])      # the line is the home spread: -5 means home by 5
+
+
+def _track_row(r: dict) -> dict:
+    keep = ("start", "home", "away", "home_id", "away_id", "at", "model_at", "line", "model", "close", "side",
+            "result", "home_score", "away_score", "model_p", "market_p")
+    out = {k: r[k] for k in keep if r.get(k) is not None}
+    if (mm := miss(r)) is not None:
+        out["closer"] = "model" if mm[0] < mm[1] else "line" if mm[1] < mm[0] else "tie"
+    return out
+
+
+def track(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
+    """track.json: for each league, how our locked spread forecasts did against the line they were locked next to.
+    Both sites' Track record tabs read it (hoop2vec here, hike2vec for football). It only reads the ledger, whose
+    picks never change, so a model update can't change a past result."""
+    leagues = {}
+    for lg in LEAGUE_ORDER:
+        recs = [r for r in ledger.values() if r["league"] == lg]
+        if not recs:
+            continue
+        spread = [r for r in recs if r["market"] == "spread"]
+        graded = sorted((r for r in spread if r.get("result") in ("win", "loss", "push") and miss(r)),
+                        key=lambda r: r.get("start") or "")
+        ms = [miss(r) for r in graded]
+        n = len(ms)
+        cn, ln = sum(a < b for a, b in ms), sum(b < a for a, b in ms)
+        summ = {"n": n, "closer": round(cn / n, 4) if n else None, "closer_n": cn, "line_closer_n": ln,
+                "tie_n": n - cn - ln, "miss_model": round(sum(a for a, _ in ms) / n, 2) if n else None,
+                "miss_line": round(sum(b for _, b in ms) / n, 2) if n else None}
+        for key, market in (("ats", "spread"), ("total", "total")):
+            done = [r for r in recs if r["market"] == market and r.get("result") in ("win", "loss", "push")]
+            if done or market == "spread":
+                x = _record(done)
+                summ[key] = {k: x[k] for k in ("w", "l", "push", "win")}
+                if market == "spread" and "clv" in x:
+                    summ.update(clv=x["clv"], clv_beat=x["clv_beat"], clv_n=x["clv_n"])
+        series, days, tm, tl = [], {}, 0.0, 0.0
+        for r, (a, b) in zip(graded, ms):
+            days.setdefault((r.get("start") or "")[:10], []).append((a, b))
+        k = 0
+        for day, xs in sorted(days.items()):
+            tm += sum(a for a, _ in xs)
+            tl += sum(b for _, b in xs)
+            k += len(xs)
+            series.append([day, round(tm / k, 2), round(tl / k, 2), k])
+        openr = sorted((r for r in spread if "result" not in r), key=lambda r: r.get("start") or "")
+        leagues[lg] = {"since": min((r["at"] for r in recs if r.get("at")), default=None), "summary": summ,
+                       "series": series, "open": [_track_row(r) for r in openr],
+                       "graded": [_track_row(r) for r in reversed(graded[-recent:])]}
+    return {"updated": _iso(now), "v": 1, "leagues": leagues}
 
 
 def run(now: dt.datetime | None = None, rows: list[dict] | None = None, out: Path | None = None) -> int:

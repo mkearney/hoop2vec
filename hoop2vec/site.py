@@ -138,7 +138,8 @@ LEAGUES = {
 }
 PRO_LEAGUES = ("nba", "wnba")
 NAV = [("ratings", "Ratings"), ("players", "Players"), ("prospects", "Prospects"), ("bracket", "Bracket"),
-       ("playoffs", "Playoffs"), ("matchup", "Matchup Lab"), ("games", "Games"), ("styles", "Styles"), ("method", "Method")]
+       ("playoffs", "Playoffs"), ("matchup", "Matchup Lab"), ("games", "Games"), ("record", "Track record"),
+       ("styles", "Styles"), ("method", "Method")]
 
 
 def nav(league: str) -> str:
@@ -428,11 +429,14 @@ def bets_page(d: dict | None = None) -> str:
 
 def write_bets_page():
     """docs/bets/index.html, plus the copy of bets.json that the page falls back to when it can't reach the bets
-    branch (data/bets/bets.json, there after scripts/bets_data.sh pull)."""
+    branch (data/bets/bets.json, there after scripts/bets_data.sh pull). The league pages' Track record tab falls back
+    to the copy of track.json here."""
     import shutil
     from .config import ROOT
     src, out = ROOT / "data" / "bets" / "bets.json", SITE_ROOT / "bets"
     (out / "data").mkdir(parents=True, exist_ok=True)
+    if (track := src.with_name("track.json")).exists():    # the Track record tab's fallback copy
+        shutil.copyfile(track, out / "data" / "track.json")
     d = None
     if src.exists():
         shutil.copyfile(src, out / "data" / "bets.json")

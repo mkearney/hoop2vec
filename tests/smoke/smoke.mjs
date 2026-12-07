@@ -15,7 +15,7 @@ const { chromium } = createRequire(import.meta.url)("playwright"); // require() 
 const ROOT = resolve(process.argv[2] || "docs");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".txt": "text/plain", ".xml": "application/xml" };
-const VIEWS = ["ratings", "games", "players", "matchup", "styles", "method"];
+const VIEWS = ["ratings", "games", "players", "matchup", "record", "styles", "method"];
 
 const server = createServer(async (req, res) => {
   let p = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The simulated-bet record lives on its own branch, `bets`, with its full history.
 #
-# hoop2vec/bets.py writes data/bets/ledger.jsonl (every pick) and data/bets/bets.json (the summary the site reads).
+# hoop2vec/bets.py writes data/bets/ledger.jsonl (every pick), data/bets/bets.json (the simulated-bets page), and
+# data/bets/track.json (the Track record tab on both sites).
 # This script keeps them on the `bets` branch, at the top level. Unlike site-data, every push is a normal commit on
 # top of the last one. The commit times are the public proof that a pick was made before its game started, so the
 # history is never rewritten.
@@ -16,7 +17,7 @@ set -euo pipefail
 
 BRANCH=bets
 REMOTE=${BETS_DATA_REMOTE:-origin}
-FILES="ledger.jsonl bets.json"
+FILES="ledger.jsonl bets.json track.json"
 cd "$(git rev-parse --show-toplevel)"
 
 fetch() {

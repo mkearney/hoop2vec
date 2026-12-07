@@ -153,3 +153,29 @@ def test_bets_branch_keeps_its_history(tmp_path):
     assert git(remote, "rev-list", "--count", "bets") == "2"
     sh(a, "pull")                                                   # a pull brings the newer record back
     assert '"2"' in (a / "data" / "bets" / "ledger.jsonl").read_text()
+
+
+def test_track_record_compares_the_locked_forecast_with_the_locked_line(tmp_path):
+    led = {}
+    apply(led, row(START - dt.timedelta(hours=2), home_ml_cur=-200, away_ml_cur=170, home_id="1", away_id="2",
+                   model_p_home=0.8))
+    apply(led, row(START - dt.timedelta(hours=2), event_id="8", model_margin_home=-2.0))
+    apply(led, row(START - dt.timedelta(hours=2), event_id="9", league="mens"))
+    s = led["nba:7:spread"]
+    assert s["model_p"] == 0.8 and s["market_p"] == pytest.approx(0.6429, abs=1e-3) and s["home_id"] == "1"
+    # Later forecasts and lines can't touch a locked pick, so they can't touch the record either.
+    apply(led, row(START - dt.timedelta(hours=1), model_margin_home=-20.0, home_spread_cur=-12.0))
+    apply(led, final(START + dt.timedelta(hours=3), 110, 104))                    # home by 6: we said 9.5, line 4.5
+    B.save(led, START + dt.timedelta(hours=4), tmp_path)
+    t = json.loads((tmp_path / B.TRACK).read_text())
+    nba = t["leagues"]["nba"]
+    sm = nba["summary"]
+    assert sm["n"] == 1 and sm["closer_n"] == 0 and sm["line_closer_n"] == 1 and sm["closer"] == 0.0
+    assert sm["miss_model"] == 3.5 and sm["miss_line"] == 1.5
+    assert sm["ats"] == {"w": 1, "l": 0, "push": 0, "win": 1.0} and sm["total"]["w"] == 1
+    assert nba["series"] == [["2026-12-06", 3.5, 1.5, 1]]
+    g = nba["graded"][0]
+    assert g["closer"] == "line" and g["model"] == 9.5 and g["line"] == -4.5 and g["result"] == "win"
+    assert [r["away"] for r in nba["open"]] == ["PHX"] and "closer" not in nba["open"][0]
+    assert t["leagues"]["mens"]["summary"]["n"] == 0 and "total" not in t["leagues"]["mens"]["summary"]
+    assert "wnba" not in t["leagues"]
