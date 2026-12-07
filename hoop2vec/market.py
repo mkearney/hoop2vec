@@ -1,4 +1,4 @@
-"""Betting-market tracker: timed snapshots of the lines and of our own published forecasts, all five leagues.
+"""Betting-market tracker: timed snapshots of the lines and of our own published forecasts, all six leagues.
 
 ESPN keeps a game's opening and closing line, but not the path between them, and the site keeps no history of what it
 forecast before a game (the "recent" forecasts on the games page are recomputed after the fact). Both can only be

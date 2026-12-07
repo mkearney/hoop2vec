@@ -1,0 +1,37 @@
+{
+ "league": "nba",
+ "fit": "2026-12-07",
+ "price": -110.0,
+ "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
+ "spread": {
+  "b": 0.0874,
+  "b_se": 0.035,
+  "sd": 12.7,
+  "cap": 9.0,
+  "n": 13817,
+  "seasons": [
+   2013,
+   2026
+  ],
+  "replay": {
+   "seasons": [
+    2016,
+    2026
+   ],
+   "bets": {
+    "n": 961,
+    "w": 483,
+    "l": 478,
+    "win": 0.5026,
+    "roi": -0.0405
+   },
+   "picks": {
+    "n": 11082,
+    "w": 5552,
+    "l": 5530,
+    "win": 0.501,
+    "roi": -0.0436
+   }
+  }
+ }
+}

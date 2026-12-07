@@ -186,6 +186,10 @@ def stage_backtest(feat, seasons=None, n_models=3):
     BT.save(res, P, "backtest")
     publish_backtest(res, P, names)
     MC.stamp("game_backtest")
+    from . import edge              # what our forecasts say beyond the betting line (edge.py); never a model input
+    e = edge.run()
+    if "spread" in e:
+        log(f"  edge model: spread b {e['spread']['b']:.2f}" + (f" (from {e['spread']['borrowed']})" if e["spread"].get("borrowed") else ""))
     from .config import PRO_LEAGUE
     if PRO_LEAGUE:  # every past playoff series, predicted before game 1 by the season-ahead models
         from . import playoffs as PO

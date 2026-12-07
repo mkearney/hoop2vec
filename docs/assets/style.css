@@ -843,3 +843,24 @@ table.lg-num, table.lg-pl { font-size: 13.5px; }
   .live-pill i, .nav a.has-live::after, .now-ring, .lg-score.bump { animation: none; }
   .prob i { transition: none; }
 }
+
+/* ------------------------------------------------------------------ simulated bets (docs/bets/, bets.js) */
+.bets-page main { padding-top: 24px; padding-bottom: 32px; }
+.bets-page .seg { margin-bottom: 14px; }
+.bet-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.bet-tile { padding: 14px 16px; }
+.bet-tile .k { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+.bet-tile .v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0; }
+.bet-tile .s { font-size: 12.5px; color: var(--text-2); }
+.bet-head { padding: 16px 20px 10px; }
+.bet-head h2 { margin: 0; }
+.bet-head .note { margin-top: 2px; }
+.bet-empty { padding: 0 20px 18px; margin: 0; color: var(--text-3); font-size: 13.5px; }
+.bet-more { margin: 0; padding: 10px 20px 14px; border-top: 1px solid var(--border); }
+.bet-more button { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-ink); background: none; border: 0; padding: 0; cursor: pointer; }
+.bets-page .chart { margin-top: 8px; }
+.chart .zero-line { stroke: var(--text-3); stroke-width: 1; }
+.chart text.end { fill: var(--text); font-weight: 600; font-size: 12px; }
+.bets-page .prose { max-width: none; }
+.bets-page .prose p { max-width: 80ch; }
+@media (max-width: 860px) { .bet-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bet-tile .v { font-size: 22px; } }

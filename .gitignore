@@ -15,6 +15,7 @@ research/results/
 # share images, team pages and crawl files are rebuilt from it at every Pages deploy (python -m hoop2vec site).
 /docs/*/data/
 /docs/*/team/
+/docs/bets/
 /docs/index.html
 /docs/*/index.html
 /docs/share.png
