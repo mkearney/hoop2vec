@@ -153,3 +153,20 @@ def test_win_probability_rises_with_the_lead_and_the_ball(model):
     p = wp.predict_proba(F[W.FEATURES].to_numpy())[:, 1]
     assert p[0] < p[1] < p[2]
     assert p[3] <= p[1] <= p[4]
+
+
+def test_pregame_margins_match_games_by_season_and_id(tmp_path, monkeypatch):
+    """Men's game ids are the two teams and the date without the year, so the same id comes back in other seasons.
+    Each game must get its own season's forecast."""
+    from hoop2vec import config
+    art, proc = tmp_path / "art", tmp_path / "proc"
+    art.mkdir()
+    proc.mkdir()
+    pd.DataFrame({"season": [2019, 2023], "gid": ["DukeUNC3-9", "DukeUNC3-9"], "mu_blend": [4.0, -2.0]}).to_parquet(
+        art / "backtest_games.parquet")
+    pd.DataFrame({"season": [2019, 2023], "gid": ["DukeUNC3-9", "DukeUNC3-9"], "event_id": ["401", "402"],
+                  "a_id": ["150", "150"]}).to_parquet(proc / "games.parquet")
+    monkeypatch.setattr(W, "ARTIFACTS", art)
+    monkeypatch.setattr(config, "PROC", proc)
+    pre = W.pregame_margins()
+    assert pre.loc["401", "mu_blend"] == 4.0 and pre.loc["402", "mu_blend"] == -2.0

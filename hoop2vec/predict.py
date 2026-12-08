@@ -83,8 +83,9 @@ def pair_frame(state: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     return p
 
 
-def blend_predict(bundle: dict, df: pd.DataFrame):
+def blend_predict(bundle: dict, df: pd.DataFrame, row_means: pd.DataFrame | None = None):
     """Final game model: margin blend of the matchup network and the linear game model (weight from backtest).
+    ``row_means``: league means to centre each row with (train.season_means_asof for past games; None = the season's).
 
     Returns (mu, sigma, p, parts) where parts holds the network and linear margins separately."""
     parts = {}
@@ -92,7 +93,7 @@ def blend_predict(bundle: dict, df: pd.DataFrame):
     mus, sgs = [], []
     if bundle.get("nets") is not None and w > 0:
         models, norm, smeans = bundle["nets"]
-        mu, sg, _ = TR.predict_df(models, norm, smeans, df)
+        mu, sg, _ = TR.predict_df(models, norm, smeans, df, row_means=row_means)
         parts["net"] = mu
         mus.append((w, mu)); sgs.append((w, sg))
     if bundle.get("linear") is not None and w < 1:
@@ -204,7 +205,11 @@ def upcoming(bundle, state, games: pd.DataFrame, days: int = 7) -> pd.DataFrame:
         return pd.DataFrame()
     pairs = g[["team_a", "team_b", "loc", "v_lat", "v_lon", "date", "type", "gid", "city", "state", "rest_a", "rest_b"]].copy()
     pairs["is_conftourney"] = (pairs["type"] == "conftourney").astype(float)
-    pairs["is_post"] = (pairs["type"] == "post").astype(float)
+    # the same game-type flags features.build gives the training games: is_ncaa marks NCAA tournament games in college
+    # and playoff games (round 1 on) in the pros, and is_post covers them too
+    ncaa = (g["is_ncaa"].fillna(False).astype(bool).to_numpy() if "is_ncaa" in g else np.zeros(len(g), bool))
+    pairs["is_ncaa"] = ncaa
+    pairs["is_post"] = ((pairs["type"] == "post").to_numpy() | ncaa).astype(float)
     pairs["day"] = (pairs["date"] - pd.Timestamp(season_start(int(state['season'].iloc[0])))).dt.days
     df = predict_pairs(bundle, state, pairs)
     df["date"] = pairs["date"].to_numpy()

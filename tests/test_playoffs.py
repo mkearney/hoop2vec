@@ -51,3 +51,19 @@ def test_live_series_is_respected():
     w_fresh = (sim.series(A, B, 7, {}) == 0).mean()
     w_up3 = (sim.series(A, B, 7, {(0, 1): (3, 0)}) == 0).mean()
     assert w_fresh < 0.5 < w_up3 and w_up3 > 0.85
+
+
+def test_simulated_playoff_games_carry_the_training_flags(monkeypatch):
+    """Playoff games are is_ncaa (round 1 on) and is_post in the pros' training data; the simulation must match."""
+    from hoop2vec import playoffs as PO
+    from hoop2vec import predict as PR
+    seen = {}
+
+    def fake(bundle, state, pairs):
+        seen["pairs"] = pairs.copy()
+        return pd.DataFrame({"margin": np.zeros(len(pairs)), "sigma": np.ones(len(pairs))})
+    monkeypatch.setattr(PR, "predict_pairs", fake)
+    state = pd.DataFrame({"lat": [40.0, 34.0], "lon": [-74.0, -118.0]}, index=["NY", "LA"])
+    PO.home_matrix(None, state, ["NY", "LA"], day=180)
+    p = seen["pairs"]
+    assert p["is_ncaa"].all() and (p["is_post"] == 1.0).all()

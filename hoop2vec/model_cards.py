@@ -600,7 +600,14 @@ CARDS = [
      "inputs": ["network", "linear"],
      "trained": ("run", "game_backtest", "weight re-picked at each monthly backtest"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
-                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("patch", "2026-12-08", COLLEGE, "Upcoming NCAA tournament games are marked as tournament games, as "
+                  "they are in training. They had looked like other postseason games, which moved some forecasts by "
+                  "a point or more. The bracket already marked them."),
+                 ("patch", "2026-12-08", PRO, "Upcoming playoff games are marked as playoff games, as they are in "
+                  "training. They had been given a mix of flags the model never saw."),
+                 ("patch", "2026-12-08", ALL, "This season's graded forecasts use the league averages known on each "
+                  "game's date, as training does, instead of the season's averages so far.")]},
 
     {"id": "network", "group": "game", "leagues": ALL, "name": "Matchup network",
      "purpose": "Predicts a game's margin and its uncertainty from both teams' full profiles.",
@@ -666,7 +673,10 @@ CARDS = [
      "changes": [("new", "2026-12-04", ("nba",), "First release."),
                  ("minor", "2026-12-04", ("nba",), "Forecasts pulled toward 50-50 by a factor fitted on the "
                   "season-ahead backtest. Before, a team given 85 percent won about 83 percent of the time."),
-                 ("new", "2026-12-05", ("mens", "womens"), "First release, with its own model for the college game.")]},
+                 ("new", "2026-12-05", ("mens", "womens"), "First release, with its own model for the college game."),
+                 ("patch", "2026-12-08", ("mens",), "Each game gets its own season's pregame forecast. About 1,900 games "
+                  "since 2014–15 had been given the forecast from another season's game between the same two teams on "
+                  "the same date.")]},
 
     {"id": "total", "group": "game", "leagues": ALL, "name": "Projected score",
      "purpose": "Each game's predicted final score, and the total that the Track record grades against the betting total.",
@@ -873,7 +883,9 @@ CARDS = [
      "limits": "Simplified tiebreakers (head-to-head, then conference record, then a coin flip).",
      "inputs": ["blend"],
      "trained": ("data", "recomputed with every update"),
-     "changes": [("new", "2026-11-25", PRO, "First release.")]},
+     "changes": [("new", "2026-11-25", PRO, "First release."),
+                 ("patch", "2026-12-08", PRO, "Simulated playoff games are marked as playoff games, as they are in "
+                  "the game forecast's training.")]},
 
     # ------------------------------------------------------------- prospects
     {"id": "draft", "group": "prospects", "leagues": COLLEGE, "name": "Draft model",
@@ -911,7 +923,11 @@ CARDS = [
      "trained": ("run", "prospects", "refit each morning"),
      "changes": [("new", "2026-11-25", COLLEGE, "First release."),
                  ("patch", "2026-12-01", COLLEGE, "Seasons with no shot locations now count as missing. They had read as "
-                  "zero rim, mid-range, and dunk rates.")]},
+                  "zero rim, mid-range, and dunk rates."),
+                 ("patch", "2026-12-08", COLLEGE, "The test trains only on classes whose pro results were in by the "
+                  "draft it scores. It had also trained on the two or three classes just before, whose results came "
+                  "after that draft. On the men's side, log loss went from 0.0300 to 0.0315 and the lead over the "
+                  "baseline about halved.")]},
 
     {"id": "comps", "group": "prospects", "leagues": COLLEGE, "name": {"mens": "NBA comps", "womens": "WNBA comps"},
      "purpose": "Past college players and current pros most like each prospect.",

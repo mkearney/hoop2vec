@@ -110,11 +110,13 @@ def pregame_margins() -> pd.DataFrame:
     each game can be turned to the home team's view. The backtest's games carry their ESPN event id in the league's
     games table (in the ESPN-built leagues gid is "E" plus the event id)."""
     from .config import PROC
-    bt = pd.read_parquet(ARTIFACTS / "backtest_games.parquet", columns=["gid", "mu_blend"]).drop_duplicates("gid")
-    g = pd.read_parquet(PROC / "games.parquet", columns=["gid", "event_id", "a_id"]).dropna(subset=["event_id", "a_id"])
+    # keyed by season and gid: men's gids (from the teams and the date, without the year) repeat across seasons
+    key = ["season", "gid"]
+    bt = pd.read_parquet(ARTIFACTS / "backtest_games.parquet", columns=key + ["mu_blend"]).drop_duplicates(key)
+    g = pd.read_parquet(PROC / "games.parquet", columns=key + ["event_id", "a_id"]).dropna(subset=["event_id", "a_id"])
     g = g.assign(event_id=g["event_id"].astype(str).str.replace(r"\.0$", "", regex=True),
                  a_id=g["a_id"].astype(str).str.replace(r"\.0$", "", regex=True))
-    m = bt.merge(g.drop_duplicates("gid"), on="gid").drop_duplicates("event_id")
+    m = bt.merge(g.drop_duplicates(key), on=key).drop_duplicates("event_id")
     return m.set_index("event_id")[["mu_blend", "a_id"]]
 
 
