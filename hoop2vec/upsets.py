@@ -83,17 +83,22 @@ def fit(g: pd.DataFrame) -> dict:
     m = m[m["lo"] > m["hi"]]
     m["up"] = (m["w_seed"] > m["l_seed"]).astype(float)
     hi, lo, up, season = m["hi"].to_numpy(), m["lo"].to_numpy(), m["up"].to_numpy(), m["season"].to_numpy()
-    cv = {}
+    cv, oos = {}, {}
     for lam in LAMBDAS:
-        ll = 0.0
+        p = np.zeros(len(up))
         for s in np.unique(season):
             tr = season != s
-            v = _strength(hi[tr], lo[tr], up[tr], lam)
-            p = np.clip(p_upset(v, hi[~tr], lo[~tr]), 1e-6, 1 - 1e-6)
-            ll -= (up[~tr] * np.log(p) + (1 - up[~tr]) * np.log(1 - p)).sum()
-        cv[lam] = ll
+            p[~tr] = p_upset(_strength(hi[tr], lo[tr], up[tr], lam), hi[~tr], lo[~tr])
+        p = np.clip(p, 1e-6, 1 - 1e-6)
+        cv[lam] = float(-(up * np.log(p) + (1 - up) * np.log(1 - p)).mean())
+        oos[lam] = p
     lam = min(cv, key=cv.get)
     v = _strength(hi, lo, up, lam)
+    # leave-one-season-out test at the chosen penalty, scored as P(better seed wins) like the game backtests
+    p_fav = 1 - oos[lam]
+    test = {"n": int(len(up)), "log_loss": round(cv[lam], 4), "brier": round(float(((p_fav - (1 - up)) ** 2).mean()), 4),
+            "accuracy": round(float(((p_fav >= 0.5) == (up == 0)).mean()), 4),
+            "upsets": int(up.sum()), "predicted": round(float(oos[lam].sum()), 1)}
 
     seasons = sorted(m["season"].unique())
     n = len(seasons)
@@ -111,14 +116,16 @@ def fit(g: pd.DataFrame) -> dict:
     # Opening Round winners in their next game: actual wins against what their seed line's curve expects
     ow = r1[r1["from_opening"] & (r1["lo"] - r1["hi"] >= UPSET_GAP)]
     return {"seasons": [int(s) for s in seasons], "tournaments": n, "games": int(len(m)), "upset_gap": UPSET_GAP,
-            "lambda": lam, "strength": [round(float(x), 4) for x in v], "rounds": rounds, "first_round": first,
+            "lambda": lam, "test": test, "strength": [round(float(x), 4) for x in v], "rounds": rounds, "first_round": first,
             "opening_winners": {"won": int(ow["up"].sum()), "games": int(len(ow)),
                                 "expected": round(float(p_upset(v, ow["hi"].to_numpy(), ow["lo"].to_numpy()).sum()), 1)}}
 
 
 def build() -> dict:
+    from .model_cards import stamp
     out = fit(tournament_games())
     PATH.write_text(json.dumps(out, indent=1) + "\n")
+    stamp("upsets")
     return out
 
 

@@ -23,6 +23,14 @@
  "games": 1116,
  "upset_gap": 2,
  "lambda": 3.0,
+ "test": {
+  "n": 1116,
+  "log_loss": 0.5499,
+  "brier": 0.1862,
+  "accuracy": 0.7142,
+  "upsets": 319,
+  "predicted": 320.7
+ },
  "strength": [
   0.0,
   0.6511,

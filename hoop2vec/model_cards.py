@@ -289,6 +289,36 @@ def eval_bracket(c: Ctx):
             "n": f"{num(m['n'])} games", "run": c.run("game_backtest")}
 
 
+def perf_upsets(c: Ctx):
+    t = (c.A("upset_rates.json") or {}).get("test")
+    if not t:
+        return {"kind": "none", "text": "Not tested."}
+    return {"kind": "oos", "tiles": tiles(t, rmse=False),
+            "text": (f"Each tournament priced by a curve fit without it. The better seed is the favorite. Worse seeds "
+                     f"won {num(t['upsets'])} of these games, and the curve predicted {t['predicted']:.0f}. The upset "
+                     "picks themselves (which games, and how many) have not been backtested.")}
+
+
+def eval_upsets(c: Ctx):
+    r = c.A("upset_rates.json") or {}
+    t = r.get("test")
+    if not t:
+        return None
+    s = r.get("seasons") or []
+    return {"method": "Leave one tournament out, games between different seed lines",
+            "period": f"tournaments {span(s[0], s[-1])}" if s else None,
+            "n": f"{num(t['n'])} games", "run": c.run("upsets")}
+
+
+def upsets_data(c: Ctx):
+    r = c.A("upset_rates.json") or {}
+    s = r.get("seasons") or []
+    if not s:
+        return "Past NCAA tournament games."
+    return (f"Every NCAA tournament game from {s[0]} to {s[-1]} after the Opening Round: round, seeds, and winner. "
+            "There was no 2020 tournament.")
+
+
 def perf_playoffs(c: Ctx):
     b = c.A("playoffs_backtest.json")
     if not b or "blend" not in b.get("models", {}):
@@ -691,7 +721,7 @@ CARDS = [
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",
      "purpose": lambda c: (f"Each team's chance to reach every round of the {(c.D('meta.json') or {}).get('season') or 'next'} "
-                           "tournament, plus pool picks."),
+                           "tournament, plus three sets of picks: pool-optimal, most likely, and upsets."),
      "approach": ("Projects the field (conference champions, best at-larges, S-curve seeds) until Selection Sunday. "
                   "Then exact round-by-round odds, from each game's win probability at its venue."),
      "data": "The game forecast, current ratings, conference standings, and the bracket (from a feed or entered by hand).",
@@ -703,6 +733,25 @@ CARDS = [
      "trained": ("data", "recomputed with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens",), "First release.")]},
+
+    {"id": "upsets", "group": "post", "leagues": COLLEGE, "name": "Upset rates",
+     "purpose": ("How often a worse seed wins each seed matchup. The bracket's Upsets mode uses it to decide how many "
+                 "upsets to pick in each round."),
+     "approach": ("One strength value per seed line, fit by logistic regression on past tournament games. The curve "
+                  "can't go up from one line to the next, and a penalty on its bends keeps rare matchups sensible. "
+                  "Leaving out one tournament at a time chose that penalty. In Upsets mode, an upset is a win by a team "
+                  "seeded 2 or more lines worse. The curve sets how many upsets a round gets at the chosen level, and "
+                  "the game forecast picks which games."),
+     "data": upsets_data,
+     "features": "The two seeds. Round doesn't enter: a round term didn't help on held-out tournaments.",
+     "perf": perf_upsets,
+     "eval": eval_upsets,
+     "limits": ("About 18 tournaments, so matchups that rarely happen, like a 1 seed against a 3, rest on the curve's "
+                "shape more than on their own games. Opening Round games pair teams on the same line, so they never "
+                "count. Past Opening Round winners did as well as their seed line predicts, so the 76-team field "
+                "uses the same curve."),
+     "trained": ("run", "upsets", "refit by hand after each tournament"),
+     "changes": [("new", "2026-12-08", COLLEGE, "First release.")]},
 
     {"id": "playoffs", "group": "post", "leagues": PRO, "name": "Playoff odds",
      "purpose": {"nba": "Seeds, play-in, and series odds from 10,000 simulated seasons.",
