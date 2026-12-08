@@ -222,7 +222,7 @@ def track_note(c: Ctx, hours=12):
         return None
     y, mo, d = (t.get("since") or "")[:10].split("-") if t.get("since") else (None, None, None)
     since = f" since {MONTHS[int(mo) - 1]} {int(d)}" if d else ""
-    out = (f"Track record{since}: {num(s['n'])} forecasts locked {hours} hours before the game, next to the line "
+    out = (f"Track record{since}: {num(s['n'])} forecast{'' if s['n'] == 1 else 's'} locked {hours} hours before the game, next to the line "
            f"posted then. Ours was closer to the final margin {pct(s['closer'], 0)} of the time. Its average miss "
            f"was {s['miss_model']:.1f} points; the line's was {s['miss_line']:.1f}.")
     return out + (" That's too few games to say much yet." if s["n"] < 500 else "")
@@ -403,8 +403,8 @@ def limits_edge(c: Ctx):
     out = ("It's fit on closing lines, but picks lock 12 hours before the game at the line posted then. Spreads only: "
            "there's no edge model for totals yet. The bets are simulated; no money is involved.")
     if e.get("b_se") and e["b"] - 1.96 * e["b_se"] <= 0:
-        out = (f"b isn't clearly above zero (95 percent interval {e['b'] - 1.96 * e['b_se']:.2f} to "
-               f"{e['b'] + 1.96 * e['b_se']:.2f}). " + out)
+        lo, hi = (f"{x:.2f}".replace("-", "−") for x in (e["b"] - 1.96 * e["b_se"], e["b"] + 1.96 * e["b_se"]))
+        out = f"b isn't clearly above zero (95 percent interval {lo} to {hi}). " + out
     return out
 
 
