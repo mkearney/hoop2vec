@@ -108,6 +108,15 @@ def blend_predict(bundle: dict, df: pd.DataFrame):
     return mu, sg, N.cdf(mu / sg), parts
 
 
+def projected_total(df: pd.DataFrame, lg: float) -> pd.Series:
+    """Combined score: each side's points per 100 possessions is its adjusted offense plus the other's adjusted defense
+    minus the league average ``lg``, times the two teams' average tempo (the Matchup Lab's formula in app.js). It used
+    to be one side's offense and the other's defense, doubled, which ignored the other half of the matchup."""
+    tempo = ((df["a_adjt"] + df["b_adjt"]) / 2).fillna(68)
+    per100 = (df["a_eff_o"] + df["b_eff_d"] - lg).fillna(lg) + (df["b_eff_o"] + df["a_eff_d"] - lg).fillna(lg)
+    return per100 * tempo / 100
+
+
 def predict_pairs(bundle, state, pairs):
     df = pair_frame(state, pairs).copy()
     mu, sg, pr, parts = blend_predict(bundle, df)
@@ -116,9 +125,7 @@ def predict_pairs(bundle, state, pairs):
     df["p_a"] = pr
     for k, v in parts.items():
         df[f"margin_{k}"] = v
-    tempo = (df["a_adjt"] + df["b_adjt"]) / 2
-    mu_eff = (df["a_eff_o"] + df["b_eff_d"]) / 2
-    total = 2 * mu_eff.fillna(105) * tempo.fillna(68) / 100
+    total = projected_total(df, float(state["mu"].mean()) if "mu" in state else 105.0)
     df["pts_a"] = total / 2 + mu / 2
     df["pts_b"] = total / 2 - mu / 2
     return df
