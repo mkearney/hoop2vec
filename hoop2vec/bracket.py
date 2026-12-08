@@ -405,6 +405,37 @@ def advancement(tree: Node) -> pd.DataFrame:
     return df.sort_values("champ", ascending=False)
 
 
+def leaf_teams(n: Node) -> list:
+    """Teams under a node, left to right (the order the site reads them in)."""
+    if n.left is None:
+        return [n.team] if n.team else []
+    return leaf_teams(n.left) + leaf_teams(n.right)
+
+
+def pair_probs(tree: Node) -> dict:
+    """Every matchup the model priced, for the site's upset mode: {slot: [p, ...]} with one entry per pair (a, b),
+    a from the left branch and b from the right, both in leaf order, a's loop outside. p = P(a wins) in
+    ten-thousandths, kept within 1..9999."""
+    out = {}
+
+    def rec(n: Node):
+        if n.left is None:
+            return
+        rec(n.left)
+        rec(n.right)
+        flat = []
+        for a in leaf_teams(n.left):
+            for b in leaf_teams(n.right):
+                p = n.game_probs.get((a, b))
+                if p is None:
+                    p = 1 - n.game_probs.get((b, a), 0.5)
+                flat.append(int(min(9999, max(1, round(p * 10000)))))
+        if flat:
+            out[n.slot] = flat
+    rec(tree)
+    return out
+
+
 def tree_json(tree: Node) -> dict:
     def rec(n: Node):
         d = {"round": n.round, "slot": n.slot, "pick": n.pick,

@@ -18,6 +18,11 @@ A linear model and a matchup neural network turn all of that into a predicted ma
 a team's average predicted margin against strong opposition on a neutral floor. Bracket odds are exact, round by
 round. Pro playoff odds come from playing out the season 10,000 times.
 
+The bracket's Upsets mode picks a bracket in two steps per round. First, past tournaments set how many upsets to pick
+(a win by a team seeded two or more lines worse). `hoop2vec/upsets.py` fits a strength value for each seed line from
+every tournament since 2008 in ESPN's game data, and `python -m hoop2vec upsets` rebuilds them. Then the game model picks
+which games. A level slider sets how unusual a year to plan for, and five versions show different draws.
+
 The site's Method page has a card for every model, with its version, how it was tested, and how it did. The text and
 change logs live in `hoop2vec/model_cards.py`, and the numbers come from the stored backtests. To change a model, add
 a line to its change log. `tests/test_model_cards.py` checks the cards against the backtests. `research/` has the

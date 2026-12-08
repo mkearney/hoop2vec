@@ -90,6 +90,25 @@ for (const lg of leagues) {
       }
     });
   }
+  // bracket (college only): each mode renders, and the upset mode answers its level slider and version buttons
+  let bracket = null;
+  try { bracket = JSON.parse(await readFile(join(ROOT, lg, "data", "bracket.json"), "utf8")); } catch { /* pro league */ }
+  if (bracket) {
+    await visit(`${lg} #/bracket`, `${base}/${lg}/#/bracket`, async (page) => {
+      await appRendered(page);
+      if (!bracket.pairs || !bracket.upsets) return;   // data published before the upset mode
+      await page.click('#mode button[data-v="upset"]');
+      await page.waitForSelector("#upsum .card", { timeout: 10000 });
+      const picked = async () => (await page.locator("#upsum table tbody td:last-child").allInnerTexts()).reduce((a, x) => a + +x, 0);
+      await page.$eval("#uplevel", (el) => { el.value = 0; el.dispatchEvent(new Event("input")); });
+      const calm = await picked();
+      await page.$eval("#uplevel", (el) => { el.value = el.max; el.dispatchEvent(new Event("input")); });
+      const wild = await picked();
+      if (!(wild > calm)) throw new Error(`upset level doesn't change the picks (${calm} vs ${wild} upsets)`);
+      await page.click('#upver button[data-v="2"]');
+      if (!(await page.locator("#bk .mu").count())) throw new Error("upset bracket has no games");
+    });
+  }
   if (team) {
     await visit(`${lg} #/team/${team}`, `${base}/${lg}/#/team/${team}`, appRendered);
     try {
