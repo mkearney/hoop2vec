@@ -205,6 +205,14 @@ td.wrap .pill { white-space: normal; border-radius: 8px; }
 .logo.md { width: 32px; height: 32px; }
 .logo.lg { width: 66px; height: 66px; }
 .rankcol { width: 44px; color: var(--text-2); font-weight: 600; }
+.rownum { width: 28px; color: var(--text-3); font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+th.rownum { text-decoration: none !important; }
+td.rownum { opacity: .8; }
+/* player filters: a menu moved off its default is tinted, so a filter that hides players is easy to spot */
+.filters select.set { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); color: var(--accent-ink); }
+.filters input[type=search] { width: 220px; }
+.fsum { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.fsum .chip[hidden] { display: none; }
 .ratings-table .teamcell { min-width: 150px; }
 
 /* bars */
@@ -447,6 +455,12 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .games { grid-template-columns: minmax(0, 1fr); }
   .lb-row { grid-template-columns: 22px minmax(0, 1fr) 48px !important; }
+  /* filters: two menus a row, under a full-width search box */
+  .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .filters input[type=search] { grid-column: 1 / -1; width: 100%; }
+  .filters select { width: 100%; }
+  .fsum { width: 100%; justify-content: flex-end; }
+  .rownum { width: 20px; font-size: 11px; }
   .lb-bar { display: none; }
 }
 
