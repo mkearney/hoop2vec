@@ -372,12 +372,16 @@ def edge_data(c: Ctx):
     if not e or e.get("borrowed"):
         return f"None of its own yet: it borrows {SIB_NAME.get(e.get('borrowed'), 'a sibling league')}'s fit."
     return (f"The season-ahead backtest's forecasts for {num(e['n'])} games with a sportsbook's closing spread, "
-            f"seasons {span(*e['seasons'])}: the books' median close through 2023, one book's close from 2026.")
+            f"seasons {span(*e['seasons'])}.")
 
 
 def perf_edge(c: Ctx):
-    r = _edge(c).get("replay")
+    e = _edge(c)
+    r = e.get("replay")
     if not r:
+        if e and not e.get("borrowed"):
+            return {"kind": "none", "text": ("Not tested yet. The replay fits b on three earlier seasons, and only "
+                                             f"{span(*e['seasons'])} has a sportsbook's closing line.")}
         return {"kind": "none", "text": "Not tested on this league: it has too few games with a sportsbook line."}
     b, p = r["bets"], r["picks"]
     return {"kind": "oos", "tiles": [
@@ -977,7 +981,10 @@ CARDS = [
      "limits": limits_edge,
      "inputs": ["blend"],
      "trained": ("run", "edge", "refit by hand after a backtest"),
-     "changes": [("new", "2026-12-07", ALL, "First release.")]},
+     "changes": [("new", "2026-12-07", ALL, "First release."),
+                 ("patch", "2026-12-08", ALL, "Fit on a single sportsbook's own closing lines only, from 2026 on. "
+                  "It had also used the books' median close for 2014 to 2023. On those seasons the men's forecasts "
+                  "beat the close, which they don't do against the 2026 closes, so b came out too big.")]},
 ]
 
 
