@@ -1661,8 +1661,9 @@
         <span class="r pre small ${ok ? "pos" : "neg"}">${ok ? "✓" : "✗"} pre ${pct(Math.max(x.p_a, 1 - x.p_a))}</span></div>`;
     };
     const tzName = (inTZ(new Date(), { timeZoneName: "short" }).split(" ").pop() || "").replace(/[^A-Za-z0-9+\-:]/g, "");
-    // College has a few hundred games a week, so its schedule shows one day at a time, narrowed to games with a top-25
-    // team (and tournament games, which have their own pages) or to a conference. A team search looks at every day.
+    // The schedule shows one day at a time, picked from a strip. College has a few hundred games a week, so it also
+    // narrows to games with a top-25 team (and tournament games, which have their own pages) or to a conference.
+    // A team search looks at every day.
     const PICK = !IS_PRO;
     const confs = [...new Set(Object.values(T).map((t) => t.conf).filter(Boolean))].sort();
     if (GV.conf && !confs.includes(GV.conf)) GV.conf = "";
@@ -1692,27 +1693,25 @@
         <div class="tile"><span class="k">Log loss</span><span class="v num">${fmt(acc.log_loss, 3)}</span>${isNum(acc.market_log_loss) ? `<span class="r">betting line ${fmt(acc.market_log_loss, 3)} on ${acc.market_n} games (model ${fmt(acc.model_log_loss_on_market_games, 3)})</span>` : ""}</div></div>` : ""}
       <div class="section-head" style="margin-top:20px"><h2 style="margin:0">Schedule</h2><input type="search" id="gq" placeholder="Find a team…" aria-label="Find a team" value="${esc(GV.q)}"></div>
       ${PICK ? `<div class="controls">${seg("gtop", [["1", `Top ${topN}`], ["0", "All games"]], GV.top ? "1" : "0")}
-        <select id="gconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === GV.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
-        <div id="gdays" class="days" role="group" aria-label="Day"></div>` : ""}
-      <p class="note"${PICK ? "" : ` style="margin-top:-4px"`}>${PICK ? `Top ${topN} shows games with a team in the top ${topN} by Power, plus tournament games. A conference shows every game its teams play. ` : ""}Tip-off times are in your time zone${tzName ? ` (${esc(tzName)})` : ""}. Today's finals stay here with the score until the day is over.</p>
+        <select id="gconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === GV.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>` : ""}
+      <div id="gdays" class="days" role="group" aria-label="Day"></div>
+      <p class="note">${PICK ? `Top ${topN} shows games with a team in the top ${topN} by Power, plus tournament games. A conference shows every game its teams play. ` : ""}Tip-off times are in your time zone${tzName ? ` (${esc(tzName)})` : ""}. Today's finals stay here with the score until the day is over.</p>
       <div id="up"></div>
       <h2 class="day" style="margin-top:28px">Recent results</h2>
       <div id="res"></div>`;
     const draw = () => {
       const q = query();
-      if (PICK) {
-        $("#gdays").innerHTML = q ? "" : days.map((d) => {
-          const n = byDate[d].filter(keep).length;
-          return `<button data-v="${d}" class="${d === GV.day ? "on" : ""}${n ? "" : " none"}" aria-pressed="${d === GV.day}">${esc(dayShort(d))}<span class="n num">${n}</span></button>`;
-        }).join("");
-      }
+      $("#gdays").innerHTML = q ? "" : days.map((d) => {
+        const n = byDate[d].filter(keep).length;
+        return `<button data-v="${d}" class="${d === GV.day ? "on" : ""}${n ? "" : " none"}" aria-pressed="${d === GV.day}">${esc(dayShort(d))}<span class="n num">${n}</span></button>`;
+      }).join("");
       let html;
       if (q) html = days.map((d) => { const ys = byDate[d].filter((x) => hit(x, q)); return ys.length ? dayBlock(d, ys) : ""; }).join("");
-      else if (PICK) {
+      else {
         const all = byDate[GV.day] || [], ys = all.filter(keep);
         html = ys.length ? dayBlock(GV.day, ys)
           : all.length ? `<p class="faint" style="margin-top:16px">No games for these filters on ${dayLong(GV.day)}. There are ${all.length} in all.</p>` : "";
-      } else html = days.map((d) => dayBlock(d, byDate[d])).join("");
+      }
       $("#up").innerHTML = html || `<p class="faint">No ${LG} games scheduled in the next week${q ? " for that team" : ""}.</p>`;
     };
     const drawRes = () => {
@@ -1732,8 +1731,8 @@
         if (GV.conf && GV.top) { GV.top = false; $$("#gtop button").forEach((b) => b.classList.toggle("on", b.dataset.v === "0")); }   // a conference means all its games
         saveGV(); both();
       });
-      $("#gdays").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b) { GV.day = b.dataset.v; draw(); } });
     }
+    $("#gdays").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b) { GV.day = b.dataset.v; draw(); } });
     draw(); drawRes();
     if (LIVE_ON) {   // live scores: redraw the schedule when the scoreboard has news
       SB.subs.add(draw);
