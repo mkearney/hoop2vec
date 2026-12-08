@@ -358,6 +358,14 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .mu .row { display: grid; grid-template-columns: 20px 18px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 5px 8px; font-size: 12px; }
 .mu .row + .row { border-top: 1px solid var(--border); }
 .mu .row.w { font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.mu .row.w.upset { background: var(--hot-soft); }
+.upctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 12px; }
+.upctl label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.upctl input[type=range] { width: 160px; accent-color: var(--accent); }
+.upctl .seg { vertical-align: middle; margin-left: 6px; }
+.up-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; }
+.up-row + .up-row { border-top: 1px solid var(--border); }
+.up-row a { color: var(--text); font-weight: 600; }
 .mu .seed { color: var(--text-3); font-size: 11px; text-align: right; }
 .mu .p { color: var(--text-2); font-size: 11px; }
 .mu .site { font-size: 10.5px; color: var(--text-3); padding: 3px 8px; border-top: 1px solid var(--border); }

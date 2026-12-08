@@ -18,6 +18,7 @@ states    one-time backfill of game states (score, clock, possession) for in-gam
           `states 2012-2026 --nba` or `states 2015-2026` (men's). Then `train` refits the model.
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
+upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
 site      rewrite the static page shells (docs/index.html chooser + docs/<league>/index.html)
 """
 import os
@@ -42,6 +43,10 @@ if __name__ == "__main__":
     if mode == "tune":
         from .ratings.tune import tune
         print(tune())
+        raise SystemExit(0)
+    if mode == "upsets":
+        from .upsets import build
+        print(build())
         raise SystemExit(0)
     if mode == "site":
         from .site import write

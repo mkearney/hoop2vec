@@ -18,6 +18,7 @@ from . import games as D
 from . import model_cards as MC
 from . import players as PL
 from . import predict as PR
+from . import upsets as UP
 from .config import (ARTIFACTS, FIRST_SEASON, FIRST_TRAIN_SEASON, POSS_RANGE, PROC, SITE_DATA, current_season,
                      season_start, today)
 from .model import backtest as BT
@@ -779,6 +780,9 @@ def make_bracket(bundle, st, power, games, meta, season):
            "regions": [r["name"] for r in br["regions"]], "final_four": br["final_four"],
            "advancement": records(adv), "likely": likely, "pool": pool,
            "expected_points": {"likely": round(ep_likely, 2), "pool": round(ep_pool, 2)},
+           # upset mode (built in the browser): every priced matchup, plus past upset rates by seed line
+           "pairs": BR.pair_probs(tree),
+           "upsets": UP.load(),
            "field_size": int(sum(len(v) for r in br["regions"] for v in r["slots"].values())),
            "note": ("Projected field: auto-bids go to each conference's tournament champion (or highest-rated team "
                     "until decided); at-large bids and seeds follow Power. 76-team format with a 12-game "
