@@ -274,3 +274,18 @@ def test_projected_total_counts_both_sides_and_is_symmetric():
     assert np.allclose(t, projected_total(swap, 105.0))           # swapping the teams leaves the total alone
     assert np.isclose(t[1], 2 * 105.0 * 68 / 100)                  # two average teams: twice the league average
     assert np.isclose(t[0], ((120 + 110 - 105) + (95 + 95 - 105)) * 68 / 100)
+
+
+def test_sportsbook_flag_leaves_out_rating_sites():
+    from hoop2vec import lines as L
+    assert [L.is_book(x) for x in ("DraftKings", "Draft Kings", "consensus", "teamrankings", "numberfire", "", None,
+                                   np.nan, pd.NA)] == [True, True] + [False] * 7
+
+
+def test_success_backtest_trains_only_on_classes_with_pro_results_in():
+    """A class is a training class for draft year Y only once its whole pro outcome window was played by Y's draft."""
+    from hoop2vec import prospects as P
+    last = pd.Series(np.arange(2008, 2024))
+    known = last[P.known_by(last, 2020)]
+    assert known.max() == 2020 - P.OFFSET - P.WINDOW + 1 - P.OUTCOME_LAG
+    assert not P.known_by(pd.Series([2019]), 2020).any()        # last year's class has no pro results yet

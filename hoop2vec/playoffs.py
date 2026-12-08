@@ -130,7 +130,8 @@ def home_matrix(bundle, state: pd.DataFrame, teams: list[str], day: int, post: b
     st = state.reindex(teams)
     pairs = pd.DataFrame({"team_a": np.array(teams)[jj], "team_b": np.array(teams)[ii], "loc": -1,
                           "v_lat": st["lat"].to_numpy()[ii], "v_lon": st["lon"].to_numpy()[ii],
-                          "is_post": float(post), "rest_a": 2.0, "rest_b": 2.0, "day": day})
+                          # playoff games carry is_ncaa as well as is_post in training (features.build)
+                          "is_post": float(post), "is_ncaa": bool(post), "rest_a": 2.0, "rest_b": 2.0, "day": day})
     df = PR.predict_pairs(bundle, state, pairs)
     M, S = np.zeros((n, n)), np.ones((n, n))
     M[ii, jj] = -df["margin"].to_numpy()

@@ -485,7 +485,9 @@ def season_tracking(feat, season, bundle, starts: dict | None = None, events: di
     if f.empty:
         return [], None
     f = BT.pregame_view(f)
-    mu, sg, p, _ = PR.blend_predict(bundle, f)
+    # centre each game with the league means known on its date, as training and the backtest do (the season's
+    # means so far would put later games into earlier forecasts)
+    mu, sg, p, _ = PR.blend_predict(bundle, f, row_means=TR.season_means_asof(f))
     f["pred_margin"], f["p_a"] = mu, p
     f = f.sort_values("date")
     f["start"] = f["gid"].map(starts or {}) if "gid" in f.columns else None

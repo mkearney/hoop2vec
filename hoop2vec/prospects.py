@@ -33,16 +33,19 @@ if WOMENS:
     # WNBA: 3-round draft in April, rookie season the same calendar year; 40-44 game seasons (so smaller Win Shares)
     FIRST, PRO_FIRST = 2019, 2018   # college data (ESPN box scores) / first WNBA season fetched
     WINDOW, OFFSET = 3, 0           # outcome = WNBA seasons S..S+2 after a final college season S
+    OUTCOME_LAG = 1                 # the WNBA season of year Y starts after the April draft of year Y
     SUCCESS_WS, STAR_WS = 2.5, 5.0  # 3-year WNBA Win Shares: a rotation player (~top 15% of picks) / a star-level start
     THRESHOLDS = (4, 12, 24, 36)    # top 4, first round, top 24, drafted (three rounds)
     FIRST_ROUND = 12
 else:
     FIRST, PRO_FIRST = 2008, 2009
     WINDOW, OFFSET = 4, 1           # outcome = NBA seasons S+1..S+4 after a final college season S
+    OUTCOME_LAG = 0                 # the NBA season that ends in June of year Y is over by the draft of year Y
     SUCCESS_WS = 8.0                # 4-year Win Shares: an established NBA rotation player
     STAR_WS = 20.0                  # 4-year Win Shares: a starter-plus / star-level start
     THRESHOLDS = (5, 14, 30, 60)
     FIRST_ROUND = 30
+MIN_TRAIN_SUCCESS = 10  # backtest: a class is scored only when its training classes hold at least this many successes
 K_TOP, K_LOT, K_3, K_ALL = (f"p{k}" for k in THRESHOLDS)  # column names of the cumulative draft probabilities
 K_FR = f"p{FIRST_ROUND}"
 ROLES = ["Pure PG", "Scoring PG", "Combo G", "Wing G", "Wing F", "Stretch 4", "PF/C", "C"]
@@ -393,6 +396,13 @@ def draft_rows(T):
     return T[(T["season"] < current_season()) & (T["mpg"].fillna(0) >= 5)]
 
 
+def known_by(last, draft_year: int):
+    """Whether a class that left college after season ``last`` had its whole pro outcome window played by the draft
+    of ``draft_year``. A forward-chained test of the draft-year class may train only on those: the class that left a
+    year earlier has no pro results yet, so its labels would come from seasons after the draft being scored."""
+    return last + OFFSET + WINDOW - 1 + OUTCOME_LAG <= draft_year
+
+
 def success_rows(T):
     """Rows the success model learns from: every season of players whose NBA outcome window is complete."""
     return T[T["mature"].fillna(False).astype(bool) & (T["mpg"].fillna(0) >= 5)]
@@ -516,9 +526,9 @@ def backtest(T, first=None):
     S = success_rows(T)
     res_s, rows_s = [], []
     for Y in range(first, int(S["last"].max()) + 1):
-        tr = S[S["last"] < Y]
+        tr = S[known_by(S["last"], Y)]
         te = S[(S["last"] == Y) & (S["season"] == Y)]  # draft-time view: each player's final college season
-        if te.empty or te["success"].sum() == 0:
+        if te.empty or te["success"].sum() == 0 or tr["success"].sum() < MIN_TRAIN_SUCCESS:
             continue
         pm = SuccessModel("glm").fit(tr).predict(te)
         pb = SuccessModel("base").fit(tr).predict(te)
@@ -533,7 +543,8 @@ def backtest(T, first=None):
                       "auc_drafted_pick": _auc(dr["success"], -dr["pick_now"]),
                       "spearman_ws_model": float(spearmanr(dr["exp_ws"], dr["nba_ws"]).statistic) if len(dr) > 5 else np.nan,
                       "spearman_ws_pick": float(spearmanr(-dr["pick_now"], dr["nba_ws"]).statistic) if len(dr) > 5 else np.nan})
-    return pd.DataFrame(res_d), pd.concat(rows_d), pd.DataFrame(res_s), pd.concat(rows_s)
+    gs = pd.concat(rows_s) if rows_s else pd.DataFrame(columns=["season", "success", "drafted", "p_success"])
+    return pd.DataFrame(res_d), pd.concat(rows_d), pd.DataFrame(res_s), gs
 
 
 def summarize_backtest(rd, gd, rs, gs) -> dict:
@@ -553,6 +564,8 @@ def summarize_backtest(rd, gd, rs, gs) -> dict:
                      "top30_hits": float(rd["top30_hits_base"].mean())},
         "per_year": rd.to_dict(orient="records"),
     }
+    if gs.empty:  # no class has an honest training set yet (pro outcomes take three or four seasons to arrive)
+        return out
     d2 = gs[gs["drafted"]]
     out["success"] = {
         "years": [int(gs["season"].min()), int(gs["season"].max())], "n": int(len(gs)), "n_success": int(gs["success"].sum()),
@@ -638,31 +651,32 @@ def run_backtest(T) -> dict:
     """Forward-chained backtest + retrospectives; stored in artifacts (rerun in `backtest`/`all` modes)."""
     rd, gd, rs, gs = backtest(T)
     S = summarize_backtest(rd, gd, rs, gs)
-    # calibration of P(success) (pooled forward predictions)
-    bins = [0, 0.02, 0.05, 0.15, 0.3, 0.5, 1.01]
-    cal = []
-    for lo, hi in zip(bins[:-1], bins[1:]):
-        m = (gs["p_success"] >= lo) & (gs["p_success"] < hi)
-        if m.sum():
-            cal.append({"lo": lo, "hi": min(hi, 1.0), "n": int(m.sum()), "pred": float(gs.loc[m, "p_success"].mean()),
-                        "obs": float(gs.loc[m, "success"].mean())})
-    S["success"]["calibration"] = cal
-    # Platt map fitted on the out-of-sample predictions (applied to the live P(success); slope < 1 = less extreme)
-    from sklearn.linear_model import LogisticRegression
-    lg = np.log(gs["p_success"].clip(1e-5, 1 - 1e-5) / (1 - gs["p_success"].clip(1e-5, 1 - 1e-5))).to_numpy()[:, None]
-    pc = LogisticRegression(C=1e6).fit(lg, gs["success"].astype(bool))
-    S["success"]["platt"] = {"a": float(pc.intercept_[0]), "b": float(pc.coef_[0][0])}
     ly = int(gd["season"].max())
     last = gd[gd["season"] == ly].sort_values("draft_score", ascending=False).head(30)
     S["draft"]["last_draft"] = {"year": ly, "board": [
         {"rank": i + 1, "name": r.player, "team": r.team, K_FR: round(float(getattr(r, K_FR)), 3), "pick": None if pd.isna(r.pick_now) else int(r.pick_now)}
         for i, r in enumerate(last.itertuples())]}
-    my = int(gs["season"].max())
-    cls = gs[gs["season"] == my].sort_values("p_success", ascending=False).head(20)
-    S["success"]["last_class"] = {"year": my, "board": [
-        {"rank": i + 1, "name": r.player, "team": r.team, "p_success": round(float(r.p_success), 3),
-         "pick": None if pd.isna(r.pick_now) else int(r.pick_now), "ws": round(float(r.nba_ws), 1), "success": bool(r.success)}
-        for i, r in enumerate(cls.itertuples())]}
+    if not gs.empty:
+        # calibration of P(success) (pooled forward predictions)
+        bins = [0, 0.02, 0.05, 0.15, 0.3, 0.5, 1.01]
+        cal = []
+        for lo, hi in zip(bins[:-1], bins[1:]):
+            m = (gs["p_success"] >= lo) & (gs["p_success"] < hi)
+            if m.sum():
+                cal.append({"lo": lo, "hi": min(hi, 1.0), "n": int(m.sum()), "pred": float(gs.loc[m, "p_success"].mean()),
+                            "obs": float(gs.loc[m, "success"].mean())})
+        S["success"]["calibration"] = cal
+        # Platt map fitted on the out-of-sample predictions (applied to the live P(success); slope < 1 = less extreme)
+        from sklearn.linear_model import LogisticRegression
+        lg = np.log(gs["p_success"].clip(1e-5, 1 - 1e-5) / (1 - gs["p_success"].clip(1e-5, 1 - 1e-5))).to_numpy()[:, None]
+        pc = LogisticRegression(C=1e6).fit(lg, gs["success"].astype(bool))
+        S["success"]["platt"] = {"a": float(pc.intercept_[0]), "b": float(pc.coef_[0][0])}
+        my = int(gs["season"].max())
+        cls = gs[gs["season"] == my].sort_values("p_success", ascending=False).head(20)
+        S["success"]["last_class"] = {"year": my, "board": [
+            {"rank": i + 1, "name": r.player, "team": r.team, "p_success": round(float(r.p_success), 3),
+             "pick": None if pd.isna(r.pick_now) else int(r.pick_now), "ws": round(float(r.nba_ws), 1), "success": bool(r.success)}
+            for i, r in enumerate(cls.itertuples())]}
     try:
         from . import comps as CP
         col = college()

@@ -154,3 +154,41 @@ def test_check_reports_whether_any_league_is_in_season(monkeypatch):
     assert live.check_all() == ([], False)          # no league in season: the chain of runs stops
     monkeypatch.setattr(live.subprocess, "run", fake(["error", "off-season", "off-season", "off-season"]))
     assert live.check_all() == ([], True)           # a failed check keeps it going
+
+
+def test_upcoming_tournament_and_playoff_games_get_the_training_flags(monkeypatch):
+    """features.build marks NCAA tournament games (college) and playoff games (pros) with is_ncaa, and counts them as
+    postseason. Upcoming games must carry the same flags, or the network sees a game type it never trained on."""
+    from hoop2vec import predict as PR
+    monkeypatch.setattr(PR, "today", lambda: dt.date(2027, 3, 19))
+    seen = {}
+    monkeypatch.setattr(PR, "predict_pairs", lambda bundle, state, pairs: seen.setdefault("pairs", pairs.copy()))
+    games = pd.DataFrame({"team_a": ["A", "C", "E"], "team_b": ["B", "D", "F"], "loc": 0,
+                          "date": pd.to_datetime(["2027-03-19"] * 3), "played": False,
+                          "type": ["post", "post", "conftourney"], "is_ncaa": [True, False, False],
+                          "gid": ["ncaa", "nit", "ct"], "v_lat": 0.0, "v_lon": 0.0, "city": "", "state": ""})
+    state = pd.DataFrame({"season": 2027}, index=list("ABCDEF"))
+    PR.upcoming(None, state, games)
+    p = seen["pairs"].set_index("gid")
+    assert p["is_ncaa"].tolist() == [True, False, False]
+    assert p["is_post"].tolist() == [1.0, 1.0, 0.0] and p["is_conftourney"].tolist() == [0.0, 0.0, 1.0]
+    # a playoff game the pros' games table marks with is_ncaa only still counts as postseason, as in training
+    games = games.assign(type=["conf", "conf", "conf"], is_ncaa=[True, False, None])
+    seen.clear()
+    PR.upcoming(None, state, games)
+    p = seen["pairs"].set_index("gid")
+    assert p["is_ncaa"].tolist() == [True, False, False] and p["is_post"].tolist() == [1.0, 0.0, 0.0]
+
+
+def test_this_seasons_graded_forecasts_centre_with_the_means_known_that_day(monkeypatch):
+    from hoop2vec import predict as PR
+    got = {}
+
+    def fake(models, norm, smeans, df, feats=None, row_means=None):
+        got["row_means"] = row_means
+        return np.zeros(len(df)), np.ones(len(df)), np.full(len(df), 0.5)
+    monkeypatch.setattr(PR.TR, "predict_df", fake)
+    df = pd.DataFrame({"x": [1, 2]})
+    rm = pd.DataFrame({"eff_o": [100.0, 101.0]})
+    PR.blend_predict({"nets": (None, None, None), "w_net": 1.0}, df, row_means=rm)
+    assert got["row_means"] is rm

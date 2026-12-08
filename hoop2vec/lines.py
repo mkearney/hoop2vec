@@ -107,5 +107,11 @@ def for_games(feat: pd.DataFrame, games: pd.DataFrame, lines: pd.DataFrame) -> p
     g = g[g["home_line"].notna()]
     g["line_a"] = (-g["home_line"]).where(g["a_id"].astype(str) == g["home_id"], g["home_line"])
     g["line_a"] = g["line_a"].astype(float)
-    g["book"] = ~g["provider"].fillna("").str.lower().isin(["consensus", "numberfire", ""])  # a real sportsbook's line
+    g["book"] = g["provider"].map(is_book)  # a real sportsbook's line
     return g[["season", "gid", "line_a", "total_line", "book"]]
+
+
+def is_book(provider) -> bool:
+    """Whether a pickcenter provider is a sportsbook (the consensus and rating sites like teamrankings aren't)."""
+    name = "" if provider is None or pd.isna(provider) else str(provider).lower().strip()
+    return bool(name) and not any(k in name for k in NOT_BOOKS)

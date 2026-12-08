@@ -42,8 +42,10 @@ def test_only_sportsbook_lines_count_and_small_leagues_borrow():
                    frame(500, [2024, 2025], seed=1),                    # a consensus line: left out
                    frame(300, [2027], book=True, seed=2)])              # a single book's close: counts
     t = E.table(P)
+    assert len(t) == 300 and set(t["season"]) == {2027}             # only a single book's own close
+    t = E.table(P, close_seasons=range(2014, 2024))                  # the books' median close, on request
     assert len(t) == 4300 and set(t["season"]) == {2016, 2017, 2018, 2019, 2027}
-    own = E.fit(P, "mens", "2026-12-07")
+    own = E.fit(pd.concat([P, frame(2500, [2027], book=True, seed=4)]), "mens", "2026-12-07")
     assert "borrowed" not in own["spread"] and 0.15 < own["spread"]["b"] < 0.45
     small = E.fit(frame(300, [2027], book=True, seed=3), "womens", "2026-12-07", sibling=own)
     assert small["spread"]["borrowed"] == "mens" and small["spread"]["b"] == own["spread"]["b"]

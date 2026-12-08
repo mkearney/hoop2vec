@@ -16,8 +16,10 @@ fit_market() also replays the rule season by season (b from earlier seasons only
 -110, for every pick and for the picks whose expected return is positive. artifacts/<league>/edge.json holds the
 result, and hoop2vec/bets.py reads it to keep the simulated-bet record.
 
-Only sportsbook lines count: the books' median close for 2014-2023 (lines.CLOSE_SEASONS) and the single book's close
-from 2026 on. A league with fewer than MIN_OWN games like that (women's college, the WNBA) borrows b from its
+Only a single sportsbook's own close counts, which the pickcenter carries from 2026 on. The books' median close for
+2014-2023 (lines.CLOSE_SEASONS) is left out by default: on those seasons the men's model beat the close by 0.008 log
+loss over 41,000 games while losing to the 2026 closes, and they're the seasons every setting was tuned on, so they
+made b look bigger than it is (0.34 men's, December 2026). Pass close_seasons to table() to compare. A league with fewer than MIN_OWN games like that (women's college, the WNBA) borrows b from its
 sibling league and keeps its own sd and cap. There's no totals model here yet: the site's game totals come from a
 simple pace formula that has no backtest.
 
@@ -91,10 +93,9 @@ def fit_market(gap, resid, season, price: float = PRICE, min_n: int = 200) -> di
     return out
 
 
-def table(P: pd.DataFrame, close_seasons=None) -> pd.DataFrame:
-    """The backtest's games with a sportsbook spread: our gap from it and the result's."""
-    from .lines import CLOSE_SEASONS
-    close_seasons = CLOSE_SEASONS if close_seasons is None else close_seasons
+def table(P: pd.DataFrame, close_seasons=()) -> pd.DataFrame:
+    """The backtest's games with a sportsbook spread: our gap from it and the result's. ``close_seasons``: seasons
+    whose stored line is the books' median close (lines.CLOSE_SEASONS) to include as well; none by default."""
     if "line_a" not in P:
         return P.iloc[:0].assign(gap=[], resid=[])
     book = P["book"].fillna(False).astype(bool) if "book" in P else False

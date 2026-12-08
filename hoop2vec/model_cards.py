@@ -372,12 +372,16 @@ def edge_data(c: Ctx):
     if not e or e.get("borrowed"):
         return f"None of its own yet: it borrows {SIB_NAME.get(e.get('borrowed'), 'a sibling league')}'s fit."
     return (f"The season-ahead backtest's forecasts for {num(e['n'])} games with a sportsbook's closing spread, "
-            f"seasons {span(*e['seasons'])}: the books' median close through 2023, one book's close from 2026.")
+            f"seasons {span(*e['seasons'])}.")
 
 
 def perf_edge(c: Ctx):
-    r = _edge(c).get("replay")
+    e = _edge(c)
+    r = e.get("replay")
     if not r:
+        if e and not e.get("borrowed"):
+            return {"kind": "none", "text": ("Not tested yet. The replay fits b on three earlier seasons, and only "
+                                             f"{span(*e['seasons'])} has a sportsbook's closing line.")}
         return {"kind": "none", "text": "Not tested on this league: it has too few games with a sportsbook line."}
     b, p = r["bets"], r["picks"]
     return {"kind": "oos", "tiles": [
@@ -600,7 +604,14 @@ CARDS = [
      "inputs": ["network", "linear"],
      "trained": ("run", "game_backtest", "weight re-picked at each monthly backtest"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
-                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("patch", "2026-12-08", COLLEGE, "Upcoming NCAA tournament games are marked as tournament games, as "
+                  "they are in training. They had looked like other postseason games, which moved some forecasts by "
+                  "a point or more. The bracket already marked them."),
+                 ("patch", "2026-12-08", PRO, "Upcoming playoff games are marked as playoff games, as they are in "
+                  "training. They had been given a mix of flags the model never saw."),
+                 ("patch", "2026-12-08", ALL, "This season's graded forecasts use the league averages known on each "
+                  "game's date, as training does, instead of the season's averages so far.")]},
 
     {"id": "network", "group": "game", "leagues": ALL, "name": "Matchup network",
      "purpose": "Predicts a game's margin and its uncertainty from both teams' full profiles.",
@@ -666,7 +677,10 @@ CARDS = [
      "changes": [("new", "2026-12-04", ("nba",), "First release."),
                  ("minor", "2026-12-04", ("nba",), "Forecasts pulled toward 50-50 by a factor fitted on the "
                   "season-ahead backtest. Before, a team given 85 percent won about 83 percent of the time."),
-                 ("new", "2026-12-05", ("mens", "womens"), "First release, with its own model for the college game.")]},
+                 ("new", "2026-12-05", ("mens", "womens"), "First release, with its own model for the college game."),
+                 ("patch", "2026-12-08", ("mens",), "Each game gets its own season's pregame forecast. About 1,900 games "
+                  "since 2014–15 had been given the forecast from another season's game between the same two teams on "
+                  "the same date.")]},
 
     {"id": "total", "group": "game", "leagues": ALL, "name": "Projected score",
      "purpose": "Each game's predicted final score, and the total that the Track record grades against the betting total.",
@@ -873,7 +887,9 @@ CARDS = [
      "limits": "Simplified tiebreakers (head-to-head, then conference record, then a coin flip).",
      "inputs": ["blend"],
      "trained": ("data", "recomputed with every update"),
-     "changes": [("new", "2026-11-25", PRO, "First release.")]},
+     "changes": [("new", "2026-11-25", PRO, "First release."),
+                 ("patch", "2026-12-08", PRO, "Simulated playoff games are marked as playoff games, as they are in "
+                  "the game forecast's training.")]},
 
     # ------------------------------------------------------------- prospects
     {"id": "draft", "group": "prospects", "leagues": COLLEGE, "name": "Draft model",
@@ -911,7 +927,11 @@ CARDS = [
      "trained": ("run", "prospects", "refit each morning"),
      "changes": [("new", "2026-11-25", COLLEGE, "First release."),
                  ("patch", "2026-12-01", COLLEGE, "Seasons with no shot locations now count as missing. They had read as "
-                  "zero rim, mid-range, and dunk rates.")]},
+                  "zero rim, mid-range, and dunk rates."),
+                 ("patch", "2026-12-08", COLLEGE, "The test trains only on classes whose pro results were in by the "
+                  "draft it scores. It had also trained on the two or three classes just before, whose results came "
+                  "after that draft. On the men's side, log loss went from 0.0300 to 0.0315 and the lead over the "
+                  "baseline about halved.")]},
 
     {"id": "comps", "group": "prospects", "leagues": COLLEGE, "name": {"mens": "NBA comps", "womens": "WNBA comps"},
      "purpose": "Past college players and current pros most like each prospect.",
@@ -961,7 +981,10 @@ CARDS = [
      "limits": limits_edge,
      "inputs": ["blend"],
      "trained": ("run", "edge", "refit by hand after a backtest"),
-     "changes": [("new", "2026-12-07", ALL, "First release.")]},
+     "changes": [("new", "2026-12-07", ALL, "First release."),
+                 ("patch", "2026-12-08", ALL, "Fit on a single sportsbook's own closing lines only, from 2026 on. "
+                  "It had also used the books' median close for 2014 to 2023. On those seasons the men's forecasts "
+                  "beat the close, which they don't do against the 2026 closes, so b came out too big.")]},
 ]
 
 
