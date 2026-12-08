@@ -125,6 +125,8 @@ def run() -> dict:
     sib = ARTIFACTS.parent / SIBLING.get(LEAGUE, "") / "edge.json"
     out = fit(P, LEAGUE, str(today()), json.loads(sib.read_text()) if LEAGUE in SIBLING and sib.exists() else None)
     (ARTIFACTS / "edge.json").write_text(json.dumps(out, indent=1) + "\n")
+    from .model_cards import stamp
+    stamp("edge")  # the Edge model card's "Last trained" date
     return out
 
 

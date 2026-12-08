@@ -263,3 +263,14 @@ def test_closing_lines_replace_opening_consensus():
     out = L.apply_close(lines, pd.DataFrame({"event_id": ["1", "3"], "home_line": [-2.5, np.nan]}))
     assert out["home_line"].tolist()[:2] == [-2.5, -6.0] and np.isnan(out["home_line"].iloc[2])
     assert lines["home_line"].tolist() == [4.0, -6.0, 18.0]
+
+
+def test_projected_total_counts_both_sides_and_is_symmetric():
+    from hoop2vec.predict import projected_total
+    df = pd.DataFrame({"a_eff_o": [120.0, 105.0], "a_eff_d": [95.0, 105.0], "a_adjt": [70.0, 68.0],
+                       "b_eff_o": [95.0, 105.0], "b_eff_d": [110.0, 105.0], "b_adjt": [66.0, 68.0]})
+    swap = df.rename(columns=lambda c: ("b" if c[0] == "a" else "a") + c[1:])
+    t = projected_total(df, 105.0)
+    assert np.allclose(t, projected_total(swap, 105.0))           # swapping the teams leaves the total alone
+    assert np.isclose(t[1], 2 * 105.0 * 68 / 100)                  # two average teams: twice the league average
+    assert np.isclose(t[0], ((120 + 110 - 105) + (95 + 95 - 105)) * 68 / 100)

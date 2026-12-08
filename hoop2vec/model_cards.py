@@ -43,7 +43,8 @@ TESTING = ("Out-of-sample means scored on games the model never saw. A season-ah
            "next monthly rerun.")
 
 GROUPS = {"game": "Game forecasts", "ratings": "Team ratings", "players": "Players",
-          "post": {"college": "NCAA tournament", "pro": "Playoffs"}, "prospects": "Prospects", "style": "Team style"}
+          "post": {"college": "NCAA tournament", "pro": "Playoffs"}, "prospects": "Prospects", "style": "Team style",
+          "market": "Betting lines"}
 
 
 # ------------------------------------------------------------------------ helpers
@@ -73,6 +74,10 @@ def sgn(x, d=4):
     return f"{x:+.{d}f}".replace("-", "−")
 
 
+def spct(x, d=1):
+    return f"{100 * x:+.{d}f}%".replace("-", "−")
+
+
 def span(a, b):
     return f"{a}–{b}" if a != b else f"{a}"
 
@@ -95,6 +100,7 @@ class Ctx:
         self.lg = lg
         self.art = root / "artifacts" / lg
         self.data = root / "docs" / lg / "data"
+        self.root = root
         self._cache = {}
 
     def _load(self, p: Path):
@@ -200,7 +206,26 @@ def perf_blend(c: Ctx):
         season = (c.D("meta.json") or {}).get("season")
         notes.append(f"Live, {season_label(c.lg, season)}: {num(acc['n'])} games, {pct(acc['accuracy'])} right, "
                      f"log loss {f4(acc['log_loss'])}.")
+    if (t := track_note(c)):
+        notes.append(t)
     return {"kind": "oos", "tiles": tiles(m), "notes": notes}
+
+
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def track_note(c: Ctx, hours=12):
+    """The Track record tab's headline, from the copy of track.json the deploy puts in docs/bets/data/ (bets.py)."""
+    t = ((c._load(c.root / "docs" / "bets" / "data" / "track.json") or {}).get("leagues") or {}).get(c.lg) or {}
+    s = t.get("summary") or {}
+    if not s.get("n") or s.get("miss_model") is None:
+        return None
+    y, mo, d = (t.get("since") or "")[:10].split("-") if t.get("since") else (None, None, None)
+    since = f" since {MONTHS[int(mo) - 1]} {int(d)}" if d else ""
+    out = (f"Track record{since}: {num(s['n'])} forecast{'' if s['n'] == 1 else 's'} locked {hours} hours before the game, next to the line "
+           f"posted then. Ours was closer to the final margin {pct(s['closer'], 0)} of the time. Its average miss "
+           f"was {s['miss_model']:.1f} points; the line's was {s['miss_line']:.1f}.")
+    return out + (" That's too few games to say much yet." if s["n"] < 500 else "")
 
 
 def season_label(lg, s):
@@ -317,6 +342,70 @@ def upsets_data(c: Ctx):
         return "Past NCAA tournament games."
     return (f"Every NCAA tournament game from {s[0]} to {s[-1]} after the Opening Round: round, seeds, and winner. "
             "There was no 2020 tournament.")
+
+
+def _edge(c: Ctx):
+    return (c.A("edge.json") or {}).get("spread") or {}
+
+
+SIB_NAME = {"mens": "men's college", "nba": "the NBA"}
+BREAK_EVEN = "At −110 a bet has to win 52.4 percent of the time to break even."
+
+
+def edge_approach(c: Ctx):
+    e = _edge(c)
+    if not e:
+        return "Not fit yet."
+    out = ("One slope, fit through zero: result minus line = b × (our margin minus line). "
+           f"b is {e['b']:.2f}, so about {round(100 * e['b'])} percent of the gap between our forecast and the line "
+           f"shows up in results. The chance our side covers is Φ(b × gap ÷ {e['sd']:.1f}). Gaps past {e['cap']:g} "
+           "points count as that size, since a bigger gap more often means news the forecast missed. A pick is a bet "
+           "when its expected return at the posted price is above zero. The game models never see a line.")
+    if e.get("borrowed"):
+        out = (f"Uses {SIB_NAME.get(e['borrowed'], e['borrowed'])}'s fit, since this league has fewer than 2,000 "
+               "games with a sportsbook line. " + out)
+    return out
+
+
+def edge_data(c: Ctx):
+    e = _edge(c)
+    if not e or e.get("borrowed"):
+        return f"None of its own yet: it borrows {SIB_NAME.get(e.get('borrowed'), 'a sibling league')}'s fit."
+    return (f"The season-ahead backtest's forecasts for {num(e['n'])} games with a sportsbook's closing spread, "
+            f"seasons {span(*e['seasons'])}: the books' median close through 2023, one book's close from 2026.")
+
+
+def perf_edge(c: Ctx):
+    r = _edge(c).get("replay")
+    if not r:
+        return {"kind": "none", "text": "Not tested on this league: it has too few games with a sportsbook line."}
+    b, p = r["bets"], r["picks"]
+    return {"kind": "oos", "tiles": [
+        {"k": "Bets won", "v": pct(b["win"]), "h": "Share of flagged bets that covered the closing spread. " + BREAK_EVEN},
+        {"k": "Return per bet", "v": spct(b["roi"]), "h": "Profit per unit risked, at −110."},
+        {"k": "Bets", "v": num(b["n"]), "h": "Picks the replay flagged as bets."}],
+        "text": "Each season replayed with b fit on earlier seasons only, graded against the closing spread. " + BREAK_EVEN,
+        "notes": [f"Our side of every line: {num(p['w'])}-{num(p['l'])}, {pct(p['win'])} right, "
+                  f"{spct(p['roi'])} per bet."]}
+
+
+def eval_edge(c: Ctx):
+    r = _edge(c).get("replay")
+    if not r:
+        return None
+    return {"method": "Season-by-season replay, b fit on earlier seasons only, at −110",
+            "period": f"seasons {span(*r['seasons'])}",
+            "n": f"{num(r['picks']['n'])} games, {num(r['bets']['n'])} flagged as bets", "run": c.run("edge")}
+
+
+def limits_edge(c: Ctx):
+    e = _edge(c)
+    out = ("It's fit on closing lines, but picks lock 12 hours before the game at the line posted then. Spreads only: "
+           "there's no edge model for totals yet. The bets are simulated; no money is involved.")
+    if e.get("b_se") and e["b"] - 1.96 * e["b_se"] <= 0:
+        lo, hi = (f"{x:.2f}".replace("-", "−") for x in (e["b"] - 1.96 * e["b_se"], e["b"] + 1.96 * e["b_se"]))
+        out = f"b isn't clearly above zero (95 percent interval {lo} to {hi}). " + out
+    return out
 
 
 def perf_playoffs(c: Ctx):
@@ -540,7 +629,8 @@ CARDS = [
                   "each team played the day before, availability."),
      "perf": perf_backtest("linear"),
      "eval": lambda c: game_eval(c, "linear", SEASON_AHEAD),
-     "limits": "Effects add in straight lines, so it can't see style matchups.",
+     "limits": ("Effects add in straight lines, so it can't see style matchups. Players who rise in big games were "
+                "tested as an input: no player's big-game bump carried over to the next season, so it isn't one."),
      "inputs": ["kalman", "efficiency", "availability", "team_prior"],
      "trained": ("run", "game_models", "retrained monthly"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
@@ -577,6 +667,24 @@ CARDS = [
                  ("minor", "2026-12-04", ("nba",), "Forecasts pulled toward 50-50 by a factor fitted on the "
                   "season-ahead backtest. Before, a team given 85 percent won about 83 percent of the time."),
                  ("new", "2026-12-05", ("mens", "womens"), "First release, with its own model for the college game.")]},
+
+    {"id": "total", "group": "game", "leagues": ALL, "name": "Projected score",
+     "purpose": "Each game's predicted final score, and the total that the Track record grades against the betting total.",
+     "approach": ("A formula, not a fitted model. Each team's expected points per 100 possessions is its adjusted "
+                  "offense plus the opponent's adjusted defense minus the league average. The two add up to the total, "
+                  "scaled by the teams' average tempo. The game forecast's margin splits it into two scores."),
+     "data": "Current adjusted efficiency ratings and the game forecast.",
+     "features": "Both teams' adjusted offense, defense, and tempo, the league's average efficiency, and the forecast margin.",
+     "perf": perf_none("Not backtested. Its totals are graded live against the betting total on the Track record tab."),
+     "eval": None,
+     "limits": "The total ignores home court and rest, and tempo is a plain average of the two teams'.",
+     "inputs": ["efficiency", "blend"],
+     "trained": ("data", "recomputed with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("patch", "2026-12-08", ALL, "The total counts both teams' offense and defense. It had used one team's "
+                  "offense against the other's defense, doubled, so a lopsided matchup could be off by 10 points or "
+                  "more. The Matchup Lab already used the full formula.")]},
 
     # ------------------------------------------------------------- team ratings
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",
@@ -840,6 +948,20 @@ CARDS = [
      "trained": ("run", "style", "refit once a season"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+
+    # ------------------------------------------------------------- betting lines
+    {"id": "edge", "group": "market", "leagues": ALL, "name": "Edge model",
+     "purpose": ("How much of the gap between our forecast and the betting line shows up in results. The simulated "
+                 "bets use it to decide which picks count as bets."),
+     "approach": edge_approach,
+     "data": edge_data,
+     "features": "Our predicted margin minus the closing spread.",
+     "perf": perf_edge,
+     "eval": eval_edge,
+     "limits": limits_edge,
+     "inputs": ["blend"],
+     "trained": ("run", "edge", "refit by hand after a backtest"),
+     "changes": [("new", "2026-12-07", ALL, "First release.")]},
 ]
 
 

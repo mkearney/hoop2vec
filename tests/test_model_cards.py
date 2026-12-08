@@ -101,3 +101,27 @@ def test_site_build_writes_models_json(tmp_path):
     d = json.loads((tmp_path / "docs" / "nba" / "data" / "models.json").read_text())
     assert d["league"] == "nba" and d["models"]
     assert not (tmp_path / "docs" / "mens" / "data" / "models.json").exists()  # only leagues with published data
+
+
+@pytest.mark.parametrize("lg", MC.LEAGUES)
+def test_edge_card_reads_the_stored_fit(lg):
+    e = json.loads((MC.ROOT / "artifacts" / lg / "edge.json").read_text())["spread"]
+    card = next(m for m in MC.build(lg)["models"] if m["id"] == "edge")
+    assert f"b is {e['b']:.2f}" in card["approach"]
+    if e.get("replay"):
+        tiles = {t["k"]: t["v"] for t in card["perf"]["tiles"]}
+        assert tiles["Bets"] == f"{e['replay']['bets']['n']:,}" and card["eval"]["n"].startswith(f"{e['replay']['picks']['n']:,} games")
+    else:
+        assert card["perf"]["kind"] == "none" and "borrows" in card["data"]
+
+
+def test_track_record_note_reads_track_json(tmp_path):
+    (tmp_path / "artifacts" / "mens").mkdir(parents=True)
+    (tmp_path / "artifacts" / "mens" / "backtest.json").write_text(json.dumps(
+        {"all": {"blend": {"n": 10, "log_loss": 0.5, "brier": 0.2, "accuracy": 0.7, "rmse": 11.0}}}))
+    (tmp_path / "docs" / "bets" / "data").mkdir(parents=True)
+    (tmp_path / "docs" / "bets" / "data" / "track.json").write_text(json.dumps({"leagues": {"mens": {
+        "since": "2026-12-07T12:00:00Z", "summary": {"n": 600, "closer": 0.51, "miss_model": 8.0, "miss_line": 8.2}}}}))
+    blend = next(m for m in MC.build("mens", tmp_path)["models"] if m["id"] == "blend")
+    note = blend["perf"]["notes"][-1]
+    assert note.startswith("Track record since Dec 7: 600 forecasts") and "51%" in note and "too few" not in note
