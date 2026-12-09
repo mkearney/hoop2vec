@@ -1,7 +1,7 @@
 // Track record: locked forecasts against the betting line.
 
 import { $, esc, isNum, fmt, pct, slugify, art, inTZ, timeFmt, clamp, onLeave } from "./util.js";
-import { app, LEAGUE, IS_PRO } from "./league.js";
+import { app, LEAGUE } from "./league.js";
 import { logo } from "./colors.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { TEAMS, BY_ESPN, RATINGS, teams } from "./data.js";
@@ -14,7 +14,8 @@ const TRACK_SHOW = 25;
 async function viewRecord() {
   const fetchJ = (u) => fetch(u, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
   const [d] = await Promise.all([fetchJ(TRACK_URL).catch(() => fetchJ("../bets/data/track.json")).catch(() => null), teams()]);
-  const L = d && d.leagues && d.leagues[LEAGUE];
+  // no record yet (or it didn't load): the same page, with dashes and empty tables
+  const L = (d && d.leagues && d.leagues[LEAGUE]) || { summary: {}, open: [], graded: [], series: [] };
   const byAbbr = {};
   RATINGS.teams.forEach((t) => { if (t.abbr) byAbbr[t.abbr] = t; });
   const team = (r, side) => BY_ESPN[r[side + "_id"]] || byAbbr[r[side]] || { team: r[side] };
@@ -24,19 +25,14 @@ async function viewRecord() {
   // every number is "Team by N" from the home margin, so our forecast, the line, and the final read the same way
   const by = (r, m) => { if (!isNum(m)) return "–"; const t = team(r, m >= 0 ? "home" : "away"); return Math.abs(m) < 0.05 ? "Even" : `${esc(t.abbr || t.team)} by ${fmt(Math.abs(m), Number.isInteger(Math.abs(m)) ? 0 : 1)}`; };
   const day = (iso) => inTZ(new Date(iso), { month: "short", day: "numeric" }, "toLocaleDateString");
-  const head = `<div class="page-head"><div><h1>Track record</h1>
-      <p class="sub">Our forecast against the betting line. Each forecast is locked about 12 hours before tip-off and never changes, even when the models do.</p></div>${art("mark")}</div>`;
-  if (!L) {
-    app.innerHTML = `${head}<div class="card"><p class="muted">The record starts with the next ${IS_PRO ? LEAGUE.toUpperCase() : "college"} game that has a line. Forecasts show up here once they're locked.</p></div>`;
-    return;
-  }
+  const head = `<div class="page-head"><div><h1>Track record</h1></div>${art("mark")}</div>`;
   const s = L.summary, n = s.n, a = s.ats || {};
   const tile = (k, v, sub) => `<div class="card bet-tile"><div class="k">${k}</div><div class="v num">${v}</div><div class="s">${sub}</div></div>`;
   const tiles = [
-    tile("Closer to the final", n ? pct(s.closer) : "–", n ? `${s.closer_n} of ${n} games. The line was closer in ${s.line_closer_n}.` : "Results come in after the first games end"),
-    tile("Average miss", n ? `${fmt(s.miss_model)} pts` : "–", n ? `The line missed by ${fmt(s.miss_line)}` : "Points between the forecast and the final margin"),
-    tile("Against the spread", a.w + a.l + (a.push || 0) ? `${a.w}-${a.l}${a.push ? "-" + a.push : ""}` : "–", a.w + a.l ? `${pct(a.win, 1)} won. Breaking even takes 52.4%.` : "Our side of every line"),
-    tile("Line moved our way", s.clv_n ? pct(s.clv_beat) : "–", s.clv_n ? `${s.clv_n} games, by tip-off` : "Needs a closing line"),
+    tile("Closer to the final", n ? pct(s.closer) : "–", n ? `${s.closer_n} of ${n} · line ${s.line_closer_n}` : ""),
+    tile("Average miss", n ? `${fmt(s.miss_model)} pts` : "–", n ? `Line ${fmt(s.miss_line)} pts` : ""),
+    tile("Against the spread", a.w + a.l + (a.push || 0) ? `${a.w}-${a.l}${a.push ? "-" + a.push : ""}` : "–", a.w + a.l ? `${pct(a.win, 1)} · break-even 52.4%` : ""),
+    tile("Line moved our way", s.clv_n ? pct(s.clv_beat) : "–", s.clv_n ? `${s.clv_n} games` : ""),
   ].join("");
   const pill = (c) => (c === "model" ? `<span class="pill acc">hoop2vec</span>` : c === "line" ? `<span class="pill edge">Line</span>` : `<span class="pill">Tie</span>`);
   const openRows = L.open.map((r) => `<tr><td class="l">${day(r.start)}<span class="faint rec-time"> ${timeFmt(r.start)}</span></td><td class="l">${gameCell(r)}</td>
@@ -48,15 +44,14 @@ async function viewRecord() {
         ${!all && L.graded.length > TRACK_SHOW ? `<p class="bet-more"><button id="rec-more">Show all ${L.graded.length}</button></p>` : ""}`;
   app.innerHTML = `${head}
       <div class="bet-tiles">${tiles}</div>
-      <div class="card section"><div class="chart-head"><h2>Average miss so far</h2>
-        <div class="rec-legend"><span><i style="background:var(--accent)"></i>hoop2vec</span><span><i style="background:var(--hot)"></i>Line</span></div></div>
-        <p class="note" style="margin-top:-6px">Points between each forecast and the final margin, averaged over every game to date. Lower is better.</p><div class="chart" id="rec-chart"></div></div>
-      <div class="card flush section"><div class="bet-head"><h2>Locked</h2><p class="note">Saved before tip-off, next to the line at that moment.</p></div>
+      ${L.series.length >= 2 ? `<div class="card section"><div class="chart-head"><h2>Average miss so far</h2>
+        <div class="rec-legend"><span><i style="background:var(--accent)"></i>hoop2vec</span><span><i style="background:var(--hot)"></i>Line</span></div></div><div class="chart" id="rec-chart"></div></div>` : ""}
+      <div class="card flush section"><div class="bet-head"><h2>Locked before tip-off</h2></div>
         ${L.open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th><th class="l nosort">Game</th><th class="l nosort">hoop2vec</th><th class="l nosort">Line</th>
           <th class="nosort" title="Points between our forecast and the line">Gap</th></tr></thead><tbody>${openRows}</tbody></table></div>` : `<p class="bet-empty">Nothing locked right now.</p>`}</div>
-      <div class="card flush section"><div class="bet-head"><h2>Results</h2><p class="note">Newest first.</p></div>
+      <div class="card flush section"><div class="bet-head"><h2>Results</h2></div>
         <div id="rec-graded">${L.graded.length ? gradedTable(false) : `<p class="bet-empty">No results yet.</p>`}</div></div>
-      <p class="note">Every forecast is a public, timestamped commit: <a href="https://github.com/mkearney/hoop2vec/commits/bets/">the full history</a>. The same picks drive the <a href="../bets/">simulated bets</a>. Updated ${esc(new Date(d.updated).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}.</p>`;
+      <p class="note rec-foot"><a href="https://github.com/mkearney/hoop2vec/commits/bets/">Commit history</a>${d && d.updated ? `<span>Updated ${esc(new Date(d.updated).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>` : ""}</p>`;
   const more = () => { const b = $("#rec-more"); if (b) b.addEventListener("click", () => { $("#rec-graded").innerHTML = gradedTable(true); }); };
   more();
   const el = $("#rec-chart");
@@ -70,7 +65,7 @@ async function viewRecord() {
 // running average miss: two series (hoop2vec and the line) on one axis, each labeled at its end
 function recordChart(el, pts) {
   if (!el) return;
-  if (pts.length < 2) { el.innerHTML = `<p class="note">The chart starts once games have finished on two different days.</p>`; return; }
+  if (pts.length < 2) return;
   const W = Math.max(300, Math.min(1200, el.clientWidth || 760)), H = W < 500 ? 190 : 240, P = { l: 30, r: 46, t: 12, b: 24 };   // drawn at the card's own width, so the labels keep their size
   const ys = pts.flatMap((p) => [p[1], p[2]]);
   let lo = Math.min(...ys), hi = Math.max(...ys);

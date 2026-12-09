@@ -58,15 +58,14 @@ async function viewRatings() {
   app.innerHTML = `
       <div class="page-head"><div>
         <h1>Power Ratings</h1>
-        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(etTime(r.updated))}. Power is how many points per 100 possessions a team would beat an average ${LG} team by on a neutral floor (0 = average). It comes from the game model, a matchup neural network blended with a linear model.</p>
+        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(etTime(r.updated))}</p>
       </div>${art("vector")}</div>
       <div class="controls">
         <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" style="width:220px" aria-label="Search teams">
         <select id="conf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === R.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         ${seg("view", views, R.view)}
       </div>
-      <div class="card flush tbl-wrap"><table id="tbl" class="ratings-table"></table></div>
-      <p class="note">Small numbers are national ranks. Red is the bottom, clear is the median, and blue is the top. ▲▼ = change in Power rank since yesterday.</p>`;
+      <div class="card flush tbl-wrap"><table id="tbl" class="ratings-table"></table></div>`;
   $("#q").addEventListener("input", (e) => { R.q = e.target.value; drawRatings(); });
   $("#conf").addEventListener("change", (e) => { R.conf = e.target.value; drawRatings(); });
   onSeg("view", (v) => { R.view = v; if (!["rank", "team", "conf", "wins"].includes(R.sort)) { R.sort = "rank"; R.dir = 1; } drawRatings(); });

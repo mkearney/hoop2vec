@@ -113,10 +113,10 @@ function zoneTable(season, rec, lg) {
   const keys = SCHEME_ZONES[L.scheme] || SCHEME_ZONES.full;
   const { z, tot } = zoneStats((rec.zones || {})[season] || {}, L.zones || {}, keys);
   if (!tot) return `<p class="muted">No play-by-play shots for this season.</p>`;
-  const rows = keys.map((k) => { const s = z[k]; return `<tr><td class="l wrap"><span class="zdot" style="background:${zoneFill(s.d)}"></span>${esc(ZONE_INFO[k][0])}<div class="small faint hide-sm">${esc(ZONE_INFO[k][1])}</div></td>
+  const rows = keys.map((k) => { const s = z[k]; return `<tr><td class="l wrap"><span class="zdot" style="background:${zoneFill(s.d)}"></span><span title="${esc(ZONE_INFO[k][1])}">${esc(ZONE_INFO[k][0])}</span></td>
       <td class="num">${s.m}/${s.a}</td><td class="num"><b>${isNum(s.fg) ? fmt(s.fg) : "–"}</b></td><td class="num faint">${isNum(s.lfg) ? fmt(s.lfg) : "–"}</td>
       <td class="num ${isNum(s.d) ? (s.d >= 0 ? "pos" : "neg") : "faint"}">${isNum(s.d) ? sgn(s.d) : "–"}</td><td class="num">${(100 * s.share).toFixed(0)}%<span class="faint small hide-sm"> / ${(100 * s.lshare).toFixed(0)}%</span></td></tr>`; }).join("");
-  return `<div class="tbl-wrap"><table class="zones"><thead><tr><th class="l nosort">Zone</th><th class="nosort">FGM/A</th><th class="nosort">FG%</th><th class="nosort" title="League FG% from this zone">Lg</th><th class="nosort" title="FG% minus the league's, in points">+/−</th><th class="nosort" title="Share of the player's attempts / the league's">Diet</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="tbl-wrap"><table class="zones"><thead><tr><th class="l nosort">Zone</th><th class="nosort">FGM/A</th><th class="nosort">FG%</th><th class="nosort" title="League FG% from this zone">Lg</th><th class="nosort" title="FG% minus the league's, in points. Needs 5+ attempts.">+/−</th><th class="nosort" title="Share of the player's attempts / the league's">Diet</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function careerTable(rows, cur) {
   if (!rows || !rows.length) return `<p class="muted">No season lines yet.</p>`;
@@ -147,13 +147,13 @@ async function viewPlayer(slug, params, pidArg) {
   const name = p ? p.name : `Player ${pid}`, team = p ? p.team : (shard && shard.team);
   document.title = [name, team, "hoop2vec"].filter(Boolean).join(" · ");
   const t = TEAMS[team];
-  const stat = (k, v, r = "") => `<div class="tile"><span class="k">${k}</span><span class="v num">${v}</span><span class="r">${r}</span></div>`;
+  const stat = (k, v, r = "", title = "") => `<div class="tile"${title ? ` title="${esc(title)}"` : ""}><span class="k">${k}</span><span class="v num">${v}</span><span class="r">${r}</span></div>`;
   const tiles = p ? [
-    stat("Value", sgn(p.value), p.value_rank ? `#${p.value_rank} · per 100 vs avg ${LG}` : `per 100 vs avg ${LG}`),
-    stat("Impact", sgn(p.impact), p.impact_rank ? `#${p.impact_rank} · team pts per 100` : "team pts per 100"),
+    stat("Value", sgn(p.value), p.value_rank ? `#${p.value_rank}` : "", PDEF.value),
+    stat("Impact", sgn(p.impact), p.impact_rank ? `#${p.impact_rank}` : "", PDEF.impact),
     stat("Points", fmt(p.ppg), "per game"), stat("Rebounds", fmt(p.rpg), "per game"), stat("Assists", fmt(p.apg), "per game"),
     stat("True shooting", fmt(p.ts), `${fmt(p.fg_pct)} FG% · ${fmt(p.tp_pct)} 3P%`), stat("Minutes", fmt(p.mpg), `${p.g} games`),
-    stat("Availability", isNum(p.avail) ? pct(p.avail) : "–", "chance to play next game"),
+    stat("Availability", isNum(p.avail) ? pct(p.avail) : "–", "", PDEF.avail),
   ].join("") : "";
   const seasons = [...new Set([...Object.keys(rec.zones || {}), ...Object.keys(rec.shots || {})])].map(Number).sort((a, b) => b - a);
   let season = Number(params.get("season")) || seasons[0];
@@ -172,11 +172,9 @@ async function viewPlayer(slug, params, pidArg) {
           ${seasons.length ? `<select id="shseason" aria-label="Season">${seasons.map((s) => `<option value="${s}" ${s === season ? "selected" : ""}>${seasonLabel(s)}</option>`).join("")}</select>` : ""}
           <span id="shmode"></span></div></div>
           <div id="shchart"></div><p class="note" id="shnote"></p></div>
-        <div class="card"><h2>By zone</h2><div id="shzones"></div>
-          <p class="note">From play-by-play, ${IS_PRO ? "regular season and playoffs" : "every game"}. Lg = the ${LG} average from that zone that season; Diet = share of the player's shots / the league's. +/− needs 5+ attempts.</p></div>
+        <div class="card"><h2>By zone</h2><div id="shzones"></div></div>
       </div>
-      <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2>
-        <p class="note" style="margin-top:-4px">${ESPN_ONLY ? `Per-game averages from box scores (${IS_PRO ? `${LEAGUE.toUpperCase()} since 2008, regular season and playoffs` : "since 2018–19"}).` : "Every D-I season since 2007–08, from aggregated season stats."} A player who changed teams mid-season has a line for each team.</p></div>
+      <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2></div>
         ${careerTable(rec.career, d.season)}</div>`;
   const draw = () => {
     const has = rec.shots && rec.shots[season];
@@ -186,9 +184,7 @@ async function viewPlayer(slug, params, pidArg) {
     $("#shchart").innerHTML = seasons.length ? shotChart(String(season), mode, rec, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
     $("#shzones").innerHTML = seasons.length ? zoneTable(String(season), rec, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
     const L = lg && lg.seasons[String(season)];
-    $("#shnote").innerHTML = !seasons.length ? "" : (mode === "loc" && has
-      ? `Each dot is a one-foot spot on the floor: bigger = more attempts. Color = the player's FG% in that zone vs the ${LG} average (blue above, red below, ±10 points at full color).`
-      : `Zones colored by the player's FG% vs the ${LG} average from there (blue above, red below, ±10 points at full color).`)
+    $("#shnote").innerHTML = !seasons.length ? "" : `<span class="shot-key" title="FG% from each zone against the ${LG} average there. Full color is 10 points."><span><i style="background:var(--heat-pos)"></i>Above ${LG} avg</span><span><i style="background:var(--heat-neg)"></i>Below</span></span>`
       + (L && L.scheme !== "full" ? ` The play-by-play didn't record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so zones are broader.` : "")
       + (!has && L && L.scheme === "full" ? " Exact spots weren't kept for this season, so the chart shows zones." : "");
   };

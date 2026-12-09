@@ -133,6 +133,15 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
 '''
 
 
+GITHUB = ('<a class="gh" href="https://github.com/mkearney/hoop2vec"><svg viewBox="0 0 16 16" width="14" height="14" '
+          'aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 '
+          '0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 '
+          '0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 '
+          '1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38'
+          '.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 '
+          '3.58-8 8-8Z"/></svg>GitHub</a>')
+ARROW = ('<svg class="go-arrow" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" '
+         'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 THEME_BTN = ('<button class="icon-btn" id="theme" title="Toggle theme" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" '
              'width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>'
              '<path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>')
@@ -211,10 +220,9 @@ def league_page(league: str, S: dict | None = None) -> str:
   </header>
   <main class="wrap" id="app">{crawl_summary(league, S)}<div class="loading">Loading…</div></main>
   <footer class="wrap footer">
-    <span>hoop2vec · {L['full']} · refreshed daily · free, no ads</span>
     <span class="updated" id="updated">{html.escape(updated_label(league))}</span>
-    <a href="../bets/">simulated bets</a>
-    <a href="https://github.com/mkearney/hoop2vec">open source</a>
+    <a href="../bets/">Simulated bets</a>
+    {GITHUB}
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
   {brand.templates()}
@@ -255,19 +263,9 @@ def _top5_html(S: dict) -> str:
     if not S.get("top"):
         return ""
     e = html.escape
-    return "<b>Top 5 today</b>" + "".join(
+    return "".join(
         f'<span class="row">{f"<img class=\"logo\" src=\"{e(t["logo"])}\" alt=\"\" loading=\"lazy\">" if t.get("logo") else ""}'
         f'<span>{t["rank"]}. {e(t["team"])}</span></span>' for t in S["top"])
-
-
-HOW = [("vector", "Ratings", "Every team is a vector of offense, defense, and tempo, re-solved from the games so far as each one finishes."),
-       ("neural", "Matchup network", "A neural network learns team embeddings and scores how any two teams fit together."),
-       ("latent", "Team identities", "Factor analysis places every team in a style space and names its archetype."),
-       ("arc", "Forecasts", "Each game gets a margin and a win probability, graded on seasons the model never saw.")]
-
-
-def how_html() -> str:
-    return "".join(f'\n        <div class="how-item">{brand.art(k)}<div><h3>{t}</h3><p>{d}</p></div></div>' for k, t, d in HOW)
 
 
 def chooser_page(summaries: dict | None = None) -> str:
@@ -278,11 +276,9 @@ def chooser_page(summaries: dict | None = None) -> str:
         L = LEAGUES[lg]
         return f'''
         <a class="choice card" href="{lg}/" data-league="{lg}">
-          <span class="big">{L['name']}</span>
-        <span class="muted small">{L['blurb']}</span>
-        <span class="top5" id="top-{lg}">{_top5_html(summaries.get(lg, {}))}</span>
-        <span class="go">Open {L['name'] if lg in PRO_LEAGUES else L['name'].lower()} →</span>
-      </a>'''
+          <span class="choice-head"><span class="big">{L['name']}</span>{ARROW}</span>
+          <span class="top5" id="top-{lg}">{_top5_html(summaries.get(lg, {}))}</span>
+        </a>'''
     group = lambda title, lgs: (f'\n      <div class="group"><h2 class="choices-head">{title}</h2><div class="group-cards">'
                                 + "".join(card(lg) for lg in lgs) + "\n      </div></div>")
     cards = group("College", ("mens", "womens")) + group("Pro", PRO_LEAGUES)
@@ -301,18 +297,11 @@ def chooser_page(summaries: dict | None = None) -> str:
     <section class="choose-hero">
       {brand.mark("hero-mark")}
       <h1>Basketball ratings and forecasts</h1>
-      <p class="sub">Every team in men's and women's Division I, the NBA, and the WNBA gets a new rating a few minutes after each game ends. The same models forecast games, rate players, and give each team its odds in the 2027 NCAA tournaments or the pro playoffs. Forecasts use only what was known before tip-off, and the models are graded on seasons they never saw. The site is free and has no ads, and all of the code is open source <a href="https://github.com/mkearney/hoop2vec">on GitHub</a>.</p>
     </section>
     <section class="choices">{cards}
     </section>
-    <section class="how" aria-labelledby="how-head">
-      <h2 class="choices-head" id="how-head">How it works</h2>
-      <div class="how-grid">{how_html()}
-      </div>
-      <a class="how-more" href="mens/#/method">Read the full method →</a>
-    </section>
   </main>
-  <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="bets/">simulated bets</a><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
+  <footer class="wrap footer"><a href="bets/">Simulated bets</a>{GITHUB}</footer>
   <script>
   (() => {{
     const root = document.documentElement;
@@ -332,7 +321,7 @@ def chooser_page(summaries: dict | None = None) -> str:
     for (const lg of ["mens", "womens", "nba", "wnba"]) {{
       fetch(lg + "/data/ratings.json", {{ cache: "no-cache" }}).then((r) => r.ok ? r.json() : null).then((d) => {{
         if (!d) return;
-        document.getElementById("top-" + lg).innerHTML = "<b>Top 5 today</b>" + d.teams.slice(0, 5).map((t) =>
+        document.getElementById("top-" + lg).innerHTML = d.teams.slice(0, 5).map((t) =>
           `<span class="row">${{t.logo ? `<img class="logo" src="${{esc(logoSrc(t.logo))}}" data-logo="${{esc(t.logo)}}" alt="" loading="lazy" onerror="if(this.src!==this.dataset.logo){{this.src=this.dataset.logo}}else{{this.style.visibility='hidden'}}">` : ""}}<span>${{t.rank}}. ${{esc(t.team)}}</span></span>`).join("");
         // structured data follows the freshest league data (the page itself may be a cached copy)
         const m = /^(\\d{{4}}-\\d{{2}}-\\d{{2}}) (\\d{{2}}:\\d{{2}})/.exec(d.updated || ""), el = document.getElementById("ld");
@@ -370,7 +359,11 @@ def team_page(league: str, t: dict, updated: str | None = None, img_v: str | Non
             ("Power", sg(t.get("power"))), ("Offense", f(t.get("eff_o")) + rk("eff_o_rank")),
             ("Defense", f(t.get("eff_d")) + rk("eff_d_rank")), ("Tempo", f(t.get("adjt")) + rk("adjt_rank")),
             ("Strength of schedule", sg(t.get("sos")) + rk("sos_rank")), ("Roster", sg(t.get("roster")) + rk("roster_rank"))]
-    table = "".join(f"<tr><th>{k}</th><td>{e(str(v))}</td></tr>" for k, v in rows if v not in ("", None))
+    tips = {"Power": f"Points per 100 possessions better than an average {'team' if pro else 'Division I team'} on a neutral floor. 0 is average.",
+            "Offense": "Adjusted points scored per 100 possessions.", "Defense": "Adjusted points allowed per 100 possessions.",
+            "Tempo": "Possessions per game.", "Strength of schedule": "Average Power of the opponents faced."}
+    table = "".join(f"<tr><th{f' title=\"{tips[k]}\"' if k in tips else ''}>{k}</th><td>{e(str(v))}</td></tr>"
+                    for k, v in rows if v not in ("", None))
     from .share import _iso
     alt = (f"{name} {'' if pro else L['full'] + ' '}power rating: #{t['rank']} in {n_teams}, {sg(t.get('power'))} "
            f"Power, {record}" + (f", updated {et_time(updated)}" if updated else "") + ".").replace("  ", " ")
@@ -381,12 +374,10 @@ def team_page(league: str, t: dict, updated: str | None = None, img_v: str | Non
     <nav class="nav" aria-label="Sections"><a href="../../#/ratings">{L['name']} ratings</a></nav></div></header>
   <main class="wrap team-static">
     <h1>{e(name)}</h1>
-    <p>{e(desc)}</p>
-    <a class="open" href="../../#/team/{slug}">Open the full {e(name)} page: rating history, roster values, and schedule →</a>
     <table><tbody>{table}</tbody></table>
-    <p class="muted small">{"Updated " + e(et_time(updated)) + ". " if updated else ""}Power is how many points per 100 possessions {e(name)} would beat an average {"team" if pro else "Division I team"} by on a neutral floor (0 = average). Offense and defense are adjusted points scored and allowed per 100 possessions.</p>
+    <a class="open" href="../../#/team/{slug}">Full team page →</a>
   </main>
-  <footer class="wrap footer"><span>hoop2vec · {L['full']}</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
+  <footer class="wrap footer"><span>{"Updated " + e(et_time(updated)) if updated else ""}</span>{GITHUB}</footer>
 </body>
 </html>
 '''
@@ -418,18 +409,20 @@ def bets_page(d: dict | None = None) -> str:
   <main class="wrap">
     <div class="page-head"><div>
       <h1>Simulated bets</h1>
-      <p class="sub">No money is on any of this. It's a public test of whether our forecasts can beat a sportsbook's lines, in six leagues. Every pick is saved before its game starts and never edited.</p>
     </div></div>
     <div id="bets-app"><p class="note">{html.escape(bets_record(d))}</p></div>
-    <section class="card section prose">
-      <h2>How it works</h2>
-      <p>Our game models never see a betting line. A second, much smaller model sits on top of them. It looks at the gap between our forecast and the line and estimates how often our side of the line wins. Over past seasons the closing line already held most of what our forecasts knew, so that model is cautious.</p>
-      <p>There are three rules. The first is timing. A pick is saved about 12 hours before a basketball game and 48 hours before a football game, at the line and price posted then. The second is what counts as a bet. Every game gets a pick: our side of the spread, and of the total in football. A pick becomes a bet only when the model expects it to make money at the posted price. The third is grading. Each bet risks one unit and is graded against the line it was saved at.</p>
-      <p>The usual price is −110, which means risking 110 to win 100. At that price a bettor has to win 52.4 percent of the time to break even. An edge that small takes thousands of bets to show, so this record will need a few seasons before it says much. The line's move after a pick is a faster signal. If lines keep moving toward our side before games start, the picks are finding something.</p>
-      <p>Every change to the record is a public commit with a time on it. <a href="{BETS_LEDGER}">The full ledger and its history are here.</a> The football forecasts come from <a href="https://hike2vec.com/">hike2vec</a>.</p>
+    <section class="card section rules">
+      <h2>Rules</h2>
+      <dl class="mc-dl">
+        <dt>Picks</dt><dd>Every game gets one: our side of the spread, and of the total in football. Our game models never see a line.</dd>
+        <dt>Bets</dt><dd>A pick becomes a bet when a small second model expects it to make money at the posted price.</dd>
+        <dt>Timing</dt><dd>Saved 12 hours before a basketball game and 48 hours before a football game, at the line and price posted then. Never edited.</dd>
+        <dt>Grading</dt><dd>One unit risked per bet, graded at the saved line. At the usual −110 price, breaking even takes 52.4 percent.</dd>
+      </dl>
+      <p class="rules-links"><a href="{BETS_LEDGER}">Ledger</a><a href="https://hike2vec.com/">Football forecasts</a></p>
     </section>
   </main>
-  <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
+  <footer class="wrap footer">{GITHUB}</footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
   <script type="module" src="../assets/bets.js?v={asset_v("bets.js")}"></script>
 </body>
