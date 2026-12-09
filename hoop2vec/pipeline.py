@@ -326,7 +326,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
                          "mu_t": float(state["k_mut"].iloc[0]), "poss_range": list(POSS_RANGE)})
     from .config import PRO_LEAGUE
     pro_extra = {}
-    if PRO_LEAGUE:  # Matchup Lab: playoff context day and the series format
+    if PRO_LEAGUE:  # Matchups: playoff context day and the series format
         from . import playoffs as PO
         lp = games[(games["season"] == season - 1) & (games["type"] == "post")]
         cfg = PO.load_config()

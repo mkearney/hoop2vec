@@ -111,7 +111,7 @@ def blend_predict(bundle: dict, df: pd.DataFrame, row_means: pd.DataFrame | None
 
 def projected_total(df: pd.DataFrame, lg: float) -> pd.Series:
     """Combined score: each side's points per 100 possessions is its adjusted offense plus the other's adjusted defense
-    minus the league average ``lg``, times the two teams' average tempo (the Matchup Lab's formula in app.js). It used
+    minus the league average ``lg``, times the two teams' average tempo (the Matchups page's formula in app.js). It used
     to be one side's offense and the other's defense, doubled, which ignored the other half of the matchup."""
     tempo = ((df["a_adjt"] + df["b_adjt"]) / 2).fillna(68)
     per100 = (df["a_eff_o"] + df["b_eff_d"] - lg).fillna(lg) + (df["b_eff_o"] + df["a_eff_d"] - lg).fillna(lg)

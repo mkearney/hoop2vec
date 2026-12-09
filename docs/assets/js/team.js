@@ -98,12 +98,12 @@ async function viewTeam(slug, params) {
 
   const sched = d.schedule.map((g) => {
     const opp = T[g.opp];
-    // a game to come: the win chance opens it in the Matchup Lab, this team as Team A
+    // a game to come: the win chance opens it in Matchups, this team as Team A
     const type = g.type === "post" ? "ncaa" : g.type === "conftourney" && !IS_PRO ? "conf" : "reg";
     // a finished game with a live page links to it: win probability through the game and every play
     const score = LIVE_ON && g.id ? `<a class="num" href="#/game/${esc(g.id)}" title="Open the game: win probability and every play">${g.pts}-${g.opp_pts}</a>` : `${g.pts}-${g.opp_pts}`;
     const res = g.played ? `<span class="${g.pts > g.opp_pts ? "pos" : "neg"}"><b>${g.pts > g.opp_pts ? "W" : "L"}</b> ${score}</span>`
-      : !isNum(g.p) ? "" : opp ? `<a class="lab-link" href="${labHref(name, g.opp, g.loc, type)}" title="Open this game in the Matchup Lab" aria-label="${esc(`${pct(g.p)} to win. Open this game in the Matchup Lab.`)}">${pct(g.p)}${LAB_ICON}</a>`
+      : !isNum(g.p) ? "" : opp ? `<a class="lab-link" href="${labHref(name, g.opp, g.loc, type)}" title="Open this game in Matchups" aria-label="${esc(`${pct(g.p)} to win. Open this game in Matchups.`)}">${pct(g.p)}${LAB_ICON}</a>`
       : `<span class="muted">${pct(g.p)}</span>`;
     const pre = g.played && isNum(g.p) ? `<span class="faint small">pre-game ${pct(g.p)}</span>` : isNum(g.margin) && !g.played ? `<span class="faint small">${sgn(g.margin)}</span>` : "";
     return `<tr><td class="l faint">${g.date.slice(5)}</td><td class="l faint">${locWord(g.loc)}</td><td class="l">${opp ? teamLink(g.opp, opp) : esc(g.opp)}</td><td>${res}</td><td class="hide-sm">${pre}</td></tr>`;
@@ -134,7 +134,7 @@ async function viewTeam(slug, params) {
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
           <div class="badges"><span class="pill acc">#${t.rank} Power</span><span class="pill">${esc(t.conf || "")}</span><span class="pill">${t.wins}-${t.losses}</span>${injChip}
           ${card ? BLOCKS.map(([b, , ]) => `<span class="tag ${b === "offense" ? "o" : b === "defense" ? "d" : ""}">${esc(arch(b, card.blocks[b].primary).name)}</span>`).join("") : ""}</div></div>
-          <a class="lab-a" href="#/matchup?a=${encodeURIComponent(name)}">${LAB_ICON}Open in Matchup Lab →</a></div>
+          <a class="lab-a" href="#/matchup?a=${encodeURIComponent(name)}">${LAB_ICON}Open in Matchups →</a></div>
       </div>
       <div class="section tiles">${tiles}</div>
       ${identityHtml}

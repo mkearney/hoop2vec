@@ -263,7 +263,7 @@ def limits_net(c: Ctx):
     v = (c.bt("all").get("net") or {}).get("vs_ref")
     if v and v["delta"] > -0.005:
         return "Hard to interpret, for a small edge over the much simpler linear model."
-    return "Hard to interpret: the Matchup Lab shows a forecast's parts, not its reasons."
+    return "Hard to interpret: the Matchups page shows a forecast's parts, not its reasons."
 
 
 def perf_none(text):
@@ -698,7 +698,7 @@ CARDS = [
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("patch", "2026-12-08", ALL, "The total counts both teams' offense and defense. It had used one team's "
                   "offense against the other's defense, doubled, so a lopsided matchup could be off by 10 points or "
-                  "more. The Matchup Lab already used the full formula.")]},
+                  "more. The Matchups page already used the full formula.")]},
 
     # ------------------------------------------------------------- team ratings
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",

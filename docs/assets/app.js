@@ -1,4 +1,4 @@
-/* hoop2vec front end: one static SPA for ratings, players, prospects, team identities, the matchup lab, games, bracket and method.
+/* hoop2vec front end: one static SPA for ratings, players, prospects, team identities, the matchups page, games, bracket and method.
    Shared by docs/mens/ and docs/womens/ (body[data-league]); each league's data lives in docs/<league>/data: meta, ratings, teams/<slug>, games, bracket, model + vectors (in-browser game model),
    style (style dictionary), season_<S> (identity cards), seasons, backtest, power_history.
    This file is the entry point: the theme switch and the router. Each page's code is a native ES module in js/, which
@@ -54,7 +54,7 @@ async function route() {
   const fn = routes[name] || viewRatings;
   // tab title per section (link previews use the static tags in the page head)
   const sec = { ratings: "Ratings", players: "Players", prospects: "Prospects", bracket: "Bracket", playoffs: "Playoffs",
-    matchup: "Matchup Lab", games: "Games", game: "Game", record: "Track record", styles: "Styles", guide: "Style guide", method: "Method" }[name];
+    matchup: "Matchups", games: "Games", game: "Game", record: "Track record", styles: "Styles", guide: "Style guide", method: "Method" }[name];
   const lgName = { mens: "Men's college", womens: "Women's college", nba: "NBA", wnba: "WNBA" }[LEAGUE];
   document.title = [name === "team" && arg ? decodeURIComponent(arg).replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : sec,
     lgName, "hoop2vec"].filter(Boolean).join(" · ");
