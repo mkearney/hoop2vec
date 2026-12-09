@@ -111,8 +111,11 @@ def test_edge_card_reads_the_stored_fit(lg):
     if e.get("replay"):
         tiles = {t["k"]: t["v"] for t in card["perf"]["tiles"]}
         assert tiles["Bets"] == f"{e['replay']['bets']['n']:,}" and card["eval"]["n"].startswith(f"{e['replay']['picks']['n']:,} games")
-    else:
+    elif e.get("borrowed"):
         assert card["perf"]["kind"] == "none" and "borrows" in card["data"]
+    else:   # its own fit, but too few seasons with a sportsbook's close for the replay
+        assert card["perf"]["kind"] == "none" and card["perf"]["text"].startswith("Not tested yet")
+        assert f"{e['n']:,} games" in card["data"]
 
 
 def test_track_record_note_reads_track_json(tmp_path):

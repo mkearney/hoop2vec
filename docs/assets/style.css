@@ -836,11 +836,25 @@ table.lg-num, table.lg-pl { font-size: 13.5px; }
 /* ------------------------------------------------------------------ simulated bets (docs/bets/, bets.js) */
 .bets-page main { padding-top: 24px; padding-bottom: 32px; }
 .bets-page .seg { margin-bottom: 14px; }
-.bet-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.bet-tile { padding: 14px 16px; }
-.bet-tile .k { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
-.bet-tile .v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0; }
-.bet-tile .s { font-size: 12.5px; color: var(--text-2); }
+/* the headline, and return per $100 for our bets, every pick, and guessing */
+.bet-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
+.bet-hero .k { font-size: 13px; font-weight: 600; color: var(--text-3); }
+.bet-hero .hero-v { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 8px; }
+.bet-hero p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.5; }
+.bet-hero p:last-child { margin-bottom: 0; }
+.bcmp { display: grid; gap: 12px; margin-top: 12px; }
+.bcmp-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 52px; align-items: center; gap: 10px; }
+.bcmp-k { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.bcmp-k span { display: block; font-size: 12px; font-weight: 400; color: var(--text-3); }
+.bcmp-bar { position: relative; height: 14px; }
+.bcmp-zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text-3); }
+.bcmp-fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 4px; }
+.bcmp-fill.neg { background: var(--heat-neg); }
+.bcmp-v { font-size: 14px; font-weight: 600; text-align: right; }
+.bets-page .page-head .sub { font-size: 14.5px; line-height: 1.5; }
+.bet-sub { display: block; font-size: 12px; font-weight: 400; color: var(--text-3); white-space: normal; }
+td.l .bet-sub { min-width: 130px; }
+.bets-page .card > p:not(.note) { font-size: 14.5px; line-height: 1.5; margin: 8px 0 0; }
 .bet-head { padding: 16px 20px 10px; }
 .bet-head h2 { margin: 0; }
 .bet-head .note { margin-top: 2px; }
@@ -852,7 +866,7 @@ table.lg-num, table.lg-pl { font-size: 13.5px; }
 .chart text.end { fill: var(--text); font-weight: 600; font-size: 12px; }
 .bets-page .prose { max-width: none; }
 .bets-page .prose p { max-width: 80ch; }
-@media (max-width: 860px) { .bet-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bet-tile .v { font-size: 22px; } }
+@media (max-width: 860px) { .bet-top { grid-template-columns: 1fr; } }
 /* Track record tab (#/record) */
 .rec-legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--text-2); }
 .rec-legend span { display: inline-flex; align-items: center; gap: 6px; }

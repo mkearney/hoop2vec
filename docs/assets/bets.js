@@ -20,9 +20,7 @@ $("#theme").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- formatting
-const sgn = (v, d = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
 const pct = (v, d = 1) => (v === null || v === undefined ? "" : (v * 100).toFixed(d) + "%");
-const price = (o) => (o > 0 ? "+" : "−") + Math.abs(Math.round(o));
 const num = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -32,6 +30,7 @@ function pick(r, line = r.line) {
   const v = r.side === "home" ? line : -line;
   return `${esc(r.side === "home" ? r.home : r.away)} ${v > 0 ? "+" : v < 0 ? "−" : ""}${v === 0 ? "pick" : num(Math.abs(v))}`;
 }
+const payout = (o) => (o < 0 ? 100 / -o : o / 100);   // profit per unit risked, as in bets.py
 const record = (x) => (x && x.n ? `${x.w}-${x.l}${x.push ? "-" + x.push : ""}` : "0-0");
 
 function showTip(html, ev) {
@@ -42,30 +41,59 @@ function showTip(html, ev) {
 }
 const hideTip = () => tip.classList.remove("show");
 
-// ---------------------------------------------------------------- running units (one series: a line, its end labeled)
+// ---------------------------------------------------------------- plain-language helpers
+// Every result is shown in dollars: a bet risks 1 unit, shown as $100.
+const usd = (units) => { const v = Math.round(units * 100); return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString("en-US"); };
+const upDown = (units) => { const v = Math.round(units * 100); return v > 0 ? `up $${v.toLocaleString("en-US")}` : v < 0 ? `down $${(-v).toLocaleString("en-US")}` : "even"; };
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const COIN = -0.0455;   // the average return of a coin flip at the usual −110 price: win $90.91 half the time, lose $100 the other half
+// The chance a fair coin wins at least w of n tries.
+function coinTail(w, n) {
+  let lg = [0]; for (let i = 1; i <= n; i++) lg[i] = lg[i - 1] + Math.log(i);
+  let p = 0; for (let k = w; k <= n; k++) p += Math.exp(lg[n] - lg[k] - lg[n - k] - n * Math.LN2);
+  return Math.min(1, p);
+}
+function luck(b) {
+  const n = b.w + b.l;
+  if (!n) return "";
+  const few = `${plural(b.n, "bet")} is too few to tell skill from luck.`;
+  if (b.w <= b.l) return few;
+  const p = coinTail(b.w, n);
+  if (p >= 0.5) return `${few} A coin flip would do at least this well more often than not.`;
+  const odds = p >= 0.05 ? `about 1 time in ${Math.round(1 / p)}` : `less than 1 time in ${p >= 0.01 ? 20 : 100}`;
+  return `${p >= 0.05 ? few + " " : ""}A coin flip would go ${b.w}-${b.l} or better ${odds}.`;
+}
+function forecast(r) {
+  if (r.market === "total") return `${num(Math.round(r.model * 10) / 10)} points`;
+  const m = Math.round(Math.abs(r.model) * 10) / 10;
+  return m === 0 ? "Even" : `${esc(r.model > 0 ? r.home : r.away)} by ${num(m)}`;
+}
+
+// ---------------------------------------------------------------- running total (one series: a line from $0, its end labeled)
+// pts: [label, running units, tooltip html], starting at [Start, 0].
 function curve(el, pts) {
-  if (pts.length < 2) { el.innerHTML = `<p class="note">The chart starts once bets have settled on two different days.</p>`; return; }
-  const W = Math.max(300, Math.min(720, el.clientWidth || 720)), H = W < 500 ? 190 : 230, P = { l: 34, r: 58, t: 14, b: 24 };   // drawn at the card's own width, so the labels keep their size on a phone
-  const ys = pts.map((p) => p[1]).concat(0);
+  if (pts.length < 2) { el.innerHTML = `<p class="note">The chart starts once a bet has settled.</p>`; return; }
+  const W = Math.max(300, Math.min(720, el.clientWidth || 720)), H = W < 500 ? 190 : 230, P = { l: 48, r: 58, t: 14, b: 24 };   // drawn at the card's own width, so the labels keep their size on a phone
+  const ys = pts.map((p) => p[1] * 100).concat(0);
   let lo = Math.min(...ys), hi = Math.max(...ys);
-  const pad = Math.max(1, (hi - lo) * 0.12); lo -= pad; hi += pad;
-  const x = (i) => P.l + (i / (pts.length - 1)) * (W - P.l - P.r);
-  const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
-  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((s) => (hi - lo) / s <= 5) || 1000;
+  const pad = Math.max(50, (hi - lo) * 0.12); lo -= pad; hi += pad;
+  const n = pts.length - 1;
+  const x = (i) => P.l + (i / n) * (W - P.l - P.r);
+  const y = (v) => P.t + (1 - (v * 100 - lo) / (hi - lo)) * (H - P.t - P.b);
+  const step = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000].find((s) => (hi - lo) / s <= 5) || 100000;
   let grid = "";
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
-    grid += `<line class="${v === 0 ? "zero-line" : "grid-line"}" x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${P.l - 6}" y="${y(v) + 3.5}" text-anchor="end">${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}</text>`;
+    grid += `<line class="${v === 0 ? "zero-line" : "grid-line"}" x1="${P.l}" x2="${W - P.r}" y1="${y(v / 100)}" y2="${y(v / 100)}"/><text x="${P.l - 6}" y="${y(v / 100) + 3.5}" text-anchor="end">${usd(v / 100)}</text>`;
   }
   const path = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
-  const ticks = [0, Math.floor((pts.length - 1) / 2), pts.length - 1].filter((v, i, a) => a.indexOf(v) === i)
-    .map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}">${day(pts[i][0] + "T12:00:00Z")}</text>`).join("");
-  const last = pts[pts.length - 1], n = pts.length - 1;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Units won or lost on settled bets, added up by day. Now ${sgn(last[1])} units.">
+  const ticks = [0, n].map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : "end"}">${pts[i][0]}</text>`).join("");
+  const last = pts[n];
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running total with $100 on each bet. Now ${usd(last[1])}.">
       ${grid}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
       <line class="hover-line" id="hl" y1="${P.t}" y2="${H - P.b}" style="display:none"/>
       <circle id="hd" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none"/>
       <circle cx="${x(n)}" cy="${y(last[1])}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
-      <text class="end" x="${x(n) + 9}" y="${y(last[1]) + 4}">${sgn(last[1])}</text>${ticks}
+      <text class="end" x="${x(n) + 9}" y="${y(last[1]) + 4}">${usd(last[1])}</text>${ticks}
       <rect x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent" id="hz"/></svg>`;
   const svg = $("svg", el), hz = $("#hz", el), hl = $("#hl", el), hd = $("#hd", el);
   const move = (e) => {
@@ -74,59 +102,99 @@ function curve(el, pts) {
     const i = Math.max(0, Math.min(n, Math.round(((fx - P.l) / (W - P.l - P.r)) * n)));
     hl.setAttribute("x1", x(i)); hl.setAttribute("x2", x(i)); hl.style.display = "";
     hd.setAttribute("cx", x(i)); hd.setAttribute("cy", y(pts[i][1])); hd.style.display = "";
-    showTip(`<b>${day(pts[i][0] + "T12:00:00Z")}</b><br>${sgn(pts[i][1])} units so far<br>${pts[i][2]} bet${pts[i][2] === 1 ? "" : "s"} settled that day`, e);
+    showTip(pts[i][2], e);
   };
   hz.addEventListener("pointermove", move);
   hz.addEventListener("pointerdown", move);
   hz.addEventListener("pointerleave", () => { hl.style.display = hd.style.display = "none"; hideTip(); });
 }
 
+// One point per bet when the page has every settled bet, otherwise one per day. Both start at $0.
+function curvePoints(done, b, days) {
+  const start = ["Start", 0, "<b>Start</b><br>$0"];
+  if (b.n && done.length === b.n) {
+    let t = 0;
+    return [start, ...done.slice().reverse().map((r, i) => {
+      t += r.units;
+      const res = r.result === "win" ? "won" : r.result === "loss" ? "lost" : "push";
+      return [`Bet ${i + 1}`, t, `<b>Bet ${i + 1}</b> · ${day(r.start)}<br>${pick(r)}, ${res} ${usd(r.units)}<br>Running total ${usd(t)}`];
+    })];
+  }
+  return [start, ...days.map((p) => [day(p[0] + "T12:00:00Z"), p[1], `<b>${day(p[0] + "T12:00:00Z")}</b><br>Running total ${usd(p[1])}<br>${plural(p[2], "bet")} settled that day`])];
+}
+
+// ---------------------------------------------------------------- return per $100: our bets, every pick, and guessing
+function compare(el, rows) {
+  const vals = rows.map((r) => r.v * 100);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = hi - lo || 1;
+  const zero = (-lo / span) * 100;
+  el.innerHTML = rows.map((r, i) => {
+    const v = r.v * 100, w = (Math.abs(v) / span) * 100, left = v >= 0 ? zero : zero - w;
+    return `<div class="bcmp-row" data-i="${i}"><div class="bcmp-k">${r.label}<span>${r.sub}</span></div>
+      <div class="bcmp-bar"><i class="bcmp-zero" style="left:${zero}%"></i><i class="bcmp-fill ${v < 0 ? "neg" : ""}" style="left:${left}%;width:${Math.max(w, 0.8)}%"></i></div>
+      <div class="bcmp-v num">${usd(r.v)}</div></div>`;
+  }).join("");
+  el.querySelectorAll(".bcmp-row").forEach((row) => {
+    const t = rows[+row.dataset.i].tip;
+    row.addEventListener("pointermove", (e) => showTip(t, e));
+    row.addEventListener("pointerleave", hideTip);
+  });
+}
+
 // ---------------------------------------------------------------- the page
 const row = (lg, market = "all") => (D.summary || []).find((r) => r.league === lg && r.market === market);
-const tile = (label, value, sub) => `<div class="card bet-tile"><div class="k">${label}</div><div class="v num">${value}</div><div class="s">${sub}</div></div>`;
+const where = () => (league === "all" ? "" : league === "nba" || league === "wnba" || league === "nfl" ? ` in the ${NAME[league]}` : ` in ${NAME[league].toLowerCase()}`);
+const result = (r) => `<span class="pill ${r.result === "win" ? "good" : r.result === "loss" ? "bad" : ""}">${r.result === "win" ? "Won" : r.result === "loss" ? "Lost" : "Push"}</span>`;
+
+function hero(b, p) {
+  if (!b.n) {
+    return `<div class="card bet-hero"><div class="hero-v">No bets yet</div>
+      <p>No bet has settled${where()} so far. ${p.n ? `Our forecast has picked a side in ${plural(p.n, "game")}, but none looked good enough at the posted odds to bet.` : ""}</p></div>`;
+  }
+  return `<div class="card bet-hero"><div class="k">With $100 on each bet</div><div class="hero-v num">${upDown(b.units).replace(/^./, (c) => c.toUpperCase())}</div>
+    <p>Our ${plural(b.n, "bet")}${where()} went ${record(b)}. That's about $${Math.abs(Math.round(b.roi * 100))} ${b.roi >= 0 ? "profit" : "lost"} per bet. ${luck(b)}</p></div>`;
+}
 
 function render() {
   const s = row(league) || { bets: {}, picks: {} }, b = s.bets, p = s.picks;
   const open = (D.open || []).filter((r) => league === "all" || r.league === league);
   const done = (D.settled || []).filter((r) => league === "all" || r.league === league);
-  const pts = (D.curves || {})[league] || [];
-  const lg = (r) => (league === "all" ? `<td class="l muted">${esc(NAME[r.league] || r.league)}</td>` : "");
-  const lgHead = league === "all" ? `<th class="l nosort">League</th>` : "";
-  const tiles = [
-    tile("Bets", record(b), b.n ? `${pct(b.win)} · ${sgn(b.units)} units` : "–"),
-    tile("Return per bet", b.n ? sgn(b.roi * 100, 1) + "%" : "–", "Coin flip at −110: −4.5%"),
-    tile("Every pick", record(p), p.n ? `${pct(p.win)} · ${sgn(p.roi * 100, 1)}% per pick` : "–"),
-    tile("Line moved our way", b.clv_n ? pct(b.clv_beat, 0) : "–", b.clv_n ? `${sgn(b.clv)} pts avg · ${b.clv_n} bets` : "–"),
-  ].join("");
-  const openRows = open.map((r) => `<tr><td class="l">${when(r.start)}</td>${lg(r)}<td class="l">${game(r)}</td><td class="l"><b>${pick(r)}</b></td>
-      <td>${price(r.odds)}</td><td>${num(r.model)}</td><td>${pct(r.p)}</td></tr>`).join("");
-  const doneRows = (all ? done : done.slice(0, SHOW)).map((r) => `<tr><td class="l">${day(r.start)}</td>${lg(r)}<td class="l">${game(r)}</td><td class="l"><b>${pick(r)}</b></td>
-      <td>${price(r.odds)}</td><td>${r.close === undefined ? "" : pick(r, r.close)}</td><td>${num(r.away_score)}-${num(r.home_score)}</td>
-      <td><span class="pill ${r.result === "win" ? "good" : r.result === "loss" ? "bad" : ""}">${r.result === "win" ? "Won" : r.result === "loss" ? "Lost" : "Push"}</span></td><td class="num">${sgn(r.units)}</td></tr>`).join("");
+  const pickCell = (r) => `<td class="l"><b>${pick(r)}</b><span class="bet-sub">${game(r)}${league === "all" ? " · " + esc(NAME[r.league] || r.league) : ""}</span></td>`;
+  const cmp = [];
+  if (b.n) cmp.push({ label: "Our bets", sub: `${record(b)} in ${plural(b.n, "game")}`, v: b.roi, tip: `<b>Our bets</b><br>Won ${record(b)} (${pct(b.win)})<br>${usd(b.units)} in all` });
+  if (p.n) cmp.push({ label: "Every pick", sub: `${record(p)} in ${plural(p.n, "game")}`, v: p.roi, tip: `<b>Every pick</b><br>Won ${record(p)} (${pct(p.win)})<br>${usd(p.units)} in all` });
+  cmp.push({ label: "Random guess", sub: "Wins half the time", v: COIN, tip: "<b>Random guess</b><br>A win pays $91, a loss costs $100" });
+  const moved = b.clv_n ? Math.round(b.clv_beat * b.clv_n) : 0;
+  const openRows = open.map((r) => `<tr><td class="l">${when(r.start)}</td>${pickCell(r)}<td>${pct(r.p, 0)}</td><td class="num">${usd(payout(r.odds))}</td><td>${forecast(r)}</td></tr>`).join("");
+  const doneRows = (all ? done : done.slice(0, SHOW)).map((r) => `<tr><td class="l">${day(r.start)}</td>${pickCell(r)}<td>${result(r)}</td><td class="num">${usd(r.units)}</td>
+      <td class="l">${esc(r.away)} ${num(r.away_score)}, ${esc(r.home)} ${num(r.home_score)}</td><td>${r.close === undefined ? "" : pick(r, r.close)}</td></tr>`).join("");
   const byLeague = LEAGUES.slice(1).map(([k, name]) => {
     const r = row(k); if (!r) return "";
     const x = r.bets, q = r.picks;
-    return `<tr><td class="l">${name}</td><td>${record(x)}</td><td>${x.n ? sgn(x.units) : ""}</td><td>${x.n ? sgn(x.roi * 100, 1) + "%" : ""}</td>
-        <td>${x.clv_n ? sgn(x.clv) : ""}</td><td>${record(q)}</td><td>${q.n ? pct(q.win) : ""}</td><td>${q.n ? sgn(q.roi * 100, 1) + "%" : ""}</td></tr>`;
+    const cell = (y) => `<td class="num">${y.n ? usd(y.units) : "None yet"}<span class="bet-sub">${y.n ? record(y) : ""}</span></td>`;
+    return `<tr><td class="l">${name}</td>${cell(x)}${cell(q)}</tr>`;
   }).join("");
   app.innerHTML = `
       <div class="seg" role="group" aria-label="League">${LEAGUES.filter(([k]) => k === "all" || row(k) || (D.open || []).some((r) => r.league === k))
       .map(([k, name]) => `<button data-lg="${k}" class="${k === league ? "on" : ""}">${name}</button>`).join("")}</div>
-      <div class="bet-tiles">${tiles}</div>
-      <div class="card section"><h2>Units won or lost</h2><div class="chart" id="curve"></div></div>
-      <div class="card flush section"><div class="bet-head"><h2>Open bets</h2></div>
-        ${open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th>${lgHead}<th class="l nosort">Game</th><th class="l nosort">Bet</th><th class="nosort">Price</th>
-          <th class="nosort" title="Our forecast: the home team's margin for a spread, total points for a total">Our number</th><th class="nosort" title="The edge model's chance that the bet wins">Chance</th></tr></thead><tbody>${openRows}</tbody></table></div>`
-      : `<p class="bet-empty">No open bets right now.</p>`}</div>
+      <div class="bet-top">${hero(b, p)}
+        <div class="card"><h2>Per $100 bet</h2><div class="bcmp" id="cmp"></div></div></div>
+      ${b.n ? `<div class="card section"><h2>Running total</h2><div class="chart" id="curve"></div></div>` : ""}
+      ${b.clv_n ? `<div class="card section"><h2>Line movement</h2>
+        <p>The betting line moved toward our pick in ${moved} of the ${plural(b.clv_n, "bet")} we could check. On average it moved ${num(Math.round(Math.abs(b.clv) * 100) / 100)} points ${b.clv >= 0 ? "our way" : "against us"}.</p></div>` : ""}
+      <div class="card flush section"><div class="bet-head"><h2>Upcoming bets</h2></div>
+        ${open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th><th class="l nosort">Our pick</th>
+          <th class="nosort" title="Our model's chance that the bet wins">Chance</th><th class="nosort" title="Profit on a $100 bet if it wins">$100 wins</th><th class="nosort" title="Who our forecast expects to win, and by how much">We expect</th></tr></thead><tbody>${openRows}</tbody></table></div>`
+      : `<p class="bet-empty">No upcoming bets right now.</p>`}</div>
       ${league === "all" && byLeague ? `<div class="card flush section"><div class="bet-head"><h2>By league</h2></div>
-        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">League</th><th class="nosort" title="Picks the edge model expected to make money">Bets</th><th class="nosort">Units</th><th class="nosort">Return</th>
-          <th class="nosort" title="Points the line moved toward our side by the start, on average">Line move</th><th class="nosort" title="Our side of every line, bet or not">Every pick</th><th class="nosort">Won</th><th class="nosort">Return</th></tr></thead><tbody>${byLeague}</tbody></table></div></div>` : ""}
-      <div class="card flush section"><div class="bet-head"><h2>Settled bets</h2></div>
-        ${done.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th>${lgHead}<th class="l nosort">Game</th><th class="l nosort">Bet</th><th class="nosort">Price</th>
-          <th class="nosort" title="The same bet at the last line before the game started">At the close</th><th class="nosort" title="Away score, then home score">Score</th><th class="nosort">Result</th><th class="nosort">Units</th></tr></thead><tbody>${doneRows}</tbody></table></div>${!all && done.length > SHOW ? `<p class="bet-more"><button id="more">Show all ${done.length}</button></p>` : ""}`
-      : `<p class="bet-empty">Nothing has settled yet.</p>`}</div>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">League</th><th class="nosort">Our bets</th><th class="nosort">Every pick</th></tr></thead><tbody>${byLeague}</tbody></table></div></div>` : ""}
+      <div class="card flush section"><div class="bet-head"><h2>Finished bets</h2></div>
+        ${done.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th><th class="l nosort">Our pick</th><th class="nosort">Result</th><th class="nosort" title="Profit or loss on a $100 bet">$100 bet</th><th class="l nosort">Final</th>
+          <th class="nosort" title="The same pick at the last line before the game started">Line at start</th></tr></thead><tbody>${doneRows}</tbody></table></div>${!all && done.length > SHOW ? `<p class="bet-more"><button id="more">Show all ${done.length}</button></p>` : ""}`
+      : `<p class="bet-empty">No bets have finished yet.</p>`}</div>
       <p class="note">${D.picks} picks since ${day(D.since || D.updated)}. Updated ${when(D.updated)}.</p>`;
-  curve($("#curve"), pts);
+  compare($("#cmp"), cmp);
+  if (b.n) curve($("#curve"), curvePoints(done, b, (D.curves || {})[league] || []));
   app.querySelectorAll(".seg button").forEach((el) => el.addEventListener("click", () => { league = el.dataset.lg; all = false; render(); }));
   const more = $("#more"); if (more) more.addEventListener("click", () => { all = true; render(); });
 }
