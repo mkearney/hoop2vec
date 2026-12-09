@@ -1,6 +1,6 @@
 // Ratings: the main table of every team.
 
-import { $, $$, esc, isNum, fmt, etTime, sgn, art, pctRank, heat } from "./util.js";
+import { $, $$, esc, isNum, fmt, stamp, sgn, art, pctRank, heat } from "./util.js";
 import { app, IS_PRO, LG, GAME_MIN, seasonLabel } from "./league.js";
 import { seg, onSeg } from "./controls.js";
 import { RATINGS, teams, teamLink, STYLE, style, arch } from "./data.js";
@@ -56,9 +56,8 @@ async function viewRatings() {
   const views = [["core", "Ratings"], ["offense", "Offense"], ["defense", "Defense"], ["roster", "Roster"]];
   if (STYLE) views.push(["identity", "Identity"]);
   app.innerHTML = `
-      <div class="page-head"><div>
-        <h1>Power Ratings</h1>
-        <p class="sub">${seasonLabel(r.season)} · ${r.teams.length} teams · updated ${esc(etTime(r.updated))}</p>
+      <div class="page-head"><div class="title-row">
+        <h1>Power Ratings</h1>${stamp([seasonLabel(r.season)], r.updated)}
       </div>${art("vector")}</div>
       <div class="controls">
         <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" style="width:220px" aria-label="Search teams">

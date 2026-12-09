@@ -167,9 +167,15 @@ def nav(league: str) -> str:
 
 
 def switcher(league: str) -> str:
-    return ('<nav class="leagues" aria-label="League">' + "".join(
-        f'<a href="../{lg}/"{" class=\"on\" aria-current=\"page\"" if lg == league else ""}>{L["name"]}</a>'
-        for lg, L in LEAGUES.items()) + "</nav>")
+    """The league menu: a row of four on wide screens, and on a phone (style.css) one button that opens the list, so
+    the logo, the menu, and the theme switch share a row."""
+    links = "".join(f'<a href="../{lg}/"{" class=\"on\" aria-current=\"page\"" if lg == league else ""}>{L["name"]}</a>'
+                    for lg, L in LEAGUES.items())
+    return (f'<nav class="leagues" aria-label="League">{links}</nav>'
+            f'<details class="lg-pick"><summary aria-label="League: {LEAGUES[league]["name"]}">{LEAGUES[league]["name"]}'
+            '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" '
+            'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>'
+            f'<nav class="lg-menu" aria-label="League">{links}</nav></details>')
 
 
 def _modified(S: dict) -> str | None:

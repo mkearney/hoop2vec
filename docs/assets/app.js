@@ -46,6 +46,11 @@ async function route() {
   const [name, arg, arg2] = path.split("/");
   const params = new URLSearchParams(query || "");
   $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === (NAV[name] || name)));
+  // on a phone the sections scroll sideways (style.css): center the active one
+  const nav = $("#nav"), on = $("#nav a.active");
+  if (on && nav.scrollWidth > nav.clientWidth) {
+    nav.scrollLeft += on.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - on.offsetWidth) / 2;
+  }
   const fn = routes[name] || viewRatings;
   // tab title per section (link previews use the static tags in the page head)
   const sec = { ratings: "Ratings", players: "Players", prospects: "Prospects", bracket: "Bracket", playoffs: "Playoffs",
@@ -100,3 +105,10 @@ get("meta.json", true).then((m) => {
 
 route();
 setTimeout(sbTick, 1500);   // live scores: the nav's dot, while games are on
+
+// the phone league menu (site.py switcher) closes on a tap outside it or Escape
+const lgPick = $(".lg-pick");
+if (lgPick) {
+  document.addEventListener("click", (e) => { if (lgPick.open && !lgPick.contains(e.target)) lgPick.open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") lgPick.open = false; });
+}
