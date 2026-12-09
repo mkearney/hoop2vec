@@ -415,8 +415,6 @@ def bets_page(d: dict | None = None) -> str:
   <main class="wrap">
     <div class="page-head"><div>
       <h1>Simulated bets</h1>
-      <p class="sub">What would happen if you bet on our forecasts. No real money changes hands. Each pick is saved before
-        its game starts and graded after, and every result here assumes $100 on each bet.</p>
     </div></div>
     <div id="bets-app"><p class="note">{html.escape(bets_record(d))}</p></div>
     <section class="card section rules">

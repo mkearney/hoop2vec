@@ -152,8 +152,7 @@ function hero(b, p) {
       <p>No bet has settled${where()} so far. ${p.n ? `Our forecast has picked a side in ${plural(p.n, "game")}, but none looked good enough at the posted odds to bet.` : ""}</p></div>`;
   }
   return `<div class="card bet-hero"><div class="k">With $100 on each bet</div><div class="hero-v num">${upDown(b.units).replace(/^./, (c) => c.toUpperCase())}</div>
-    <p>Our ${plural(b.n, "bet")}${where()} went ${record(b)}. That's about $${Math.abs(Math.round(b.roi * 100))} ${b.roi >= 0 ? "profit" : "lost"} per bet.</p>
-    <p class="muted">${luck(b)}</p></div>`;
+    <p>Our ${plural(b.n, "bet")}${where()} went ${record(b)}. That's about $${Math.abs(Math.round(b.roi * 100))} ${b.roi >= 0 ? "profit" : "lost"} per bet. ${luck(b)}</p></div>`;
 }
 
 function render() {
@@ -179,17 +178,15 @@ function render() {
       <div class="seg" role="group" aria-label="League">${LEAGUES.filter(([k]) => k === "all" || row(k) || (D.open || []).some((r) => r.league === k))
       .map(([k, name]) => `<button data-lg="${k}" class="${k === league ? "on" : ""}">${name}</button>`).join("")}</div>
       <div class="bet-top">${hero(b, p)}
-        <div class="card"><h2>Per $100 bet</h2><div class="bcmp" id="cmp"></div>
-          <p class="note">Every game gets a pick. It becomes a bet only when our model expects it to make money at the posted odds. Guessing loses about $5 a bet because the sportsbook pays $91 on a $100 win.</p></div></div>
-      ${b.n ? `<div class="card section"><h2>Running total</h2><p class="note">With $100 on each bet, in the order they were played.</p><div class="chart" id="curve"></div></div>` : ""}
+        <div class="card"><h2>Per $100 bet</h2><div class="bcmp" id="cmp"></div></div></div>
+      ${b.n ? `<div class="card section"><h2>Running total</h2><div class="chart" id="curve"></div></div>` : ""}
       ${b.clv_n ? `<div class="card section"><h2>Line movement</h2>
-        <p>The betting line moved toward our pick in ${moved} of the ${plural(b.clv_n, "bet")} we could check. On average it moved ${num(Math.round(Math.abs(b.clv) * 100) / 100)} points ${b.clv >= 0 ? "our way" : "against us"}.</p>
-        <p class="note">Sportsbooks move their lines as bets and news come in. When a line moves toward a pick after it's made, the pick was likely a good one. This takes far fewer games to read than a win-loss record.</p></div>` : ""}
+        <p>The betting line moved toward our pick in ${moved} of the ${plural(b.clv_n, "bet")} we could check. On average it moved ${num(Math.round(Math.abs(b.clv) * 100) / 100)} points ${b.clv >= 0 ? "our way" : "against us"}.</p></div>` : ""}
       <div class="card flush section"><div class="bet-head"><h2>Upcoming bets</h2></div>
         ${open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th><th class="l nosort">Our pick</th>
           <th class="nosort" title="Our model's chance that the bet wins">Chance</th><th class="nosort" title="Profit on a $100 bet if it wins">$100 wins</th><th class="nosort" title="Who our forecast expects to win, and by how much">We expect</th></tr></thead><tbody>${openRows}</tbody></table></div>`
       : `<p class="bet-empty">No upcoming bets right now.</p>`}</div>
-      ${league === "all" && byLeague ? `<div class="card flush section"><div class="bet-head"><h2>By league</h2><p class="note">Profit with $100 on each, and the won-lost record.</p></div>
+      ${league === "all" && byLeague ? `<div class="card flush section"><div class="bet-head"><h2>By league</h2></div>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">League</th><th class="nosort">Our bets</th><th class="nosort">Every pick</th></tr></thead><tbody>${byLeague}</tbody></table></div></div>` : ""}
       <div class="card flush section"><div class="bet-head"><h2>Finished bets</h2></div>
         ${done.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th><th class="l nosort">Our pick</th><th class="nosort">Result</th><th class="nosort" title="Profit or loss on a $100 bet">$100 bet</th><th class="l nosort">Final</th>
