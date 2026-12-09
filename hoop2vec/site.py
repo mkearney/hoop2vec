@@ -157,7 +157,7 @@ LEAGUES = {
 }
 PRO_LEAGUES = ("nba", "wnba")
 NAV = [("ratings", "Ratings"), ("players", "Players"), ("prospects", "Prospects"), ("bracket", "Bracket"),
-       ("playoffs", "Playoffs"), ("matchup", "Matchup Lab"), ("games", "Games"), ("record", "Track record"),
+       ("playoffs", "Playoffs"), ("matchup", "Matchups"), ("games", "Games"), ("record", "Track record"),
        ("styles", "Styles"), ("method", "Method")]
 
 

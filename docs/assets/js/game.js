@@ -280,7 +280,7 @@ function pregameHTML(G) {
   if (!g) return "";
   const h = G.home, a = G.away, fav = g.p_home >= 0.5 ? h : a;
   const sc = isNum(g.pts_home) ? ` · ${esc(a.abbr)} ${Math.round(g.pts_away)}, ${esc(h.abbr)} ${Math.round(g.pts_home)}` : "";
-  const lab = g.team_a && g.team_b ? `<a class="lab-a small" href="${labHref(g.team_a, g.team_b, g.loc)}">${LAB_ICON}Matchup Lab →</a>` : "";
+  const lab = g.team_a && g.team_b ? `<a class="lab-a small" href="${labHref(g.team_a, g.team_b, g.loc)}">${LAB_ICON}Matchup →</a>` : "";
   return `<div class="card lg-pre"><h2>Before tip-off</h2>
       <p style="margin:0">${esc(fav.nick)} by ${fmt(Math.abs(g.pre), 1)}${sc} · ${pct(Math.max(g.p_home, 1 - g.p_home))} to win</p>
       <div class="g-foot" style="margin-top:10px"><span></span>${lab}</div></div>`;

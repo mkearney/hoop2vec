@@ -76,7 +76,7 @@ async function viewGames() {
         ${row(x.team_a, ta, true)}${row(x.team_b, tb, false)}
         <div class="prob" role="img" aria-label="${fin ? "Pre-game: " : ""}${esc(x.team_a)} ${pct(x.p_a)}" data-tc="${esc(tcPair(ta, tb, x.loc > 0 ? "1" : x.loc < 0 ? "2" : ""))}"><i style="width:${x.p_a * 100}%"></i><i style="width:${(1 - x.p_a) * 100}%"></i></div>
         <div class="g-foot small">${foot}
-          ${fin && gid ? `<a class="lab-a stretch" href="#/game/${esc(gid)}">Recap →</a>` : `<a class="lab-a" href="${labHref(x.team_a, x.team_b, x.loc)}">${LAB_ICON}Lab →</a>`}</div></div>`;
+          ${fin && gid ? `<a class="lab-a stretch" href="#/game/${esc(gid)}">Recap →</a>` : `<a class="lab-a" href="${labHref(x.team_a, x.team_b, x.loc)}">${LAB_ICON}Matchup →</a>`}</div></div>`;
   };
   const recent = g.recent.slice(-200).reverse();
   const resRow = (x) => {

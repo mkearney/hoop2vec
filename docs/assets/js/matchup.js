@@ -1,4 +1,4 @@
-// The Matchup Lab: any two teams, anywhere.
+// The Matchups page: any two teams, anywhere.
 
 import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
@@ -8,7 +8,7 @@ import { teams, availChip, STYLE, style, identities, arch } from "./data.js";
 import { slider } from "./team.js";
 import { MODEL, VEC, loadModel, predict } from "./model.js";
 
-// ================================================================ MATCHUP LAB
+// ================================================================ MATCHUPS
 
 async function viewMatchup(_, params) {
   await loadModel();
@@ -20,7 +20,7 @@ async function viewMatchup(_, params) {
     site: params.get("site") || (IS_PRO ? "a" : "neutral"), type: params.get("type") || (IS_PRO ? "reg" : "ncaa") };
   if (st.a === st.b) st.b = names.find((n) => n !== st.a);
   app.innerHTML = `
-      <div class="page-head"><div><h1>Matchup Lab</h1></div>${art("neural")}</div>
+      <div class="page-head"><div><h1>Matchups</h1></div>${art("neural")}</div>
       <div class="card">
         <div class="lab-pick"><div><label>Team A</label><div id="ca"></div></div><div class="vs-mid">vs</div><div><label>Team B</label><div id="cb"></div></div></div>
         <div class="controls" style="margin:12px 0 0">
