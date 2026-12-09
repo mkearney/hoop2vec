@@ -1,0 +1,60 @@
+// Small helpers shared by every page: DOM shortcuts, number and time formats, and a little math.
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isNum = (v) => v !== null && v !== undefined && !Number.isNaN(v);
+const fmt = (v, d = 1) => (isNum(v) ? Number(v).toFixed(d) : "–");
+// update times are stored in UTC ("2026-12-02 01:10 UTC"); readers see Eastern time (Detroit): "Dec 1, 8:10 PM ET"
+const etTime = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(s || "");
+  if (!m) return s || "";
+  const t = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]));
+  return t.toLocaleString("en-US", { timeZone: "America/Detroit", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
+};
+const sgn = (v, d = 1) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) : "–");
+const pct = (p, d = 0) => {
+  if (!isNum(p)) return "–";
+  const lim = d === 0 ? 0.99 : 0.999;
+  if (p > lim) return ">" + (100 * lim).toFixed(d) + "%";
+  if (p < 1 - lim && p > 0) return "<" + (100 * (1 - lim)).toFixed(d) + "%";
+  return (100 * p).toFixed(d) + "%";
+};
+const ord = (n) => { n = Math.round(n); const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const slugify = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// logo mark and spot art: <template id="art-*"> in the page shell (hoop2vec/brand.py), colored by theme tokens
+const art = (k, cls = "") => { const t = document.getElementById("art-" + k); return t ? (cls ? t.innerHTML.replace('class="art spot"', `class="art spot ${cls}"`) : t.innerHTML) : ""; };
+// game times in the visitor's own time zone (Eastern, Detroit, when the browser doesn't say)
+const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Detroit"; } catch (e) { return "America/Detroit"; } })();
+const inTZ = (d, opts, f = "toLocaleTimeString") => { try { return d[f](undefined, { ...opts, timeZone: TZ }); } catch (e) { return d[f](undefined, { ...opts, timeZone: "America/Detroit" }); } };
+const timeFmt = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? inTZ(d, { hour: "numeric", minute: "2-digit", timeZoneName: "short" }) : ""; };
+const dayKey = (d) => { const p = {}; new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TZ }).formatToParts(d).forEach((x) => (p[x.type] = x.value)); return `${p.year}-${p.month}-${p.day}`; };
+const gameDay = (x) => (x.start && !isNaN(new Date(x.start)) ? dayKey(new Date(x.start)) : x.date);  // local calendar day of tip-off
+const boardDay = () => dayKey(new Date(Date.now() - 4 * 3600e3));  // "today" on the Games page rolls over at 4 a.m., so late finals stay up overnight
+const erf = (x) => { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
+const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+function pctRank(values, v) {
+  if (!isNum(v)) return null;
+  let below = 0;
+  for (const x of values) if (x < v) below++;
+  return below / Math.max(values.length - 1, 1);
+}
+// diverging heat: blue = good, red = bad, transparent at the median
+function heat(p, invert = false) {
+  if (p === null || p === undefined) return "";
+  if (invert) p = 1 - p;
+  const a = Math.abs(p - 0.5) * 2;
+  const col = p >= 0.5 ? "var(--heat-pos)" : "var(--heat-neg)";
+  return `background: color-mix(in srgb, ${col} ${Math.round(a * 24)}%, transparent)`;
+}
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// ---------------------------------------------------------------- views that keep updating
+// A live view (a game page, the Games board) hands over a function that stops its updates; route() calls it when the
+// reader moves on.
+let teardown = null;
+const onLeave = (fn) => { teardown = fn; };
+const leave = () => { if (teardown) { teardown(); teardown = null; } };
+
+export { $, $$, esc, isNum, fmt, etTime, sgn, pct, ord, slugify, art, inTZ, timeFmt, dayKey, gameDay, boardDay, Phi,
+  pctRank, heat, clamp, onLeave, leave };
