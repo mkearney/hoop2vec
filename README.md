@@ -91,7 +91,9 @@ Men's college games, box scores, player stats, and draft picks come from [bartto
 Its T-Rank pre-game odds are a benchmark, never an input. ESPN's public API covers the women's game and the pros. It
 also supplies play-by-play, lineups, shot locations, standings, closing lines, the bracket, and the newest men's games.
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and WNBA drafts. Men's college
-injury reports come from Covers.com and Rotowire. The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
+injury reports come from Covers.com and Rotowire. Past NBA seasons from 2021–22 on use the league's official
+injury reports, the last one posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries 2022-2026
+--nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
 gives coordinates for travel distance.
 
 Requests identify themselves as `hoop2vec-research/1.0`. Calls to barttorvik.com are at least 10 seconds apart, as

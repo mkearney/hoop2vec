@@ -1,0 +1,80 @@
+name: backtest
+
+# Reruns a league's season-ahead backtest on a branch, twice: once as main has it and once with the branch's changes,
+# then compares them game by game. Nothing is committed, published, or saved to the data cache. Runs on pull
+# requests that touch the archived injury reports or this file, and by hand (Actions tab, any branch).
+#
+# BASE_PATHS lists the files the "without" run takes from main; everything else comes from the branch.
+
+on:
+  pull_request:
+    paths: ["history/*/injuries_*.parquet", ".github/workflows/backtest.yml"]
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League"
+        default: nba
+      base_paths:
+        description: "Files the base run takes from main (space separated globs)"
+        default: "history/nba/injuries_202[0-6].parquet"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LEAGUE: ${{ inputs.league || 'nba' }}
+  BASE_PATHS: ${{ inputs.base_paths || 'history/nba/injuries_202[0-6].parquet' }}
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Published site data (site-data branch, read only)
+        run: scripts/site_data.sh pull
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/${{ env.LEAGUE }}
+          key: hoop2vec-data-${{ env.LEAGUE }}-none
+          restore-keys: hoop2vec-data-${{ env.LEAGUE }}-
+      - name: Base run (these files as main has them)
+        run: |
+          mkdir -p /tmp/bt/branch
+          for f in $BASE_PATHS; do
+            [ -e "$f" ] || continue
+            mkdir -p "/tmp/bt/branch/$(dirname "$f")" && cp "$f" "/tmp/bt/branch/$f"
+            if git cat-file -e "origin/main:$f" 2>/dev/null; then git show "origin/main:$f" > "$f"; else rm "$f"; fi
+          done
+          python -m hoop2vec backtest --$LEAGUE
+          mkdir -p out && cp artifacts/$LEAGUE/backtest.json out/base.json && cp artifacts/$LEAGUE/backtest_games.parquet out/base_games.parquet
+          git checkout -- artifacts/$LEAGUE
+      - name: Branch run
+        run: |
+          (cd /tmp/bt/branch && find . -type f) | while read -r f; do cp "/tmp/bt/branch/$f" "$f"; done
+          python -m hoop2vec backtest --$LEAGUE
+          cp artifacts/$LEAGUE/backtest.json out/branch.json && cp artifacts/$LEAGUE/backtest_games.parquet out/branch_games.parquet
+      - name: Compare
+        run: |
+          python scripts/compare_backtests.py out/base_games.parquet out/branch_games.parquet | tee out/compare.md
+          cat out/compare.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backtest-${{ env.LEAGUE }}
+          path: out/

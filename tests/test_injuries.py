@@ -101,3 +101,22 @@ def test_injury_notes_and_body_part():
     assert injury_labels(rep) == {("Hawks", 1): "Out (Hip)", ("Hawks", 2): "Day-To-Day"}
     assert injury_notes(rep) == {("Hawks", 1): {"note": "Landale (hip) is out for Friday's game.", "ret": "2026-11-29"},
                                  ("Hawks", 2): {}}
+
+
+# ------------------------------------------------------------------ the NBA's official reports (sources/nba_official.py)
+def test_official_report_times_and_labels():
+    import datetime as dt
+    from hoop2vec.sources import nba_official as N
+    old, new = dt.date(2024, 1, 15), dt.date(2026, 1, 15)
+    assert N.slots(old)[0] == dt.datetime(2024, 1, 15, 9, 30) and len(N.slots(old)) == 14
+    assert N.label(dt.datetime(2024, 1, 15, 18, 30)) == "06PM"  # old files are named for the hour
+    assert N.label(dt.datetime(2026, 1, 15, 18, 45)) == "06_45PM"
+    assert N.label(dt.datetime(2026, 1, 15, 11, 0)) == "11_00AM"
+    assert all(s.minute in (0, 15, 30, 45) for s in N.slots(new))
+
+
+def test_official_report_names_and_footer():
+    from hoop2vec.sources import nba_official as N
+    assert N.first_last("Bagley III, Marvin") == "Marvin Bagley III"
+    words = [{"text": t} for t in ("Suggs,", "Jalen", "Page", "1", "of", "10", "Out")]
+    assert [w["text"] for w in N._drop_footer(words)] == ["Suggs,", "Jalen", "Out"]
