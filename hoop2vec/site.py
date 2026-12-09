@@ -1,6 +1,6 @@
 """Static page shells: docs/index.html (choose a league) and docs/<league>/index.html (the app).
 
-Every league shares docs/assets/app.js + style.css; each league's data lives in docs/<league>/data/.
+Every league shares docs/assets/app.js (and the ES modules it imports from docs/assets/js/) + style.css; each league's data lives in docs/<league>/data/.
 Each publish rewrites these pages so link previews stay current: the day's summary goes into the description and
 Open Graph / Twitter tags, next to a share image drawn from the same data (share.py). Team pages get their own.
 Run ``python -m hoop2vec site`` after changing this file (every publish does it too).
@@ -29,6 +29,15 @@ def asset_v(name: str) -> str:
     import hashlib
     f = SITE_ROOT / "assets" / name
     return hashlib.sha1(f.read_bytes()).hexdigest()[:10] if f.exists() else "0"
+
+
+def import_map(root: str) -> str:
+    """The front end is native ES modules (docs/assets/app.js imports docs/assets/js/*.js, with no build step). The
+    import map gives each module its content hash, the same way asset_v does for app.js, so a deploy that changes one
+    module reaches readers at once. It has to come before any module script on the page, analytics included."""
+    js = sorted((SITE_ROOT / "assets" / "js").glob("*.js"))
+    imports = {f"{root}assets/js/{f.name}": f"{root}assets/js/{f.name}?v={asset_v('js/' + f.name)}" for f in js}
+    return f'<script type="importmap">{json.dumps({"imports": imports}, separators=(",", ":"))}</script>'
 
 
 ABOUT = {"mens": "NCAA Division I men's basketball", "womens": "NCAA Division I women's basketball",
@@ -117,6 +126,7 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{FONTS_CSS}" rel="stylesheet">
   <link rel="stylesheet" href="{root}assets/style.css?v={asset_v("style.css")}">
+  {import_map(root)}
   <script type="application/ld+json" id="ld">{json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}</script>
   {ANALYTICS}
 </head>
@@ -208,7 +218,7 @@ def league_page(league: str, S: dict | None = None) -> str:
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
   {brand.templates()}
-  <script src="../assets/app.js?v={asset_v("app.js")}"></script>
+  <script type="module" src="../assets/app.js?v={asset_v("app.js")}"></script>
 </body>
 </html>
 '''
@@ -421,7 +431,7 @@ def bets_page(d: dict | None = None) -> str:
   </main>
   <footer class="wrap footer"><span>hoop2vec · free, no ads</span><a href="https://github.com/mkearney/hoop2vec">open source</a></footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
-  <script src="../assets/bets.js?v={asset_v("bets.js")}"></script>
+  <script type="module" src="../assets/bets.js?v={asset_v("bets.js")}"></script>
 </body>
 </html>
 '''

@@ -9,7 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "hoop2vec"
 PY_FILES = [PKG / "site.py", PKG / "share.py", PKG / "model_cards.py"]
-JS_FILES = [ROOT / "docs" / "assets" / "app.js", ROOT / "docs" / "assets" / "bets.js"]
+# the front end: app.js and bets.js, and the ES modules they import from docs/assets/js/
+JS_FILES = [ROOT / "docs" / "assets" / "app.js", ROOT / "docs" / "assets" / "bets.js", *sorted((ROOT / "docs" / "assets" / "js").glob("*.js"))]
 
 BANNED = ["delve", "journey", "landscape", "navigate", "tapestry", "realm", "crucial", "robust", "leverage",
           "unlock", "game-changer", "seamless", "testament", "nuanced", "profound", "vibrant", "in today's world",
@@ -68,6 +69,6 @@ def test_site_names_no_sources():
 
 def test_update_times_shown_in_eastern():
     """Update times are stored in UTC. Every one the site shows goes through etTime, which prints Eastern (Detroit)."""
-    js = strip_js_comments(JS_FILES[0].read_text())
+    js = "\n".join(strip_js_comments(f.read_text()) for f in JS_FILES if f.name != "bets.js")   # the league pages
     raw = [m.group(0) for m in re.finditer(r"\$\{[^{}]*\.updated\b[^{}]*\}", js) if "etTime(" not in m.group(0)]
     assert not raw, raw

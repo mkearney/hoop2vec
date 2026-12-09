@@ -53,7 +53,7 @@ It learns from game states. The play-by-play ingest keeps the score, the clock, 
 moment of every game (`game_states` in `hoop2vec/sources/pbp.py`). `hoop2vec/winprob.py` trains on every game with
 play-by-play and a season-ahead pregame forecast: NBA seasons since 2012, men's since 2015, and women's since 2022.
 Each game is paired with its forecast from the season-ahead backtest. The model is exported as plain decision trees in
-`artifacts/<league>/live_model.json`. `app.js` builds the same states from the live feed and walks the trees.
+`artifacts/<league>/live_model.json`. `docs/assets/js/live.js` builds the same states from the live feed and walks the trees.
 `tests/test_winprob.py` checks the state rules and that the exported trees match the fitted model.
 
 In a season-ahead backtest from 2016 to 2026 (4,474,612 moments in 14,041 games), the NBA model's log loss is 0.462
