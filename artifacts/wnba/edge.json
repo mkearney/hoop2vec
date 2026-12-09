@@ -1,6 +1,6 @@
 {
  "league": "wnba",
- "fit": "2026-12-07",
+ "fit": "2026-12-09",
  "price": -110.0,
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
