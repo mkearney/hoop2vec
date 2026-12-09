@@ -16,6 +16,7 @@ shots     one-time backfill of shot locations for seasons ingested before they w
           (player shot charts; the daily job does the current season by itself). Then `publish` to re-export.
 states    one-time backfill of game states (score, clock, possession) for in-game win probability, e.g.
           `states 2012-2026 --nba` or `states 2015-2026` (men's). Then `train` refits the model.
+injuries  NBA only: backfill past seasons' official injury reports into history/nba, e.g. `injuries 2022-2026 --nba`
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
@@ -51,6 +52,11 @@ if __name__ == "__main__":
     if mode == "site":
         from .site import write
         write()
+        raise SystemExit(0)
+    if mode == "injuries":
+        from .sources.nba_official import run as injuries_run
+        a, _, b = (sys.argv[2] if len(sys.argv) > 2 else "").partition("-")
+        injuries_run(int(a), int(b or a))
         raise SystemExit(0)
     if mode in ("ingest", "shots", "states"):
         from .ingest import ingest_season
