@@ -93,10 +93,10 @@ function render() {
   const lg = (r) => (league === "all" ? `<td class="l muted">${esc(NAME[r.league] || r.league)}</td>` : "");
   const lgHead = league === "all" ? `<th class="l nosort">League</th>` : "";
   const tiles = [
-    tile("Bets", record(b), b.n ? `${pct(b.win)} won, ${sgn(b.units)} units` : "None settled yet"),
-    tile("Return per bet", b.n ? sgn(b.roi * 100, 1) + "%" : "–", "A coin flip at the usual price loses 4.5%"),
-    tile("Every pick", record(p), p.n ? `${pct(p.win)} won, ${sgn(p.roi * 100, 1)}% per pick` : "None settled yet"),
-    tile("Line moved our way", b.clv_n ? pct(b.clv_beat, 0) : "–", b.clv_n ? `${sgn(b.clv)} points on average, ${b.clv_n} bets` : "Needs a closing line"),
+    tile("Bets", record(b), b.n ? `${pct(b.win)} · ${sgn(b.units)} units` : "–"),
+    tile("Return per bet", b.n ? sgn(b.roi * 100, 1) + "%" : "–", "Coin flip at −110: −4.5%"),
+    tile("Every pick", record(p), p.n ? `${pct(p.win)} · ${sgn(p.roi * 100, 1)}% per pick` : "–"),
+    tile("Line moved our way", b.clv_n ? pct(b.clv_beat, 0) : "–", b.clv_n ? `${sgn(b.clv)} pts avg · ${b.clv_n} bets` : "–"),
   ].join("");
   const openRows = open.map((r) => `<tr><td class="l">${when(r.start)}</td>${lg(r)}<td class="l">${game(r)}</td><td class="l"><b>${pick(r)}</b></td>
       <td>${price(r.odds)}</td><td>${num(r.model)}</td><td>${pct(r.p)}</td></tr>`).join("");
@@ -113,15 +113,15 @@ function render() {
       <div class="seg" role="group" aria-label="League">${LEAGUES.filter(([k]) => k === "all" || row(k) || (D.open || []).some((r) => r.league === k))
       .map(([k, name]) => `<button data-lg="${k}" class="${k === league ? "on" : ""}">${name}</button>`).join("")}</div>
       <div class="bet-tiles">${tiles}</div>
-      <div class="card section"><h2>Units won or lost</h2><p class="note" style="margin-top:-4px">Settled bets, one unit risked on each, added up by day.</p><div class="chart" id="curve"></div></div>
-      <div class="card flush section"><div class="bet-head"><h2>Open bets</h2><p class="note">Saved before the game. They never change.</p></div>
+      <div class="card section"><h2>Units won or lost</h2><div class="chart" id="curve"></div></div>
+      <div class="card flush section"><div class="bet-head"><h2>Open bets</h2></div>
         ${open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th>${lgHead}<th class="l nosort">Game</th><th class="l nosort">Bet</th><th class="nosort">Price</th>
           <th class="nosort" title="Our forecast: the home team's margin for a spread, total points for a total">Our number</th><th class="nosort" title="The edge model's chance that the bet wins">Chance</th></tr></thead><tbody>${openRows}</tbody></table></div>`
       : `<p class="bet-empty">No open bets right now.</p>`}</div>
-      ${league === "all" && byLeague ? `<div class="card flush section"><div class="bet-head"><h2>By league</h2><p class="note">Bets are the picks the edge model expects to make money. Every pick is our side of every line.</p></div>
-        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">League</th><th class="nosort">Bets</th><th class="nosort">Units</th><th class="nosort">Return</th>
-          <th class="nosort" title="Points the line moved toward our side by the start, on average">Line move</th><th class="nosort">Every pick</th><th class="nosort">Won</th><th class="nosort">Return</th></tr></thead><tbody>${byLeague}</tbody></table></div></div>` : ""}
-      <div class="card flush section"><div class="bet-head"><h2>Settled bets</h2><p class="note">Newest first. The full record is in the ledger linked below.</p></div>
+      ${league === "all" && byLeague ? `<div class="card flush section"><div class="bet-head"><h2>By league</h2></div>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">League</th><th class="nosort" title="Picks the edge model expected to make money">Bets</th><th class="nosort">Units</th><th class="nosort">Return</th>
+          <th class="nosort" title="Points the line moved toward our side by the start, on average">Line move</th><th class="nosort" title="Our side of every line, bet or not">Every pick</th><th class="nosort">Won</th><th class="nosort">Return</th></tr></thead><tbody>${byLeague}</tbody></table></div></div>` : ""}
+      <div class="card flush section"><div class="bet-head"><h2>Settled bets</h2></div>
         ${done.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th>${lgHead}<th class="l nosort">Game</th><th class="l nosort">Bet</th><th class="nosort">Price</th>
           <th class="nosort" title="The same bet at the last line before the game started">At the close</th><th class="nosort" title="Away score, then home score">Score</th><th class="nosort">Result</th><th class="nosort">Units</th></tr></thead><tbody>${doneRows}</tbody></table></div>${!all && done.length > SHOW ? `<p class="bet-more"><button id="more">Show all ${done.length}</button></p>` : ""}`
       : `<p class="bet-empty">Nothing has settled yet.</p>`}</div>

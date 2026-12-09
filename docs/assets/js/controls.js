@@ -4,7 +4,8 @@ import { $, $$, esc } from "./util.js";
 import { logo } from "./colors.js";
 import { TEAMS } from "./data.js";
 
-const seg = (id, opts, cur) => `<div class="seg" id="${id}" role="group">${opts.map(([v, l]) => `<button data-v="${v}" class="${v === cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+// opts: [value, label, hover text (optional)]
+const seg = (id, opts, cur) => `<div class="seg" id="${id}" role="group">${opts.map(([v, l, t]) => `<button data-v="${v}" class="${v === cur ? "on" : ""}"${t ? ` title="${esc(t)}"` : ""}>${esc(l)}</button>`).join("")}</div>`;
 function onSeg(id, fn) {
   $("#" + id).addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

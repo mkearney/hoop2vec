@@ -34,24 +34,14 @@ function heroSide(G, t) {
         <span class="small faint">${esc(t.record || "")}</span></div>
       <b class="lg-score num" data-side="${t.side}">${G.state === "pre" ? "" : t.score}</b></div>`;
 }
-// after the game: who won, what the forecast said, and the winner's lowest point along the way
-function finalLine(G, pre) {
-  const { hs, as } = G.final;
-  const w = hs > as ? G.home : G.away, of = (p) => (w === G.home ? p : 1 - p);
-  const low = G.points.filter((p) => !p.end).reduce((m, p) => (!m || of(p.wp) < of(m.wp) ? p : m), null);
-  const bits = [`${esc(w.nick)} win.`];
-  if (isNum(pre)) bits.push(`Before tip-off, the model gave them ${pct(of(pre))}.`);
-  if (low && of(low.wp) < 0.5) bits.push(`Their lowest point was ${pct(of(low.wp))}, ${qName(low.q)} ${esc(low.play ? low.play.clk : "")}.`);
-  return `<div class="lg-wp"><p class="small muted lg-wp-note">${bits.join(" ")}</p></div>`;
-}
 function heroHTML(G) {
   const pre = G.pg ? G.pg.p_home : null;
   const wpH = isNum(G.wp) ? G.wp : G.state === "pre" ? pre : null;
   const since = isNum(pre) && isNum(G.wp) && G.state !== "pre" && !G.final ? G.wp - pre : null;
-  const wpLine = G.final ? (LIVE ? finalLine(G, pre) : "") : isNum(wpH) ? `<div class="lg-wp">
+  const wpLine = G.final ? "" : isNum(wpH) ? `<div class="lg-wp">
         <div class="lg-wp-nums"><span class="a"><b class="num">${pct(1 - wpH)}</b> ${esc(G.away.abbr)}</span><span class="lg-wp-k">${G.state === "pre" ? "Pregame win probability" : "Win probability"}</span><span class="h">${esc(G.home.abbr)} <b class="num">${pct(wpH)}</b></span></div>
         <div class="prob lg-bar" role="img" aria-label="${esc(`${G.away.nick} ${pct(1 - wpH)}, ${G.home.nick} ${pct(wpH)}`)}"><i style="width:${(1 - wpH) * 100}%"></i><i style="width:${wpH * 100}%"></i></div>
-        ${G.state === "pre" ? "" : `<p class="small faint lg-wp-note">${isNum(pre) ? `Before tip-off: ${esc(pre >= 0.5 ? G.home.nick : G.away.nick)} ${pct(Math.max(pre, 1 - pre))}.` : ""}${isNum(since) && Math.abs(since) >= 0.005 ? ` Since then, ${esc(since > 0 ? G.home.nick : G.away.nick)} ${dpct(Math.abs(since))}.` : ""}</p>`}
+        ${G.state === "pre" ? "" : `<p class="small faint lg-wp-note">${isNum(pre) ? `Pre-game ${esc(pre >= 0.5 ? G.home.abbr : G.away.abbr)} ${pct(Math.max(pre, 1 - pre))}` : ""}${isNum(since) && Math.abs(since) >= 0.005 ? ` · ${esc(since > 0 ? G.home.abbr : G.away.abbr)} ${dpct(Math.abs(since))} since` : ""}</p>`}
       </div>` : "";
   return `
       ${heroSide(G, G.away)}
@@ -248,8 +238,7 @@ function playersHTML(G) {
   const hasPM = ps.some((p) => isNum(parseFloat(p.pm)));   // college box scores don't have plus-minus
   const row = (p) => `<tr><td class="l"><span class="teamcell">${logo(G.T[p.team])}<span class="nm"><b>${link(p)}</b></span></span></td><td class="num hide-xs">${p.min}</td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td>${hasPM ? `<td class="num">${pm(p.pm)}</td>` : ""}</tr>`;
   return `<table class="lg-pl"><thead><tr><th class="l" scope="col">Player</th><th scope="col" class="hide-xs" title="Minutes played.">Min</th><th scope="col" title="Points.">Pts</th><th scope="col" title="Rebounds.">Reb</th><th scope="col" title="Assists.">Ast</th>${hasPM ? `<th scope="col" title="Plus-minus: the team's points minus the other team's while the player was on the floor.">+/−</th>` : ""}</tr></thead>
-      <tbody>${ps.slice(0, 10).map(row).join("")}</tbody></table>
-      <p class="note">The game's top 10 scorers.</p>`;
+      <tbody>${ps.slice(0, 10).map(row).join("")}</tbody></table>`;
 }
 
 // every play, newest first, by period
@@ -279,7 +268,7 @@ function playsHTML(G, open) {
     const isCur = q === curQ;
     const isOpen = open.has(q) || (isCur && !open.has(-q));
     out.push(`<details class="per${isCur ? " cur" : ""}" data-q="${q}"${isOpen ? " open" : ""}>
-        <summary><span class="dr-main"><b>${qLong(q)}${isCur ? " · in progress" : ""}</b><span class="small faint">${esc(G.away.abbr)} ${pa}, ${esc(G.home.abbr)} ${ph} in the period · ${esc(G.away.abbr)} ${lastP.as1}, ${esc(G.home.abbr)} ${lastP.hs1} after it</span></span>
+        <summary><span class="dr-main"><b>${qLong(q)}${isCur ? " · in progress" : ""}</b><span class="small faint">${esc(G.away.abbr)} ${pa}, ${esc(G.home.abbr)} ${ph} <span title="Score after the period, visitors first">· ${lastP.as1}–${lastP.hs1}</span></span></span>
           ${who && Math.abs(dw) >= 0.005 ? `<span class="dr-wp num" title="Change in win probability over the period">${esc(who.abbr)} ${dpct(Math.abs(dw))}</span>` : "<span></span>"}<span class="chev" aria-hidden="true"></span></summary>
         <ol class="pls">${rows}</ol></details>`);
   }
@@ -290,11 +279,11 @@ function pregameHTML(G) {
   const g = G.pg;
   if (!g) return "";
   const h = G.home, a = G.away, fav = g.p_home >= 0.5 ? h : a;
-  const sc = isNum(g.pts_home) ? `, ${esc(a.abbr)} ${Math.round(g.pts_away)}, ${esc(h.abbr)} ${Math.round(g.pts_home)}` : "";
+  const sc = isNum(g.pts_home) ? ` · ${esc(a.abbr)} ${Math.round(g.pts_away)}, ${esc(h.abbr)} ${Math.round(g.pts_home)}` : "";
   const lab = g.team_a && g.team_b ? `<a class="lab-a small" href="${labHref(g.team_a, g.team_b, g.loc)}">${LAB_ICON}Matchup Lab →</a>` : "";
   return `<div class="card lg-pre"><h2>Before tip-off</h2>
-      <p style="margin:0">${esc(fav.nick)} by ${fmt(Math.abs(g.pre), 1)}${sc}. ${esc(fav.nick)} ${pct(Math.max(g.p_home, 1 - g.p_home))} to win.</p>
-      <div class="g-foot" style="margin-top:10px"><span class="small faint">The game model's forecast, made before tip-off.</span>${lab}</div></div>`;
+      <p style="margin:0">${esc(fav.nick)} by ${fmt(Math.abs(g.pre), 1)}${sc} · ${pct(Math.max(g.p_home, 1 - g.p_home))} to win</p>
+      <div class="g-foot" style="margin-top:10px"><span></span>${lab}</div></div>`;
 }
 
 // ---------------------------------------------------------------- the page
@@ -327,8 +316,8 @@ async function viewGame(id) {
           <div class="sr" aria-live="polite" id="lg-say"></div>
           <div class="lg-grid">
             <div class="lg-main">
-              <div class="card lg-chart-card" ${LIVE ? "" : "hidden"}><div class="section-head"><h2>Win probability</h2><span class="small faint">After every play · <a href="#/method?card=wp">how it works</a></span></div><div class="chart" id="lg-chart"></div></div>
-              <div class="card flush lg-plays lg-ingame"><div class="section-head lg-pad"><h2>Play-by-play</h2><span class="small faint lg-legend"><span>Score: visitors first</span><span>%: change in that team's win chance</span></span></div><div id="lg-plays"></div></div>
+              <div class="card lg-chart-card" ${LIVE ? "" : "hidden"}><div class="section-head"><h2>Win probability</h2><a class="small" href="#/method?card=wp">Method</a></div><div class="chart" id="lg-chart"></div></div>
+              <div class="card flush lg-plays lg-ingame"><div class="section-head lg-pad"><h2>Play-by-play</h2></div><div id="lg-plays"></div></div>
             </div>
             <aside class="lg-side-col">
               <div class="card lg-ingame" data-live="1"><h2>Biggest swings</h2><div id="lg-swings"></div></div>

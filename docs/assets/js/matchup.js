@@ -20,7 +20,7 @@ async function viewMatchup(_, params) {
     site: params.get("site") || (IS_PRO ? "a" : "neutral"), type: params.get("type") || (IS_PRO ? "reg" : "ncaa") };
   if (st.a === st.b) st.b = names.find((n) => n !== st.a);
   app.innerHTML = `
-      <div class="page-head"><div><h1>Matchup Lab</h1><p class="sub">Any two teams, any site. The full game model runs in your browser, including travel to the venue, injuries, and style.</p></div>${art("neural")}</div>
+      <div class="page-head"><div><h1>Matchup Lab</h1></div>${art("neural")}</div>
       <div class="card">
         <div class="lab-pick"><div><label>Team A</label><div id="ca"></div></div><div class="vs-mid">vs</div><div><label>Team B</label><div id="cb"></div></div></div>
         <div class="controls" style="margin:12px 0 0">
@@ -64,7 +64,6 @@ function renderMatchup(st, T, ids) {
   const duel = (off, def) => duels.map(([lab, ko, so, kd, sd]) => ({ lab,
     po: so > 0 ? P(ko, off[ko]) : 1 - P(ko, off[ko]), pd: sd > 0 ? 1 - P(kd, def[kd]) : P(kd, def[kd]),
     ro: rankOf(ko, off[ko], so), rd: rankOf(kd, def[kd], -sd) }));
-  const nTeams = all.filter((t) => isNum(t.efg_o)).length;
   // oc, dc: the offense's and the defense's team colors
   const duelHtml = (off, def, on, dn, oc, dc) => duel(off, def).map((d) => `<div class="duel">
       <div class="duel-h">${esc(d.lab)}</div>
@@ -83,8 +82,7 @@ function renderMatchup(st, T, ids) {
   if (STYLE && ca && cb) {
     styleCmp = `<div class="section grid g3">${BLOCKS.map(([bk, lab]) => `<div class="card"><h2>${lab}</h2>
         <p class="note" style="margin-top:-4px"><span style="color:var(--ta, var(--accent))">●</span> ${esc(A)}: <b>${esc(arch(bk, ca.blocks[bk].primary).name)}</b><br><span style="color:var(--tb, var(--hot))">●</span> ${esc(B)}: <b>${esc(arch(bk, cb.blocks[bk].primary).name)}</b></p>
-        <div class="sliders">${STYLE.blocks[bk].factors.map((f, i) => slider(f, ca.blocks[bk].scores[i], 0, ca.blocks[bk].pct[i], false, cb.blocks[bk].scores[i], "b")).join("")}</div></div>`).join("")}</div>
-        <p class="note">Style identities describe how teams play, with strength removed. The network learns matchup effects from game results. Across a decade of games they're real but small (see Method).</p>`;
+        <div class="sliders">${STYLE.blocks[bk].factors.map((f, i) => slider(f, ca.blocks[bk].scores[i], 0, ca.blocks[bk].pct[i], false, cb.blocks[bk].scores[i], "b")).join("")}</div></div>`).join("")}</div>`;
   }
   $("#mres").dataset.tc = tcPair(ta, tb, st.site === "a" ? "1" : st.site === "b" ? "2" : "");
   $("#mres").innerHTML = `
@@ -94,19 +92,17 @@ function renderMatchup(st, T, ids) {
           <a href="#/team/${slugify(B)}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
         <div class="split" style="margin-top:14px" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}"><div style="width:${(r.p * 100).toFixed(1)}%">${pct(r.p, 1)}</div><div style="width:${(100 - r.p * 100).toFixed(1)}%">${pct(1 - r.p, 1)}</div></div>
         <div class="tiles" style="margin-top:14px">
-          <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r">${esc(A)} view · ±${fmt(r.sigma)} (1σ)</span></div>
-          <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span><span class="r">at ~${Math.round(r.poss)} possessions</span></div>
+          <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r" title="One standard deviation">±${fmt(r.sigma)}</span></div>
+          <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span></div>
           <div class="tile"><span class="k">Matchup effect</span><span class="v num">${sgn(edge)}</span><span class="r">${Math.abs(edge) < 0.3 ? "about even" : `helps ${esc(edge > 0 ? A : B)}`}</span></div>
-          <div class="tile"><span class="k">Site effect</span><span class="v num">${sgn(r.mu - neutral.mu)}</span><span class="r">home court / travel</span></div>
-          <div class="tile"><span class="k">Network vs linear</span><span class="v num">${sgn(r.muN - r.muL)}</span><span class="r">model disagreement</span></div>
+          <div class="tile"><span class="k">Site effect</span><span class="v num">${sgn(r.mu - neutral.mu)}</span></div>
+          <div class="tile"><span class="k">Network vs linear</span><span class="v num">${sgn(r.muN - r.muL)}</span></div>
         </div>
       </div>
-      <div class="section grid g2">
-        <div class="card"><h2>How the forecast is built</h2><p class="note" style="margin-top:-4px">The linear game model's terms, plus the matchup network's adjustment (its ${Math.round(w * 100)}% share of the gap between the two models). Positive = helps ${esc(A)}.</p>
-          <div class="breakdown">${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div>
-          <p class="note">Matchup effect = how these two teams' styles fit together, in points: the neutral-floor margin minus the Power gap. It's already in the predicted margin.</p></div>
-        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2><p class="note" style="margin-top:-4px">The four stats that explain most of the gap between good and bad teams. Numbers are ranks among all ${nTeams} teams, where 1st is best. A longer bar means a better rank.</p>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}
-          <p class="note">Shooting is effective field-goal percentage, where a three counts as one and a half makes. Turnovers are per possession. Offensive rebounding is the share of misses the offense gets back. Free throws are attempts per shot. The forecast already includes all four. This card shows how each team gets there.</p></div>
+      <div class="section grid g2 top">
+        <div class="card"><h2>How the forecast is built</h2>
+          <div class="breakdown"><div class="bd-row bd-ends"><span></span><div><span>← ${esc(B)}</span><span>${esc(A)} →</span></div><span></span></div>${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div></div>
+        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}</div>
       </div>
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
       ${styleCmp}`;
@@ -133,12 +129,9 @@ function seriesHtml(A, B, type) {
     const pA = seriesProb(aHome, aAway, n, pat(n)), pB = 1 - seriesProb(1 - aAway, 1 - aHome, n, pat(n));
     return `<tr><td class="l">Best of ${n}</td><td class="num"><b>${pct(pA, 1)}</b></td><td class="num"><b>${pct(pB, 1)}</b></td></tr>`;
   }).join("");
-  // the games the team with home court hosts: "1, 2, 5, and 7"
-  const hosts = (n) => { const g = pat(n).map((x, i) => (x ? i + 1 : 0)).filter(Boolean); return g.length > 2 ? `${g.slice(0, -1).join(", ")}, and ${g.at(-1)}` : g.join(" and "); };
-  const say = (p) => pct(p, 0).replace("%", " percent");
-  return `<div class="section card"><h2>Playoff series</h2><p class="note" style="margin-top:-4px">How often the ${esc(A)} win a playoff series against the ${esc(B)}.</p>
+  return `<div class="section card"><h2>Playoff series</h2>
       <table class="series"><thead><tr><th class="l nosort">${esc(A)} win</th><th class="nosort">With home court</th><th class="nosort">Without</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="note">In a single playoff game, the ${esc(A)} win ${say(aHome)} of the time at home and ${say(aAway)} on the road. The series odds account for where each game is played. With home court, a team hosts ${lens.map((n) => `games ${hosts(n)} of a best-of-${n}`).join("; ")}.</p></div>`;
+      <p class="note">One game: ${pct(aHome)} at home, ${pct(aAway)} on the road</p></div>`;
 }
 
 export { viewMatchup };

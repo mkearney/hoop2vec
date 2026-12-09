@@ -1,7 +1,7 @@
 // A team's own page.
 
 import { $, esc, isNum, fmt, sgn, pct, ord, slugify, Phi, pctRank } from "./util.js";
-import { app, IS_W, IS_PRO, LG, PDEF, TOPN, seasonLabel, BLOCKS } from "./league.js";
+import { app, IS_PRO, LG, PDEF, TOPN, seasonLabel, BLOCKS } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { get, locWord, teams, availChip, teamLink, LAB_ICON, labHref, STYLE, style, identities, arch } from "./data.js";
@@ -74,10 +74,10 @@ async function viewTeam(slug, params) {
   const injChip = availChip(t);
   const stat = (k, v, r) => `<div class="tile"><span class="k">${k}</span><span class="v num">${v}</span><span class="r">${r}</span></div>`;
   const tiles = [
-    stat("Power", sgn(t.power), `#${t.rank} · per 100 vs avg ${LG}`), stat("Adj. offense", fmt(t.eff_o), `#${t.eff_o_rank}`),
+    stat("Power", sgn(t.power), `#${t.rank}`), stat("Adj. offense", fmt(t.eff_o), `#${t.eff_o_rank}`),
     stat("Adj. defense", fmt(t.eff_d), `#${t.eff_d_rank}`), stat("Tempo", fmt(t.adjt), `#${t.adjt_rank}`),
     stat("Dynamic rating", sgn(t.k_em), `#${t.k_em_rank} · ±${fmt(t.k_sd)}`), stat("Roster strength", fmt(t.roster), `#${t.roster_rank}`),
-    stat("Win vs avg team", pct(t.win_vs_avg), "neutral floor"), stat(`Win vs top ${TOPN}`, pct(t.win_vs_top25), "neutral floor"),
+    stat("Win vs avg team", pct(t.win_vs_avg), ""), stat(`Win vs top ${TOPN}`, pct(t.win_vs_top25), ""),
   ].join("");
   const profile = [
     ["Shooting (eFG%)", "efg_o", false, "efg_d", true], ["Turnovers", "tov_o", true, "tov_d", false],
@@ -118,19 +118,12 @@ async function viewTeam(slug, params) {
     const strong = new Set((card.traits || []).map((x) => x.block + ":" + x.idx));
     const seasonSel = seasons ? `<select id="idseason" aria-label="Identity season">${seasons.seasons.slice().reverse().map((s) => `<option value="${s}" ${s === idSeason ? "selected" : ""}>${seasonLabel(s)}</option>`).join("")}</select>` : "";
     identityHtml = `<div class="section card"><div class="section-head"><h2 style="margin:0">Identity <span class="conf-badge conf-${card.confidence.level}" title="${esc(card.confidence.notes.join(" · "))}">${card.confidence.level} confidence</span></h2>${seasonSel}</div>
-        <p class="headline" style="margin-top:0">${esc(card.headline)}</p>
         <div class="identity">${BLOCKS.map(([b, lab]) => idCard(card, b, lab)).join("")}</div></div>
         <div class="section grid g2">
           <div class="card"><h2>Strengths</h2><ul class="clean plus">${card.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>Nothing stands out yet.</li>"}</ul></div>
-          <div class="card"><h2>Vulnerabilities</h2><ul class="clean minus">${card.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>No clear weak spots yet.</li>"}</ul></div></div>
-        <div class="section grid g2">
-          <div class="card"><h2>Matchup notes</h2><h3 style="margin-top:6px">Likely to like facing</h3><ul class="clean arrow">${card.matchups.favorable.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>–</li>"}</ul>
-            <h3 style="margin-top:14px">Watch out for</h3><ul class="clean arrow">${card.matchups.risky.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>–</li>"}</ul>
-            <p class="note">Descriptive notes from the style profile. The Matchup Lab shows what the game model actually prices in.</p></div>
-          <div class="card"><h2>Recent changes &amp; context</h2><ul class="clean warn">${card.changes.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>No significant style shift in recent games.</li>"}</ul>
-            <ul class="clean arrow" style="margin-top:10px">${card.context.map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div></div>`;
-    styleHtml = `<div class="section grid g3">${BLOCKS.map(([b, lab]) => `<div class="card"><h2>${lab} dimensions</h2><p class="note" style="margin-top:-4px">Percentile vs all team-seasons.</p>${sliderKey(card.recent)}<div class="sliders">${STYLE.blocks[b].factors.map((f, i) => slider(f, card.blocks[b].scores[i], card.blocks[b].sd[i], card.blocks[b].pct[i], strong.has(b + ":" + i), card.recent ? card.recent[b][i] : null, "r")).join("")}</div></div>`).join("")}</div>
-        <div class="section card"><h2>Supporting evidence</h2><p class="note" style="margin-top:-4px">Opponent- and venue-adjusted play-by-play stats behind the identity, vs the ${LG} average that season.</p>
+          <div class="card"><h2>Vulnerabilities</h2><ul class="clean minus">${card.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>No clear weak spots yet.</li>"}</ul></div></div>`;
+    styleHtml = `<div class="section section-head dims-head"><h2 style="margin:0">Style dimensions</h2>${sliderKey(card.recent)}</div><div class="grid g3">${BLOCKS.map(([b, lab]) => `<div class="card"><h2>${lab}</h2><div class="sliders">${STYLE.blocks[b].factors.map((f, i) => slider(f, card.blocks[b].scores[i], card.blocks[b].sd[i], card.blocks[b].pct[i], strong.has(b + ":" + i), card.recent ? card.recent[b][i] : null, "r")).join("")}</div></div>`).join("")}</div>
+        <div class="section card"><h2>Supporting evidence</h2>
           <div class="tbl-wrap"><table class="evidence"><thead><tr><th class="l nosort">Stat</th><th class="nosort">${esc(t.abbr || name)}</th><th class="nosort">${LG} avg</th><th class="l nosort">Percentile</th></tr></thead><tbody>${(card.evidence || []).map((e) => `<tr><td class="l">${esc(e.label)}</td><td class="num">${esc(e.value)}</td><td class="num faint">${esc(e.avg)}</td><td class="l"><span class="minibar"><i style="width:${e.pct}%"></i></span> <span class="small faint num">${ord(e.pct)}</span></td></tr>`).join("")}</tbody></table></div></div>`;
   } else if (ids) {
     identityHtml = `<div class="section card"><h2>Identity</h2><p class="muted">No style profile for this season (needs enough play-by-play games).</p></div>`;
@@ -146,14 +139,14 @@ async function viewTeam(slug, params) {
       <div class="section tiles">${tiles}</div>
       ${identityHtml}
       <div class="section grid g2 top">
-        <div class="card"><h2>Rating through the season</h2><p class="note" style="margin-top:-4px">Adjusted efficiency margin (AdjEM) before each game day.</p><div class="chart" id="hist" data-tc="${esc(tcOf(t))}"></div></div>
-        <div class="card"><h2>Four factors &amp; style, percentile</h2>${profileHtml}<p class="note">Bars are percentiles among ${LG} teams (longer = better; gray = no better/worse direction).</p></div>
+        <div class="card"><h2>AdjEM through the season</h2><div class="chart" id="hist" data-tc="${esc(tcOf(t))}"></div></div>
+        <div class="card"><h2>Four factors &amp; style, percentile</h2>${profileHtml}</div>
       </div>
       ${styleHtml}
       <div class="section grid g2 top">
-        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2><p class="note" style="margin-top:-4px">Value = points per 100 possessions above an average ${LG} player (box score + prior). Avail = chance the player plays next game (${IS_W ? "recent missed games, overrides" : "injury reports, recent missed games"}).</p></div>
+        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2></div>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th>${[["cls", "Yr", "hide-xs"], ["ht", "Ht", "hide-sm"], ["mpg", "MPG"], ["value", "Value"], ["o", "Off", "hide-sm"], ["d", "Def", "hide-sm"], ["avail", "Avail"]].map(([k, l, c]) => `<th class="nosort ${c || ""}" title="${esc(PDEF[k])}">${l}</th>`).join("")}</tr></thead><tbody>${roster}</tbody></table></div></div>
-        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2>${d.schedule.some((g) => !g.played) ? `<p class="note" style="margin-top:-4px">Win chance for games to come. Each one opens that game in the Matchup Lab.</p>` : ""}</div>
+        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2></div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>
       </div>`;
   const pts = (d.history || []).filter((h) => isNum(h.adjem)).map((h) => ({ x: h.date, y: h.adjem, r: h.rank }));

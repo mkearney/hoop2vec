@@ -1,7 +1,7 @@
 // Styles: the map of team identities, and the style guide.
 
 import { $, $$, esc, ord, slugify, art } from "./util.js";
-import { app, LG, seasonLabel, BLOCKS } from "./league.js";
+import { app, seasonLabel, BLOCKS } from "./league.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { get, BY_ESPN, teams, STYLE, style, identities, arch } from "./data.js";
 
@@ -15,15 +15,12 @@ async function viewStyles(_, params) {
   const d = await identities(s);
   const M = (b) => STYLE.blocks[b];
   app.innerHTML = `
-      <section class="hero"><div>${art("latent", "hero-spot")}<h1>How every team plays, separate from how good it is</h1>
-          <p>Each ${LG} team gets an offensive, defensive, and personnel identity from play-by-play: shot locations, ball movement, pace, pressure, rebounding, and roster build. Team strength is removed first, so a style says nothing about how good a team is. <a href="#/guide">Style guide →</a></p></div>
-        <div class="kpis"><div class="tile"><span class="v">${d.teams.length}</span><span class="k">teams profiled</span></div><div class="tile"><span class="v">${M("offense").factors.length + M("defense").factors.length + M("roster").factors.length}</span><span class="k">style dimensions</span></div><div class="tile"><span class="v">${M("offense").archetypes.length + M("defense").archetypes.length + M("roster").archetypes.length}</span><span class="k">archetypes</span></div></div></section>
-      <section class="section card"><div class="section-head"><h2 style="margin:0">Style map</h2>
+      <div class="page-head"><div><h1>Team styles</h1><p class="sub"><a href="#/guide">Style guide →</a></p></div>${art("latent")}</div>
+      <section class="card"><div class="section-head"><h2 style="margin:0">Style map</h2>
           <select id="season" aria-label="Season">${seasons.seasons.slice().reverse().map((x) => `<option value="${x}" ${x === s ? "selected" : ""}>${seasonLabel(x)}</option>`).join("")}</select></div>
         <div class="controls"><label class="small faint" for="mx">X</label><select id="mx"></select><label class="small faint" for="my">Y</label><select id="my"></select><input type="search" id="mq" placeholder="Find a team…" style="flex:1;min-width:140px" aria-label="Find a team"></div>
-        <div class="controls"><span class="small faint">Highlight an archetype:</span><div class="chips" id="mchips"></div></div>
-        <div class="map-wrap" id="map"></div>
-        <p class="note">Each dot is a team. Hover for details; click to open its page.</p></section>
+        <div class="controls"><div class="chips" id="mchips"></div></div>
+        <div class="map-wrap" id="map"></div></section>
       <section class="section grid g3" id="archsum"></section>`;
   const opts = [];
   BLOCKS.forEach(([b, lab]) => M(b).factors.forEach((f, i) => opts.push([`${b}:${i}`, `${lab}: ${f.name}`])));
@@ -89,7 +86,7 @@ async function viewGuide() {
   if (!STYLE) { app.innerHTML = `<div class="card">Style identities are not available yet.</div>`; return; }
   const d = await identities();
   const lead = (b, i, dir) => d.teams.slice().sort((x, y) => dir * (y.blocks[b].scores[i] - x.blocks[b].scores[i])).slice(0, 4).map((t) => idLink(t)).join(", ");
-  app.innerHTML = `<div class="page-head"><div><h1>Style guide</h1><p class="sub">Every dimension comes from a factor analysis of ${STYLE.n_train.toLocaleString()} team-seasons (${STYLE.train_seasons[0]}–${STYLE.train_seasons[STYLE.train_seasons.length - 1]}), with team strength removed, then named by hand. Factor analysis finds the few patterns that explain most of the stats. Archetypes are soft clusters (a Gaussian mixture), so a team can partly belong to more than one.</p></div>${art("latent")}</div>
+  app.innerHTML = `<div class="page-head"><div><h1>Style guide</h1></div>${art("latent")}</div>
       ${BLOCKS.map(([b, lab]) => `<section class="section"><h2>${lab} dimensions</h2><div class="grid g3">${STYLE.blocks[b].factors.map((f, i) => `<div class="card factor-card">
           <h2 style="font-size:16px">${esc(f.name)}</h2><p class="small muted" style="margin:2px 0 6px">${esc(f.desc)}</p><div class="poles2"><span>← ${esc(f.low)}</span><span>${esc(f.high)} →</span></div>
           <div class="loads">${f.loadings.slice(0, 6).map((l) => `<div class="load"><span>${esc(l.label)}</span><span class="bar"><i style="${l.w >= 0 ? `left:50%;width:${Math.min(50, Math.abs(l.w) * 50)}%;background:var(--accent)` : `right:50%;width:${Math.min(50, Math.abs(l.w) * 50)}%;background:var(--hot)`}"></i></span></div>`).join("")}</div>

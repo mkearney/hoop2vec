@@ -1,10 +1,9 @@
 // Players: the sortable, filterable table of every player.
 
 import { $, $$, esc, isNum, fmt, etTime, sgn, pct, slugify, pctRank, heat } from "./util.js";
-import { app, IS_W, IS_PRO, ESPN_ONLY, LG, PDEF } from "./league.js";
-import { logo } from "./colors.js";
+import { app, IS_PRO, ESPN_ONLY, LG, PDEF } from "./league.js";
 import { seg, onSeg } from "./controls.js";
-import { get, TEAMS, teams, teamLink } from "./data.js";
+import { get, teams, teamLink } from "./data.js";
 import { injShort, playerLink } from "./player.js";
 
 // ================================================================ PLAYERS
@@ -45,43 +44,15 @@ async function viewPlayers(_, params) {
   const P = d.players;
   const confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
   const gmax = Math.max(0, ...P.map((p) => p.g || 0));
-  const qual = P.filter((p) => p.g >= 3 && p.mpg >= 15);
-  // The Value and Impact note uses live numbers from the rotation players on the two boards: where the top 10 percent
-  // by Value start, and the best player whose Impact rank is far below their Value rank (they sit a lot or have missed
-  // games). Impact = share of minutes x (Value - replacement), so their share comes straight back out of it.
-  const repl = d.replacement;
-  const byVal = qual.filter((p) => isNum(p.value) && isNum(p.impact)).sort((a, b) => b.value - a.value);
-  const impRank = new Map(byVal.slice().sort((a, b) => b.impact - a.impact).map((p, i) => [p, i + 1]));
-  const p90 = byVal.length >= 50 ? byVal[Math.floor(0.1 * byVal.length)].value : null;
-  const gapI = byVal.slice(0, 10).findIndex((p, i) => p.value > repl && impRank.get(p) - (i + 1) >= 15);
-  const gap = gapI >= 0 ? byVal[gapI] : null;
-  const board = (key, title, note) => {
-    const top = qual.slice().sort((a, b) => b[key] - a[key]).slice(0, 10);
-    const mx = Math.max(...top.map((p) => p[key]));
-    return `<div class="card"><h2>${title}</h2><p class="note" style="margin-top:-4px">${note}</p>${top.map((p, i) => `
-        <div class="odds-row lb-row${p.pid ? " linkrow" : ""}"><span class="faint num">${i + 1}</span>
-          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm">${playerLink(p, "stretch")} <span class="faint small">${esc(p.team)}</span></span></span>
-          <div class="pbar lb-bar"><span style="width:${(100 * Math.max(0, p[key]) / mx).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${sgn(p[key])}</div></div>`).join("")}</div>`;
-  };
-  // A team link (#/players?team=X) opens that team's list: its own heading, no league-wide boards or intro, so the
-  // table is the first thing on a phone screen instead of several screens down.
+  // A team link (#/players?team=X) opens that team's list under its own heading.
   const tv = params.get("team");
   app.innerHTML = `${tv ? `
       <div class="page-head"><div><h1>${esc(tv)} players</h1>
         <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="#/team/${slugify(tv)}">Team page</a> · <a href="#/players?team=">All ${LG} players</a></p></div></div>
-      <div class="section controls filters">` : `
+      <div class="controls filters">` : `
       <div class="page-head"><div><h1>Players</h1>
-        <p class="sub">${P.length.toLocaleString()} ${LG} players this season · updated ${esc(etTime(d.updated))}.</p></div></div>
-      <div class="card defs"><dl>
-        <div class="def"><dt>Value</dt><dd>Points per 100 possessions above an average ${LG} player. 0 is average${p90 !== null ? `; the top 10 percent of rotation players are above ${sgn(p90)}` : ""}.</dd></div>
-        <div class="def"><dt>Impact</dt><dd>How much a player has added to the team: Value above a replacement-level backup (${sgn(repl, 0)}), scaled by share of minutes played.</dd></div></dl>
-        <details><summary>How Value and Impact work</summary>
-          <p>A possession is one trip down the floor. Value comes from box-score stats, adjusted for the opponent. Until a player's minutes pile up, it leans on ${IS_PRO ? "last season and years in the league" : IS_W ? "last season and class" : "last season, class, and recruiting"}.</p>
-          <p>Play every minute of every game and Impact is Value plus ${-repl}. Play half the minutes and it's half that. Missed games count as zero.</p>
-          <p>So a player who sits a lot ranks higher in Value than in Impact.${gap ? ` ${esc(gap.name)} is #${gapI + 1} in Value and #${impRank.get(gap)} in Impact, after playing ${Math.round(100 * gap.impact / (gap.value - repl))} percent of the available minutes.` : ""} A starter at ${sgn(repl / 2, 0)} who plays most of every game still has a positive Impact, because the backup would be worse.</p>
-        </details></div>
-      <div class="grid g2">${board("value", "Best players", "Highest Value, 15+ minutes per game")}${board("impact", "Biggest impact", "Highest Impact, 15+ minutes per game")}</div>
-      <div class="section controls filters">`}
+        <p class="sub">${P.length.toLocaleString()} players · updated ${esc(etTime(d.updated))}</p></div></div>
+      <div class="controls filters">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" aria-label="Search players">
         <select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <select id="pteam" aria-label="Team"></select>
@@ -93,8 +64,7 @@ async function viewPlayers(_, params) {
       <div class="controls">${seg("pview", [["overview", "Overview"], ["scoring", "Scoring"], ["playmaking", "Playmaking & D"], ["profile", "Profile"]], PF.view)}
         <span class="fsum"><button type="button" class="chip" id="preset" hidden>Reset filters</button><span id="pcount" class="small muted"></span></span></div>
       <div class="card flush tbl-wrap"><table id="ptbl" class="ratings-table players-table"></table></div>
-      <div id="pmore" style="margin-top:10px"></div>
-      <p class="note">${ESPN_ONLY ? "Per-game stats and rates (usage, TS%, assist/turnover/rebound/block/steal rates) are computed from box scores." : "Per-game stats come from box scores; rates (usage, TS%, assist/turnover/rebound/block/steal rates, ORtg) from aggregated season stats."} Shading is a percentile among players in the current filter. ✚ = on an injury report.</p>`;
+      <div id="pmore" style="margin-top:10px"></div>`;
   // The team menu lists only the chosen conference's teams.
   const teamOpts = () => {
     const ts = [...new Set(P.filter((p) => !PF.conf || p.conf === PF.conf).map((p) => p.team))].sort();

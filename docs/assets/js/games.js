@@ -1,6 +1,6 @@
 // Games: the day-by-day board of forecasts and results.
 
-import { $, $$, esc, isNum, fmt, pct, slugify, art, inTZ, timeFmt, dayKey, gameDay, boardDay,
+import { $, $$, esc, isNum, fmt, pct, slugify, art, timeFmt, dayKey, gameDay, boardDay,
   onLeave } from "./util.js";
 import { app, LEAGUE, IS_PRO, LG } from "./league.js";
 import { logo, tcPair } from "./colors.js";
@@ -69,7 +69,7 @@ async function viewGames() {
     };
     const pill = fin ? `<span class="pill final-pill">Final</span>` : feat ? `<span class="pill acc" title="Both teams are in the top ${topN} by Power">Top ${topN} matchup</span>` : "";
     const foot = fin
-      ? `<span>Pre-game: <b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} · <span class="${ok ? "pos" : "neg"}">${ok ? "✓ called it" : "✗ missed"}</span></span>`
+      ? `<span>Pre-game <b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} <span class="${ok ? "pos" : "neg"}" title="${ok ? "Called it" : "Missed"}">${ok ? "✓" : "✗"}</span></span>`
       : `<span><b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} · by ${fmt(Math.abs(x.margin))}</span>
           ${isNum(x.edge) && Math.abs(x.edge) >= 0.75 ? `<span class="pill edge" title="How these two teams match up, beyond the gap in their Power ratings, is worth ${fmt(Math.abs(x.edge))} points to ${esc(edgeT)}. It's already in the forecast.">Matchup helps ${esc(edgeT)} by ${fmt(Math.abs(x.edge))}</span>` : ""}`;
     return `<div class="game${feat ? " featured" : ""}${fin ? " final" : ""}"><div class="g-meta small faint"><span class="ellip">${when ? `<span class="g-time">${esc(when)}</span> · ` : ""}${site}</span>${pill}</div>
@@ -85,7 +85,6 @@ async function viewGames() {
         ${LIVE_ON && x.id ? `<a class="sc num" href="#/game/${esc(x.id)}" title="Open the game: win probability and every play">${x.pts_a}-${x.pts_b}</a>` : `<span class="sc num">${x.pts_a}-${x.pts_b}</span>`}<span class="ellip r ${wonA ? "faint" : ""}">${!wonA ? "<b>" : ""}${x.loc === 0 ? "" : x.loc < 0 ? "@ " : "vs "}${esc(x.team_b)}${!wonA ? "</b>" : ""}</span>
         <span class="r pre small ${ok ? "pos" : "neg"}">${ok ? "✓" : "✗"} pre ${pct(Math.max(x.p_a, 1 - x.p_a))}</span></div>`;
   };
-  const tzName = (inTZ(new Date(), { timeZoneName: "short" }).split(" ").pop() || "").replace(/[^A-Za-z0-9+\-:]/g, "");
   // The schedule shows one day at a time, picked from a strip. College has a few hundred games a week, so it also
   // narrows to games with a top-25 team (and tournament games, which have their own pages) or to a conference.
   // A team search looks at every day.
@@ -106,21 +105,19 @@ async function viewGames() {
   const over = (x) => { if (x.final) return 1; const b = LIVE_ON ? boardFor(x) : null; return b && b.state === "post" ? 1 : 0; };
   const sortDay = (xs) => xs.sort((a, b) => (over(a) - over(b)) || (tip(a) - tip(b)) || (featured(b) - featured(a)) || (rk(a.team_a) + rk(a.team_b) - rk(b.team_a) - rk(b.team_b)));
   const dayBlock = (d, ys) => {
-    const nf = ys.filter(featured).length, nd = ys.filter((x) => x.final).length;
-    return `<h2 class="day">${dayLong(d)} <span class="faint small">${ys.length} games${nd ? ` · ${nd} final` : ""}${nf ? ` · ${nf} featured` : ""}</span></h2><div class="games">${sortDay(ys).map(card).join("")}</div>`;
+    return `<h2 class="day">${dayLong(d)}</h2><div class="games">${sortDay(ys).map(card).join("")}</div>`;
   };
   app.innerHTML = `
-      <div class="page-head"><div><h1>Games</h1><p class="sub">Forecasts for the next week of ${LG} games, and how this season's pre-game forecasts have done. The model never trains on the current season, so these results are out of sample.</p></div>${art("arc")}</div>
+      <div class="page-head"><div><h1>Games</h1></div>${art("arc")}</div>
       ${acc ? `<div class="tiles">
         <div class="tile"><span class="k">Games this season</span><span class="v num">${acc.n.toLocaleString()}</span></div>
         <div class="tile"><span class="k">Winners called</span><span class="v num">${pct(acc.accuracy, 1)}</span></div>
         <div class="tile"><span class="k">Avg margin error</span><span class="v num">${fmt(acc.mae)}</span><span class="r">points</span></div>
-        <div class="tile"><span class="k">Log loss</span><span class="v num">${fmt(acc.log_loss, 3)}</span>${isNum(acc.market_log_loss) ? `<span class="r">betting line ${fmt(acc.market_log_loss, 3)} on ${acc.market_n} games (model ${fmt(acc.model_log_loss_on_market_games, 3)})</span>` : ""}</div></div>` : ""}
+        <div class="tile"${isNum(acc.market_log_loss) ? ` title="On the ${acc.market_n} games with a betting line: model ${fmt(acc.model_log_loss_on_market_games, 3)}, line ${fmt(acc.market_log_loss, 3)}. Lower is better."` : ""}><span class="k">Log loss</span><span class="v num">${fmt(acc.log_loss, 3)}</span>${isNum(acc.market_log_loss) ? `<span class="r">line ${fmt(acc.market_log_loss, 3)}</span>` : ""}</div></div>` : ""}
       <div class="section-head" style="margin-top:20px"><h2 style="margin:0">Schedule</h2><input type="search" id="gq" placeholder="Find a team…" aria-label="Find a team" value="${esc(GV.q)}"></div>
-      ${PICK ? `<div class="controls">${seg("gtop", [["1", `Top ${topN}`], ["0", "All games"]], GV.top ? "1" : "0")}
+      ${PICK ? `<div class="controls">${seg("gtop", [["1", `Top ${topN}`, `Games with a top ${topN} team by Power, plus tournament games`], ["0", "All games"]], GV.top ? "1" : "0")}
         <select id="gconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === GV.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>` : ""}
       <div id="gdays" class="days" role="group" aria-label="Day"></div>
-      <p class="note">${PICK ? `Top ${topN} shows games with a team in the top ${topN} by Power, plus tournament games. A conference shows every game its teams play. ` : ""}Tip-off times are in your time zone${tzName ? ` (${esc(tzName)})` : ""}. Today's finals stay here with the score until the day is over.</p>
       <div id="up"></div>
       <h2 class="day" style="margin-top:28px">Recent results</h2>
       <div id="res"></div>`;

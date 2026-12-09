@@ -16,15 +16,12 @@ async function viewBracket() {
   const adv = b.advancement;
   const ep = b.expected_points || {};
   const U = b.upsets, M = hasUpsets ? bracketModel(b) : null;
-  const modes = [["pool", "Pool-optimal"], ["likely", "Most likely"], ...(hasUpsets ? [["upset", "Upsets"]] : [])];
-  const note = bracketMode === "upset" ? upsetNote(U) :
-    `Pool-optimal picks the likeliest champion, then the likeliest team to reach each game given those picks${isNum(ep.pool) ? ` (expected ${fmt(ep.pool, 1)} points in a 1-2-4-8-16-32 pool` : ""}${isNum(ep.likely) ? `; most likely: ${fmt(ep.likely, 1)})` : isNum(ep.pool) ? ")" : ""}. Most likely takes the favorite in every game.${hasUpsets ? " Upsets picks as many upsets per round as past tournaments had, then lets the model choose which ones." : ""}`;
+  const modes = [["pool", "Pool-optimal", `The likeliest champion, then the likeliest team to reach each game given those picks.${isNum(ep.pool) ? ` Expected ${fmt(ep.pool, 1)} points in a 1-2-4-8-16-32 pool.` : ""}`],
+    ["likely", "Most likely", `The favorite in every game.${isNum(ep.likely) ? ` Expected ${fmt(ep.likely, 1)} points in a 1-2-4-8-16-32 pool.` : ""}`],
+    ...(hasUpsets ? [["upset", "Upsets", upsetNote(U)]] : [])];
   app.innerHTML = `
-      <div class="page-head"><div><h1>${b.projected ? "Projected " : ""}${b.season} NCAA Tournament</h1>
-        <p class="sub">${b.field_size}-team field. Every game is priced by the game model, with each team's travel to the real venue. Advancement odds are exact: win probabilities are carried through the bracket, with no simulation noise.</p></div>
+      <div class="page-head"><div><h1>${b.projected ? `<span class="def" title="${esc(b.note)}">Projected</span> ` : ""}${b.season} NCAA Tournament</h1></div>
         ${seg("mode", modes, bracketMode)}</div>
-      ${b.projected ? `<div class="notice">${esc(b.note)} The official bracket replaces this automatically after Selection Sunday.</div>` : ""}
-      <p class="note" style="margin-top:-6px">${note}</p>
       ${bracketMode === "upset" ? `<div class="upctl">
         <label><span class="muted">Upset level</span> <input type="range" id="uplevel" min="0" max="${UPSET_LEVELS.length - 1}" step="1" value="${upsetLevel}" aria-label="Upset level"> <b id="uplabel"></b> <span class="faint small" id="updesc"></span></label>
         <div><span class="muted">Version</span> ${seg("upver", [1, 2, 3, 4, 5].map((v) => [String(v), String(v)]), String(upsetVersion))}</div></div>
@@ -171,7 +168,7 @@ function upsetBracket(b, M, q, version) {
   }
   return tree;
 }
-const upsetNote = (U) => `Upsets picks a bracket round by round. An upset is a win by a team seeded ${U.upset_gap} or more lines worse. Past tournaments set how many to pick, and the model picks which games. The upset level sets how wild a year to plan for. Version 1 takes the model's favorite underdogs; the others draw them at random, weighted by the model's odds.`;
+const upsetNote = (U) => `An upset is a win by a team seeded ${U.upset_gap} or more lines worse. Past tournaments set how many per round; the model picks which games. Version 1 takes the model's favorite underdogs; the others draw at random, weighted by the model's odds.`;
 function upsetSummary(b, M, tree) {
   const U = b.upsets, picked = [0, 0, 0, 0, 0, 0, 0], list = [];
   const score = (t) => {   // expected points in a 1-2-4-8-16-32 pool: each pick's chance to win that game
@@ -189,13 +186,11 @@ function upsetSummary(b, M, tree) {
     }
   })(tree);
   list.sort((x, y) => x.r - y.r || y.p - x.p);
-  const o = U.opening_winners;
   const rows = [1, 2, 3, 4, 5, 6].map((r) => `<tr><td class="l">${ROUND_NAMES[r]}</td><td class="num">${fmt((U.rounds[String(r)] || {}).mean, 1)}</td><td class="num">${fmt(M.expected[r], 1)}</td><td class="num" style="font-weight:600">${picked[r]}</td></tr>`).join("");
   const short = ["", "R64", "R32", "S16", "E8", "F4", "Final"];
-  return `<div class="card flush"><div style="padding:16px 20px 6px"><h2>Upsets by round</h2>
-        <p class="note" style="margin-top:-4px">Past: average per tournament since ${U.seasons[0]}. Model: what the game model expects in this bracket, over every way it could play out.${b.projected ? " This projected field is seeded by the model's own ratings, so the model sees fewer upsets than past years had." : ""}</p></div>
-        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Round</th><th class="nosort">Past</th><th class="nosort">Model</th><th class="nosort">Picked</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <p class="note" style="padding:0 20px 14px">Expected score in a 1-2-4-8-16-32 pool: ${fmt(score(tree), 1)}, against ${fmt(score(b.pool), 1)} for the pool-optimal bracket.${o && o.games ? ` Opening Round games pair teams on the same seed line, so none count. Past Opening Round winners won ${o.won} of ${o.games} next games as underdogs, close to the ${fmt(o.expected, 1)} their seed lines predict. So the rates carry over to the ${b.field_size}-team field.` : ""}</p></div>
+  return `<div class="card flush"><div style="padding:16px 20px 6px"><h2>Upsets by round</h2></div>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Round</th><th class="nosort" title="Average per tournament since ${U.seasons[0]}">Past</th><th class="nosort" title="What the game model expects in this bracket">Model</th><th class="nosort">Picked</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="note" style="padding:0 20px 14px">Pool score ${fmt(score(tree), 1)} <span class="faint">vs ${fmt(score(b.pool), 1)} pool-optimal</span></p></div>
       <div class="card"><h2>Upset picks</h2>${list.length ? list.map((x) => `<div class="up-row"><span class="faint small">${short[x.r]}</span><span class="ellip"><span class="faint">${M.seed[x.w]}</span> <a href="#/team/${slugify(x.w)}">${esc(x.w)}</a> over <span class="faint">${M.seed[x.l]}</span> ${esc(x.l)}</span><span class="num muted" title="The model's chance for this upset, if the game happens">${pct(x.p)}</span></div>`).join("") : `<p class="muted">No upsets at this level.</p>`}</div>`;
 }
 function matchCard(n, T, title = "") {

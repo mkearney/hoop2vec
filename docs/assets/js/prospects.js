@@ -2,7 +2,6 @@
 
 import { $, $$, esc, isNum, fmt, sgn, pct, ord, pctRank, heat } from "./util.js";
 import { app, IS_W, PRO, RATE_SRC, seasonLabel } from "./league.js";
-import { logo } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
 import { get, TEAMS, teams, teamLink } from "./data.js";
 import { htFmt } from "./players.js";
@@ -49,11 +48,11 @@ function prospectDetail(p) {
   const imp = IS_W ? "ws_per_40" : "bpm";
   const sty = (p.style || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(c.years.split("–")[0] === c.years.split("–")[1] ? c.years.split("–")[0] : c.years)}</div></td><td class="l small">${statLine(c.line)}</td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
   return `${p.pid ? `<p class="xd-link" style="margin:6px 2px 0"><a href="${playerHref(p.team, p.pid)}">${esc(p.name)}: shot chart and career stats →</a></p>` : ""}<div class="grid xdet" style="padding:6px 2px">
-      <div><h3>Projected ${PRO} profile</h3><p class="note" style="margin:-2px 0 8px">What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes).</p>${prof}
-        <p class="note">Comp hit rate: of the ${r.n || 25} most similar finished college careers at this stage, ${pct(r.nba)} reached the ${PRO} and ${pct(r.success)} became rotation players.</p></div>
-      <div><h3>College comps → what they became</h3><p class="note" style="margin:-2px 0 8px">Past college players at the same stage whose game projected most like this player's, each season measured against that year's D-I average. ${PRO} line = first ${w} ${PRO} seasons.</p>
+      <div><h3 class="def" title="What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes)">Projected ${PRO} profile</h3>${prof}
+        <p class="note" title="The ${r.n || 25} most similar finished college careers at this stage">Comps: ${pct(r.nba)} reached the ${PRO} · ${pct(r.success)} rotation players</p></div>
+      <div><h3 class="def" title="Past college players at the same stage whose game projected most like this player's, each season measured against that year's D-I average. ${PRO} line: first ${w} ${PRO} seasons.">College comps → what they became</h3>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Pick</th><th class="l nosort">${PRO}</th><th class="nosort">WS</th></tr></thead><tbody>${col || `<tr><td class="faint l" colspan="4">No comps.</td></tr>`}</tbody></table></div></div>
-      <div><h3>Plays like</h3><p class="note" style="margin:-2px 0 8px">Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to this player's projected one: usage, shot mix, rebounding, passing, and defense. It matches how the player plays, not how good the player will be. Line = career average in ${XD.first}–${XD.last}.</p>
+      <div><h3 class="def" title="Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to this player's projected one: usage, shot mix, rebounding, passing, and defense. Style, not quality. Line: career average in ${XD.first}–${XD.last}.">Plays like</h3>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">${PRO} player</th><th class="l nosort">Line</th><th class="nosort">${IS_W ? "WS/40" : "BPM"}</th></tr></thead><tbody>${sty}</tbody></table></div></div></div>`;
 }
 
@@ -69,28 +68,10 @@ async function viewProspects() {
   P.slice().sort((a, b) => b.draft_value - a.draft_value).forEach((p, i) => { p.board = i + 1; });
   XD = { window: d.window, first: d.pro_first || 2009, last: d.pro_last || 2026 };
   const confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
-  // each board is ranked by the number it shows (ties: overall draft score)
-  const board = (key, title, note, head, fmtv) => `<div class="card"><h2>${title}</h2><p class="note" style="margin-top:-4px">${note}</p>
-        <div class="odds-row lb-row pros-head"><span class="span">${head}</span></div>${P.slice().sort((a, b) => b[key] - a[key] || b.draft_score - a.draft_score).slice(0, 10).map((p, i) => `
-        <div class="odds-row lb-row linkrow"><span class="faint num">${i + 1}</span>
-          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm lb-nm">${playerLink(p, "stretch")}<span class="faint small">${esc(p.cls || "")} · ${esc(p.team)}</span></span></span>
-          <div class="pbar lb-bar"><span style="width:${(100 * p[key] / Math.max(...P.map((x) => x[key]))).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${fmtv(p)}</div></div>`).join("")}</div>`;
-  // projected draft order, with the three tier probabilities that explain it
-  const tiers = [0, 1, 2];
-  const draftBoard = () => `<div class="card"><h2>Projected draft order</h2><p class="note" style="margin-top:-4px">College players ranked by where they're likeliest to be picked this ${MONTH}, weighting high picks most. Columns: chance of going in each range.</p>
-        <div class="odds-row db-row db-head pros-head"><span></span><span></span>${tiers.map((i) => `<span class="num">${tierLab[i].replace("1st round", "1st rd")}</span>`).join("")}</div>
-        ${P.slice().sort((a, b) => a.board - b.board).slice(0, 10).map((p) => `
-        <div class="odds-row db-row linkrow"><span class="faint num">${p.board}</span>
-          <span class="teamcell" style="font-weight:500">${logo(TEAMS[p.team])}<span class="nm lb-nm">${playerLink(p, "stretch")}<span class="faint small">${esc(p.cls || "")} · ${esc(p.team)}</span></span></span>
-          ${tiers.map((i) => `<span class="num db-p${i === 0 ? " lead" : ""}">${pct(p[tierKey[i]])}</span>`).join("")}</div>`).join("")}</div>`;
   const bt = d.backtest;
   app.innerHTML = `
-      <div class="page-head"><div><h1>${d.draft_year} ${PRO} Prospects</h1>
-        <p class="sub">Two models, built on every D-I player-season since ${d.train ? d.train.first || (IS_W ? 2019 : 2008) : IS_W ? 2019 : 2008}. The draft model predicts where college players get picked this ${MONTH}. The success model predicts whether a player becomes a ${PRO} rotation player, meaning ${d.success_ws}+ Win Shares in the first ${d.window} seasons. Win Shares estimate how many wins a player added. Both are trained only on finished seasons and tested on drafts and careers they never saw. ${IS_W ? "College players only. The WNBA has just 36 picks and 144 roster spots, so even good college players often don't stick. The women's history is also shorter (box scores since 2019), so these models are less sure than the men's." : "College players only, so international and G League prospects push real picks later than board slots. Early in the season, ratings lean on last season and recruiting."}</p></div></div>
-      <div class="grid g2 pros-pair">${draftBoard()}
-        ${board("p_success", `Best ${PRO} bets`, `College players likeliest to become established ${PRO} rotation players: ${d.success_ws}+ Win Shares in the first ${d.window} ${PRO} seasons.`,
-              `Chance of ${d.success_ws}+ Win Shares in ${d.window} seasons`, (p) => pct(p.p_success))}</div>
-      <div class="section controls">
+      <div class="page-head"><div><h1>${d.draft_year} ${PRO} Prospects</h1></div></div>
+      <div class="controls">
         <input type="search" id="xq" placeholder="Search prospects or teams…" style="width:230px" value="${esc(XF.q)}" aria-label="Search prospects">
         <select id="xcls" aria-label="Class"><option value="">All classes</option>${["Fr", "So", "Jr", "Sr"].map((c) => `<option ${c === XF.cls ? "selected" : ""}>${c}</option>`).join("")}</select>
         <select id="xconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === XF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
@@ -121,7 +102,7 @@ function drawProspects(P) {
   });
   const n = rows.length, shown = rows.slice(0, XF.limit);
   const th = (key, label, title = "", cls = "") => `<th data-k="${key}" class="${cls} ${k === key ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${k === key ? (dr > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const head = `<thead><tr>${th("board", "Board", "Projected order among college players (draft model)", "rankcol")}${th("name", "Player", "", "l")}${th("team", "Team", "", "l")}${IS_W ? "" : th("age", "Age", "Age on draft day")}${cols.map(([c, l, , t]) => c === "comps" ? `<th class="l nosort" title="${esc(t)}">${l}</th>` : th(c, l, t || "")).join("")}</tr></thead>`;
+  const head = `<thead><tr>${th("board", "Board", `Projected draft order among college players.${IS_W ? "" : " International and G League prospects push real picks later."}`, "rankcol")}${th("name", "Player", "", "l")}${th("team", "Team", "", "l")}${IS_W ? "" : th("age", "Age", "Age on draft day")}${cols.map(([c, l, , t]) => c === "comps" ? `<th class="l nosort" title="${esc(t)}">${l}</th>` : th(c, l, t || "")).join("")}</tr></thead>`;
   const ncol = cols.length + (IS_W ? 3 : 4);
   const body = shown.map((p) => {
     const cells = cols.map(([c, , f, , inv]) => {
@@ -168,8 +149,8 @@ function prospectMethod(d, bt) {
   const yrs = `${w}-yr`;
   const row = (lab, a, b, c, best) => `<tr><td class="l">${lab}</td><td class="num ${best === 0 ? "best" : ""}">${a}</td><td class="num ${best === 1 ? "best" : ""}">${b}</td>${c !== undefined ? `<td class="num ${best === 2 ? "best" : ""}">${c}</td>` : ""}</tr>`;
   const slots = Object.entries(d.by_slot).map(([k, v]) => `<tr><td class="l">Picks ${k}</td><td class="num">${v.n}</td><td class="num">${pct(v.success)}</td><td class="num">${pct(v.star)}</td><td class="num">${fmt(v.median_ws)}</td></tr>`).join("");
-  return `<div class="section prose" style="max-width:none">
-      <h2>How the prospect models work</h2>
+  return `<details class="section fold">
+      <summary>How the prospect models work</summary>
       <div class="grid g2">
         <div class="card"><h2>Draft model</h2>
           <p class="small muted">Gradient-boosted classifiers give each player-season the chance of being picked in the top ${T.slice(0, 3).join(", ")}, or ${T[3]} that ${MONTH}. Gradient boosting builds one model out of hundreds of small decision trees. Labels are ${IS_W ? "WNBA draft records, matched to college players by name, timing, and school" : "each player's recorded draft pick"}, counted only on a player's final college season. The board orders players by expected draft value, which weights high picks most. Backtest: drafts ${D.years[0]}–${D.years[1]}, each predicted by a model trained only on earlier drafts.</p>
@@ -214,7 +195,7 @@ function prospectMethod(d, bt) {
           <p class="note">${IS_W ? "Class stands in for age: the same production as a freshman or sophomore is worth far more than as a senior." : "Youth matters most: the same production at 19 is worth far more than at 23."}</p></div>
         <div class="card"><h2>History by draft slot</h2><p class="note" style="margin-top:-4px">College players drafted ${d.train.success_classes[0]}–${d.train.success_classes[1]}.</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Slot</th><th class="nosort">n</th><th class="nosort">Success</th><th class="nosort">Star</th><th class="nosort">Med. WS</th></tr></thead><tbody>${slots}</tbody></table></div></div>
-      </div></div>`;
+      </div></details>`;
 }
 
 export { viewProspects };
