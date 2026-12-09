@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        league: [nba, mens]
+        league: [mens]
     steps:
       - name: Restore data cache
         uses: actions/cache/restore@v5
