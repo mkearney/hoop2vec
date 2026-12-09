@@ -1,15 +1,19 @@
 {
  "league": "womens",
- "fit": "2026-12-07",
+ "fit": "2026-12-09",
  "price": -110.0,
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
   "b": 0.3386,
   "b_se": 0.0273,
+  "sd": 12.36,
+  "cap": 10.0,
+  "n": 811,
+  "seasons": [
+   2026,
+   2026
+  ],
   "borrowed": "mens",
-  "own_b": null,
-  "sd": 11.03,
-  "cap": 6.0,
-  "n": 0
+  "own_b": 0.4608
  }
 }
