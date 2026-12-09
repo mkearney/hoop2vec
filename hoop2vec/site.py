@@ -400,9 +400,9 @@ def bets_record(d: dict | None) -> str:
     if not row or not row["bets"]["n"]:
         return "No bets have settled yet."
     b, p = row["bets"], row["picks"]
-    sign = lambda v: ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):.2f}"  # noqa: E731
-    return (f"So far the bets are {b['w']}-{b['l']}, {sign(b['units'])} units. Our side of every line is "
-            f"{p['w']}-{p['l']}, {sign(p['units'])} units.")
+    usd = lambda u: ("up" if u > 0 else "down") + f" ${abs(round(u * 100)):,}" if round(u * 100) else "even"  # noqa: E731
+    return (f"So far our {b['n']} bets went {b['w']}-{b['l']}. With $100 on each, that's {usd(b['units'])}. "
+            f"Our pick in every game went {p['w']}-{p['l']}, {usd(p['units'])}.")
 
 
 def bets_page(d: dict | None = None) -> str:
@@ -415,15 +415,23 @@ def bets_page(d: dict | None = None) -> str:
   <main class="wrap">
     <div class="page-head"><div>
       <h1>Simulated bets</h1>
+      <p class="sub">What would happen if you bet on our forecasts. No real money changes hands. Each pick is saved before
+        its game starts and graded after, and every result here assumes $100 on each bet.</p>
     </div></div>
     <div id="bets-app"><p class="note">{html.escape(bets_record(d))}</p></div>
     <section class="card section rules">
-      <h2>Rules</h2>
+      <h2>How it works</h2>
       <dl class="mc-dl">
-        <dt>Picks</dt><dd>Every game gets one: our side of the spread, and of the total in football. Our game models never see a line.</dd>
-        <dt>Bets</dt><dd>A pick becomes a bet when a small second model expects it to make money at the posted price.</dd>
-        <dt>Timing</dt><dd>Saved 12 hours before a basketball game and 48 hours before a football game, at the line and price posted then. Never edited.</dd>
-        <dt>Grading</dt><dd>One unit risked per bet, graded at the saved line. At the usual −110 price, breaking even takes 52.4 percent.</dd>
+        <dt>Picks</dt><dd>A sportsbook posts a point spread for each game, its guess at the final margin. Our forecast,
+          which never sees that number, picks a side. In football we also pick over or under the total points.</dd>
+        <dt>Spreads</dt><dd>"BOS −4.5" wins if Boston wins by 5 or more. "BOS +4.5" wins if Boston wins, or loses by 4
+          or fewer.</dd>
+        <dt>Bets</dt><dd>A second, smaller model estimates each pick's chance of winning. When that chance is high enough
+          to make money at the posted odds, the pick becomes a bet. Every pick is still tracked.</dd>
+        <dt>Timing</dt><dd>Picks are saved 12 hours before a basketball game and 48 hours before a football game, at the
+          line and odds posted then. They're never edited.</dd>
+        <dt>Money</dt><dd>At typical odds, a $100 bet wins $91 or loses $100. So you need to win 52.4 percent of the
+          time just to break even.</dd>
       </dl>
       <p class="rules-links"><a href="{BETS_LEDGER}">Ledger</a><a href="https://hike2vec.com/">Football forecasts</a></p>
     </section>
