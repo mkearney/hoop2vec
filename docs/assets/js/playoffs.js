@@ -1,6 +1,6 @@
 // Pro playoffs: seeds and series odds.
 
-import { esc, fmt, etTime, pct, ord } from "./util.js";
+import { esc, fmt, stamp, pct, ord } from "./util.js";
 import { app, LEAGUE, seasonLabel } from "./league.js";
 import { logo } from "./colors.js";
 import { get, TEAMS, teams, teamLink } from "./data.js";
@@ -55,9 +55,8 @@ async function viewPlayoffs() {
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Model</th><th class="nosort">Log loss ↓</th><th class="nosort">Brier ↓</th><th class="nosort">Accuracy ↑</th></tr></thead><tbody>
         ${ks.sort((a, b) => bt.models[a].log_loss - bt.models[b].log_loss).map((k) => `<tr><td class="l">${esc(lab[k] || k)}</td><td class="num ${bt.models[k].log_loss === best ? "best" : ""}">${fmt(bt.models[k].log_loss, 3)}</td><td class="num">${fmt(bt.models[k].brier, 3)}</td><td class="num">${pct(bt.models[k].accuracy, 1)}</td></tr>`).join("")}</tbody></table></div></div>`;
   })() : "";
-  const meta = [done || inPost ? "" : `${d.remaining_games.toLocaleString()} games left`, `updated ${esc(etTime(d.updated))}`].filter(Boolean).join(" · ");
-  app.innerHTML = `<div class="page-head"><div><h1>${esc(seasonLabel(d.season))} ${LEAGUE.toUpperCase()} Playoffs</h1>
-      <p class="sub">${meta}</p></div></div>
+  app.innerHTML = `<div class="page-head"><div class="title-row"><h1>${esc(seasonLabel(d.season))} ${LEAGUE.toUpperCase()} Playoffs</h1>
+      ${stamp([done || inPost ? "" : `${d.remaining_games.toLocaleString()} games left`], d.updated)}</div></div>
       ${done ? `<div class="grid g2">${champCard}${odds}</div>` : odds}
       ${tables}
       ${serHtml}

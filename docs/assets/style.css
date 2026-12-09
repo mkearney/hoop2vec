@@ -880,3 +880,46 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .shot-key { display: inline-flex; gap: 14px; margin-right: 10px; }
 .shot-key span { display: inline-flex; align-items: center; gap: 6px; }
 .shot-key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+/* ------------------------------------------------------------------ page title meta
+   Season, count, and freshness sit in a small stack beside the h1 instead of a line of their own. */
+.title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.title-row h1 { margin: 0; }
+.stamp { display: flex; flex-direction: column; margin: 0; padding-left: 14px; border-left: 1px solid var(--border);
+  font-size: 12px; line-height: 1.4; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stamp span:first-child { color: var(--text-2); font-weight: 600; }
+.stamp span[title] { cursor: help; }
+
+/* ------------------------------------------------------------------ phone top bar
+   On a phone the sections are one row that scrolls sideways instead of wrapping onto three. The row runs to the
+   screen edges and fades there, so a section cut off at the edge shows there's more. app.js keeps the active one in view. */
+@media (max-width: 640px) {
+  body .topbar-inner { padding-top: 10px; padding-bottom: 4px; row-gap: 4px; }
+  body .topbar-inner > .nav { order: 3; flex: 0 0 calc(100% + 32px); flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    margin: 0 -16px; padding: 0 16px 4px; scroll-padding: 0 32px; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent); }
+  body .topbar-inner > .nav::-webkit-scrollbar { display: none; }
+  body .topbar-inner > .nav a { padding: 7px 11px; }
+  body .topbar-inner > .nav a:first-child { margin-left: -11px; }   /* first label lines up with the logo */
+  main.wrap { padding-top: 18px; }
+  .page-head { margin-bottom: 14px; }
+}
+
+/* league menu on a phone: one button with the current league, opening the full list */
+.lg-pick { display: none; position: relative; }
+.lg-pick summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px;
+  border-radius: 9px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.lg-pick summary::-webkit-details-marker { display: none; }
+.lg-pick summary svg { color: var(--text-3); transition: transform .15s; }
+.lg-pick[open] summary svg { transform: rotate(180deg); }
+.lg-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 150px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.lg-menu a { padding: 9px 12px; border-radius: 7px; color: var(--text-2); font-weight: 500; }
+.lg-menu a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+.lg-menu a.on { color: var(--text); font-weight: 650; background: var(--surface-2); }
+@media (max-width: 640px) {
+  .top-right .leagues { display: none; }
+  .lg-pick { display: block; }
+  .top-right { gap: 8px; }
+}

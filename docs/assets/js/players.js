@@ -1,6 +1,6 @@
 // Players: the sortable, filterable table of every player.
 
-import { $, $$, esc, isNum, fmt, etTime, sgn, pct, slugify, pctRank, heat } from "./util.js";
+import { $, $$, esc, isNum, fmt, etTime, stamp, sgn, pct, slugify, pctRank, heat } from "./util.js";
 import { app, IS_PRO, ESPN_ONLY, LG, PDEF } from "./league.js";
 import { seg, onSeg } from "./controls.js";
 import { get, teams, teamLink } from "./data.js";
@@ -50,8 +50,7 @@ async function viewPlayers(_, params) {
       <div class="page-head"><div><h1>${esc(tv)} players</h1>
         <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="#/team/${slugify(tv)}">Team page</a> · <a href="#/players?team=">All ${LG} players</a></p></div></div>
       <div class="controls filters">` : `
-      <div class="page-head"><div><h1>Players</h1>
-        <p class="sub">${P.length.toLocaleString()} players · updated ${esc(etTime(d.updated))}</p></div></div>
+      <div class="page-head"><div class="title-row"><h1>Players</h1>${stamp([`${P.length.toLocaleString()} players`], d.updated)}</div></div>
       <div class="controls filters">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" aria-label="Search players">
         <select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>

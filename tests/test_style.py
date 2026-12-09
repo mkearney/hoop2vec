@@ -68,7 +68,8 @@ def test_site_names_no_sources():
 
 
 def test_update_times_shown_in_eastern():
-    """Update times are stored in UTC. Every one the site shows goes through etTime, which prints Eastern (Detroit)."""
+    """Update times are stored in UTC. Every one the site shows goes through etTime, which prints Eastern (Detroit), or
+    stamp (util.js), which shows how long ago it was with the Eastern time on hover."""
     js = "\n".join(strip_js_comments(f.read_text()) for f in JS_FILES if f.name != "bets.js")   # the league pages
-    raw = [m.group(0) for m in re.finditer(r"\$\{[^{}]*\.updated\b[^{}]*\}", js) if "etTime(" not in m.group(0)]
+    raw = [m.group(0) for m in re.finditer(r"\$\{[^{}]*\.updated\b[^{}]*\}", js) if "etTime(" not in m.group(0) and "stamp(" not in m.group(0)]
     assert not raw, raw

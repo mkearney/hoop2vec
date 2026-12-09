@@ -12,6 +12,20 @@ const etTime = (s) => {
   const t = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]));
   return t.toLocaleString("en-US", { timeZone: "America/Detroit", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
 };
+// how long ago, for the meta beside a page title: "40 min ago", "3h ago", "2d ago", then the date
+const ago = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(s || "");
+  if (!m) return s || "";
+  const t = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]), min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (min < 2) return "just now";
+  if (min < 60) return `${min} min ago`;
+  if (min < 1440) return `${Math.round(min / 60)}h ago`;
+  if (min < 10080) return `${Math.round(min / 1440)}d ago`;
+  return new Date(t).toLocaleDateString("en-US", { timeZone: "America/Detroit", month: "short", day: "numeric" });
+};
+// the small meta stack beside a page title: one short line each (season, count, freshness), the last can be an update time
+const stamp = (lines, updated) => `<p class="stamp">${lines.filter(Boolean).map((l) => `<span>${l}</span>`).join("")}${
+  updated ? `<span title="Updated ${esc(etTime(updated))}">Updated ${esc(ago(updated))}</span>` : ""}</p>`;
 const sgn = (v, d = 1) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) : "–");
 const pct = (p, d = 0) => {
   if (!isNum(p)) return "–";
@@ -56,5 +70,5 @@ let teardown = null;
 const onLeave = (fn) => { teardown = fn; };
 const leave = () => { if (teardown) { teardown(); teardown = null; } };
 
-export { $, $$, esc, isNum, fmt, etTime, sgn, pct, ord, slugify, art, inTZ, timeFmt, dayKey, gameDay, boardDay, Phi,
+export { $, $$, esc, isNum, fmt, etTime, ago, stamp, sgn, pct, ord, slugify, art, inTZ, timeFmt, dayKey, gameDay, boardDay, Phi,
   pctRank, heat, clamp, onLeave, leave };
