@@ -40,6 +40,7 @@ class RatingParams:
     t_rho: float = 0.6
     prior_w: float = 0.0        # season start: shrink toward prior_w x the roster-based prior instead of toward 0
     luck3_d: float = 0.0        # share of the opponent's 3-point luck the defensive update ignores
+    shot_d: float = 0.0         # share of the opponent's shot-location luck it ignores (games with located shots)
 
 
 class RatingEngine:
@@ -87,6 +88,10 @@ class RatingEngine:
             tpa = np.nan_to_num(np.c_[g["home_tpa"].to_numpy(float), g["away_tpa"].to_numpy(float)])
             first = slice(0, min(len(g), 500))
             p3 = tpm[first].sum() / max(tpa[first].sum(), 1.0)
+        sl = None
+        if p.shot_d > 0 and {"home_sluck", "away_sluck"} <= set(g.columns):
+            sl = np.c_[g["home_sluck"].to_numpy(float), g["away_sluck"].to_numpy(float)]
+            lm = 0.0  # running league mean of a side's luck (expected rates come from earlier seasons, so it drifts)
         out = np.zeros((len(g), 12)) if record else None
         cur_season = None
         first_season = (season.min() if len(season) else None) if init is None else -1
@@ -126,7 +131,9 @@ class RatingEngine:
                 pred = mu + o[off] + d[de] + sgn * p.h * loc[i]
                 r = np.clip(y - pred, -p.cap, p.cap)
                 rd = r
-                if luck:
+                if sl is not None and np.isfinite(sl[i, j]):  # field-goal points vs what the shot locations yield
+                    rd = np.clip(y - p.shot_d * 100 * (sl[i, j] - lm) / poss[i] - pred, -p.cap, p.cap)
+                elif luck:
                     lk = 100 * 3 * (tpm[i, j] - tpa[i, j] * p3) / poss[i]  # pts/100 from threes vs the league rate
                     rd = np.clip(y - p.luck3_d * lk - pred, -p.cap, p.cap)
                 S = Po[off] + Pd[de] + Rg
@@ -142,6 +149,8 @@ class RatingEngine:
             t[A] += Pt[A] / S * r; t[B] += Pt[B] / S * r
             Pt[A] -= Pt[A] ** 2 / S; Pt[B] -= Pt[B] ** 2 / S
             mu_t += 0.002 * (tempo[i] - mu_t)
+            if sl is not None and np.isfinite(sl[i]).all():
+                lm += 0.002 * (sl[i].mean() - lm)
             if luck and tpa[i].sum() > 0:
                 p3 += 0.002 * (tpm[i].sum() / tpa[i].sum() - p3)
         self.state = dict(teams=teams, o=o, d=d, t=t, Po=Po, Pd=Pd, Pt=Pt, mu=mu, mu_t=mu_t,
@@ -210,7 +219,9 @@ def to_engine_games(games: pd.DataFrame) -> pd.DataFrame:
         "minutes": (g["minutes"].fillna(5 * GAME_MINUTES).clip(lower=5 * GAME_MINUTES) / 5.0).to_numpy(float),
         "a_home": a_home,
     } | ({f"{side}_{c}": np.where(a_home == (side == "home"), g[f"a_{c}"], g[f"b_{c}"]).astype(float)
-          for side in ("home", "away") for c in ("tpm", "tpa")} if {"a_tpm", "a_tpa"} <= set(g.columns) else {}))
+          for side in ("home", "away") for c in ("tpm", "tpa")} if {"a_tpm", "a_tpa"} <= set(g.columns) else {})
+       | ({f"{side}_sluck": np.where(a_home == (side == "home"), g["a_sluck"], g["b_sluck"]).astype(float)
+           for side in ("home", "away")} if {"a_sluck", "b_sluck"} <= set(g.columns) else {}))
 
 
 def continuity(pg: pd.DataFrame) -> pd.DataFrame:
@@ -240,6 +251,9 @@ def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None
 
     Returns (per-game frame keyed by gid with a_k_o, a_k_d, a_k_t, a_k_sd, b_..., k_mu, k_mut), engine)."""
     p = params or load_params()
+    if p.shot_d > 0:
+        from .shot_luck import attach
+        games = attach(games)
     G = to_engine_games(games)
     eng = RatingEngine(p)
     pre = eng.run(G.drop(columns=["a_home", "gid"]), cont, prior=prior)

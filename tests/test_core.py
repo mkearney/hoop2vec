@@ -289,3 +289,21 @@ def test_success_backtest_trains_only_on_classes_with_pro_results_in():
     known = last[P.known_by(last, 2020)]
     assert known.max() == 2020 - P.OFFSET - P.WINDOW + 1 - P.OUTCOME_LAG
     assert not P.known_by(pd.Series([2019]), 2020).any()        # last year's class has no pro results yet
+
+
+def test_kalman_shot_luck_discounts_only_the_defense():
+    """shot_d moves the defensive update by the opponent's shot luck; games without it fall back to 3-point luck."""
+    import pandas as pd
+
+    from hoop2vec.ratings.kalman import RatingEngine, RatingParams
+
+    g = pd.DataFrame({"game_id": ["g1"], "season": [2026], "date": pd.to_datetime(["2026-01-01"]),
+                      "home_id": ["A"], "away_id": ["B"], "home_score": [110.0], "away_score": [100.0],
+                      "neutral": [True], "poss": [100.0], "minutes": [48.0],
+                      "home_sluck": [10.0], "away_sluck": [0.0]})
+    e0, e1 = RatingEngine(RatingParams()), RatingEngine(RatingParams(shot_d=1.0))
+    e0.run(g); e1.run(g.assign(home_sluck=[float("nan")]))
+    assert e1.state["d"][1] == e0.state["d"][1]          # no shot data: same as without the setting
+    e2 = RatingEngine(RatingParams(shot_d=1.0)); e2.run(g)
+    assert e2.state["o"][0] == e0.state["o"][0]          # offense keeps its full result
+    assert e2.state["d"][1] < e0.state["d"][1]           # B's defense is blamed less for A's hot shooting

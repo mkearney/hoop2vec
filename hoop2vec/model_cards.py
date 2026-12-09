@@ -705,7 +705,11 @@ CARDS = [
      "purpose": "Tracks each team's offense, defense, and tempo after every game, with an uncertainty.",
      "approach": lambda c: ("Kalman filter on points per 100 possessions. Blowouts are capped, each season starts from "
                             "last season pulled toward the preseason prior, and it ignores "
-                            f"{round(100 * kal(c, 'luck3_d', 0))}% of opponents' 3-point luck."),
+                            + (f"{round(100 * kal(c, 'shot_d', 0))}% of opponents' shooting luck: their field-goal "
+                               "points above or below what their shot locations usually yield. Where a game has no "
+                               f"shot locations, it ignores {round(100 * kal(c, 'luck3_d', 0))}% of their 3-point luck."
+                               if kal(c, "shot_d", 0) > 0 else
+                               f"{round(100 * kal(c, 'luck3_d', 0))}% of opponents' 3-point luck.")),
      "data": lambda c: f"{RATINGS_SINCE[c.lg]}: scores, possessions, and sites.",
      "features": "Points, possessions, home or neutral site, returning minutes, preseason prior.",
      "perf": perf_backtest("kalman"),
@@ -719,7 +723,10 @@ CARDS = [
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", ALL, "Seasons start from the roster-based prior instead of the league average, "
                   "part of opponents' 3-point luck is ignored, and settings were re-tuned per league."),
-                 ("minor", "2026-12-01", ("mens",), "Re-tuned for the new three-season preseason prior.")]},
+                 ("minor", "2026-12-01", ("mens",), "Re-tuned for the new three-season preseason prior."),
+                 ("minor", "2026-12-09", ("nba",), "Ignores half of opponents' shooting luck, judged by shot location, "
+                  "instead of a quarter of their 3-point luck. Forecast log loss improved by 0.0006 in the backtest. "
+                  "The rating alone got a little worse; the gain comes through the linear model, which uses it.")]},
 
     {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
      "purpose": "Opponent-adjusted offense, defense, tempo, and four factors, re-solved before every game day.",
