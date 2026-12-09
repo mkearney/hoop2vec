@@ -1,37 +1,17 @@
 {
  "league": "mens",
- "fit": "2026-12-07",
+ "fit": "2026-12-08",
  "price": -110.0,
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
-  "b": 0.3386,
-  "b_se": 0.0273,
-  "sd": 11.03,
+  "b": 0.2463,
+  "b_se": 0.0939,
+  "sd": 11.16,
   "cap": 6.0,
-  "n": 45773,
+  "n": 4764,
   "seasons": [
-   2015,
+   2026,
    2026
-  ],
-  "replay": {
-   "seasons": [
-    2018,
-    2026
-   ],
-   "bets": {
-    "n": 9775,
-    "w": 5215,
-    "l": 4560,
-    "win": 0.5335,
-    "roi": 0.0185
-   },
-   "picks": {
-    "n": 33710,
-    "w": 17335,
-    "l": 16375,
-    "win": 0.5142,
-    "roi": -0.0183
-   }
-  }
+  ]
  }
 }
