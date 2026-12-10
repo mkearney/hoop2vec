@@ -59,8 +59,10 @@ async function renderMatchup(st, T, ids) {
   const [fa, fb] = await Promise.all([A, B].map((n) => get(`teams/${slugify(n)}.json`, true)));
   if (st.a !== A || st.b !== B) return;   // the pick changed while the team files loaded
   const hasShots = fa && fb && fa.shots && fb.shots;
+  const hasAtt = hasShots && [fa, fb].every((f) => ((f.shots.o || [])[0] || []).length > 3);   // older builds wrote points only
+  if (!hasAtt) shotMode = "pts";
   const edges = keyFactors(A, B, ta, tb, all, comps)
-    + (hasShots ? `<div class="section shot-sec"><div class="shot-tog">${seg("shm", [["pts", "Points"], ["fga", "Shots"]], shotMode)}</div><div class="grid g2 top" id="shotgrid"></div></div>` : "");
+    + (hasShots ? `<div class="section shot-sec">${hasAtt ? `<div class="shot-tog">${seg("shm", [["pts", "Points"], ["fga", "Shots"]], shotMode)}</div>` : ""}<div class="grid g2 top" id="shotgrid"></div></div>` : "");
   const drawShots = () => { $("#shotgrid").innerHTML = shotCard(fa.shots, ta, A, "a") + shotCard(fb.shots, tb, B, "b"); };
   const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
   const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
@@ -80,7 +82,8 @@ async function renderMatchup(st, T, ids) {
       ${people ? `<div class="section">${people}</div>` : ""}
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
       ${allDims}`;
-  if (hasShots) { drawShots(); onSeg("shm", (v) => { shotMode = v; drawShots(); }); }
+  if (hasShots) drawShots();
+  if (hasAtt) onSeg("shm", (v) => { shotMode = v; drawShots(); });
 }
 
 // ---------------------------------------------------------------- key factors, hoop to hoop
