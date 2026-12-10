@@ -143,6 +143,20 @@ def _mark_shapes() -> str:
             f'<path class="s-cut" d="{SEAMS}" fill="none" stroke-width="{_n(SEAM_W)}"/>')
 
 
+def _ball(cx: float, cy: float, r: float) -> str:
+    """The logo's ball without the brackets, r units in radius and centred at (cx, cy): the same gradient, with the
+    seams cut in the background color. Every ball on the site is this one."""
+    return (f'<g transform="translate({_r(cx)} {_r(cy)}) scale({_n(r / BALL_R)})">'
+            f'<circle class="f-orb" r="{_n(BALL_R)}" fill="url(#h2v-ball) {BRAND}"/>'
+            f'<path class="s-cut" d="{SEAMS}" fill="none" stroke-width="{_n(SEAM_W)}"/></g>')
+
+
+def ball(cls: str = "poss") -> str:
+    """The logo's ball alone, for inline use (who has the ball in a live game)."""
+    return _paint(f'<svg class="art {cls}" viewBox="-45 -45 90 90" width="12" height="12" aria-hidden="true">'
+                  f'{_ball(0, 0, BALL_R)}</svg>')
+
+
 def mark(cls: str = "brand-mark") -> str:
     """The bracket mark alone, for inline use. Its ball uses the gradient defined in the page's logo."""
     return _paint(f'<svg class="art {cls}" viewBox="{MARK_VIEWBOX}" width="{_n(0.24 * 2 * HALF_W)}" height="24" '
@@ -218,14 +232,9 @@ def favicon() -> str:
 
 # ------------------------------------------------------------------ spot illustrations (120 x 120)
 def _vector() -> str:
-    a = math.radians(45)
-    x0, y0 = 54 - 40 * math.sin(a), 60 - 40 * math.cos(a)
-    x1 = 108 - x0
-    return (f'<circle class="f-ball" cx="54" cy="60" r="40"/>'
-            f'<path class="s-ink" d="M54 20V100M{_r(x0)} {_r(y0)}Q46 60 {_r(x0)} {_r(120 - y0)}M{_r(x1)} {_r(y0)}Q62 60 {_r(x1)} {_r(120 - y0)}" '
-            f'fill="none" stroke-width="5"/>'
-            f'<path class="s-ink" d="M14 60H104" stroke-width="5" stroke-linecap="round"/>'
-            f'<path class="f-ink s-ink" d="M99 49L113 60L99 71Z" stroke-width="3" stroke-linejoin="round"/>')
+    """Ratings: the ball, with a vector arrow leaving it."""
+    return (_ball(42, 60, 34) + '<path class="s-ink" d="M82 60H104" stroke-width="5" stroke-linecap="round"/>'
+            '<path class="f-ink s-ink" d="M99 49L113 60L99 71Z" stroke-width="3" stroke-linejoin="round"/>')
 
 
 def _neural() -> str:
@@ -256,24 +265,15 @@ def _arc() -> str:
     return (dots + '<path class="s-ink" d="M112 26V66" stroke-width="5" stroke-linecap="round"/>'
             '<path class="s-ink" d="M72 62L80 92M106 62L98 92M72 62L98 92M106 62L80 92M89 62L76 78M89 62L102 78" '
             'stroke-width="2.6" stroke-linecap="round" fill="none"/>'
-            '<circle class="f-ball" cx="89" cy="44" r="11"/>'
-            '<path class="s-cut" d="M78 44H100M89 33V55" stroke-width="2"/>'
+            + _ball(89, 42, 13) +
             '<path class="s-ball" d="M70 62H108" stroke-width="6" stroke-linecap="round"/>')
 
 
 def _latent() -> str:
-    a = math.radians(48)
-    ex, ey = 60 - 40 * math.sin(a), 60 - 40 * math.cos(a)
-    ex2 = 120 - ex
-    nodes = [(60, 20), (60, 100), (20, 60), (100, 60)] + [(60 + sx * 40 * math.sin(a), 60 + sy * 40 * math.cos(a))
-                                                          for sx in (-1, 1) for sy in (-1, 1)]
-    pts = [(44, 44, 3.2), (78, 40, 2.4), (80, 79, 3.2), (41, 82, 2.4), (70, 50, 2.2), (49, 70, 2.2)]
-    return (f'<circle class="f-soft s-ink" cx="60" cy="60" r="40" stroke-width="2.5"/>'
-            f'<path class="s-ink" d="M20 60H100M60 20V100M{_r(ex)} {_r(ey)}Q50 60 {_r(ex)} {_r(120 - ey)}'
-            f'M{_r(ex2)} {_r(ey)}Q70 60 {_r(ex2)} {_r(120 - ey)}" fill="none" stroke-width="2.5"/>'
-            + "".join(f'<circle class="f-blue" cx="{x}" cy="{y}" r="{r}"/>' for x, y, r in pts)
-            + "".join(f'<circle class="f-ink s-cut" cx="{_r(x)}" cy="{_r(y)}" r="5" stroke-width="2.5"/>' for x, y in nodes)
-            + '<circle class="f-ball s-cut" cx="60" cy="60" r="8" stroke-width="2.5"/>')
+    """Team styles: teams scattered across the ball, as points in a style space."""
+    pts = [(44, 40, 4.2), (77, 44, 3.4), (80, 77, 4.2), (40, 80, 3.4), (66, 54, 3), (51, 68, 3)]
+    return (_ball(60, 60, 44)
+            + "".join(f'<circle class="f-ink s-cut" cx="{x}" cy="{y}" r="{r}" stroke-width="2"/>' for x, y, r in pts))
 
 
 ART = {"vector": _vector, "neural": _neural, "arc": _arc, "latent": _latent}
@@ -285,7 +285,8 @@ def art(name: str, cls: str = "spot") -> str:
 
 def templates() -> str:
     """<template> elements holding the mark and the spot art, read by app.js (one source for the SVGs)."""
-    return "".join(f'<template id="art-{k}">{art(k)}</template>' for k in ART) + f'<template id="art-mark">{mark("spot")}</template>'
+    return ("".join(f'<template id="art-{k}">{art(k)}</template>' for k in ART)
+            + f'<template id="art-mark">{mark("spot")}</template><template id="art-ball">{ball()}</template>')
 
 
 # ------------------------------------------------------------------ raster (share images, PNG icons)

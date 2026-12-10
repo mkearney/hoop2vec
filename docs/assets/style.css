@@ -607,9 +607,7 @@ table.zones td:first-child { min-width: 128px; }
 @keyframes h2v-live { 50% { opacity: .35; } }
 .nav a.has-live::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 1px 6px; border-radius: 50%;
   background: var(--bad); vertical-align: middle; animation: h2v-live 1.8s ease-in-out infinite; }
-svg.poss { width: 13px; height: 13px; flex: none; margin-left: 6px; vertical-align: -1px; }
-svg.poss circle { fill: #e2762e; }
-svg.poss path { stroke: rgba(0, 0, 0, .55); stroke-width: .9; fill: none; }
+svg.poss { display: inline-block; width: 13px; height: 13px; flex: none; margin-left: 6px; vertical-align: -1px; }
 
 /* live and final cards on the Games page open the game: the link stretches over the card, team links stay on top */
 .game { position: relative; }
