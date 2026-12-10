@@ -249,6 +249,7 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
         dirow = d.loc[r["team_id"]] if r["team_id"] in d.index else {}
         feats = {}
         clash_cols = {x["off"] for x in CLASH} | {x["def_"] for x in CLASH}
+        clash_cols |= {f"{s}_{k}" for s in ("off", "def") for k in ("rim_fg", "mid_fg", "three_fg")}  # matchup shot charts
         for c in P:
             if c in clash_cols:
                 pv = p(c)
