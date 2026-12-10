@@ -1,6 +1,6 @@
 // The Matchups page: any two teams, anywhere.
 
-import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank, Phi } from "./util.js";
+import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo } from "./controls.js";
@@ -77,7 +77,7 @@ function renderMatchup(st, T, ids) {
         <div class="versus"><a href="#/team/${slugify(A)}" class="side teamcell">${logo(ta, "md")}<div><h2>${esc(A)}</h2><div class="small muted">#${ta.rank} · ${esc(ta.conf || "")} · ${inj(ta)}</div></div></a>
           <div class="score"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
           <a href="#/team/${slugify(B)}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
-        ${winCurve(r, ta, tb, A, B)}
+        <div class="split" style="margin-top:14px" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}"><div style="width:${(r.p * 100).toFixed(1)}%">${pct(r.p, 1)}</div><div style="width:${(100 - r.p * 100).toFixed(1)}%">${pct(1 - r.p, 1)}</div></div>
         <div class="tiles" style="margin-top:14px">
           <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r" title="One standard deviation">±${fmt(r.sigma)}</span></div>
           <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span></div>
@@ -96,28 +96,6 @@ function renderMatchup(st, T, ids) {
       ${allDims}`;
 }
 
-// ---------------------------------------------------------------- win chance as a curve
-// The forecast's margin is roughly normal, so the win chance at any margin m is Phi(m / sigma). The curve shows that
-// S-shape; this game sits on it at the predicted margin, split into each team's chance.
-function winCurve(r, ta, tb, A, B) {
-  const W = 640, H = 170, L = 8, R = 8, T = 12, Bm = 26, s = r.sigma, span = Math.max(20, Math.ceil(2.5 * s / 5) * 5);
-  const x = (m) => L + ((m + span) / (2 * span)) * (W - L - R), y = (p) => T + (1 - p) * (H - T - Bm);
-  const pts = []; for (let i = 0; i <= 80; i++) { const m = -span + (2 * span * i) / 80; pts.push([x(m), y(Phi(m / s))]); }
-  const line = pts.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join("");
-  const mu = Math.max(-span, Math.min(span, r.mu)), cx = x(mu), cy = y(r.p), base = y(0), top = y(1);
-  const right = cx < W / 2, anchor = right ? "start" : "end", dx = right ? 12 : -12;
-  const ab = (t, n) => esc(t.abbr || n);
-  return `<svg class="wcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}">
-    <path d="${line}L${x(span)} ${base}L${x(-span)} ${base}Z" class="wc-a"/><path d="${line}L${x(span)} ${top}L${x(-span)} ${top}Z" class="wc-b"/>
-    <path d="${line}" class="wc-line"/><line x1="${x(0)}" x2="${x(0)}" y1="${top}" y2="${base}" class="wc-even"/>
-    <line x1="${cx}" x2="${cx}" y1="${cy}" y2="${base}" class="wc-sa"/><line x1="${cx}" x2="${cx}" y1="${top}" y2="${cy}" class="wc-sb"/>
-    <circle cx="${cx}" cy="${cy}" r="6" class="wc-dot"/>
-    <text x="${cx + dx}" y="${(cy + base) / 2 + 6}" text-anchor="${anchor}" class="wc-pa">${esc(A)} ${pct(r.p)}</text>
-    <text x="${cx + dx}" y="${(cy + top) / 2 + 6}" text-anchor="${anchor}" class="wc-pb">${esc(B)} ${pct(1 - r.p)}</text>
-    <text x="${x(-span)}" y="${H - 6}" class="wc-ax">${ab(tb, B)} by ${span}</text><text x="${x(0)}" y="${H - 6}" text-anchor="middle" class="wc-ax">Even</text>
-    <text x="${x(span)}" y="${H - 6}" text-anchor="end" class="wc-ax">${ab(ta, A)} by ${span}</text></svg>`;
-}
-
 // ---------------------------------------------------------------- key factors, hoop to hoop
 // Each factor counts both ends of the floor: how Team A's offense fares against Team B's defense, and the other way.
 // The ball sits closer to the hoop of the team the factor favors. Numbers stay in the hover text.
@@ -132,19 +110,24 @@ function battles(off, def, all) {
     return { lab, edge: po - pd, ro: rank(ko, off[ko], so), rd: rank(kd, def[kd], sd) };
   });
 }
-const HOOP = `<svg class="hoop" viewBox="0 0 48 64" aria-hidden="true"><path class="bb" d="M4 6V44"/><path class="arm" d="M4 22H12"/>
-  <ellipse class="rim" cx="26" cy="24" rx="14" ry="4"/><path class="net" d="M12 24L17 46H35L40 24M17 46L21 24M35 46L31 24M14.5 35H37.5M26 24V46"/></svg>`;
-const BALL = `<svg class="ball" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M1 12H23M12 1V23M4.2 4.2C8 8 8 16 4.2 19.8M19.8 4.2C16 8 16 16 19.8 19.8"/></svg>`;
+// a hoop seen from the side, facing right (the right-hand one is mirrored in CSS)
+const HOOP = `<svg class="hoop" viewBox="0 0 40 40" aria-hidden="true"><rect class="bb" x="2" y="3" width="4.5" height="26" rx="1.5"/><path class="arm" d="M6.5 21H10"/>
+  <path class="net" d="M10.5 21L14 35H30L33.5 21M14 35L19 21M19 35L25 21M25 35L30 21M30 35L24.5 21M25 35L19.5 21M19 35L13.5 22"/><path class="rim" d="M9.5 21H34.5"/></svg>`;
+const BALL = `<svg class="ball" viewBox="0 0 24 24" aria-hidden="true"><circle class="bl" cx="12" cy="12" r="11"/><path class="seam" d="M1 12H23M12 1V23M4.6 3.9C8.6 7.8 8.6 16.2 4.6 20.1M19.4 3.9C15.4 7.8 15.4 16.2 19.4 20.1"/><circle class="shine" cx="8.5" cy="7.5" r="3.2"/></svg>`;
 function keyFactors(A, B, ta, tb, all) {
   const n = all.length, ba = battles(ta, tb, all), bb = battles(tb, ta, all);
   const rows = ba.map((x, i) => {
     const y = bb[i], favA = (x.edge - y.edge) / 2;   // > 0: favors Team A
-    const pos = Math.abs(favA) < 0.06 ? 50 : 50 - Math.max(-1, Math.min(1, favA * 2.4)) * 44;
+    const f = Math.abs(favA) < 0.06 ? 0 : Math.max(-1, Math.min(1, favA * 2.4));
+    const pos = 50 - f * 42, side = f > 0 ? "a" : f < 0 ? "b" : "";
+    const trail = side ? `<i class="kf-trail ${side}" style="${f > 0 ? `right:50%;width:${(f * 42).toFixed(1)}%` : `left:50%;width:${(-f * 42).toFixed(1)}%`}"></i>` : "";
     const tip = `${x.lab}. ${A} offense ${ord(x.ro)}, ${B} defense ${ord(x.rd)}. ${B} offense ${ord(y.ro)}, ${A} defense ${ord(y.rd)}. Ranks of ${n}.`;
-    return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(x.lab)}</span><div class="kf-track"><span class="kf-ball" style="left:${pos.toFixed(1)}%">${BALL}</span></div></div>`;
+    return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(x.lab)}</span><span class="kf-hoop a">${HOOP}</span>
+      <div class="kf-floor">${trail}<span class="kf-ball" style="left:${pos.toFixed(1)}%">${BALL}</span></div><span class="kf-hoop b">${HOOP}</span></div>`;
   }).join("");
-  const end = (t, nm, cls) => `<div class="kf-end ${cls}">${HOOP}${logo(t, "md")}<span>${esc(t.abbr || nm)}</span></div>`;
-  return `<div class="section card"><h2>Key factors</h2><div class="kf">${end(ta, A, "a")}<div class="kf-rows">${rows}</div>${end(tb, B, "b")}</div></div>`;
+  return `<div class="section card kf-card"><h2>Key factors</h2><div class="kf">
+    <div class="kf-row kf-head"><span class="kf-lab"></span><span class="kf-hoop a">${logo(ta, "sm")}</span><div class="kf-names"><span class="a">${esc(A)}</span><span class="b">${esc(B)}</span></div><span class="kf-hoop b">${logo(tb, "sm")}</span></div>
+    ${rows}</div></div>`;
 }
 
 // ---------------------------------------------------------------- shot charts
