@@ -1,11 +1,10 @@
 // The Matchups page: any two teams, anywhere.
 
-import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank } from "./util.js";
+import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo } from "./controls.js";
 import { teams, availChip, STYLE, style, identities, arch } from "./data.js";
-import { slider } from "./team.js";
 import { MODEL, VEC, loadModel, predict } from "./model.js";
 
 // ================================================================ MATCHUPS
@@ -50,62 +49,125 @@ function renderMatchup(st, T, ids) {
   const A = st.a, B = st.b, ta = T[A], tb = T[B];
   const opts = { loc: st.site === "a" ? 1 : st.site === "b" ? -1 : 0, type: st.type, venue: st.site.startsWith("v") ? VEC.venues[+st.site.slice(1)] : null };
   const r = predict(A, B, opts);
-  const neutral = predict(A, B, { loc: 0, type: st.type, venue: null });
-  const reg = predict(A, B, { loc: 0, type: "reg", venue: null });
-  const gap = ((ta.power ?? 0) - (tb.power ?? 0)) * r.poss / 100;
-  const edge = reg.mu - gap;
   const all = Object.values(T);
-  const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
-  // the four factors, in order of how much of a team's efficiency margin each explains (shooting most, free throws least)
-  const duels = [["Shooting", "efg_o", 1, "efg_d", 1], ["Turnovers", "tov_o", -1, "tov_d", -1],
-    ["Offensive rebounding", "orb_o", 1, "orb_d", 1], ["Free throws", "ftr_o", 1, "ftr_d", 1]];
-  // rank among every team with the stat, 1st = best; better = higher when the sign is positive
-  const rankOf = (k, v, sign) => 1 + all.map((t) => t[k]).filter((x) => isNum(x) && sign * (x - v) > 0).length;
-  const duel = (off, def) => duels.map(([lab, ko, so, kd, sd]) => ({ lab,
-    po: so > 0 ? P(ko, off[ko]) : 1 - P(ko, off[ko]), pd: sd > 0 ? 1 - P(kd, def[kd]) : P(kd, def[kd]),
-    ro: rankOf(ko, off[ko], so), rd: rankOf(kd, def[kd], -sd) }));
-  // oc, dc: the offense's and the defense's team colors
-  const duelHtml = (off, def, on, dn, oc, dc) => duel(off, def).map((d) => `<div class="duel">
-      <div class="duel-h">${esc(d.lab)}</div>
-      <div class="duel-b"><div><b>${esc(on)}</b> <span class="muted">${ord(d.ro)}</span></div>
-      <div class="cmp" title="each side's bar is longer the better that team ranks"><span style="width:${d.po * 50}%;background:${oc}"></span><span style="width:${(1 - d.po) * 50 + (1 - d.pd) * 50}%"></span><span style="width:${d.pd * 50}%;background:${dc}"></span></div>
-      <div class="r"><span class="muted">${ord(d.rd)}</span> <b>${esc(dn)}</b></div></div></div>`).join("");
   // decomposition of the blended margin: (1-w) x linear parts + w x network margin
   const w = MODEL.w_net;
-  const comps = [["Team strength (ratings)", r.parts.ratings], ["Site, travel & rest", r.parts.site],
-    ["Injuries & availability", r.parts.injuries], ["Matchup network adjustment", w * (r.muN - r.muL)]];
-  const mx = Math.max(4, ...comps.map((c) => Math.abs(c[1])), Math.abs(r.mu));
-  const bdRow = (lab, v, bold) => `<div class="bd-row"><span class="${bold ? "" : "muted"}">${bold ? `<b>${esc(lab)}</b>` : esc(lab)}</span><div class="bd-bar"><span class="zero"></span><i style="${v >= 0 ? `left:50%;width:${(Math.abs(v) / mx) * 50}%` : `right:50%;width:${(Math.abs(v) / mx) * 50}%`};background:${v >= 0 ? "var(--ta, var(--accent))" : "var(--tb, var(--hot))"}"></i></div><span class="num" style="text-align:right">${bold ? `<b>${sgn(v)}</b>` : sgn(v)}</span></div>`;
+  const comps = [["Team strength", r.parts.ratings, "Ratings from every game this season"], ["Site and travel", r.parts.site, "Home court, travel, and rest"],
+    ["Injuries", r.parts.injuries, "Players out, or back, compared with each team's usual lineup"], ["Matchup model", w * (r.muN - r.muL), "How the neural network's read of these two styles moves the line"]];
   const inj = availChip;
   const ca = ids && ta.espn_id ? ids.byId[String(ta.espn_id)] : null, cb = ids && tb.espn_id ? ids.byId[String(tb.espn_id)] : null;
-  let styleCmp = "";
-  if (STYLE && ca && cb) {
-    styleCmp = `<div class="section grid g3">${BLOCKS.map(([bk, lab]) => `<div class="card"><h2>${lab}</h2>
-        <p class="note" style="margin-top:-4px"><span style="color:var(--ta, var(--accent))">●</span> ${esc(A)}: <b>${esc(arch(bk, ca.blocks[bk].primary).name)}</b><br><span style="color:var(--tb, var(--hot))">●</span> ${esc(B)}: <b>${esc(arch(bk, cb.blocks[bk].primary).name)}</b></p>
-        <div class="sliders">${STYLE.blocks[bk].factors.map((f, i) => slider(f, ca.blocks[bk].scores[i], 0, ca.blocks[bk].pct[i], false, cb.blocks[bk].scores[i], "b")).join("")}</div></div>`).join("")}</div>`;
-  }
+  const zp = ids && ca && cb && ca.feats && cb.feats ? zonePct(ids) : null;
+  const edges = keyFactors(A, B, ta, tb, all, comps)
+    + (zp ? `<div class="section grid g2 top">${shotCard(ca, ta, A, "a", zp)}${shotCard(cb, tb, B, "b", zp)}</div>` : "");
+  const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
+  const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
+      <div class="tape-row" title="Roster type"><span class="tp a">${esc(arch("roster", ca.blocks.roster.primary).name)}</span><span class="tape-k">Type</span><span class="tp b">${esc(arch("roster", cb.blocks.roster.primary).name)}</span></div>
+      ${tape("roster", ca, cb, true)}</div></div>` : "";
+  const allDims = STYLE && ca && cb ? `<details class="section fold"><summary>All style dimensions</summary><div class="card tape">${tapeHead}
+      ${BLOCKS.map(([bk, lab]) => `<h3 class="tape-grp">${lab}</h3>${tape(bk, ca, cb, false)}`).join("")}</div></details>` : "";
   $("#mres").dataset.tc = tcPair(ta, tb, st.site === "a" ? "1" : st.site === "b" ? "2" : "");
   $("#mres").innerHTML = `
       <div class="card">
         <div class="versus"><a href="#/team/${slugify(A)}" class="side teamcell">${logo(ta, "md")}<div><h2>${esc(A)}</h2><div class="small muted">#${ta.rank} · ${esc(ta.conf || "")} · ${inj(ta)}</div></div></a>
-          <div class="score"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
+          <div class="score" title="${esc(A)} by ${fmt(r.mu)}, give or take ${fmt(r.sigma)}"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
           <a href="#/team/${slugify(B)}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
         <div class="split" style="margin-top:14px" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}"><div style="width:${(r.p * 100).toFixed(1)}%">${pct(r.p, 1)}</div><div style="width:${(100 - r.p * 100).toFixed(1)}%">${pct(1 - r.p, 1)}</div></div>
-        <div class="tiles" style="margin-top:14px">
-          <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r" title="One standard deviation">±${fmt(r.sigma)}</span></div>
-          <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span></div>
-          <div class="tile"><span class="k">Matchup effect</span><span class="v num">${sgn(edge)}</span><span class="r">${Math.abs(edge) < 0.3 ? "about even" : `helps ${esc(edge > 0 ? A : B)}`}</span></div>
-          <div class="tile"><span class="k">Site effect</span><span class="v num">${sgn(r.mu - neutral.mu)}</span></div>
-          <div class="tile"><span class="k">Network vs linear</span><span class="v num">${sgn(r.muN - r.muL)}</span></div>
-        </div>
       </div>
-      <div class="section grid g2 top">
-        <div class="card"><h2>How the forecast is built</h2>
-          <div class="breakdown"><div class="bd-row bd-ends"><span></span><div><span>← ${esc(B)}</span><span>${esc(A)} →</span></div><span></span></div>${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div></div>
-        <div class="card"><h2>${esc(A)} offense vs ${esc(B)} defense</h2>${duelHtml(ta, tb, A, B, "var(--ta, var(--accent))", "var(--tb, var(--hot))")}<h2 style="margin-top:16px">${esc(B)} offense vs ${esc(A)} defense</h2>${duelHtml(tb, ta, B, A, "var(--tb, var(--hot))", "var(--ta, var(--accent))")}</div>
-      </div>
+      ${edges}
+      ${people ? `<div class="section">${people}</div>` : ""}
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
-      ${styleCmp}`;
+      ${allDims}`;
+}
+
+// ---------------------------------------------------------------- key factors, hoop to hoop
+// Each factor counts both ends of the floor: how Team A's offense fares against Team B's defense, and the other way.
+// The ball sits closer to the hoop of the team the factor favors. Numbers stay in the hover text.
+const BATTLES = [["Scoring", "eff_o", 1, "eff_d", -1], ["Three-point shooting", "tp_o", 1, "tp_d", -1], ["Inside scoring", "twop_o", 1, "twop_d", -1],
+  ["Turnovers", "tov_o", -1, "tov_d", 1], ["Offensive rebounding", "orb_o", 1, "orb_d", -1], ["Free throws", "ftr_o", 1, "ftr_d", -1]];
+function battles(off, def, all) {
+  const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
+  const good = (k, v, s) => (s > 0 ? P(k, v) : 1 - P(k, v));
+  const rank = (k, v, s) => 1 + all.map((t) => t[k]).filter((x) => isNum(x) && s * (x - v) > 0).length;
+  return BATTLES.map(([lab, ko, so, kd, sd]) => {
+    const po = good(ko, off[ko], so), pd = good(kd, def[kd], sd);
+    return { lab, edge: po - pd, ro: rank(ko, off[ko], so), rd: rank(kd, def[kd], sd) };
+  });
+}
+// a hoop seen from the side, facing right (the right-hand one is mirrored in CSS): backboard, rim, and net
+const HOOP = `<svg class="hoop" viewBox="0 0 44 48" aria-hidden="true">
+  <rect class="bb" x="3" y="4" width="5" height="30" rx="1.5"/><rect class="bb-sq" x="4.6" y="18" width="1.8" height="9" rx=".5"/><path class="arm" d="M8 27.5H12.5"/>
+  <path class="net" d="M13 28.5L16.5 44H33.5L37 28.5M16.5 44L22 28.8M22 44L28 28.8M28 44L33 29M15 36.5L20 28.8M18.5 44L13.8 31.5M24.5 44L18 29M30.5 44L23.5 29M35.2 36.5L29 29M15 36.5H35.2"/>
+  <ellipse class="rim" cx="25" cy="28.5" rx="12.5" ry="2.2"/></svg>`;
+const SEAMS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.2 12H22.8M12 1.2V22.8M4.6 4C8.7 7.9 8.7 16.1 4.6 20M19.4 4C15.3 7.9 15.3 16.1 19.4 20"/></svg>`;
+// one strip of floor between the two hoops. f: -1 (all Team B) to 1 (all Team A)
+function lane(lab, f, tip) {
+  const pos = 50 - f * 40, side = f > 0.04 ? "a" : f < -0.04 ? "b" : "";
+  const trail = side ? `<i class="kf-trail ${side}" style="${f > 0 ? `left:${pos.toFixed(1)}%;right:50%` : `left:50%;right:${(100 - pos).toFixed(1)}%`}"></i>` : "";
+  return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(lab)}</span>
+    <div class="kf-court"><span class="kf-hoop a">${HOOP}</span><div class="kf-floor"><i class="paint a"></i><i class="paint b"></i><i class="arc a"></i><i class="arc b"></i><i class="mid"></i>
+      ${trail}<span class="kf-shadow" style="left:${pos.toFixed(1)}%"></span><span class="kf-ball" style="left:${pos.toFixed(1)}%">${SEAMS}</span></div><span class="kf-hoop b">${HOOP}</span></div></div>`;
+}
+function keyFactors(A, B, ta, tb, all, comps) {
+  const n = all.length, ba = battles(ta, tb, all), bb = battles(tb, ta, all);
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
+  const pts = (v) => `${v >= 0 ? A : B} +${fmt(Math.abs(v))} points`;
+  const forecast = comps.map(([lab, v, why]) => lane(lab, Math.abs(v) < 0.3 ? 0 : clamp(v / 10), `${why}. ${Math.abs(v) < 0.05 ? "No edge" : pts(v)}.`)).join("");
+  const factors = ba.map((x, i) => {
+    const y = bb[i], favA = (x.edge - y.edge) / 2;   // > 0: favors Team A
+    return lane(x.lab, Math.abs(favA) < 0.06 ? 0 : clamp(favA * 2.4),
+      `${A} offense ${ord(x.ro)}, ${B} defense ${ord(x.rd)}. ${B} offense ${ord(y.ro)}, ${A} defense ${ord(y.rd)}. Ranks of ${n}.`);
+  }).join("");
+  return `<div class="section card kf-card"><div class="kf">
+    <div class="kf-head"><span class="kf-lab"></span><div class="kf-names"><span class="a">${logo(ta, "sm")}${esc(A)}</span><span class="b">${esc(B)}${logo(tb, "sm")}</span></div></div>
+    <h3 class="kf-grp">Forecast</h3>${forecast}<h3 class="kf-grp">On the floor</h3>${factors}</div></div>`;
+}
+
+// ---------------------------------------------------------------- shot charts
+// Each team's shot diet on offense, and the shots its defense gives up, by zone. Darker = more than most teams.
+const ZONES = ["rim", "smid", "lmid", "c3", "ab3"];
+const ZONE_NAME = { rim: "At the rim", smid: "Short mid-range", lmid: "Long mid-range", c3: "Corner threes", ab3: "Threes above the break" };
+const zoneShares = (f, side) => {
+  const g = (k) => (f[`${side}_${k}`] || [0])[0];
+  const three = g("three_rate"), c3 = g("c3_share");
+  return { rim: g("rim_rate"), smid: g("smid_rate"), lmid: Math.max(0, 1 - g("rim_rate") - g("smid_rate") - three), c3: three * c3, ab3: three * (1 - c3) };
+};
+function zonePct(ids) {
+  const rows = ids.teams.filter((t) => t.feats);
+  const out = {};
+  ["off", "def"].forEach((side) => {
+    const all = rows.map((t) => zoneShares(t.feats, side));
+    out[side] = (sh) => Object.fromEntries(ZONES.map((z) => [z, pctRank(all.map((s) => s[z]), sh[z])]));
+  });
+  return out;
+}
+// half court, baseline on top, 10 units to the foot, cut at 31 feet
+function shotCourt(card, side, nm, zp) {
+  const sh = zoneShares(card.feats, side), p = zp[side](sh);
+  const shapes = { ab3: "M0 0H500V312H0Z", c3: "M0 0H33.5V98.8H0ZM466.5 0H500V98.8H466.5Z", lmid: "M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0Z",
+    smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
+  const lab = { rim: [250, 94], smid: [250, 170], lmid: [112, 196], ab3: [250, 288] };
+  const verb = side === "off" ? "takes" : "allows";
+  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shots here (${ord(p[z] * 100)} percentile)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${(0.04 + 0.6 * p[z] * p[z]).toFixed(2)}"/></g>`;
+  const t = (z, x, y, sm) => `<text x="${x}" y="${y}" class="zn${sm ? " sm" : ""}">${Math.round(sh[z] * 100)}${sm ? "" : "%"}</text>`;
+  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(nm)} shots ${side === "off" ? "taken" : "allowed"} by zone">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
+    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>
+    ${Object.entries(lab).map(([z, [x, y]]) => t(z, x, y)).join("")}${t("c3", 16.75, 58, true)}${t("c3", 483.25, 58, true)}</svg>`;
+}
+function shotCard(card, t, nm, cls, zp) {
+  return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}));--o-ink:var(--t${cls}-ink, var(${cls === "a" ? "--accent-ink" : "--brand"}))">
+    <div class="ball-h">${logo(t, "sm")}<h2>${esc(nm)}</h2></div>
+    <div class="shot-pair"><div><h3>Shots</h3>${shotCourt(card, "off", nm, zp)}</div><div><h3>Shots allowed</h3>${shotCourt(card, "def", nm, zp)}</div></div></div>`;
+}
+
+// tale of the tape: each team's end of a style dimension, as a word
+const poleWord = (f, p) => (p < 0.34 ? f.low : p > 0.66 ? f.high : "Middle");
+function tape(block, ca, cb, onlyGaps) {
+  const fs = STYLE.blocks[block].factors;
+  let rows = fs.map((f, i) => ({ f, pa: ca.blocks[block].pct[i], pb: cb.blocks[block].pct[i] }));
+  if (onlyGaps) rows = rows.filter((r) => Math.abs(r.pa - r.pb) >= 0.25).sort((x, y) => Math.abs(y.pa - y.pb) - Math.abs(x.pa - x.pb)).slice(0, 3);
+  const side = (f, p, cls) => { const w = esc(poleWord(f, p)), n = `<em>${Math.round(p * 100)}</em>`;
+    return `<span class="tp ${cls}${p < 0.34 || p > 0.66 ? "" : " mid"}">${cls === "a" ? w + n : n + w}</span>`; };
+  return rows.map((r) => `<div class="tape-row" title="${esc(r.f.desc || "")}">${side(r.f, r.pa, "a")}<span class="tape-k">${esc(r.f.name)}</span>${side(r.f, r.pb, "b")}</div>`).join("");
 }
 
 // best-of-N series from the two home/away game probabilities and the league's home pattern
