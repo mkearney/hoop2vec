@@ -1,6 +1,6 @@
 // The Matchups page: any two teams, anywhere.
 
-import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank } from "./util.js";
+import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank, Phi } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo } from "./controls.js";
@@ -34,7 +34,7 @@ async function viewMatchup(_, params) {
   $("#site").value = st.site; $("#gtype").value = st.type;
   const go = () => {
     st.site = $("#site").value; st.type = $("#gtype").value;
-    history.replaceState(null, "", `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}${params.get("v") ? `&v=${params.get("v")}` : ""}`);
+    history.replaceState(null, "", `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`);
     renderMatchup(st, T, ids);
   };
   combo($("#ca"), names, st.a, (n) => { if (n === st.b) return false; st.a = n; go(); });
@@ -54,15 +54,6 @@ function renderMatchup(st, T, ids) {
   const gap = ((ta.power ?? 0) - (tb.power ?? 0)) * r.poss / 100;
   const edge = reg.mu - gap;
   const all = Object.values(T);
-  const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
-  // the four factors, in order of how much of a team's efficiency margin each explains (shooting most, free throws least)
-  const duels = [["Shooting", "efg_o", 1, "efg_d", 1, "Shooting"], ["Turnovers", "tov_o", -1, "tov_d", -1, "Turnovers"],
-    ["Offensive rebounding", "orb_o", 1, "orb_d", 1, "Off. boards"], ["Free throws", "ftr_o", 1, "ftr_d", 1, "Free throws"]];
-  // rank among every team with the stat, 1st = best; better = higher when the sign is positive
-  const rankOf = (k, v, sign) => 1 + all.map((t) => t[k]).filter((x) => isNum(x) && sign * (x - v) > 0).length;
-  const duel = (off, def) => duels.map(([lab, ko, so, kd, sd, short]) => ({ lab, short,
-    po: so > 0 ? P(ko, off[ko]) : 1 - P(ko, off[ko]), pd: sd > 0 ? 1 - P(kd, def[kd]) : P(kd, def[kd]),
-    ro: rankOf(ko, off[ko], so), rd: rankOf(kd, def[kd], -sd) }));
   // decomposition of the blended margin: (1-w) x linear parts + w x network margin
   const w = MODEL.w_net;
   const comps = [["Team strength (ratings)", r.parts.ratings], ["Site, travel & rest", r.parts.site],
@@ -72,9 +63,8 @@ function renderMatchup(st, T, ids) {
   const inj = availChip;
   const ca = ids && ta.espn_id ? ids.byId[String(ta.espn_id)] : null, cb = ids && tb.espn_id ? ids.byId[String(tb.espn_id)] : null;
   const zp = ids && ca && cb && ca.feats && cb.feats ? zonePct(ids) : null;
-  const v = new URLSearchParams(location.hash.split("?")[1] || "").get("v");
-  const edges = !zp ? "" : v === "a" ? optA(A, B, ta, tb, all) : v === "b" ? optB(A, B, ta, tb, all) : v === "c" ? optC(A, B, ta, tb, ca, cb, zp, all)
-    : `<div class="section grid g2 top">${withBall(ca, cb, A, B, "a", "b", duel(ta, tb), zp, ta)}${withBall(cb, ca, B, A, "b", "a", duel(tb, ta), zp, tb)}</div>`;
+  const edges = keyFactors(A, B, ta, tb, all)
+    + (zp ? `<div class="section grid g2 top">${shotCard(ca, ta, A, "a", zp)}${shotCard(cb, tb, B, "b", zp)}</div>` : "");
   const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
   const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
       <div class="tape-row" title="Roster type"><span class="tp a">${esc(arch("roster", ca.blocks.roster.primary).name)}</span><span class="tape-k">Type</span><span class="tp b">${esc(arch("roster", cb.blocks.roster.primary).name)}</span></div>
@@ -87,7 +77,7 @@ function renderMatchup(st, T, ids) {
         <div class="versus"><a href="#/team/${slugify(A)}" class="side teamcell">${logo(ta, "md")}<div><h2>${esc(A)}</h2><div class="small muted">#${ta.rank} · ${esc(ta.conf || "")} · ${inj(ta)}</div></div></a>
           <div class="score"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
           <a href="#/team/${slugify(B)}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
-        <div class="split" style="margin-top:14px" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}"><div style="width:${(r.p * 100).toFixed(1)}%">${pct(r.p, 1)}</div><div style="width:${(100 - r.p * 100).toFixed(1)}%">${pct(1 - r.p, 1)}</div></div>
+        ${winCurve(r, ta, tb, A, B)}
         <div class="tiles" style="margin-top:14px">
           <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r" title="One standard deviation">±${fmt(r.sigma)}</span></div>
           <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span></div>
@@ -106,9 +96,59 @@ function renderMatchup(st, T, ids) {
       ${allDims}`;
 }
 
-// ---------------------------------------------------------------- where each team has an edge
-// Each "with the ball" card pairs one team's offense with the other team's defense on the same scale: a half court
-// shaded by shot zone, the four factors as ranks, and the style clashes that differ most from an ordinary game.
+// ---------------------------------------------------------------- win chance as a curve
+// The forecast's margin is roughly normal, so the win chance at any margin m is Phi(m / sigma). The curve shows that
+// S-shape; this game sits on it at the predicted margin, split into each team's chance.
+function winCurve(r, ta, tb, A, B) {
+  const W = 640, H = 170, L = 8, R = 8, T = 12, Bm = 26, s = r.sigma, span = Math.max(20, Math.ceil(2.5 * s / 5) * 5);
+  const x = (m) => L + ((m + span) / (2 * span)) * (W - L - R), y = (p) => T + (1 - p) * (H - T - Bm);
+  const pts = []; for (let i = 0; i <= 80; i++) { const m = -span + (2 * span * i) / 80; pts.push([x(m), y(Phi(m / s))]); }
+  const line = pts.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join("");
+  const mu = Math.max(-span, Math.min(span, r.mu)), cx = x(mu), cy = y(r.p), base = y(0), top = y(1);
+  const right = cx < W / 2, anchor = right ? "start" : "end", dx = right ? 12 : -12;
+  const ab = (t, n) => esc(t.abbr || n);
+  return `<svg class="wcurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}">
+    <path d="${line}L${x(span)} ${base}L${x(-span)} ${base}Z" class="wc-a"/><path d="${line}L${x(span)} ${top}L${x(-span)} ${top}Z" class="wc-b"/>
+    <path d="${line}" class="wc-line"/><line x1="${x(0)}" x2="${x(0)}" y1="${top}" y2="${base}" class="wc-even"/>
+    <line x1="${cx}" x2="${cx}" y1="${cy}" y2="${base}" class="wc-sa"/><line x1="${cx}" x2="${cx}" y1="${top}" y2="${cy}" class="wc-sb"/>
+    <circle cx="${cx}" cy="${cy}" r="6" class="wc-dot"/>
+    <text x="${cx + dx}" y="${(cy + base) / 2 + 6}" text-anchor="${anchor}" class="wc-pa">${esc(A)} ${pct(r.p)}</text>
+    <text x="${cx + dx}" y="${(cy + top) / 2 + 6}" text-anchor="${anchor}" class="wc-pb">${esc(B)} ${pct(1 - r.p)}</text>
+    <text x="${x(-span)}" y="${H - 6}" class="wc-ax">${ab(tb, B)} by ${span}</text><text x="${x(0)}" y="${H - 6}" text-anchor="middle" class="wc-ax">Even</text>
+    <text x="${x(span)}" y="${H - 6}" text-anchor="end" class="wc-ax">${ab(ta, A)} by ${span}</text></svg>`;
+}
+
+// ---------------------------------------------------------------- key factors, hoop to hoop
+// Each factor counts both ends of the floor: how Team A's offense fares against Team B's defense, and the other way.
+// The ball sits closer to the hoop of the team the factor favors. Numbers stay in the hover text.
+const BATTLES = [["Scoring", "eff_o", 1, "eff_d", -1], ["Three-point shooting", "tp_o", 1, "tp_d", -1], ["Inside scoring", "twop_o", 1, "twop_d", -1],
+  ["Turnovers", "tov_o", -1, "tov_d", 1], ["Offensive rebounding", "orb_o", 1, "orb_d", -1], ["Free throws", "ftr_o", 1, "ftr_d", -1]];
+function battles(off, def, all) {
+  const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
+  const good = (k, v, s) => (s > 0 ? P(k, v) : 1 - P(k, v));
+  const rank = (k, v, s) => 1 + all.map((t) => t[k]).filter((x) => isNum(x) && s * (x - v) > 0).length;
+  return BATTLES.map(([lab, ko, so, kd, sd]) => {
+    const po = good(ko, off[ko], so), pd = good(kd, def[kd], sd);
+    return { lab, edge: po - pd, ro: rank(ko, off[ko], so), rd: rank(kd, def[kd], sd) };
+  });
+}
+const HOOP = `<svg class="hoop" viewBox="0 0 48 64" aria-hidden="true"><path class="bb" d="M4 6V44"/><path class="arm" d="M4 22H12"/>
+  <ellipse class="rim" cx="26" cy="24" rx="14" ry="4"/><path class="net" d="M12 24L17 46H35L40 24M17 46L21 24M35 46L31 24M14.5 35H37.5M26 24V46"/></svg>`;
+const BALL = `<svg class="ball" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M1 12H23M12 1V23M4.2 4.2C8 8 8 16 4.2 19.8M19.8 4.2C16 8 16 16 19.8 19.8"/></svg>`;
+function keyFactors(A, B, ta, tb, all) {
+  const n = all.length, ba = battles(ta, tb, all), bb = battles(tb, ta, all);
+  const rows = ba.map((x, i) => {
+    const y = bb[i], favA = (x.edge - y.edge) / 2;   // > 0: favors Team A
+    const pos = Math.abs(favA) < 0.06 ? 50 : 50 - Math.max(-1, Math.min(1, favA * 2.4)) * 44;
+    const tip = `${x.lab}. ${A} offense ${ord(x.ro)}, ${B} defense ${ord(x.rd)}. ${B} offense ${ord(y.ro)}, ${A} defense ${ord(y.rd)}. Ranks of ${n}.`;
+    return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(x.lab)}</span><div class="kf-track"><span class="kf-ball" style="left:${pos.toFixed(1)}%">${BALL}</span></div></div>`;
+  }).join("");
+  const end = (t, nm, cls) => `<div class="kf-end ${cls}">${HOOP}${logo(t, "md")}<span>${esc(t.abbr || nm)}</span></div>`;
+  return `<div class="section card"><h2>Key factors</h2><div class="kf">${end(ta, A, "a")}<div class="kf-rows">${rows}</div>${end(tb, B, "b")}</div></div>`;
+}
+
+// ---------------------------------------------------------------- shot charts
+// Each team's shot diet on offense, and the shots its defense gives up, by zone. Darker = more than most teams.
 const ZONES = ["rim", "smid", "lmid", "c3", "ab3"];
 const ZONE_NAME = { rim: "At the rim", smid: "Short mid-range", lmid: "Long mid-range", c3: "Corner threes", ab3: "Threes above the break" };
 const zoneShares = (f, side) => {
@@ -116,7 +156,6 @@ const zoneShares = (f, side) => {
   const three = g("three_rate"), c3 = g("c3_share");
   return { rim: g("rim_rate"), smid: g("smid_rate"), lmid: Math.max(0, 1 - g("rim_rate") - g("smid_rate") - three), c3: three * c3, ab3: three * (1 - c3) };
 };
-// percentiles of every zone share among all teams, for offense ("off") and defense ("def")
 function zonePct(ids) {
   const rows = ids.teams.filter((t) => t.feats);
   const out = {};
@@ -126,68 +165,25 @@ function zonePct(ids) {
   });
   return out;
 }
-// half court, baseline on top, 10 units to the foot, cut at 33 feet
-function court(off, def, on, dn, zp) {
-  const so = zoneShares(off.feats, "off"), sd = zoneShares(def.feats, "def");
-  const po = zp.off(so), pd = zp.def(sd);
-  const fill = (z) => { const f = (po[z] + pd[z]) / 2; return (0.03 + 0.5 * f * f).toFixed(2); };
-  const tip = (z) => `${ZONE_NAME[z]}: ${on} takes ${pct(so[z])} of its shots here (${ord(po[z] * 100)} percentile). ${dn} allows ${pct(sd[z])} (${ord(pd[z] * 100)}).`;
-  const shapes = {
-    ab3: "M0 0H500V312H0Z",
-    c3: "M0 0H33.5V98.8H0ZM466.5 0H500V98.8H466.5Z",
-    lmid: "M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0Z",
-    smid: "M110 0V52A140 140 0 0 0 390 52V0Z",
-    rim: "M190 0V52A60 60 0 0 0 310 52V0Z",
-  };
-  const lab = { rim: [250, 80], smid: [250, 152], lmid: [112, 182], ab3: [250, 276] };
-  const zone = (z) => `<g class="zone"><title>${esc(tip(z))}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${fill(z)}"/></g>`;
-  const num = (z, x, y, small) => `<text x="${x}" y="${y}" class="zn o${small ? " sm" : ""}">${Math.round(so[z] * 100)}</text><text x="${x}" y="${y + (small ? 22 : 28)}" class="zn d${small ? " sm" : ""}">${Math.round(sd[z] * 100)}</text>`;
-  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="Shot zones: ${esc(on)} shot share and ${esc(dn)} shots allowed">
-    ${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
-    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/>
-      <path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>
-    ${Object.entries(lab).map(([z, [x, y]]) => num(z, x, y)).join("")}${num("c3", 16.75, 42, true)}${num("c3", 483.25, 42, true)}
-    <text x="490" y="302" class="unit">% of shots</text>
-  </svg>`;
+// half court, baseline on top, 10 units to the foot, cut at 31 feet
+function shotCourt(card, side, nm, zp) {
+  const sh = zoneShares(card.feats, side), p = zp[side](sh);
+  const shapes = { ab3: "M0 0H500V312H0Z", c3: "M0 0H33.5V98.8H0ZM466.5 0H500V98.8H466.5Z", lmid: "M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0Z",
+    smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
+  const lab = { rim: [250, 94], smid: [250, 170], lmid: [112, 196], ab3: [250, 288] };
+  const verb = side === "off" ? "takes" : "allows";
+  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shots here (${ord(p[z] * 100)} percentile)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${(0.04 + 0.6 * p[z] * p[z]).toFixed(2)}"/></g>`;
+  const t = (z, x, y, sm) => `<text x="${x}" y="${y}" class="zn${sm ? " sm" : ""}">${Math.round(sh[z] * 100)}${sm ? "" : "%"}</text>`;
+  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(nm)} shots ${side === "off" ? "taken" : "allowed"} by zone">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
+    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>
+    ${Object.entries(lab).map(([z, [x, y]]) => t(z, x, y)).join("")}${t("c3", 16.75, 58, true)}${t("c3", 483.25, 58, true)}</svg>`;
 }
-// offense tendency vs what the defense allows. inv: lower is better for the offense (turnovers)
-const CLASH = [["orb", "Offensive boards", false, "rebounds", "of its misses"], ["tov", "Ball security", true, "turns it over on", "of trips"],
-  ["trans", "Transition", false, "runs on", "of trips"], ["ft", "Free throws", false, "draws", "free throws per 100 shots"],
-  ["ast", "Ball movement", false, "assists on", "of its baskets"], ["pullup", "Pull-up jumpers", false, "takes", "of its shots as pull-ups"]];
-const CLASH_KEY = { orb: "orb_rate", tov: "tov_rate", trans: "trans_rate", ft: "ft_rate", ast: "ast_fgm", pullup: "pullup_rate" };
-function clashes(off, def, on, dn, oa, da) {
-  const rows = CLASH.map(([k, lab, inv, verb, unit]) => {
-    const [ov, op] = off.feats[`off_${CLASH_KEY[k]}`] || [null, 50], [dv, dp] = def.feats[`def_${CLASH_KEY[k]}`] || [null, 50];
-    const o = inv ? 100 - op : op, d = inv ? 100 - dp : dp;
-    const adv = (o + d) / 2 - 50;
-    const v = (x) => (k === "ft" ? Math.round(x * 100) : pct(x));
-    return { lab, o, d, adv, size: Math.abs(o - 50) + Math.abs(d - 50),
-      tip: `${on} ${verb} ${v(ov)} ${unit} (${ord(op)} percentile). ${dn} allows ${v(dv)} (${ord(dp)}).` };
-  }).sort((a, b) => b.size - a.size);
-  return `<div class="clash"><div class="clash-ax"><span></span><div><span>less</span><span>more</span></div><span></span></div>
-    ${rows.map((r) => { const lo = Math.min(r.o, r.d), hi = Math.max(r.o, r.d), who = r.adv >= 10 ? "o" : r.adv <= -10 ? "d" : "";
-      return `<div class="clash-row" title="${esc(r.tip)}"><span class="cl-lab">${esc(r.lab)}</span>
-        <div class="cl-track"><i class="gap ${who}" style="left:${lo}%;width:${hi - lo}%"></i><i class="ring" style="left:${r.d}%"></i><i class="dot" style="left:${r.o}%"></i></div>
-        <span class="cl-edge ${who}">${who ? esc(who === "o" ? oa : da) : ""}</span></div>`; }).join("")}</div>`;
+function shotCard(card, t, nm, cls, zp) {
+  return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}));--o-ink:var(--t${cls}-ink, var(${cls === "a" ? "--accent-ink" : "--brand"}))">
+    <div class="ball-h">${logo(t, "sm")}<h2>${esc(nm)}</h2></div>
+    <div class="shot-pair"><div><h3>Shots</h3>${shotCourt(card, "off", nm, zp)}</div><div><h3>Shots allowed</h3>${shotCourt(card, "def", nm, zp)}</div></div></div>`;
 }
-// the four factors as national ranks: the offense's rank against the defense's rank
-function factorRanks(rows) {
-  return `<div class="ff">${rows.map((d) => { const w = d.ro <= d.rd ? "o" : "d";
-    return `<div class="ff-cell" title="${esc(d.lab)}: offense ranks ${ord(d.ro)}, defense ranks ${ord(d.rd)}"><span class="ff-lab">${esc(d.short)}</span>
-      <span class="ff-n o${w === "o" ? " win" : ""}">${d.ro}</span><span class="ff-n d${w === "d" ? " win" : ""}">${d.rd}</span></div>`; }).join("")}</div>`;
-}
-function withBall(off, def, on, dn, oc, dc, ffRows, zp, ot) {
-  const oa = off.abbr || on, da = def.abbr || dn;
-  const io = arch("offense", off.blocks.offense.primary), id = arch("defense", def.blocks.defense.primary);
-  return `<div class="card ball" style="--o:var(--t${oc}, var(${oc === "a" ? "--accent" : "--hot"}));--o-ink:var(--t${oc}-ink, var(${oc === "a" ? "--accent-ink" : "--brand"}));--d:var(--t${dc}, var(${dc === "a" ? "--accent" : "--hot"}));--d-ink:var(--t${dc}-ink, var(${dc === "a" ? "--accent-ink" : "--brand"}))">
-    <div class="ball-h">${logo(ot, "sm")}<h2>${esc(on)} with the ball</h2></div>
-    ${io && id ? `<div class="ball-id"><span class="o">${esc(io.name)}</span> <span class="faint">vs</span> <span class="d">${esc(id.name)}</span></div>` : ""}
-    <div class="key"><span class="o"><i></i>${esc(on)} offense</span><span class="d"><i></i>${esc(dn)} defense allows</span></div>
-    ${court(off, def, on, dn, zp)}
-    ${factorRanks(ffRows)}
-    ${clashes(off, def, on, dn, oa, da)}
-  </div>`;
-}
+
 // tale of the tape: each team's end of a style dimension, as a word
 const poleWord = (f, p) => (p < 0.34 ? f.low : p > 0.66 ? f.high : "Middle");
 function tape(block, ca, cb, onlyGaps) {
@@ -197,66 +193,6 @@ function tape(block, ca, cb, onlyGaps) {
   const side = (f, p, cls) => { const w = esc(poleWord(f, p)), n = `<em>${Math.round(p * 100)}</em>`;
     return `<span class="tp ${cls}${p < 0.34 || p > 0.66 ? "" : " mid"}">${cls === "a" ? w + n : n + w}</span>`; };
   return rows.map((r) => `<div class="tape-row" title="${esc(r.f.desc || "")}">${side(r.f, r.pa, "a")}<span class="tape-k">${esc(r.f.name)}</span>${side(r.f, r.pb, "b")}</div>`).join("");
-}
-
-// ---------------------------------------------------------------- mockup options (?v=a|b|c)
-// each battle: how good the offense is at something (po, 0-1 percentile) against how good the defense is at stopping it (pd)
-const BATTLES = [["Scoring", "eff_o", 1, "eff_d", -1], ["Threes", "tp_o", 1, "tp_d", -1], ["Twos", "twop_o", 1, "twop_d", -1],
-  ["Turnovers", "tov_o", -1, "tov_d", 1], ["Off. rebounds", "orb_o", 1, "orb_d", -1], ["Free throws", "ftr_o", 1, "ftr_d", -1]];
-function battles(off, def, all) {
-  const P = (k, v) => pctRank(all.map((t) => t[k]).filter(isNum), v);
-  const good = (k, v, s) => (s > 0 ? P(k, v) : 1 - P(k, v));
-  const rank = (k, v, s) => 1 + all.map((t) => t[k]).filter((x) => isNum(x) && s * (x - v) > 0).length;
-  return BATTLES.map(([lab, ko, so, kd, sd]) => {
-    const po = good(ko, off[ko], so), pd = good(kd, def[kd], sd);
-    return { lab, po, pd, edge: po - pd, ro: rank(ko, off[ko], so), rd: rank(kd, def[kd], sd) };
-  });
-}
-// one row of the tug of war: Team A always on the left, Team B on the right. aOff: Team A has the ball
-function tugRow(b, aOff, n) {
-  const ra = aOff ? b.ro : b.rd, rb = aOff ? b.rd : b.ro;
-  const toA = aOff ? b.edge > 0 : b.edge < 0, w = Math.min(Math.abs(b.edge), 1) * 50, even = Math.abs(b.edge) < 0.1;
-  return `<div class="tug" title="${esc(b.lab)}: offense ranks ${ord(b.ro)}, defense ranks ${ord(b.rd)} of ${n}"><span class="tug-n${toA && !even ? " a" : ""}">${ra}</span>
-    <div class="tug-mid"><span class="tug-lab">${esc(b.lab)}</span><div class="tug-bar">${even ? `<i class="even"></i>` : `<i class="${toA ? "a" : "b"}" style="${toA ? "right" : "left"}:50%;width:${w.toFixed(1)}%"></i>`}</div></div>
-    <span class="tug-n r${!toA && !even ? " b" : ""}">${rb}</span></div>`;
-}
-const tugHead = (A, B, ta, tb) => `<div class="tug tug-top"><span class="tp a">${logo(ta, "sm")}${esc(A)}</span><span class="faint small">national rank</span><span class="tp b">${esc(B)}${logo(tb, "sm")}</span></div>`;
-function optA(A, B, ta, tb, all) {
-  const n = all.length;
-  return `<div class="section card tug-card"><h2>Where the edges are</h2>${tugHead(A, B, ta, tb)}
-    <h3 class="tug-grp">${esc(A)} with the ball</h3>${battles(ta, tb, all).map((b) => tugRow(b, true, n)).join("")}
-    <h3 class="tug-grp">${esc(B)} with the ball</h3>${battles(tb, ta, all).map((b) => tugRow(b, false, n)).join("")}</div>`;
-}
-const grade = (p) => (p >= 0.8 ? "A" : p >= 0.6 ? "B" : p >= 0.4 ? "C" : p >= 0.2 ? "D" : "F");
-function optB(A, B, ta, tb, all) {
-  const ba = battles(ta, tb, all), bb = battles(tb, ta, all), n = all.length;
-  const cell = (p, r, win) => `<td class="gr${win ? " win" : ""}" title="${ord(r)} of ${n}"><span class="g g${grade(p)}">${grade(p)}</span></td>`;
-  return `<div class="section card"><h2>Report card</h2><table class="grades"><thead>
-    <tr><th class="nosort"></th><th class="nosort" colspan="2">${logo(ta, "sm")} <span class="wide">${esc(A)} with the ball</span><span class="narrow">${esc(ta.abbr || A)} ball</span></th><th class="nosort" colspan="2">${logo(tb, "sm")} <span class="wide">${esc(B)} with the ball</span><span class="narrow">${esc(tb.abbr || B)} ball</span></th></tr>
-    <tr class="sub"><th class="nosort"></th><th class="nosort">${esc(ta.abbr || A)} O</th><th class="nosort">${esc(tb.abbr || B)} D</th><th class="nosort">${esc(tb.abbr || B)} O</th><th class="nosort">${esc(ta.abbr || A)} D</th></tr></thead><tbody>
-    ${ba.map((x, i) => { const y = bb[i]; return `<tr><td class="l">${esc(x.lab)}</td>${cell(x.po, x.ro, x.edge >= 0.1)}${cell(x.pd, x.rd, x.edge <= -0.1)}${cell(y.po, y.ro, y.edge >= 0.1)}${cell(y.pd, y.rd, y.edge <= -0.1)}</tr>`; }).join("")}
-    </tbody></table><div class="key" style="margin:10px 0 0"><span class="faint">A is top 20 percent nationally, F bottom 20. Outlined: the side with the edge.</span></div></div>`;
-}
-// a simpler court: one number per zone (the offense's share of shots); shaded where the defense also gives that shot up
-function court2(off, def, on, dn, zp) {
-  const so = zoneShares(off.feats, "off"), sd = zoneShares(def.feats, "def"), po = zp.off(so), pd = zp.def(sd);
-  const shapes = { ab3: "M0 0H500V312H0Z", c3: "M0 0H33.5V98.8H0ZM466.5 0H500V98.8H466.5Z", lmid: "M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0Z",
-    smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
-  const lab = { rim: [250, 92], smid: [250, 166], lmid: [112, 192], ab3: [250, 286] };
-  const op = (z) => { const f = Math.min(po[z], pd[z]); return f >= 0.5 ? (0.15 + 0.7 * (f - 0.5) * 2).toFixed(2) : "0"; };
-  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${on} takes ${pct(so[z])} of its shots here (${ord(po[z] * 100)} percentile). ${dn} allows ${pct(sd[z])} (${ord(pd[z] * 100)}).`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${op(z)}"/></g>`;
-  const t = (z, x, y, sm) => `<text x="${x}" y="${y}" class="zn o${sm ? " sm" : ""}">${Math.round(so[z] * 100)}${sm ? "" : "%"}</text>`;
-  return `<svg class="court c2" viewBox="0 0 500 312" role="img" aria-label="Where ${esc(on)} shoots">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
-    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>
-    ${Object.entries(lab).map(([z, [x, y]]) => t(z, x, y)).join("")}${t("c3", 16.75, 56, true)}${t("c3", 483.25, 56, true)}</svg>`;
-}
-function optC(A, B, ta, tb, ca, cb, zp, all) {
-  const n = all.length;
-  const card = (off, def, on, dn, ot, oc, dc, aOff, rows) => `<div class="card ball" style="--o:var(--t${oc}, var(${oc === "a" ? "--accent" : "--hot"}));--o-ink:var(--t${oc}-ink, var(${oc === "a" ? "--accent-ink" : "--brand"}))">
-    <div class="ball-h">${logo(ot, "sm")}<h2>${esc(on)} with the ball</h2></div>
-    <div class="key"><span class="o sq"><i></i>${esc(on)} shoots here a lot and ${esc(dn)} allows it</span></div>
-    ${court2(off, def, on, dn, zp)}<div class="c2-rows">${tugHead(A, B, ta, tb)}${rows.map((b) => tugRow(b, aOff, n)).join("")}</div></div>`;
-  return `<div class="section grid g2 top">${card(ca, cb, A, B, ta, "a", "b", true, battles(ta, tb, all))}${card(cb, ca, B, A, tb, "b", "a", false, battles(tb, ta, all))}</div>`;
 }
 
 // best-of-N series from the two home/away game probabilities and the league's home pattern

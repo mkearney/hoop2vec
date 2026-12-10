@@ -938,50 +938,56 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   .top-right { gap: 8px; }
 }
 
-/* Matchups: each team with the ball. --o is the offense's color, --d the defense's. */
-.ball-h { display: flex; gap: 10px; align-items: center; }
+/* Matchups: win chance as a curve */
+.wcurve { display: block; width: 100%; height: auto; margin-top: 12px; }
+.wcurve .wc-a { fill: var(--ta, var(--accent)); fill-opacity: .12; }
+.wcurve .wc-b { fill: var(--tb, var(--hot)); fill-opacity: .10; }
+.wcurve .wc-line { fill: none; stroke: var(--text-3); stroke-width: 2; }
+.wcurve .wc-even { stroke: var(--text-3); stroke-dasharray: 3 4; stroke-opacity: .6; }
+.wcurve .wc-sa { stroke: var(--ta, var(--accent)); stroke-width: 6; stroke-linecap: round; }
+.wcurve .wc-sb { stroke: var(--tb, var(--hot)); stroke-width: 6; stroke-linecap: round; }
+.wcurve .wc-dot { fill: var(--surface); stroke: var(--text); stroke-width: 2.5; }
+.wcurve .wc-pa { font: 700 17px Inter, sans-serif; fill: var(--ta-ink, var(--accent-ink)); }
+.wcurve .wc-pb { font: 700 17px Inter, sans-serif; fill: var(--tb-ink, var(--brand)); }
+.wcurve .wc-ax { font: 500 12px Inter, sans-serif; fill: var(--text-3); }
+/* Matchups: key factors, a hoop at each end; the ball sits nearer the team each factor favors */
+.kf { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 8px; align-items: center; }
+.kf-end { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; }
+.kf-end.a { color: var(--ta-ink, var(--accent-ink)); }
+.kf-end.b { color: var(--tb-ink, var(--brand)); }
+.kf-end.b .hoop { transform: scaleX(-1); }
+.hoop { width: 44px; height: 58px; }
+.hoop .bb { stroke: var(--text); stroke-width: 3.5; stroke-linecap: round; }
+.hoop .arm { stroke: var(--text-3); stroke-width: 2.5; }
+.hoop .rim { fill: none; stroke: var(--brand); stroke-width: 3; }
+.hoop .net { fill: none; stroke: var(--text-3); stroke-width: 1.2; }
+.kf-row { padding: 6px 0; }
+.kf-lab { display: block; text-align: center; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+.kf-track { position: relative; height: 24px; }
+.kf-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dotted var(--surface-3); }
+.kf-track::after { content: ""; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--surface-3); }
+.kf-ball { position: absolute; top: 0; width: 24px; height: 24px; margin-left: -12px; z-index: 1; }
+.ball { width: 24px; height: 24px; display: block; }
+.ball circle { fill: var(--brand); }
+.ball path { fill: none; stroke: #4a1c05; stroke-width: 1.2; stroke-opacity: .7; }
+/* Matchups: shot charts */
+.ball-h { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
 .ball-h h2 { margin: 0; }
-.ball-id { font-size: 13px; font-weight: 600; margin: 2px 0 10px; }
-.ball-id .o, .key .o { color: var(--o-ink); }
-.ball-id .d, .key .d { color: var(--d-ink); }
-.court { display: block; width: 100%; height: auto; border-radius: 10px; overflow: hidden; }
+.shot-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.shot-pair h3 { margin: 0 0 6px; }
+.court { display: block; width: 100%; height: auto; border-radius: 8px; overflow: hidden; }
 .court .base { fill: var(--surface); }
 .court .tint { fill: var(--o); }
-.court .zone { cursor: default; }
-.court .zone:hover .tint { stroke: var(--text); stroke-width: 2; }
-.court .lines * { fill: none; stroke: var(--text-3); stroke-opacity: .55; stroke-width: 2; pointer-events: none; }
-.court .zn { text-anchor: middle; font: 700 25px Inter, sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-opacity: .7; }
-.court .zn.o { fill: var(--o-ink); }
-.court .zn.d { fill: var(--d-ink); font-weight: 600; font-size: 19px; }
-.court .zn.sm { font-size: 16px; }
-.court .zn.d.sm { font-size: 14px; }
-.key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin: 0 0 8px; }
-.key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; box-sizing: border-box; }
-.key .o i { background: var(--o); }
-.key .d i { border: 2.5px solid var(--d); }
-.court .unit { text-anchor: end; font: 500 13px Inter, sans-serif; fill: var(--text-3); }
-.court + .ff { margin-top: 14px; }
-.ff { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 16px; }
-.ff-cell { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; padding: 8px 10px; text-align: center; }
-.ff-cell + .ff-cell { border-left: 1px solid var(--border); }
-.ff-lab { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ff-n { font-size: 15px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; border-radius: 6px; padding: 1px 0; }
-.ff-n.o.win { background: var(--o); color: var(--ta-on, #fff); font-weight: 700; }
-.ff-n.d.win { background: var(--d); color: var(--tb-on, #fff); font-weight: 700; }
-.clash-ax, .clash-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) 40px; gap: 10px; align-items: center; }
-.clash-ax > div { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
-.clash-row { padding: 7px 0; font-size: 13px; }
-.cl-track { position: relative; height: 14px; background: linear-gradient(90deg, transparent calc(50% - .5px), var(--border) calc(50% - .5px), var(--border) calc(50% + .5px), transparent calc(50% + .5px)); }
-.cl-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--surface-2); border-radius: 1px; }
-.cl-track i { position: absolute; top: 50%; }
-.cl-track .gap { height: 4px; margin-top: -2px; background: var(--text-3); opacity: .35; border-radius: 2px; }
-.cl-track .gap.o { background: var(--o); opacity: .55; }
-.cl-track .gap.d { background: var(--d); opacity: .55; }
-.cl-track .dot { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: var(--o); }
-.cl-track .ring { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; border: 2.5px solid var(--d); background: var(--surface); }
-.cl-edge { font-size: 11.5px; font-weight: 700; text-align: right; }
-.cl-edge.o { color: var(--o-ink); }
-.cl-edge.d { color: var(--d-ink); }
+.court .lines * { fill: none; stroke: var(--text-3); stroke-opacity: .55; stroke-width: 2.5; pointer-events: none; }
+.court .zn { text-anchor: middle; font: 700 40px Inter, sans-serif; fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-opacity: .7; }
+.court .zn.sm { font-size: 22px; }
+@media (max-width: 640px) {
+  .kf { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 4px; }
+  .hoop { width: 34px; height: 46px; }
+  .shot-pair { gap: 8px; }
+  .court .zn { font-size: 54px; }
+  .court .zn.sm { font-size: 26px; }
+}
 /* tale of the tape: team A's word, the dimension, team B's word */
 .tape-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, auto) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
 .tape-row:last-child { border-bottom: 0; }
@@ -995,58 +1001,12 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .tape-head .tp { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
 .tape-head .tp.b { justify-content: flex-end; }
 .tape-grp { margin: 16px 0 2px; text-align: center; }
-@media (max-width: 640px) {
-  .clash-ax, .clash-row { grid-template-columns: 116px minmax(0, 1fr) 32px; gap: 8px; }
-  .clash-row { font-size: 12.5px; }
-  .ff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ff-cell:nth-child(3) { border-left: 0; }
-  .ff-cell:nth-child(n+3) { border-top: 1px solid var(--border); }
-  .court .zn { font-size: 36px; }
-  .court .zn.d { font-size: 27px; }
-  .court .zn.sm { font-size: 21px; }
-  .court .zn.d.sm { font-size: 18px; }
-  .court .unit { font-size: 18px; }
 }
 .fold .tape { max-width: 780px; margin: 0 auto; }
-/* option A: tug of war. Team A on the left, Team B on the right; the bar grows toward the team with the edge */
-.tug { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 10px; align-items: end; padding: 5px 0; }
-.tug-top { align-items: center; grid-template-columns: 1fr auto 1fr; padding-bottom: 4px; }
-.tug-top .tp { display: flex; gap: 6px; align-items: center; font-size: 13px; }
-.tug-top .tp.b { justify-content: flex-end; }
-.tug-grp { text-align: center; margin: 14px 0 2px; }
-.tug-n { font-size: 14px; color: var(--text-3); font-variant-numeric: tabular-nums; line-height: 12px; }
-.tug-n.r { text-align: right; }
-.tug-n.a { color: var(--ta-ink, var(--accent-ink)); font-weight: 700; }
-.tug-n.b { color: var(--tb-ink, var(--brand)); font-weight: 700; }
-.tug-lab { display: block; text-align: center; font-size: 12px; color: var(--text-2); margin-bottom: 3px; }
-.tug-bar { position: relative; height: 12px; background: var(--surface-2); border-radius: 6px; }
-.tug-bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1.5px; margin-left: -.75px; background: var(--text-3); }
-.tug-bar i { position: absolute; top: 0; bottom: 0; }
-.tug-bar i.a { background: var(--ta, var(--accent)); border-radius: 6px 0 0 6px; }
-.tug-bar i.b { background: var(--tb, var(--hot)); border-radius: 0 6px 6px 0; }
-.tug-bar i.even { left: 50%; width: 8px; height: 8px; top: 2px; margin-left: -4px; border-radius: 50%; background: var(--text-3); }
-.tug-card { max-width: 720px; margin-left: auto; margin-right: auto; }
-/* option B: report card */
-table.grades { width: 100%; border-collapse: collapse; }
-table.grades th { text-align: center; font-size: 12px; text-transform: none; letter-spacing: 0; position: static; padding: 4px; }
-table.grades th .logo { vertical-align: middle; }
-table.grades tr.sub th { color: var(--text-3); font-weight: 500; font-size: 11.5px; border-bottom: 1px solid var(--border); }
-table.grades th:nth-child(2), table.grades td:nth-child(3) { border-left: 0; }
-table.grades td { padding: 6px 4px; border-bottom: 1px solid var(--border); text-align: center; }
-table.grades td.l { text-align: left; font-size: 13.5px; }
-table.grades thead tr:first-child th:nth-child(3), table.grades tr.sub th:nth-child(4), table.grades td:nth-child(4) { border-left: 1px solid var(--border); }
-.g { display: inline-block; width: 34px; padding: 3px 0; border-radius: 7px; font-weight: 700; font-size: 15px; }
-.gA { background: color-mix(in srgb, var(--heat-pos) 70%, var(--surface)); color: #fff; }
-.gB { background: color-mix(in srgb, var(--heat-pos) 30%, var(--surface)); color: var(--text); }
-.gC { background: var(--surface-2); color: var(--text-2); }
-.gD { background: color-mix(in srgb, var(--heat-neg) 30%, var(--surface)); color: var(--text); }
-.gF { background: color-mix(in srgb, var(--heat-neg) 70%, var(--surface)); color: #fff; }
-td.gr.win .g { outline: 2px solid var(--text); outline-offset: 2px; }
-/* option C: simpler court */
-.court.c2 .zn { font-size: 30px; }
-.court.c2 .zn.sm { font-size: 15px; }
-.key .sq i { border-radius: 2px; background: var(--o); opacity: .6; }
-.c2-rows { margin-top: 12px; }
-@media (max-width: 640px) { .court.c2 .zn { font-size: 40px; } .court.c2 .zn.sm { font-size: 20px; } }
-table.grades .narrow { display: none; }
-@media (max-width: 640px) { table.grades .wide { display: none; } table.grades .narrow { display: inline; } .g { width: 30px; font-size: 14px; } table.grades td.l { font-size: 12.5px; } }
+.wcurve { max-width: 760px; margin-left: auto; margin-right: auto; }
+.kf { max-width: 760px; margin: 0 auto; }
+@media (max-width: 640px) {
+  .wcurve .wc-pa, .wcurve .wc-pb { font-size: 30px; }
+  .wcurve .wc-ax { font-size: 22px; }
+  .court .zn { font-size: 46px; }
+}
