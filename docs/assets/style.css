@@ -924,15 +924,16 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 }
 
 /* Matchups: edges. Each row is a strip of hardwood between two hoops; the ball sits nearer the team it favors */
-.kf-card { --wood: color-mix(in srgb, #d19a5b 32%, var(--surface)); --wood-line: rgba(255, 255, 255, .85); }
+.kf-card { --wood: color-mix(in srgb, #d19a5b 32%, var(--surface)); --wood-line: rgba(255, 255, 255, .85); --center: color-mix(in srgb, var(--text) 30%, var(--wood)); }
 :root[data-theme="dark"] .kf-card { --wood: color-mix(in srgb, #c98d4b 16%, var(--surface)); --wood-line: color-mix(in srgb, #fff 14%, var(--wood)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kf-card { --wood: color-mix(in srgb, #c98d4b 16%, var(--surface)); --wood-line: color-mix(in srgb, #fff 14%, var(--wood)); } }
 .kf { max-width: 880px; margin: 0 auto; }
 .kf-head, .kf-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; }
 .kf-head { margin-bottom: 2px; }
 .kf-head h2 { margin: 0; }
-.kf-names { display: flex; justify-content: space-between; padding: 0 2px; font-size: 13px; font-weight: 700; }
-.kf-names span { display: flex; gap: 7px; align-items: center; }
+.kf-names { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 2px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.kf-names span { display: flex; gap: 8px; align-items: center; }
+.kf-names .logo { width: 26px; height: 26px; }
 .kf-names .a { color: var(--ta-ink, var(--accent-ink)); }
 .kf-names .b { color: var(--tb-ink, var(--brand)); }
 .kf-grp { margin: 14px 0 2px; }
@@ -958,8 +959,8 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .kf-floor .arc { top: -6%; bottom: -6%; width: 50%; border: 1.5px solid var(--wood-line); border-radius: 50%; }
 .kf-floor .arc.a { left: -27%; }
 .kf-floor .arc.b { right: -27%; }
-.kf-floor .mid { left: 50%; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--wood-line); }
-.kf-floor .mid::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 1.5px solid var(--wood-line); }
+.kf-floor .mid { left: 50%; top: 0; bottom: 0; width: 2.5px; margin-left: -1.25px; background: var(--center); }
+.kf-floor .mid::after { content: ""; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2.5px solid var(--center); }
 .kf-trail { top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
 .kf-trail.a { background: linear-gradient(90deg, var(--ta, var(--accent)), transparent); }
 .kf-trail.b { background: linear-gradient(270deg, var(--tb, var(--hot)), transparent); }
@@ -970,7 +971,8 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   .kf-head, .kf-row { grid-template-columns: minmax(0, 1fr); }
   .kf-head .kf-lab { margin-bottom: 8px; }
   .kf-row .kf-lab { font-size: 12.5px; font-weight: 500; color: var(--text-2); padding: 4px 0 0; text-align: center; }
-  .kf-names { font-size: 12px; }
+  .kf-names { font-size: 13.5px; }
+  .kf-names .logo { width: 22px; height: 22px; }
 }
 /* Matchups: shot charts */
 .ball-h { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
@@ -981,14 +983,12 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .court .base { fill: var(--surface); }
 .court .tint { fill: var(--o); }
 .court .lines * { fill: none; stroke: var(--text-3); stroke-opacity: .55; stroke-width: 2.5; pointer-events: none; }
-.court .zn { text-anchor: middle; font: 700 40px Inter, sans-serif; fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-opacity: .7; }
-.court .zn.sm { font-size: 22px; }
+.court .zn { text-anchor: middle; font: 650 28px Inter, sans-serif; fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-opacity: .7; }
+.court .zn.sm { font-size: 18px; }
 @media (max-width: 640px) {
   .kf { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 4px; }
   .hoop { width: 34px; height: 46px; }
   .shot-pair { gap: 8px; }
-  .court .zn { font-size: 54px; }
-  .court .zn.sm { font-size: 26px; }
 }
 /* tale of the tape: team A's word, the dimension, team B's word */
 .tape-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, auto) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
@@ -1005,4 +1005,6 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .tape-grp { margin: 16px 0 2px; text-align: center; }
 }
 .fold .tape { max-width: 780px; margin: 0 auto; }
-@media (max-width: 640px) { .court .zn { font-size: 46px; } }
+@media (max-width: 640px) { .court .zn { font-size: 38px; } .court .zn.sm { font-size: 22px; } }
+.shot-key { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
+.shot-key i { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--o) 45%, var(--surface)); }

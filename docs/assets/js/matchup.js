@@ -1,7 +1,7 @@
 // The Matchups page: any two teams, anywhere.
 
 import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank } from "./util.js";
-import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
+import { app, LEAGUE, IS_PRO, BLOCKS, LG } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo } from "./controls.js";
 import { teams, availChip, STYLE, style, identities, arch } from "./data.js";
@@ -125,7 +125,7 @@ function keyFactors(A, B, ta, tb, all, comps) {
 }
 
 // ---------------------------------------------------------------- shot charts
-// Each team's shot diet on offense, and the shots its defense gives up, by zone. Darker = more than most teams.
+// Each team's shot diet on offense, and the shots its defense gives up, by zone. Tinted: more than the league average.
 const ZONES = ["rim", "smid", "lmid", "c3", "ab3"];
 const ZONE_NAME = { rim: "At the rim", smid: "Short mid-range", lmid: "Long mid-range", c3: "Corner threes", ab3: "Threes above the break" };
 const zoneShares = (f, side) => {
@@ -149,7 +149,7 @@ function shotCourt(card, side, nm, zp) {
     smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
   const lab = { rim: [250, 94], smid: [250, 170], lmid: [112, 196], ab3: [250, 288] };
   const verb = side === "off" ? "takes" : "allows";
-  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shots here (${ord(p[z] * 100)} percentile)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${(0.04 + 0.6 * p[z] * p[z]).toFixed(2)}"/></g>`;
+  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shots here (${ord(p[z] * 100)} percentile)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${p[z] > 0.5 ? (0.12 + 0.6 * (p[z] - 0.5)).toFixed(2) : 0}"/></g>`;
   const t = (z, x, y, sm) => `<text x="${x}" y="${y}" class="zn${sm ? " sm" : ""}">${Math.round(sh[z] * 100)}${sm ? "" : "%"}</text>`;
   return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(nm)} shots ${side === "off" ? "taken" : "allowed"} by zone">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
     <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>
@@ -158,7 +158,8 @@ function shotCourt(card, side, nm, zp) {
 function shotCard(card, t, nm, cls, zp) {
   return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}));--o-ink:var(--t${cls}-ink, var(${cls === "a" ? "--accent-ink" : "--brand"}))">
     <div class="ball-h">${logo(t, "sm")}<h2>${esc(nm)}</h2></div>
-    <div class="shot-pair"><div><h3>Shots</h3>${shotCourt(card, "off", nm, zp)}</div><div><h3>Shots allowed</h3>${shotCourt(card, "def", nm, zp)}</div></div></div>`;
+    <div class="shot-pair"><div><h3>Offense</h3>${shotCourt(card, "off", nm, zp)}</div><div><h3>Defense</h3>${shotCourt(card, "def", nm, zp)}</div></div>
+    <div class="shot-key"><i></i>More than the average ${LG} team</div></div>`;
 }
 
 // tale of the tape: each team's end of a style dimension, as a word
