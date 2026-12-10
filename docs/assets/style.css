@@ -963,10 +963,8 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .kf-trail { top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
 .kf-trail.a { background: linear-gradient(90deg, var(--ta, var(--accent)), transparent); }
 .kf-trail.b { background: linear-gradient(270deg, var(--tb, var(--hot)), transparent); }
-.kf-ball { position: absolute; top: 50%; width: 22px; height: 22px; margin: -12px 0 0 -11px; border-radius: 50%; z-index: 1;
-  background: radial-gradient(circle at 34% 28%, #ffad66 0%, #f0711f 38%, #c9500f 78%, #9c3a08 100%); box-shadow: inset -1px -2px 3px rgba(80, 25, 0, .35); }
-.kf-ball svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.kf-ball path { fill: none; stroke: #3b1503; stroke-width: 1.1; stroke-opacity: .75; }
+.kf-ball { position: absolute; top: 50%; width: 22px; height: 22px; margin: -12px 0 0 -11px; z-index: 1; }
+.kf-ball svg { display: block; width: 100%; height: 100%; }
 .kf-shadow { position: absolute; top: 50%; width: 20px; height: 6px; margin: 8px 0 0 -10px; border-radius: 50%; background: rgba(0, 0, 0, .22); filter: blur(1.5px); }
 @media (max-width: 640px) {
   .kf-head, .kf-row { grid-template-columns: minmax(0, 1fr); }
