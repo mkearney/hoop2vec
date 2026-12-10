@@ -14,7 +14,6 @@ async function viewMatchup(_, params) {
   const T = await teams();
   await style();
   const ids = await identities();
-  const shots = await get("shots_league.json", true);
   const names = Object.keys(VEC.teams).filter((n) => T[n]).sort((a, b) => T[a].rank - T[b].rank);
   const st = { a: params.get("a") && T[params.get("a")] ? params.get("a") : names[0], b: params.get("b") && T[params.get("b")] ? params.get("b") : names[1],
     site: params.get("site") || (IS_PRO ? "a" : "neutral"), type: params.get("type") || (IS_PRO ? "reg" : "ncaa") };
@@ -36,7 +35,7 @@ async function viewMatchup(_, params) {
   const go = () => {
     st.site = $("#site").value; st.type = $("#gtype").value;
     history.replaceState(null, "", `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`);
-    renderMatchup(st, T, ids, shots);
+    renderMatchup(st, T, ids);
   };
   combo($("#ca"), names, st.a, (n) => { if (n === st.b) return false; st.a = n; go(); });
   combo($("#cb"), names, st.b, (n) => { if (n === st.a) return false; st.b = n; go(); });
@@ -46,7 +45,7 @@ async function viewMatchup(_, params) {
 }
 function viewMatchupKeep(st) { location.hash = `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${$("#site").value}&type=${$("#gtype").value}`; }
 
-function renderMatchup(st, T, ids, shots) {
+async function renderMatchup(st, T, ids) {
   const A = st.a, B = st.b, ta = T[A], tb = T[B];
   const opts = { loc: st.site === "a" ? 1 : st.site === "b" ? -1 : 0, type: st.type, venue: st.site.startsWith("v") ? VEC.venues[+st.site.slice(1)] : null };
   const r = predict(A, B, opts);
@@ -57,9 +56,11 @@ function renderMatchup(st, T, ids, shots) {
     ["Injuries", r.parts.injuries, "Players out, or back, compared with each team's usual lineup"], ["Matchup model", w * (r.muN - r.muL), "How the neural network's read of these two styles moves the line"]];
   const inj = availChip;
   const ca = ids && ta.espn_id ? ids.byId[String(ta.espn_id)] : null, cb = ids && tb.espn_id ? ids.byId[String(tb.espn_id)] : null;
-  const sc = ca && cb && ca.feats && cb.feats ? shotContext(shots, all) : null;
+  const [fa, fb] = await Promise.all([A, B].map((n) => get(`teams/${slugify(n)}.json`, true)));
+  if (st.a !== A || st.b !== B) return;   // the pick changed while the team files loaded
+  const hasShots = fa && fb && fa.shots && fb.shots;
   const edges = keyFactors(A, B, ta, tb, all, comps)
-    + (sc ? `<div class="section grid g2 top">${shotCard(ca, ta, A, "a", sc)}${shotCard(cb, tb, B, "b", sc)}</div>` : "");
+    + (hasShots ? `<div class="section grid g2 top">${shotCard(fa.shots, ta, A, "a")}${shotCard(fb.shots, tb, B, "b")}</div>` : "");
   const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
   const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
       <div class="tape-row" title="Roster type"><span class="tp a">${esc(arch("roster", ca.blocks.roster.primary).name)}</span><span class="tape-k">Type</span><span class="tp b">${esc(arch("roster", cb.blocks.roster.primary).name)}</span></div>
@@ -126,50 +127,42 @@ function keyFactors(A, B, ta, tb, all, comps) {
 }
 
 // ---------------------------------------------------------------- shot charts
-// Where each team's points come from on offense, and where its opponents' points come from on defense, by zone:
-// one color, darker where more of the points happen. Points per zone = share of attempts x FG% x 2 or 3. Zone FG% is
-// the team's own when the data has it (feats *_rim_fg, *_mid_fg, *_three_fg); otherwise the league's rate in that
-// zone, scaled by how the team shoots (or allows) twos and threes against the league.
-const ZONES = ["rim", "smid", "lmid", "c3", "ab3"];
-const ZONE_NAME = { rim: "At the rim", smid: "Short mid-range", lmid: "Long mid-range", c3: "Corner threes", ab3: "Threes above the break" };
-const LG_FG = { rim: 0.58, smid: 0.37, lmid: 0.36, c3: 0.35, ab3: 0.33 };   // used only if shots_league.json is missing
-const zoneShares = (f, side) => {
-  const g = (k) => (f[`${side}_${k}`] || [0])[0];
-  const three = g("three_rate"), c3 = g("c3_share");
-  return { rim: g("rim_rate"), smid: g("smid_rate"), lmid: Math.max(0, 1 - g("rim_rate") - g("smid_rate") - three), c3: three * c3, ab3: three * (1 - c3) };
-};
-function shotContext(shots, all) {
-  const cur = shots && shots.seasons && shots.seasons[String(shots.season)];
-  const lg = { ...LG_FG };
-  if (cur && cur.scheme === "full") ZONES.forEach((z) => { const [n, m] = cur.zones[z] || []; if (n) lg[z] = m / n; });
-  const mean = (k) => { const xs = all.map((t) => t[k]).filter(isNum); return xs.reduce((x, y) => x + y, 0) / Math.max(xs.length, 1); };
-  return { lg, two: mean("twop_o"), three: mean("tp_o") };
+// Where each team's points come from (offense) and where opponents score on it (defense): made-shot points by
+// one-foot cell, blurred into a heat map in the team color. Both courts of a card share one scale.
+const HW = 51, HH = 32, SIGMA = 2;   // grid: x 0..50 ft, y -5..26 ft from the basket
+const KERNEL = (() => { const k = []; for (let i = -6; i <= 6; i++) k.push(Math.exp(-0.5 * (i / SIGMA) ** 2)); const t = k.reduce((x, y) => x + y); return k.map((v) => v / t); })();
+function heatGrid(cells) {
+  let g = new Float64Array(HW * HH), tot = 0;
+  for (const [x, y, p] of cells) { const r = y + 5; if (x >= 0 && x < HW && r >= 0 && r < HH) { g[r * HW + x] += p; tot += p; } }
+  const pass = (src, dx, dy) => { const out = new Float64Array(HW * HH);
+    for (let r = 0; r < HH; r++) for (let c = 0; c < HW; c++) { let v = 0;
+      for (let i = -6; i <= 6; i++) { const rr = r + i * dy, cc = c + i * dx; if (rr >= 0 && rr < HH && cc >= 0 && cc < HW) v += src[rr * HW + cc] * KERNEL[i + 6]; }
+      out[r * HW + c] = v; }
+    return out; };
+  g = pass(pass(g, 1, 0), 0, 1);
+  if (tot) for (let i = 0; i < g.length; i++) g[i] /= tot;
+  return g;
 }
-function zonePoints(card, t, side, ctx) {
-  const sh = zoneShares(card.feats, side), f = (k) => (card.feats[`${side}_${k}`] || [])[0];
-  const s2 = side === "off" ? "twop_o" : "twop_d", s3 = side === "off" ? "tp_o" : "tp_d";
-  const r2 = isNum(t[s2]) ? t[s2] / ctx.two : 1, r3 = isNum(t[s3]) ? t[s3] / ctx.three : 1;
-  const fg = { rim: f("rim_fg") ?? ctx.lg.rim * r2, smid: f("mid_fg") ?? ctx.lg.smid * r2, lmid: f("mid_fg") ?? ctx.lg.lmid * r2,
-    c3: f("three_fg") ?? ctx.lg.c3 * r3, ab3: f("three_fg") ?? ctx.lg.ab3 * r3 };
-  const pts = Object.fromEntries(ZONES.map((z) => [z, sh[z] * fg[z] * (z === "c3" || z === "ab3" ? 3 : 2)]));
-  const tot = ZONES.reduce((x, z) => x + pts[z], 0) || 1;
-  return Object.fromEntries(ZONES.map((z) => [z, pts[z] / tot]));
+// white pixels whose alpha is the heat; used as a mask over a team-color rect, so it follows the theme
+function heatImage(g, top) {
+  const cv = document.createElement("canvas"); cv.width = HW; cv.height = HH;
+  const cx = cv.getContext("2d"), im = cx.createImageData(HW, HH);
+  for (let i = 0; i < g.length; i++) { im.data.set([255, 255, 255, Math.round(255 * 0.92 * Math.min(1, g[i] / top) ** 0.6)], i * 4); }
+  cx.putImageData(im, 0, 0);
+  return cv.toDataURL();
 }
-// half court, baseline on top, 10 units to the foot, cut at 31 feet
-function shotCourt(share, side, nm, top) {
-  const shapes = { ab3: "M0 0H500V312H0Z", c3: "M0 0H33.5V98.8H0ZM466.5 0H500V98.8H466.5Z", lmid: "M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0Z",
-    smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
-  const who = side === "off" ? `${nm}'s points from the field` : `points scored on ${nm} from the field`;
-  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: about ${pct(share[z])} of ${who}`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${(0.05 + 0.8 * share[z] / top).toFixed(2)}"/></g>`;
-  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="Where ${esc(who)} come from">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
+// half court, baseline on top, 10 units to the foot, cut at 31 feet; the image's pixel centers sit on whole feet
+function shotCourt(g, top, id, label) {
+  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(label)}"><mask id="${id}"><image href="${heatImage(g, top)}" x="-5" y="-2.5" width="${HW * 10}" height="${HH * 10}" preserveAspectRatio="none"/></mask>
+    <rect width="500" height="312" class="base"/><rect width="500" height="312" class="tint" mask="url(#${id})"/>
     <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g></svg>`;
 }
-function shotCard(card, t, nm, cls, ctx) {
-  const off = zonePoints(card, t, "off", ctx), def = zonePoints(card, t, "def", ctx);
-  const top = Math.max(...ZONES.map((z) => Math.max(off[z], def[z])));
+function shotCard(shots, t, nm, cls) {
+  const off = heatGrid(shots.o || []), def = heatGrid(shots.d || []);
+  const top = Math.max(...off, ...def) || 1;
   return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}))">
     <div class="ball-h">${logo(t, "sm")}<h2>${esc(nm)}</h2></div>
-    <div class="shot-pair"><div><h3>Offense</h3>${shotCourt(off, "off", nm, top)}</div><div><h3>Defense</h3>${shotCourt(def, "def", nm, top)}</div></div></div>`;
+    <div class="shot-pair"><div><h3>Offense</h3>${shotCourt(off, top, `hm-${cls}-o`, `Where ${nm} scores`)}</div><div><h3>Defense</h3>${shotCourt(def, top, `hm-${cls}-d`, `Where opponents score on ${nm}`)}</div></div></div>`;
 }
 
 // tale of the tape: each team's end of a style dimension, as a word

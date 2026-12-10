@@ -713,6 +713,12 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
         pred.update({g: (pp, m) for g, pp, m in zip(f["gid"], p, mu)})
     if len(up):
         pred.update({g: (pp, m) for g, pp, m in zip(up["gid"], up["p_a"], up["margin"])})
+    try:
+        from .careers import team_shot_cells
+        shot_cells = team_shot_cells(season)
+    except Exception as e:  # the matchup heat maps are optional
+        log(f"  team shot maps skipped: {e!r}")
+        shot_cells = {}
     for t, row in st.iterrows():
         h = hist.get(t)
         history = []
@@ -745,7 +751,11 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
                           "pts": _clean(r.pts_a if is_a else r.pts_b), "opp_pts": _clean(r.pts_b if is_a else r.pts_a),
                           "p": _clean(p), "margin": _clean(m), "type": r.type,
                           **({"id": events[r.gid]} if r.played and r.gid in (events or {}) else {})})
-        write_json(f"teams/{row['slug']}.json", {"team": t, "history": history, "roster": roster, "schedule": sched})
+        body = {"team": t, "history": history, "roster": roster, "schedule": sched}
+        cells = shot_cells.get(str(row.get("espn_id")))
+        if cells:
+            body["shots"] = cells
+        write_json(f"teams/{row['slug']}.json", body)
 
 
 def make_bracket(bundle, st, power, games, meta, season):

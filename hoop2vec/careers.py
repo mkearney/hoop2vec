@@ -184,6 +184,30 @@ def shot_bins(shots: pd.DataFrame) -> dict:
     return out
 
 
+def team_shot_cells(season: int) -> dict:
+    """ESPN team id -> {"o": [[x, y, points], ...], "d": [...]}: made-shot points by one-foot cell this season, scored
+    by the team ("o") and scored on it ("d"). Feeds the matchup page's heat maps; cells past the drawn floor are dropped."""
+    from .ingest import season_dir
+    f, g = season_dir(season) / "shots.parquet", season_dir(season) / "games.parquet"
+    if not f.exists() or not g.exists():
+        return {}
+    s = pd.read_parquet(f, columns=["game_id", "team_id", "x", "y", "made", "zone"])
+    s = s[s["made"].astype(bool) & s["x"].between(0, 49) & s["y"].between(-5, 25)]
+    if not len(s):
+        return {}
+    gm = pd.read_parquet(g, columns=["game_id", "home_id", "away_id"]).astype(str).drop_duplicates("game_id").set_index("game_id")
+    s = s.assign(game_id=s["game_id"].astype(str), team_id=s["team_id"].astype(str),
+                 pts=np.where(s["zone"].isin(["c3", "ab3"]), 3, 2))
+    home, away = s["game_id"].map(gm["home_id"]), s["game_id"].map(gm["away_id"])
+    s = s.assign(opp_id=np.where(s["team_id"] == home, away, np.where(s["team_id"] == away, home, None)))
+    out = {}
+    for side, col in (("o", "team_id"), ("d", "opp_id")):
+        b = s.dropna(subset=[col]).groupby([col, "x", "y"])["pts"].sum().reset_index()
+        for r in b.itertuples(index=False):
+            out.setdefault(str(getattr(r, col)), {"o": [], "d": []})[side].append([int(r.x), int(r.y), int(r.pts)])
+    return out
+
+
 # ------------------------------------------------------------------ publish
 def publish(players: pd.DataFrame, season: int) -> int:
     """Write the per-team player files and shots_league.json for this season's players.json rows (pid, team).
