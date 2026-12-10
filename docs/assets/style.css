@@ -924,7 +924,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 }
 
 /* Matchups: edges. Each row is a strip of hardwood between two hoops; the ball sits nearer the team it favors */
-.kf-card { --wood: color-mix(in srgb, #d19a5b 32%, var(--surface)); --wood-line: rgba(255, 255, 255, .85); --center: color-mix(in srgb, var(--text) 30%, var(--wood)); }
+.kf-card { --wood: color-mix(in srgb, #d19a5b 32%, var(--surface)); --wood-line: rgba(255, 255, 255, .85); }
 :root[data-theme="dark"] .kf-card { --wood: color-mix(in srgb, #c98d4b 16%, var(--surface)); --wood-line: color-mix(in srgb, #fff 14%, var(--wood)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kf-card { --wood: color-mix(in srgb, #c98d4b 16%, var(--surface)); --wood-line: color-mix(in srgb, #fff 14%, var(--wood)); } }
 .kf { max-width: 880px; margin: 0 auto; }
@@ -959,8 +959,8 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .kf-floor .arc { top: -6%; bottom: -6%; width: 50%; border: 1.5px solid var(--wood-line); border-radius: 50%; }
 .kf-floor .arc.a { left: -27%; }
 .kf-floor .arc.b { right: -27%; }
-.kf-floor .mid { left: 50%; top: 0; bottom: 0; width: 2.5px; margin-left: -1.25px; background: var(--center); }
-.kf-floor .mid::after { content: ""; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2.5px solid var(--center); }
+.kf-floor .mid { left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--wood-line); }
+.kf-floor .mid::after { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid var(--wood-line); }
 .kf-trail { top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
 .kf-trail.a { background: linear-gradient(90deg, var(--ta, var(--accent)), transparent); }
 .kf-trail.b { background: linear-gradient(270deg, var(--tb, var(--hot)), transparent); }
@@ -1006,5 +1006,3 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 }
 .fold .tape { max-width: 780px; margin: 0 auto; }
 @media (max-width: 640px) { .court .zn { font-size: 38px; } .court .zn.sm { font-size: 22px; } }
-.shot-key { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
-.shot-key i { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--o) 45%, var(--surface)); }
