@@ -49,21 +49,15 @@ function renderMatchup(st, T, ids) {
   const A = st.a, B = st.b, ta = T[A], tb = T[B];
   const opts = { loc: st.site === "a" ? 1 : st.site === "b" ? -1 : 0, type: st.type, venue: st.site.startsWith("v") ? VEC.venues[+st.site.slice(1)] : null };
   const r = predict(A, B, opts);
-  const neutral = predict(A, B, { loc: 0, type: st.type, venue: null });
-  const reg = predict(A, B, { loc: 0, type: "reg", venue: null });
-  const gap = ((ta.power ?? 0) - (tb.power ?? 0)) * r.poss / 100;
-  const edge = reg.mu - gap;
   const all = Object.values(T);
   // decomposition of the blended margin: (1-w) x linear parts + w x network margin
   const w = MODEL.w_net;
-  const comps = [["Team strength (ratings)", r.parts.ratings], ["Site, travel & rest", r.parts.site],
-    ["Injuries & availability", r.parts.injuries], ["Matchup network adjustment", w * (r.muN - r.muL)]];
-  const mx = Math.max(4, ...comps.map((c) => Math.abs(c[1])), Math.abs(r.mu));
-  const bdRow = (lab, v, bold) => `<div class="bd-row"><span class="${bold ? "" : "muted"}">${bold ? `<b>${esc(lab)}</b>` : esc(lab)}</span><div class="bd-bar"><span class="zero"></span><i style="${v >= 0 ? `left:50%;width:${(Math.abs(v) / mx) * 50}%` : `right:50%;width:${(Math.abs(v) / mx) * 50}%`};background:${v >= 0 ? "var(--ta, var(--accent))" : "var(--tb, var(--hot))"}"></i></div><span class="num" style="text-align:right">${bold ? `<b>${sgn(v)}</b>` : sgn(v)}</span></div>`;
+  const comps = [["Team strength", r.parts.ratings, "Ratings from every game this season"], ["Site and travel", r.parts.site, "Home court, travel, and rest"],
+    ["Injuries", r.parts.injuries, "Players out, or back, compared with each team's usual lineup"], ["Matchup model", w * (r.muN - r.muL), "How the neural network's read of these two styles moves the line"]];
   const inj = availChip;
   const ca = ids && ta.espn_id ? ids.byId[String(ta.espn_id)] : null, cb = ids && tb.espn_id ? ids.byId[String(tb.espn_id)] : null;
   const zp = ids && ca && cb && ca.feats && cb.feats ? zonePct(ids) : null;
-  const edges = keyFactors(A, B, ta, tb, all)
+  const edges = keyFactors(A, B, ta, tb, all, comps)
     + (zp ? `<div class="section grid g2 top">${shotCard(ca, ta, A, "a", zp)}${shotCard(cb, tb, B, "b", zp)}</div>` : "");
   const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
   const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
@@ -75,23 +69,12 @@ function renderMatchup(st, T, ids) {
   $("#mres").innerHTML = `
       <div class="card">
         <div class="versus"><a href="#/team/${slugify(A)}" class="side teamcell">${logo(ta, "md")}<div><h2>${esc(A)}</h2><div class="small muted">#${ta.rank} · ${esc(ta.conf || "")} · ${inj(ta)}</div></div></a>
-          <div class="score"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
+          <div class="score" title="${esc(A)} by ${fmt(r.mu)}, give or take ${fmt(r.sigma)}"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
           <a href="#/team/${slugify(B)}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
         <div class="split" style="margin-top:14px" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}"><div style="width:${(r.p * 100).toFixed(1)}%">${pct(r.p, 1)}</div><div style="width:${(100 - r.p * 100).toFixed(1)}%">${pct(1 - r.p, 1)}</div></div>
-        <div class="tiles" style="margin-top:14px">
-          <div class="tile"><span class="k">Predicted margin</span><span class="v num">${sgn(r.mu)}</span><span class="r" title="One standard deviation">±${fmt(r.sigma)}</span></div>
-          <div class="tile"><span class="k">Power gap</span><span class="v num">${sgn(gap)}</span></div>
-          <div class="tile"><span class="k">Matchup effect</span><span class="v num">${sgn(edge)}</span><span class="r">${Math.abs(edge) < 0.3 ? "about even" : `helps ${esc(edge > 0 ? A : B)}`}</span></div>
-          <div class="tile"><span class="k">Site effect</span><span class="v num">${sgn(r.mu - neutral.mu)}</span></div>
-          <div class="tile"><span class="k">Network vs linear</span><span class="v num">${sgn(r.muN - r.muL)}</span></div>
-        </div>
       </div>
       ${edges}
-      <div class="section grid g2 top">
-        ${people}
-        <div class="card"><h2>How the forecast is built</h2>
-          <div class="breakdown"><div class="bd-row bd-ends"><span></span><div><span>← ${esc(B)}</span><span>${esc(A)} →</span></div><span></span></div>${comps.map(([l, v]) => bdRow(l, v)).join("")}${bdRow("Predicted margin", r.mu, true)}</div></div>
-      </div>
+      ${people ? `<div class="section">${people}</div>` : ""}
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
       ${allDims}`;
 }
@@ -110,24 +93,33 @@ function battles(off, def, all) {
     return { lab, edge: po - pd, ro: rank(ko, off[ko], so), rd: rank(kd, def[kd], sd) };
   });
 }
-// a hoop seen from the side, facing right (the right-hand one is mirrored in CSS)
-const HOOP = `<svg class="hoop" viewBox="0 0 40 40" aria-hidden="true"><rect class="bb" x="2" y="3" width="4.5" height="26" rx="1.5"/><path class="arm" d="M6.5 21H10"/>
-  <path class="net" d="M10.5 21L14 35H30L33.5 21M14 35L19 21M19 35L25 21M25 35L30 21M30 35L24.5 21M25 35L19.5 21M19 35L13.5 22"/><path class="rim" d="M9.5 21H34.5"/></svg>`;
-const BALL = `<svg class="ball" viewBox="0 0 24 24" aria-hidden="true"><circle class="bl" cx="12" cy="12" r="11"/><path class="seam" d="M1 12H23M12 1V23M4.6 3.9C8.6 7.8 8.6 16.2 4.6 20.1M19.4 3.9C15.4 7.8 15.4 16.2 19.4 20.1"/><circle class="shine" cx="8.5" cy="7.5" r="3.2"/></svg>`;
-function keyFactors(A, B, ta, tb, all) {
+// a hoop seen from the side, facing right (the right-hand one is mirrored in CSS): backboard, rim, and net
+const HOOP = `<svg class="hoop" viewBox="0 0 44 48" aria-hidden="true">
+  <rect class="bb" x="3" y="4" width="5" height="30" rx="1.5"/><rect class="bb-sq" x="4.6" y="18" width="1.8" height="9" rx=".5"/><path class="arm" d="M8 27.5H12.5"/>
+  <path class="net" d="M13 28.5L16.5 44H33.5L37 28.5M16.5 44L22 28.8M22 44L28 28.8M28 44L33 29M15 36.5L20 28.8M18.5 44L13.8 31.5M24.5 44L18 29M30.5 44L23.5 29M35.2 36.5L29 29M15 36.5H35.2"/>
+  <ellipse class="rim" cx="25" cy="28.5" rx="12.5" ry="2.2"/></svg>`;
+const SEAMS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.2 12H22.8M12 1.2V22.8M4.6 4C8.7 7.9 8.7 16.1 4.6 20M19.4 4C15.3 7.9 15.3 16.1 19.4 20"/></svg>`;
+// one strip of floor between the two hoops. f: -1 (all Team B) to 1 (all Team A)
+function lane(lab, f, tip) {
+  const pos = 50 - f * 40, side = f > 0.04 ? "a" : f < -0.04 ? "b" : "";
+  const trail = side ? `<i class="kf-trail ${side}" style="${f > 0 ? `left:${pos.toFixed(1)}%;right:50%` : `left:50%;right:${(100 - pos).toFixed(1)}%`}"></i>` : "";
+  return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(lab)}</span>
+    <div class="kf-court"><span class="kf-hoop a">${HOOP}</span><div class="kf-floor"><i class="paint a"></i><i class="paint b"></i><i class="arc a"></i><i class="arc b"></i><i class="mid"></i>
+      ${trail}<span class="kf-shadow" style="left:${pos.toFixed(1)}%"></span><span class="kf-ball" style="left:${pos.toFixed(1)}%">${SEAMS}</span></div><span class="kf-hoop b">${HOOP}</span></div></div>`;
+}
+function keyFactors(A, B, ta, tb, all, comps) {
   const n = all.length, ba = battles(ta, tb, all), bb = battles(tb, ta, all);
-  const rows = ba.map((x, i) => {
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
+  const pts = (v) => `${v >= 0 ? A : B} +${fmt(Math.abs(v))} points`;
+  const forecast = comps.map(([lab, v, why]) => lane(lab, Math.abs(v) < 0.3 ? 0 : clamp(v / 10), `${why}. ${Math.abs(v) < 0.05 ? "No edge" : pts(v)}.`)).join("");
+  const factors = ba.map((x, i) => {
     const y = bb[i], favA = (x.edge - y.edge) / 2;   // > 0: favors Team A
-    const f = Math.abs(favA) < 0.06 ? 0 : Math.max(-1, Math.min(1, favA * 2.4));
-    const pos = 50 - f * 42, side = f > 0 ? "a" : f < 0 ? "b" : "";
-    const trail = side ? `<i class="kf-trail ${side}" style="${f > 0 ? `right:50%;width:${(f * 42).toFixed(1)}%` : `left:50%;width:${(-f * 42).toFixed(1)}%`}"></i>` : "";
-    const tip = `${x.lab}. ${A} offense ${ord(x.ro)}, ${B} defense ${ord(x.rd)}. ${B} offense ${ord(y.ro)}, ${A} defense ${ord(y.rd)}. Ranks of ${n}.`;
-    return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(x.lab)}</span><span class="kf-hoop a">${HOOP}</span>
-      <div class="kf-floor">${trail}<span class="kf-ball" style="left:${pos.toFixed(1)}%">${BALL}</span></div><span class="kf-hoop b">${HOOP}</span></div>`;
+    return lane(x.lab, Math.abs(favA) < 0.06 ? 0 : clamp(favA * 2.4),
+      `${A} offense ${ord(x.ro)}, ${B} defense ${ord(x.rd)}. ${B} offense ${ord(y.ro)}, ${A} defense ${ord(y.rd)}. Ranks of ${n}.`);
   }).join("");
-  return `<div class="section card kf-card"><h2>Key factors</h2><div class="kf">
-    <div class="kf-row kf-head"><span class="kf-lab"></span><span class="kf-hoop a">${logo(ta, "sm")}</span><div class="kf-names"><span class="a">${esc(A)}</span><span class="b">${esc(B)}</span></div><span class="kf-hoop b">${logo(tb, "sm")}</span></div>
-    ${rows}</div></div>`;
+  return `<div class="section card kf-card"><div class="kf">
+    <div class="kf-head"><span class="kf-lab"><h2>Edges</h2></span><div class="kf-names"><span class="a">${logo(ta, "sm")}${esc(A)}</span><span class="b">${esc(B)}${logo(tb, "sm")}</span></div></div>
+    <h3 class="kf-grp">Forecast</h3>${forecast}<h3 class="kf-grp">On the floor</h3>${factors}</div></div>`;
 }
 
 // ---------------------------------------------------------------- shot charts
