@@ -2,14 +2,16 @@
 
 import { esc } from "./util.js";
 
-// team logos: ESPN's dark-background version when the page is dark (navy and black logos vanish otherwise), and the
-// usual one if a dark version won't load. relogo() swaps every logo on the page when the theme changes, and redoes
-// the team colors (below).
+// team logos: the site's own small copies (docs/logos, hoop2vec/logos.py), 64 pixels or 160 for the big ones ("lg"),
+// in the dark-background version when the page is dark (navy and black logos vanish otherwise). A logo the site
+// doesn't have loads ESPN's original. relogo() swaps every logo on the page when the theme changes, and redoes the
+// team colors (below).
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
-const logoSrc = (u) => (isDark() ? u.replace(/(espncdn\.com\/i\/teamlogos\/[a-z]+)\/500\//, "$1/500-dark/") : u);
+const LOGO_URL = /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/([a-z]+)\/500\/([\w-]+)\.png$/;
+const logoSrc = (u, big) => { const m = LOGO_URL.exec(u); return m ? `/logos/${m[1]}/${m[2]}${big ? "-lg" : ""}${isDark() ? "-dark" : ""}.webp` : u; };
 const LOGO_ERR = `onerror="if(this.src!==this.dataset.logo){this.src=this.dataset.logo}else{this.style.visibility='hidden'}"`;
-const logo = (t, cls = "") => (t && t.logo ? `<img class="logo ${cls}" src="${esc(logoSrc(t.logo))}" data-logo="${esc(t.logo)}" alt="" loading="lazy" ${LOGO_ERR}>` : `<span class="logo ${cls}"></span>`);
-const relogo = () => { document.querySelectorAll("img[data-logo]").forEach((i) => { i.style.visibility = ""; i.src = logoSrc(i.dataset.logo); }); tintAll(); };
+const logo = (t, cls = "") => (t && t.logo ? `<img class="logo ${cls}" src="${esc(logoSrc(t.logo, /\blg\b/.test(cls)))}" data-logo="${esc(t.logo)}" alt="" loading="lazy" ${LOGO_ERR}>` : `<span class="logo ${cls}"></span>`);
+const relogo = () => { document.querySelectorAll("img[data-logo]").forEach((i) => { i.style.visibility = ""; i.src = logoSrc(i.dataset.logo, i.classList.contains("lg")); }); tintAll(); };
 // ---------------------------------------------------------------- team colors
 // Each team has a main color and an alternate. Pages draw with versions of them that read on the current background:
 // the hue stays, and the lightness moves until the color stands out from the page (2.4:1 contrast for bars and
