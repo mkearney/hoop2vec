@@ -337,19 +337,6 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .versus .side h2 { margin: 0; }
 .score { display: flex; align-items: baseline; gap: 16px; justify-content: center; }
 .score b { font-size: 42px; font-weight: 800; letter-spacing: -.03em; }
-.breakdown { display: grid; gap: 6px; }
-.bd-row { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 64px; gap: 10px; align-items: center; font-size: 13px; }
-.bd-ends > div { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-3); }
-.bd-bar { position: relative; height: 12px; background: var(--surface-2); border-radius: 4px; }
-.bd-bar .zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text-3); }
-.bd-bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-.duel { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
-.duel:last-child { border-bottom: 0; }
-.duel-h { font-weight: 600; margin-bottom: 4px; }
-.duel-b { display: grid; grid-template-columns: minmax(0, 1fr) 130px minmax(0, 1fr); gap: 10px; align-items: center; }
-.duel-b .r { text-align: right; }
-.cmp { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
-.cmp span { display: block; height: 100%; }
 
 /* ------------------------------------------------------------------ bracket */
 .bracket-scroll { overflow-x: auto; padding-bottom: 8px; }
@@ -461,8 +448,6 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .nav a { padding: 6px 9px; }
   .lab-pick { grid-template-columns: 1fr; }
   .vs-mid { display: none; }
-  .bd-row { grid-template-columns: 110px minmax(0, 1fr) 52px; }
-  .duel-b { grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr); }
   .odds-row { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) 50px; }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .games { grid-template-columns: minmax(0, 1fr); }

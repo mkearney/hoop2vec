@@ -1,6 +1,6 @@
 // The Matchups page: any two teams, anywhere.
 
-import { $, esc, isNum, fmt, sgn, pct, ord, slugify, art, pctRank } from "./util.js";
+import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo } from "./controls.js";
@@ -118,7 +118,7 @@ function keyFactors(A, B, ta, tb, all, comps) {
       `${A} offense ${ord(x.ro)}, ${B} defense ${ord(x.rd)}. ${B} offense ${ord(y.ro)}, ${A} defense ${ord(y.rd)}. Ranks of ${n}.`);
   }).join("");
   return `<div class="section card kf-card"><div class="kf">
-    <div class="kf-head"><span class="kf-lab"><h2>Edges</h2></span><div class="kf-names"><span class="a">${logo(ta, "sm")}${esc(A)}</span><span class="b">${esc(B)}${logo(tb, "sm")}</span></div></div>
+    <div class="kf-head"><span class="kf-lab"></span><div class="kf-names"><span class="a">${logo(ta, "sm")}${esc(A)}</span><span class="b">${esc(B)}${logo(tb, "sm")}</span></div></div>
     <h3 class="kf-grp">Forecast</h3>${forecast}<h3 class="kf-grp">On the floor</h3>${factors}</div></div>`;
 }
 
