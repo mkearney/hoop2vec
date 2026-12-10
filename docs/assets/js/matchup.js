@@ -4,7 +4,7 @@ import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo } from "./controls.js";
-import { teams, availChip, STYLE, style, identities, arch } from "./data.js";
+import { get, teams, availChip, STYLE, style, identities, arch } from "./data.js";
 import { MODEL, VEC, loadModel, predict } from "./model.js";
 
 // ================================================================ MATCHUPS
@@ -45,7 +45,7 @@ async function viewMatchup(_, params) {
 }
 function viewMatchupKeep(st) { location.hash = `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${$("#site").value}&type=${$("#gtype").value}`; }
 
-function renderMatchup(st, T, ids) {
+async function renderMatchup(st, T, ids) {
   const A = st.a, B = st.b, ta = T[A], tb = T[B];
   const opts = { loc: st.site === "a" ? 1 : st.site === "b" ? -1 : 0, type: st.type, venue: st.site.startsWith("v") ? VEC.venues[+st.site.slice(1)] : null };
   const r = predict(A, B, opts);
@@ -56,9 +56,11 @@ function renderMatchup(st, T, ids) {
     ["Injuries", r.parts.injuries, "Players out, or back, compared with each team's usual lineup"], ["Matchup model", w * (r.muN - r.muL), "How the neural network's read of these two styles moves the line"]];
   const inj = availChip;
   const ca = ids && ta.espn_id ? ids.byId[String(ta.espn_id)] : null, cb = ids && tb.espn_id ? ids.byId[String(tb.espn_id)] : null;
-  const zp = ids && ca && cb && ca.feats && cb.feats ? zonePct(ids) : null;
+  const [fa, fb] = await Promise.all([A, B].map((n) => get(`teams/${slugify(n)}.json`, true)));
+  if (st.a !== A || st.b !== B) return;   // the pick changed while the team files loaded
+  const hasShots = fa && fb && fa.shots && fb.shots;
   const edges = keyFactors(A, B, ta, tb, all, comps)
-    + (zp ? `<div class="section grid g2 top">${shotCard(ca, ta, A, "a", zp)}${shotCard(cb, tb, B, "b", zp)}</div>` : "");
+    + (hasShots ? `<div class="section grid g2 top">${shotCard(fa.shots, ta, A, "a")}${shotCard(fb.shots, tb, B, "b")}</div>` : "");
   const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
   const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
       <div class="tape-row" title="Roster type"><span class="tp a">${esc(arch("roster", ca.blocks.roster.primary).name)}</span><span class="tape-k">Type</span><span class="tp b">${esc(arch("roster", cb.blocks.roster.primary).name)}</span></div>
@@ -125,40 +127,42 @@ function keyFactors(A, B, ta, tb, all, comps) {
 }
 
 // ---------------------------------------------------------------- shot charts
-// Each team's shot diet on offense, and the shots its defense gives up, by zone. Darker = more than most teams.
-const ZONES = ["rim", "smid", "lmid", "c3", "ab3"];
-const ZONE_NAME = { rim: "At the rim", smid: "Short mid-range", lmid: "Long mid-range", c3: "Corner threes", ab3: "Threes above the break" };
-const zoneShares = (f, side) => {
-  const g = (k) => (f[`${side}_${k}`] || [0])[0];
-  const three = g("three_rate"), c3 = g("c3_share");
-  return { rim: g("rim_rate"), smid: g("smid_rate"), lmid: Math.max(0, 1 - g("rim_rate") - g("smid_rate") - three), c3: three * c3, ab3: three * (1 - c3) };
-};
-function zonePct(ids) {
-  const rows = ids.teams.filter((t) => t.feats);
-  const out = {};
-  ["off", "def"].forEach((side) => {
-    const all = rows.map((t) => zoneShares(t.feats, side));
-    out[side] = (sh) => Object.fromEntries(ZONES.map((z) => [z, pctRank(all.map((s) => s[z]), sh[z])]));
-  });
-  return out;
+// Where each team's points come from (offense) and where opponents score on it (defense): made-shot points by
+// one-foot cell, blurred into a heat map in the team color. Both courts of a card share one scale.
+const HW = 51, HH = 32, SIGMA = 2;   // grid: x 0..50 ft, y -5..26 ft from the basket
+const KERNEL = (() => { const k = []; for (let i = -6; i <= 6; i++) k.push(Math.exp(-0.5 * (i / SIGMA) ** 2)); const t = k.reduce((x, y) => x + y); return k.map((v) => v / t); })();
+function heatGrid(cells) {
+  let g = new Float64Array(HW * HH), tot = 0;
+  for (const [x, y, p] of cells) { const r = y + 5; if (x >= 0 && x < HW && r >= 0 && r < HH) { g[r * HW + x] += p; tot += p; } }
+  const pass = (src, dx, dy) => { const out = new Float64Array(HW * HH);
+    for (let r = 0; r < HH; r++) for (let c = 0; c < HW; c++) { let v = 0;
+      for (let i = -6; i <= 6; i++) { const rr = r + i * dy, cc = c + i * dx; if (rr >= 0 && rr < HH && cc >= 0 && cc < HW) v += src[rr * HW + cc] * KERNEL[i + 6]; }
+      out[r * HW + c] = v; }
+    return out; };
+  g = pass(pass(g, 1, 0), 0, 1);
+  if (tot) for (let i = 0; i < g.length; i++) g[i] /= tot;
+  return g;
 }
-// half court, baseline on top, 10 units to the foot, cut at 31 feet
-function shotCourt(card, side, nm, zp) {
-  const sh = zoneShares(card.feats, side), p = zp[side](sh);
-  const shapes = { ab3: "M0 0H500V312H0Z", c3: "M0 0H33.5V98.8H0ZM466.5 0H500V98.8H466.5Z", lmid: "M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0Z",
-    smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
-  const lab = { rim: [250, 94], smid: [250, 170], lmid: [112, 196], ab3: [250, 288] };
-  const verb = side === "off" ? "takes" : "allows";
-  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shots here (${ord(p[z] * 100)} percentile)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${(0.04 + 0.6 * p[z] * p[z]).toFixed(2)}"/></g>`;
-  const t = (z, x, y, sm) => `<text x="${x}" y="${y}" class="zn${sm ? " sm" : ""}">${Math.round(sh[z] * 100)}${sm ? "" : "%"}</text>`;
-  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(nm)} shots ${side === "off" ? "taken" : "allowed"} by zone">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
-    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>
-    ${Object.entries(lab).map(([z, [x, y]]) => t(z, x, y)).join("")}${t("c3", 16.75, 58, true)}${t("c3", 483.25, 58, true)}</svg>`;
+// white pixels whose alpha is the heat; used as a mask over a team-color rect, so it follows the theme
+function heatImage(g, top) {
+  const cv = document.createElement("canvas"); cv.width = HW; cv.height = HH;
+  const cx = cv.getContext("2d"), im = cx.createImageData(HW, HH);
+  for (let i = 0; i < g.length; i++) { im.data.set([255, 255, 255, Math.round(255 * 0.92 * Math.min(1, g[i] / top) ** 0.6)], i * 4); }
+  cx.putImageData(im, 0, 0);
+  return cv.toDataURL();
 }
-function shotCard(card, t, nm, cls, zp) {
-  return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}));--o-ink:var(--t${cls}-ink, var(${cls === "a" ? "--accent-ink" : "--brand"}))">
+// half court, baseline on top, 10 units to the foot, cut at 31 feet; the image's pixel centers sit on whole feet
+function shotCourt(g, top, id, label) {
+  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(label)}"><mask id="${id}"><image href="${heatImage(g, top)}" x="-5" y="-2.5" width="${HW * 10}" height="${HH * 10}" preserveAspectRatio="none"/></mask>
+    <rect width="500" height="312" class="base"/><rect width="500" height="312" class="tint" mask="url(#${id})"/>
+    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g></svg>`;
+}
+function shotCard(shots, t, nm, cls) {
+  const off = heatGrid(shots.o || []), def = heatGrid(shots.d || []);
+  const top = Math.max(...off, ...def) || 1;
+  return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}))">
     <div class="ball-h">${logo(t, "sm")}<h2>${esc(nm)}</h2></div>
-    <div class="shot-pair"><div><h3>Shots</h3>${shotCourt(card, "off", nm, zp)}</div><div><h3>Shots allowed</h3>${shotCourt(card, "def", nm, zp)}</div></div></div>`;
+    <div class="shot-pair"><div><h3>Offense</h3>${shotCourt(off, top, `hm-${cls}-o`, `Where ${nm} scores`)}</div><div><h3>Defense</h3>${shotCourt(def, top, `hm-${cls}-d`, `Where opponents score on ${nm}`)}</div></div></div>`;
 }
 
 // tale of the tape: each team's end of a style dimension, as a word
