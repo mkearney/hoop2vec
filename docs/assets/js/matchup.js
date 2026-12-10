@@ -125,7 +125,8 @@ function keyFactors(A, B, ta, tb, all, comps) {
 }
 
 // ---------------------------------------------------------------- shot charts
-// Each team's shot diet on offense, and the shots its defense gives up, by zone. Tinted: more than the league average.
+// Each team's shot diet on offense, and the shots its defense gives up, by zone. A heat map against the league:
+// red zones get more of the team's attempts than normal, blue zones fewer, and the color deepens with the gap.
 const ZONES = ["rim", "smid", "lmid", "c3", "ab3"];
 const ZONE_NAME = { rim: "At the rim", smid: "Short mid-range", lmid: "Long mid-range", c3: "Corner threes", ab3: "Threes above the break" };
 const zoneShares = (f, side) => {
@@ -149,7 +150,7 @@ function shotCourt(card, side, nm, zp) {
     smid: "M110 0V52A140 140 0 0 0 390 52V0Z", rim: "M190 0V52A60 60 0 0 0 310 52V0Z" };
   const lab = { rim: [250, 94], smid: [250, 170], lmid: [112, 196], ab3: [250, 288] };
   const verb = side === "off" ? "takes" : "allows";
-  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shot attempts here (${ord(p[z] * 100)} percentile; tinted when above average)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint" style="fill-opacity:${p[z] > 0.5 ? (0.12 + 0.6 * (p[z] - 0.5)).toFixed(2) : 0}"/></g>`;
+  const zone = (z) => `<g class="zone"><title>${esc(`${ZONE_NAME[z]}: ${nm} ${verb} ${pct(sh[z])} of shot attempts here (${ord(p[z] * 100)} percentile)`)}</title><path d="${shapes[z]}" class="base"/><path d="${shapes[z]}" class="tint ${p[z] >= 0.5 ? "hot" : "cold"}" style="fill-opacity:${(0.72 * Math.abs(2 * p[z] - 1)).toFixed(2)}"/></g>`;
   const t = (z, x, y, sm) => `<text x="${x}" y="${y}" class="zn${sm ? " sm" : ""}">${Math.round(sh[z] * 100)}${sm ? "" : "%"}</text>`;
   return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(nm)} shots ${side === "off" ? "taken" : "allowed"} by zone">${["ab3", "c3", "lmid", "smid", "rim"].map(zone).join("")}
     <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g>

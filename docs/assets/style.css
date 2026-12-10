@@ -981,7 +981,8 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .shot-pair h3 { margin: 0 0 6px; }
 .court { display: block; width: 100%; height: auto; border-radius: 8px; overflow: hidden; }
 .court .base { fill: var(--surface); }
-.court .tint { fill: var(--o); }
+.court .tint.hot { fill: #e0452b; }
+.court .tint.cold { fill: #2f74d0; }
 .court .lines * { fill: none; stroke: var(--text-3); stroke-opacity: .55; stroke-width: 2.5; pointer-events: none; }
 .court .zn { text-anchor: middle; font: 650 28px Inter, sans-serif; fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-opacity: .7; }
 .court .zn.sm { font-size: 18px; }
