@@ -14,6 +14,7 @@ from .config import SITE_ROOT
 
 from . import brand
 from .share import et_time
+from .logos import site_logo
 
 LOGO = brand.logo()          # the official logo, ⟨●⟩ hoop2vec, as one SVG (it also holds the ball's gradient)
 ICON = brand.favicon()
@@ -38,6 +39,32 @@ def import_map(root: str) -> str:
     js = sorted((SITE_ROOT / "assets" / "js").glob("*.js"))
     imports = {f"{root}assets/js/{f.name}": f"{root}assets/js/{f.name}?v={asset_v('js/' + f.name)}" for f in js}
     return f'<script type="importmap">{json.dumps({"imports": imports}, separators=(",", ":"))}</script>'
+
+
+def module_preloads(root: str) -> str:
+    """A modulepreload link for app.js and every module, so the browser fetches them all at once. Without these it
+    finds them in rounds (app.js, then the modules it imports, then theirs), and each round waits on the network."""
+    js = sorted((SITE_ROOT / "assets" / "js").glob("*.js"))
+    links = [f"{root}assets/app.js?v={asset_v('app.js')}"] + [f"{root}assets/js/{f.name}?v={asset_v('js/' + f.name)}" for f in js]
+    return "".join(f'\n  <link rel="modulepreload" href="{u}">' for u in links)
+
+
+# The data files the first view needs, requested from the page head (before the stylesheets, which would hold a script
+# back) instead of after the modules load. data.js get() takes these responses. Team pages also need teams/<slug>.json.
+EARLY_FILES = {"ratings": ["style.json"], "players": ["players.json"], "player": ["players.json"],
+               "prospects": ["prospects.json"], "matchup": ["model.json", "vectors.json", "style.json", "seasons.json"],
+               "team": ["style.json", "seasons.json"], "games": ["games.json"], "game": ["games.json", "live_model.json"],
+               "bracket": ["bracket.json"], "playoffs": ["playoffs.json"], "styles": ["seasons.json"]}
+EARLY_DATA = ('''
+  <script>
+    (() => {
+      const [view, arg] = location.hash.replace(/^#\\/?/, "").split("?")[0].split("/"), F = %s;
+      const want = ["meta.json", "ratings.json", ...(F[view || "ratings"] || [])];
+      if (view === "team" && arg) want.push(`teams/${arg}.json`);
+      window.EARLY = {};
+      for (const n of want) EARLY[n] = fetch("data/" + n, { cache: "no-cache" }).catch(() => null);
+    })();
+  </script>''' % json.dumps(EARLY_FILES, separators=(",", ":")))
 
 
 ABOUT = {"mens": "NCAA Division I men's basketball", "womens": "NCAA Division I women's basketball",
@@ -78,7 +105,8 @@ def structured(*, title: str, desc: str, url: str, image: str | None, S: dict, l
 
 
 def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp: str | None, img_alt: str,
-         modified: str | None = None, home: bool = False, S: dict | None = None, league: str | None = None) -> str:
+         modified: str | None = None, home: bool = False, S: dict | None = None, league: str | None = None,
+         app: bool = False) -> str:
     """<head> with everything link previews and browsers read: description, canonical URL, Open Graph and Twitter
     card tags, icons, theme color and a small schema.org record. ``stamp`` versions the share image's URL: it's a
     hash of the image itself, so the URL changes whenever the picture does and apps that cache previews by image URL
@@ -106,7 +134,7 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <meta name="description" content="{e(desc)}">
   <link rel="canonical" href="{e(url)}">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <script>document.documentElement.classList.add("js")</script>
+  <script>document.documentElement.classList.add("js")</script>{EARLY_DATA if app else ""}
   <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121211" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="website">
@@ -126,7 +154,7 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{FONTS_CSS}" rel="stylesheet">
   <link rel="stylesheet" href="{root}assets/style.css?v={asset_v("style.css")}">
-  {import_map(root)}
+  {import_map(root)}{module_preloads(root) if app else ""}
   <script type="application/ld+json" id="ld">{json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}</script>
   {ANALYTICS}
 </head>
@@ -211,7 +239,7 @@ def league_page(league: str, S: dict | None = None) -> str:
            + (f", updated {S['updated']}" if S.get("updated") else "") + (f". {S['headline']}." if S.get("headline") else "")
            + (" Top 5: " + ", ".join(t["team"] for t in S["top"]) + "." if S.get("top") else ""))
     return head(title=title, desc=S["desc"], path=f"{league}/", root="../", img=f"{league}/share.png" if v else None,
-                stamp=v, img_alt=alt, modified=_modified(S), S=S, league=league) + f'''<body data-league="{league}">
+                stamp=v, img_alt=alt, modified=_modified(S), S=S, league=league, app=True) + f'''<body data-league="{league}">
   <header class="topbar">
     <div class="wrap topbar-inner">
       <a class="brand" href="../" aria-label="hoop2vec home">{LOGO}</a>
@@ -270,7 +298,7 @@ def _top5_html(S: dict) -> str:
         return ""
     e = html.escape
     return "".join(
-        f'<span class="row">{f"<img class=\"logo\" src=\"{e(t["logo"])}\" alt=\"\" loading=\"lazy\">" if t.get("logo") else ""}'
+        f'<span class="row">{f"<img class=\"logo\" src=\"{e(site_logo(t["logo"]) or t["logo"])}\" alt=\"\" loading=\"lazy\">" if t.get("logo") else ""}'
         f'<span>{t["rank"]}. {e(t["team"])}</span></span>' for t in S["top"])
 
 
@@ -318,9 +346,10 @@ def chooser_page(summaries: dict | None = None) -> str:
       try {{ localStorage.setItem("hoop2vec-theme", root.dataset.theme); }} catch (e) {{}}
       relogo();
     }});
-    // logos: ESPN's dark-background version on a dark page, the usual one if it won't load (as in app.js)
+    // logos: the site's small copies, dark-background version on a dark page, ESPN's if the site has none (as in colors.js)
     const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    const logoSrc = (u) => isDark() ? u.replace(/(espncdn\\.com\\/i\\/teamlogos\\/[a-z]+)\\/500\\//, "$1/500-dark/") : u;
+    const LOGO_URL = /^https:\\/\\/a\\.espncdn\\.com\\/i\\/teamlogos\\/([a-z]+)\\/500\\/([\\w-]+)\\.png$/;
+    const logoSrc = (u) => {{ const m = LOGO_URL.exec(u); return m ? `/logos/${{m[1]}}/${{m[2]}}${{isDark() ? "-dark" : ""}}.webp` : u; }};
     const relogo = () => document.querySelectorAll("img[data-logo]").forEach((i) => {{ i.style.visibility = ""; i.src = logoSrc(i.dataset.logo); }});
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", relogo);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}}[c]));
@@ -490,6 +519,8 @@ def write_team_pages() -> dict[str, list[str]]:
 
 def write():
     from .share import build
+    from . import logos
+    logos.write()  # docs/logos: small copies of the team logos, before any page links to them
     summaries = build()  # also redraws the share images
     (SITE_ROOT / "index.html").write_text(chooser_page(summaries))
     for lg in LEAGUES:
