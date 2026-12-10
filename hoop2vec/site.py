@@ -51,8 +51,8 @@ def module_preloads(root: str) -> str:
 
 # The data files the first view needs, requested from the page head (before the stylesheets, which would hold a script
 # back) instead of after the modules load. data.js get() takes these responses. Team pages also need teams/<slug>.json.
-EARLY_FILES = {"ratings": ["style.json"], "players": ["players.json"], "player": ["players.json"], "prospects": ["prospects.json"],
-               "matchup": ["model.json", "vectors.json", "style.json", "seasons.json"], "team": ["style.json", "seasons.json"],
+EARLY_FILES = {"ratings": ["style.json"], "players": ["players.json"], "player": ["players.json"],
+               "prospects": ["prospects.json"], "matchup": ["model.json", "vectors.json", "style.json", "seasons.json"], "team": ["style.json", "seasons.json"],
                "games": ["games.json"], "game": ["games.json", "live_model.json"], "bracket": ["bracket.json"],
                "playoffs": ["playoffs.json"], "styles": ["seasons.json"]}
 EARLY_DATA = ('''
