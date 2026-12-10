@@ -1003,3 +1003,4 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .tape-grp { margin: 16px 0 2px; text-align: center; }
 }
 .fold .tape { max-width: 780px; margin: 0 auto; }
+.shot-tog { display: flex; justify-content: flex-end; margin-bottom: 10px; }
