@@ -24,7 +24,7 @@ function statusLine(G) {
   if (/END_PERIOD/.test(t.name || "")) return `End of the ${qOf(G.q)}`;
   return `${qLong(G.q)} · ${esc(st.displayClock || "")}`;
 }
-const BALL = `<svg class="poss" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.5"/><path d="M.5 6h11M6 .5v11M2.1 2.1q2.6 3.9 0 7.8M9.9 2.1q-2.6 3.9 0 7.8"/></svg>`;
+const BALL = art("ball");   // the logo's ball (hoop2vec/brand.py), beside the team that has it
 function heroSide(G, t) {
   const name = t.site ? `<a href="#/team/${slugify(t.site.team)}">${esc(t.nick)}</a>` : esc(t.nick);
   const ball = G.state === "in" && G.poss === t.id && !/HALFTIME|END_PERIOD/.test((G.status.type || {}).name || "") ? `<span class="sr">has the ball</span>${BALL}` : "";
