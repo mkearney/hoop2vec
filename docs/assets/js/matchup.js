@@ -3,7 +3,7 @@
 import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank } from "./util.js";
 import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
 import { logo, tcPair } from "./colors.js";
-import { combo } from "./controls.js";
+import { combo, seg, onSeg } from "./controls.js";
 import { get, teams, availChip, STYLE, style, identities, arch } from "./data.js";
 import { MODEL, VEC, loadModel, predict } from "./model.js";
 
@@ -60,7 +60,8 @@ async function renderMatchup(st, T, ids) {
   if (st.a !== A || st.b !== B) return;   // the pick changed while the team files loaded
   const hasShots = fa && fb && fa.shots && fb.shots;
   const edges = keyFactors(A, B, ta, tb, all, comps)
-    + (hasShots ? `<div class="section grid g2 top">${shotCard(fa.shots, ta, A, "a")}${shotCard(fb.shots, tb, B, "b")}</div>` : "");
+    + (hasShots ? `<div class="section shot-sec"><div class="shot-tog">${seg("shm", [["pts", "Points"], ["fga", "Shots"]], shotMode)}</div><div class="grid g2 top" id="shotgrid"></div></div>` : "");
+  const drawShots = () => { $("#shotgrid").innerHTML = shotCard(fa.shots, ta, A, "a") + shotCard(fb.shots, tb, B, "b"); };
   const tapeHead = `<div class="tape-row tape-head"><span class="tp a">${logo(ta, "sm")}${esc(ca && ca.abbr || A)}</span><span></span><span class="tp b">${esc(cb && cb.abbr || B)}${logo(tb, "sm")}</span></div>`;
   const people = STYLE && ca && cb ? `<div class="card"><h2>Personnel</h2><div class="tape">${tapeHead}
       <div class="tape-row" title="Roster type"><span class="tp a">${esc(arch("roster", ca.blocks.roster.primary).name)}</span><span class="tape-k">Type</span><span class="tp b">${esc(arch("roster", cb.blocks.roster.primary).name)}</span></div>
@@ -79,6 +80,7 @@ async function renderMatchup(st, T, ids) {
       ${people ? `<div class="section">${people}</div>` : ""}
       ${IS_PRO ? seriesHtml(A, B, st.type) : ""}
       ${allDims}`;
+  if (hasShots) { drawShots(); onSeg("shm", (v) => { shotMode = v; drawShots(); }); }
 }
 
 // ---------------------------------------------------------------- key factors, hoop to hoop
@@ -128,12 +130,15 @@ function keyFactors(A, B, ta, tb, all, comps) {
 
 // ---------------------------------------------------------------- shot charts
 // Where each team's points come from (offense) and where opponents score on it (defense): made-shot points by
-// one-foot cell, blurred into a heat map in the team color. Both courts of a card share one scale.
+// one-foot cell, blurred into a heat map in the team color. Both courts of a card share one scale. The toggle swaps
+// points for attempts. Cells are [x, y, points, attempts].
+let shotMode = "pts";
 const HW = 51, HH = 32, SIGMA = 2;   // grid: x 0..50 ft, y -5..26 ft from the basket
 const KERNEL = (() => { const k = []; for (let i = -6; i <= 6; i++) k.push(Math.exp(-0.5 * (i / SIGMA) ** 2)); const t = k.reduce((x, y) => x + y); return k.map((v) => v / t); })();
 function heatGrid(cells) {
+  const k = shotMode === "fga" ? 3 : 2;
   let g = new Float64Array(HW * HH), tot = 0;
-  for (const [x, y, p] of cells) { const r = y + 5; if (x >= 0 && x < HW && r >= 0 && r < HH) { g[r * HW + x] += p; tot += p; } }
+  for (const c of cells) { const [x, y] = c, p = c[k] || 0; const r = y + 5; if (x >= 0 && x < HW && r >= 0 && r < HH) { g[r * HW + x] += p; tot += p; } }
   const pass = (src, dx, dy) => { const out = new Float64Array(HW * HH);
     for (let r = 0; r < HH; r++) for (let c = 0; c < HW; c++) { let v = 0;
       for (let i = -6; i <= 6; i++) { const rr = r + i * dy, cc = c + i * dx; if (rr >= 0 && rr < HH && cc >= 0 && cc < HW) v += src[rr * HW + cc] * KERNEL[i + 6]; }
@@ -162,7 +167,7 @@ function shotCard(shots, t, nm, cls) {
   const top = Math.max(...off, ...def) || 1;
   return `<div class="card shots" style="--o:var(--t${cls}, var(${cls === "a" ? "--accent" : "--hot"}))">
     <div class="ball-h">${logo(t, "sm")}<h2>${esc(nm)}</h2></div>
-    <div class="shot-pair"><div><h3>Offense</h3>${shotCourt(off, top, `hm-${cls}-o`, `Where ${nm} scores`)}</div><div><h3>Defense</h3>${shotCourt(def, top, `hm-${cls}-d`, `Where opponents score on ${nm}`)}</div></div></div>`;
+    <div class="shot-pair"><div><h3>Offense</h3>${shotCourt(off, top, `hm-${cls}-o`, shotMode === "fga" ? `Where ${nm} shoots` : `Where ${nm} scores`)}</div><div><h3>Defense</h3>${shotCourt(def, top, `hm-${cls}-d`, shotMode === "fga" ? `Where opponents shoot against ${nm}` : `Where opponents score on ${nm}`)}</div></div></div>`;
 }
 
 // tale of the tape: each team's end of a style dimension, as a word
