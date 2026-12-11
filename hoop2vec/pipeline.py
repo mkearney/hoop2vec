@@ -58,6 +58,20 @@ def records(df: pd.DataFrame) -> list[dict]:
     return [{k: _clean(v) for k, v in r.items()} for r in df.to_dict(orient="records")]
 
 
+def forecast_parts(soon: pd.DataFrame, w_net: float) -> dict:
+    """parts.json: what each half of the blend (the matchup network and the linear model) forecasts for the coming
+    week's games, from team_a's side and keyed by ESPN event. The site never loads it. market.py saves it with every
+    line snapshot, so the live record can test which model's gap from the line carries the edge
+    (research/bet_filter.md: in the backtest it's the network's)."""
+    cols = [c for c in ("margin_net", "margin_linear") if c in soon]
+    games = {}
+    for r in (soon.dropna(subset=["eid"]).to_dict(orient="records") if "eid" in soon else []):
+        games[str(r["eid"])] = {"a_espn": _clean(r.get("a_espn")), "loc": _clean(r.get("loc")),
+                                **{c.removeprefix("margin_"): None if _clean(r[c]) is None else round(float(r[c]), 2)
+                                   for c in cols}}
+    return {"updated": utcnow(), "w_net": _clean(w_net), "side": "team_a", "games": games}
+
+
 def write_json(name, obj):
     p = SITE_DATA / name
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -367,6 +381,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     upcoming = records(soon[gcols].sort_values("date")) if len(soon) else []
     no_page = lambda rows: [{k: v for k, v in r.items() if k != "id" or v is not None} for r in rows]  # noqa: E731
     write_json("games.json", {"upcoming": no_page(upcoming), "recent": no_page(recent[-500:]), "season_accuracy": acc})
+    write_json("parts.json", forecast_parts(soon if len(soon) else pd.DataFrame(), bundle["w_net"]))
 
     log("team pages")
     write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events)
