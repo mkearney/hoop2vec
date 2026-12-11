@@ -30,6 +30,8 @@ Standard library only: the check job installs nothing.
 
     python3 -m hoop2vec.bets run       read the newest snapshot, update the ledger; prints "changed" when it did
     python3 -m hoop2vec.bets summary   rebuild bets.json from the ledger and print the record
+    python3 -m hoop2vec.bets alert OLD [--email]   the bets added since OLD (a copy of ledger.jsonl), printed or
+                                                   emailed (SMTP_USER, SMTP_PASS; see send_email)
 """
 from __future__ import annotations
 
@@ -198,7 +200,10 @@ def clv(rec: dict) -> float | None:
 
 # ------------------------------------------------------------------------------------------------ the ledger
 def load(out: Path | None = None) -> dict[str, dict]:
-    f = (out or OUT) / LEDGER
+    return load_file((out or OUT) / LEDGER)
+
+
+def load_file(f: Path) -> dict[str, dict]:
     if not f.exists():
         return {}
     recs = (json.loads(x) for x in f.read_text().splitlines() if x.strip())
@@ -406,6 +411,82 @@ def text_summary(ledger: dict[str, dict], now: dt.datetime) -> str:
     return "\n".join(lines + [f"{len(ledger)} picks, {pending} waiting on a result"])
 
 
+# ------------------------------------------------------------------------------------------------ alerts
+ALERT_TZ = "America/New_York"
+ALERT_STAKE = 5.0
+LEAGUE_NAME = {"mens": "Men's college", "womens": "Women's college", "nba": "NBA", "wnba": "WNBA", "nfl": "NFL",
+               "cfb": "College football"}
+
+
+def new_bets(before: dict[str, dict], after: dict[str, dict]) -> list[dict]:
+    """Picks flagged as bets in ``after`` that ``before`` didn't have, soonest game first."""
+    return sorted((r for k, r in after.items() if r.get("bet") and k not in before),
+                  key=lambda r: (r.get("start") or "", r["id"]))
+
+
+def _local(s) -> str:
+    t = _time(s)
+    if t is None:
+        return "time unknown"
+    try:
+        from zoneinfo import ZoneInfo
+        t = t.astimezone(ZoneInfo(ALERT_TZ))
+    except Exception:          # no time zone data: show UTC
+        return t.strftime("%a %b %d, %H:%M UTC")
+    return t.strftime("%a %b %d, %I:%M %p ET").replace(" 0", " ")
+
+
+def bet_line(r: dict, stake: float = ALERT_STAKE) -> str:
+    """One bet in plain words: the side and line, the game, the start, the price, and our chance."""
+    if r["market"] == "spread":
+        home = r["side"] == "home"
+        line = r["line"] if home else -r["line"]
+        pick = f"{r['home'] if home else r['away']} {'pick' if line == 0 else f'{line:+g}'}"
+    else:
+        pick = f"{r['side'].capitalize()} {r['line']:g} total points"
+    win = stake * payout(r["odds"])
+    return (f"{LEAGUE_NAME.get(r['league'], r['league'])}: {pick}. {r['away']} at {r['home']}, {_local(r['start'])}. "
+            f"Price {r['odds']:+g}, our chance {100 * r['p']:.1f} percent, a ${stake:g} bet wins ${win:.2f}.")
+
+
+def alert_text(recs: list[dict]) -> tuple[str, str] | None:
+    """Subject and body for an alert about new bets, or None when there are none."""
+    if not recs:
+        return None
+    n = len(recs)
+    subject = f"hoop2vec: {n} new bet{'s' if n > 1 else ''}"
+    body = "\n".join(bet_line(r) for r in recs)
+    body += "\n\nThe line and price are what the sportsbook showed when we picked. Check yours before betting."
+    return subject, body
+
+
+def alert(old: Path | None, email: bool = False, out: Path | None = None) -> str:
+    """The bets added since ``old`` (an earlier copy of ledger.jsonl): emailed, or returned as text to post."""
+    msg = alert_text(new_bets(load_file(old) if old else {}, load(out)))
+    if msg is None:
+        return ""
+    if email:
+        send_email(*msg)
+        return f"emailed: {msg[0]}"
+    return msg[0] + "\n\n" + msg[1]
+
+
+def send_email(subject: str, body: str) -> None:
+    """Send with SMTP over SSL. SMTP_USER and SMTP_PASS are required; SMTP_HOST defaults to Gmail, ALERT_TO to the
+    sender."""
+    import os
+    import smtplib
+    from email.message import EmailMessage
+    user, pw = os.environ["SMTP_USER"], os.environ["SMTP_PASS"]
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = user, os.environ.get("ALERT_TO") or user, subject
+    msg.set_content(body)
+    with smtplib.SMTP_SSL(os.environ.get("SMTP_HOST") or "smtp.gmail.com", int(os.environ.get("SMTP_PORT") or 465),
+                          timeout=30) as s:
+        s.login(user, pw)
+        s.send_message(msg)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
     if cmd == "run":
@@ -420,5 +501,7 @@ if __name__ == "__main__":
         led = load()
         save(led, t)
         print(text_summary(led, t))
+    elif cmd == "alert":       # alert BEFORE_LEDGER [--email]: new bets since that copy of the ledger
+        print(alert(Path(sys.argv[2]) if len(sys.argv) > 2 else None, email="--email" in sys.argv))
     else:
-        raise SystemExit("usage: python -m hoop2vec.bets run | summary")
+        raise SystemExit("usage: python -m hoop2vec.bets run | summary | alert BEFORE_LEDGER [--email]")

@@ -179,3 +179,24 @@ def test_track_record_compares_the_locked_forecast_with_the_locked_line(tmp_path
     assert [r["away"] for r in nba["open"]] == ["PHX"] and "closer" not in nba["open"][0]
     assert t["leagues"]["mens"]["summary"]["n"] == 0 and "total" not in t["leagues"]["mens"]["summary"]
     assert "wnba" not in t["leagues"]
+
+
+def test_alert_lists_only_new_bets_in_plain_words(tmp_path):
+    led = {}
+    apply(led, row(START - dt.timedelta(hours=2)))
+    spread = led["nba:7:spread"]
+    assert spread["bet"] and spread["side"] == "home"
+    assert B.new_bets(led, led) == []
+    assert B.alert_text([]) is None
+    subject, body = B.alert_text(B.new_bets({}, led))
+    assert subject.startswith("hoop2vec: ") and "new bet" in subject
+    assert "NBA: HOU -4.5. PHX at HOU, Sun Dec 6, 6:00 PM ET. Price -110" in body
+    assert "a $5 bet wins $4.55" in body
+    away = {**spread, "side": "away"}
+    assert B.bet_line(away).startswith("NBA: PHX +4.5.")
+    # the command compares an old copy of the ledger with the current one
+    old = tmp_path / "old.jsonl"
+    old.write_text("")
+    B.save(led, START, tmp_path / "bets")
+    assert "HOU -4.5" in B.alert(old, out=tmp_path / "bets")
+    assert B.alert(tmp_path / "bets" / "ledger.jsonl", out=tmp_path / "bets") == ""
