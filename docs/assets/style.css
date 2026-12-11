@@ -75,8 +75,9 @@ p { margin: 0 0 .8em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* ------------------------------------------------------------------ top bar */
+/* frosted: the blur is in the glass section at the end of this file */
 .topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: saturate(1.3) blur(10px); border-bottom: 1px solid var(--border); }
+  border-bottom: 1px solid var(--border); }
 .topbar-inner { display: flex; align-items: center; gap: 14px; height: 58px; }
 /* the logo is one SVG (hoop2vec/brand.py): the mark, then the wordmark in JetBrains Mono ExtraBold, drawn as paths */
 .brand { display: flex; align-items: center; flex: none; border-radius: 6px; }
@@ -1002,3 +1003,41 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 }
 .fold .tape { max-width: 780px; margin: 0 auto; }
 .shot-tog { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+
+/* ------------------------------------------------------------------ glass
+   Frosted glass for the few things that float above the page: the top bar, the league menu on a phone (hoop2vec),
+   and the team picker on matchups. Each gets a see-through fill, a blur, a hairline edge, and a faint light along
+   its top. Fills stay at least 80 percent opaque so the text on them stays easy to read. Tooltips, the floating table
+   header, and sticky columns stay solid, since they hold small text over numbers. Plain CSS: no script, no SVG
+   filters (Chrome only), no extra requests. This block is the same in hoop2vec and hike2vec. */
+:root {
+  --glass-fill: color-mix(in srgb, var(--surface) 80%, transparent);
+  --glass-blur: saturate(1.8) blur(20px);
+  --glass-edge: color-mix(in srgb, var(--text) 12%, transparent);
+  --glass-tint: color-mix(in srgb, var(--text) 7%, transparent);   /* hover and current item on glass */
+  --glass-hi: rgba(255, 255, 255, .7);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, .12);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --glass-hi: rgba(255, 255, 255, .07); --glass-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+}
+:root[data-theme="dark"] { --glass-hi: rgba(255, 255, 255, .07); --glass-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+.topbar { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.lg-menu, .combo .list {
+  background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+}
+.lg-menu a:hover, .lg-menu a.on, .combo .opt:hover, .combo .opt.act { background: var(--glass-tint); }
+/* On a phone the top bar scrolls away with the page, so nothing slides under it and it needs no blur. A blurred bar
+   would also hide the page from the league menu inside it: a blur only sees as far back as the nearest blurred parent. */
+@media (max-width: 640px) { .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* Solid fills where there's no blur (older browsers) or the reader asked for more contrast or less transparency.
+   Safari reports "Increase Contrast" but not "Reduce Transparency", which is why every fill above stays mostly opaque. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-fill: var(--surface); }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :root { --glass-fill: var(--surface); --glass-edge: var(--border); }
+  .topbar { background: var(--bg); }
+  .topbar, .lg-menu, .combo .list { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
