@@ -118,7 +118,7 @@ function zoneTable(season, rec, lg) {
       <td class="num ${isNum(s.d) ? (s.d >= 0 ? "pos" : "neg") : "faint"}">${isNum(s.d) ? sgn(s.d) : "–"}</td><td class="num">${(100 * s.share).toFixed(0)}%<span class="faint small hide-sm"> / ${(100 * s.lshare).toFixed(0)}%</span></td></tr>`; }).join("");
   return `<div class="tbl-wrap"><table class="zones"><thead><tr><th class="l nosort">Zone</th><th class="nosort">FGM/A</th><th class="nosort">FG%</th><th class="nosort" title="League FG% from this zone">Lg</th><th class="nosort" title="FG% minus the league's, in points. Needs 5+ attempts.">+/−</th><th class="nosort" title="Share of the player's attempts / the league's">Diet</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
-function careerTable(rows, cur) {
+function careerTable(rows) {
   if (!rows || !rows.length) return `<p class="muted">No season lines yet.</p>`;
   const valLab = ESPN_ONLY ? "Value" : "BPM";
   const cols = [["g", "G", 0, PDEF.g], ["mpg", "MPG", 1, PDEF.mpg], ["ppg", "PTS", 1, PDEF.ppg], ["rpg", "REB", 1, PDEF.rpg], ["apg", "AST", 1, PDEF.apg],
@@ -127,7 +127,7 @@ function careerTable(rows, cur) {
     .concat(ESPN_ONLY ? [] : [["usg", "Usg%", 1, PDEF.usg]])
     .concat([["val", valLab, 1, ESPN_ONLY ? `The season's Value before it's pulled toward the prior: points per 100 possessions compared with an average ${LG} player.`
       : "Box plus/minus for the season: points per 100 possessions compared with an average D-I player, estimated from box-score stats."]]);
-  const body = rows.slice().reverse().map((r) => `<tr><td class="l">${seasonLabel(r.season)}${r.season === cur ? ` <span class="faint small">so far</span>` : ""}</td>
+  const body = rows.slice().reverse().map((r) => `<tr><td class="l">${seasonLabel(r.season)}</td>
       <td class="l">${TEAMS[r.team] ? teamLink(r.team) : esc(r.team || "")}</td>${IS_PRO ? "" : `<td class="faint">${esc(r.cls || "")}</td>`}
       ${cols.map(([k, , d]) => `<td class="num">${k === "val" ? sgn(r[k], d) : fmt(r[k], d)}</td>`).join("")}</tr>`).join("");
   // career per-game averages, weighted by games (minutes for MPG-weighted rates)
@@ -175,7 +175,7 @@ async function viewPlayer(slug, params, pidArg) {
         <div class="card"><h2>By zone</h2><div id="shzones"></div></div>
       </div>
       <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2></div>
-        ${careerTable(rec.career, d.season)}</div>`;
+        ${careerTable(rec.career)}</div>`;
   const draw = () => {
     const has = rec.shots && rec.shots[season];
     if (!has && mode === "loc") mode = "zones";

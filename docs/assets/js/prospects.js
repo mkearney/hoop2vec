@@ -44,7 +44,7 @@ function prospectDetail(p) {
   }).join("");
   const r = p.rate || {};
   const col = (p.college || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.cls || "")} at ${esc(c.team)}, ${seasonLabel(c.season)} · similarity ${c.sim}</div></td>
-      <td class="num">${c.pick ? "#" + c.pick : "undrafted"}</td><td class="l small">${esc(c.pos || "")} · ${statLine(c.line)}</td><td class="num"><b>${fmt(c.ws, 1)}</b><div class="small faint">${c.seasons >= w ? wy : c.done ? `${c.seasons} of first ${w} yrs` : c.seasons + (c.seasons === 1 ? " season" : " seasons") + " so far"}</div></td></tr>`).join("");
+      <td class="num">${c.pick ? "#" + c.pick : "undrafted"}</td><td class="l small">${esc(c.pos || "")} · ${statLine(c.line)}</td><td class="num"><b>${fmt(c.ws, 1)}</b><div class="small faint">${c.seasons >= w ? wy : c.done ? `${c.seasons} of first ${w} yrs` : c.seasons + (c.seasons === 1 ? " season" : " seasons")}</div></td></tr>`).join("");
   const imp = IS_W ? "ws_per_40" : "bpm";
   const sty = (p.style || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(c.years.split("–")[0] === c.years.split("–")[1] ? c.years.split("–")[0] : c.years)}</div></td><td class="l small">${statLine(c.line)}</td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
   return `${p.pid ? `<p class="xd-link" style="margin:6px 2px 0"><a href="${playerHref(p.team, p.pid)}">${esc(p.name)}: shot chart and career stats →</a></p>` : ""}<div class="grid xdet" style="padding:6px 2px">

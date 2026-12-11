@@ -430,7 +430,7 @@ def bets_record(d: dict | None) -> str:
         return "No bets have settled yet."
     b, p = row["bets"], row["picks"]
     usd = lambda u: ("up" if u > 0 else "down") + f" ${abs(round(u * 100)):,}" if round(u * 100) else "even"  # noqa: E731
-    return (f"So far our {b['n']} bets went {b['w']}-{b['l']}. With $100 on each, that's {usd(b['units'])}. "
+    return (f"Our {b['n']} bets went {b['w']}-{b['l']}. With $100 on each, that's {usd(b['units'])}. "
             f"Our pick in every game went {p['w']}-{p['l']}, {usd(p['units'])}.")
 
 
