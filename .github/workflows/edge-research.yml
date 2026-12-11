@@ -1,0 +1,52 @@
+name: edge-research
+
+# One-off research run: the men's season-ahead backtest, once, as main has it. Uploads the per-game backtest
+# predictions and the feature table so the edge model's inputs can be studied offline. Commits and publishes nothing.
+
+on:
+  push:
+    branches: ["claude/project-thread-649gdh"]
+    paths: [".github/workflows/edge-research.yml"]
+
+permissions:
+  contents: read
+
+env:
+  LEAGUE: mens
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - name: Published site data (site-data branch, read only)
+        run: scripts/site_data.sh pull
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/${{ env.LEAGUE }}
+          key: hoop2vec-data-${{ env.LEAGUE }}-none
+          restore-keys: hoop2vec-data-${{ env.LEAGUE }}-
+      - name: Backtest
+        run: python -m hoop2vec backtest --$LEAGUE
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp artifacts/$LEAGUE/backtest.json artifacts/$LEAGUE/backtest_games.parquet artifacts/$LEAGUE/edge.json out/ || true
+          cp data/$LEAGUE/processed/features.parquet out/ || true
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-research-${{ env.LEAGUE }}
+          path: out/
