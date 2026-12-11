@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write        # the simulated-bet record is pushed to the bets branch (scripts/bets_data.sh)
+      issues: write          # new-bet alerts, when there's no email secret (scripts/bet_alert.sh)
     outputs:
       leagues: ${{ steps.check.outputs.leagues }}
       active: ${{ steps.check.outputs.active }}
@@ -89,13 +90,23 @@ jobs:
       # check. If another run pushed first, this push is refused and the next run picks up from the new record.
       - name: Simulated bets (picks, closing lines, grades; hoop2vec/bets.py)
         continue-on-error: true
+        env:                 # alerts for new bets: email when the SMTP secrets are set, a GitHub mention otherwise
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          ALERT_MENTION: mkearney
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "Michael W. Kearney"
           git config user.email "13401460+mkearney@users.noreply.github.com"
           scripts/bets_data.sh pull
+          cp data/bets/ledger.jsonl /tmp/ledger_before.jsonl 2>/dev/null || : > /tmp/ledger_before.jsonl
           out=$(python3 -m hoop2vec.bets run | tail -n1)
           echo "$out"
-          if [[ "$out" == changed* ]]; then scripts/bets_data.sh push "Bets $(date -u +'%F %H:%M') UTC"; fi
+          if [[ "$out" == changed* ]]; then
+            scripts/bets_data.sh push "Bets $(date -u +'%F %H:%M') UTC"
+            scripts/bet_alert.sh /tmp/ledger_before.jsonl || echo "bet alert failed" >&2
+          fi
       - name: Keep the snapshot as a run artifact (no S3 secrets yet)
         if: env.S3_BUCKET == '' && hashFiles('data/market/raw/**') != ''
         continue-on-error: true

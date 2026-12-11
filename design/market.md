@@ -133,6 +133,14 @@ page reads). `scripts/bets_data.sh` pulls and pushes it. Each change is a normal
 pick has a public commit time before its game started. The page is `docs/bets/`, built by `hoop2vec/site.py` and
 drawn by `docs/assets/bets.js`.
 
+### Alerts
+
+When a run adds new bets and its push to the `bets` branch goes through, `scripts/bet_alert.sh` sends them. Each bet
+is one line: the side and line, the game and start time (Eastern), the price, our chance, and what a $5 bet would win.
+With the `SMTP_USER` and `SMTP_PASS` repository secrets set (for Gmail, an app password), it's an email to `ALERT_TO`,
+or to the sender when that's blank. Without them, it's a comment on the open "Bet alerts" issue that mentions the
+repository owner, so GitHub sends the email instead.
+
 ### The track record
 
 `track.json`, on the same branch, is the record of our forecasts themselves, bets or not. For each league it compares
