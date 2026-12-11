@@ -38,6 +38,12 @@ data was published. The forecast comes from the public site files (`games.json` 
 hike2vec.com), so it's exactly what a reader saw. Basketball's site data carries `eid` and `a_espn` on each upcoming
 game so the two can be matched. Football's already does.
 
+Each row also holds `model_parts_home`: every component model's margin from the home side, and `model_parts_at`, when
+they were published. Basketball saves the blend's two halves, the matchup network and the linear model. Football
+saves all five game models: Elo, adjusted points, Kalman, linear, and the network. They come from `parts.json`, which
+each site publishes beside `games.json` and never loads itself. The bet-filter study (`research/bet_filter.md`) found
+that in the backtest, the edge over the line sits in the models that see players. These let the live record test it.
+
 Today and tomorrow's scoreboards are read every run. NFL and college football lines post about a week ahead, so their
 next 8 days are read once an hour. Final scores are saved once an hour too, so the record grades itself.
 

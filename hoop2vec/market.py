@@ -9,7 +9,8 @@ our forecasts and the market.
 snapshot  Standard library only, so the live workflow's check job runs it every 10 minutes without installing
           anything. For each league in season it reads ESPN's scoreboard (today and tomorrow, US Eastern; NFL and
           college football look 8 days ahead once an hour, since their lines post a week early) and the forecasts
-          the public site shows right now (games.json and meta.json on hoop2vec.net and hike2vec.com). It writes one
+          the public site shows right now (games.json, meta.json, and each component model's margin in parts.json,
+          on hoop2vec.net and hike2vec.com). It writes one
           gzipped JSON-lines file per run: data/market/raw/ticks/YYYY/MM/DD/HHMMSSZ.jsonl.gz. Every 6 hours it also
           saves each league's futures prices (title, conference, awards) under data/market/raw/futures/.
 report    Needs pandas. Reads every tick, builds one row per game (games()), and prints closing line value and
@@ -132,29 +133,40 @@ def scoreboard_rows(league: str, day: dt.date, groups) -> list[dict]:
 
 def forecasts(league: str) -> tuple[dict, str | None]:
     """event id -> our published forecast from the home side (p_home, margin_home, total), and when the site's data
-    was last published."""
+    was last published. Each forecast also carries ``parts``, every component model's margin from parts.json, when the
+    site publishes it (the blend's two halves in basketball, all five game models in football), and ``parts_at``."""
     base = LEAGUES[league][3]
     games = _get(f"{base}/data/games.json")
     try:
         at = _get(f"{base}/data/meta.json").get("updated")
     except Exception:
         at = None
+    try:
+        P = _get(f"{base}/data/parts.json")
+        parts, parts_at = P.get("games") or {}, P.get("updated")
+    except Exception:
+        parts, parts_at = {}, None
     out = {}
     for g in games.get("upcoming") or []:
         if "p_home" in g:            # football: already from the home side
             out[str(g["id"])] = {"p_home": g.get("p_home"), "margin_home": g.get("margin"), "total": g.get("total")}
-            continue
-        eid = g.get("eid") or g.get("id")    # basketball: team_a's side; eid = ESPN event, a_espn = team_a's ESPN id
-        if not eid:
-            continue
-        tot = (g["pts_a"] + g["pts_b"]) if g.get("pts_a") is not None and g.get("pts_b") is not None else None
-        out[str(eid)] = {"p_a": g.get("p_a"), "margin_a": g.get("margin"), "a_espn": g.get("a_espn"),
-                         "loc": g.get("loc"), "total": tot}
+        else:
+            eid = g.get("eid") or g.get("id")    # basketball: team_a's side; eid = ESPN event, a_espn = team_a's ESPN id
+            if not eid:
+                continue
+            tot = (g["pts_a"] + g["pts_b"]) if g.get("pts_a") is not None and g.get("pts_b") is not None else None
+            out[str(eid)] = {"p_a": g.get("p_a"), "margin_a": g.get("margin"), "a_espn": g.get("a_espn"),
+                             "loc": g.get("loc"), "total": tot}
+        k = str(g.get("eid") or g.get("id"))
+        if isinstance(parts.get(k), dict):
+            out[k]["parts"] = {m: v for m, v in parts[k].items() if m not in ("a_espn", "loc")}
+            out[k]["parts_at"] = parts_at
     return out, at
 
 
 def _home_side(f: dict, home_id: str) -> dict:
-    """A basketball forecast turned to the home team's side (None when we can't tell which team is home)."""
+    """A basketball forecast turned to the home team's side (None when we can't tell which team is home). Component
+    margins (``parts``) turn with it."""
     if "p_home" in f:
         return f
     a_home = None
@@ -165,8 +177,12 @@ def _home_side(f: dict, home_id: str) -> dict:
     if a_home is None or f.get("p_a") is None:
         return {"p_home": None, "margin_home": None, "total": f.get("total")}
     p, m = f["p_a"], f.get("margin_a")
-    return {"p_home": p if a_home else 1 - p, "margin_home": (m if a_home else -m) if m is not None else None,
-            "total": f.get("total")}
+    out = {"p_home": p if a_home else 1 - p, "margin_home": (m if a_home else -m) if m is not None else None,
+           "total": f.get("total")}
+    if "parts" in f:
+        out["parts"] = {k: (v if a_home else -v) if v is not None else None for k, v in f["parts"].items()}
+        out["parts_at"] = f.get("parts_at")
+    return out
 
 
 def in_season(league: str, now: dt.datetime) -> bool:
@@ -204,6 +220,8 @@ def snapshot(now: dt.datetime | None = None, leagues=None) -> Path | None:
                     h = _home_side(f, r["home_id"])
                     r.update({"model_p_home": h["p_home"], "model_margin_home": h["margin_home"],
                               "model_total": h["total"], "model_at": at})
+                    if h.get("parts"):
+                        r.update({"model_parts_home": h["parts"], "model_parts_at": h.get("parts_at")})
         rows += [{"ts": ts, **r} for r in got]
         print(f"market {lg}: {sum(r['state'] == 'pre' for r in got)} lines, "
               f"{sum(r.get('model_p_home') is not None for r in got)} with our forecast, "
@@ -295,7 +313,7 @@ def games(t=None):
     fin = (t[t["state"] == "post"].dropna(subset=["home_score"]).drop_duplicates(["league", "event_id"], keep="last")
            [["league", "event_id", "home_score", "away_score"]])
     keep = ["home_spread_cur", "total_cur", "home_ml_cur", "away_ml_cur", "model_p_home", "model_margin_home",
-            "model_total", "model_at", "ts"]
+            "model_total", "model_at", "model_parts_home", "ts"]
     keep = [c for c in keep if c in pre.columns]
     g = pre.groupby(["league", "event_id"])
     first, last = g.first(), g.last()
@@ -309,6 +327,8 @@ def games(t=None):
         b = both.groupby(["league", "event_id"]).first()
         out["bet_ts"], out["bet_spread"], out["bet_margin"] = b["ts"], b["home_spread_cur"], b["model_margin_home"]
         out["bet_odds_home"], out["bet_odds_away"] = b["home_spread_odds_cur"], b["away_spread_odds_cur"]
+        if "model_parts_home" in b:
+            out["bet_parts"] = b["model_parts_home"]
     out["n_ticks"] = g.size()
     out = out.reset_index().merge(fin, on=["league", "event_id"], how="left")
     ph, pa = implied(out["close_home_ml_cur"]), implied(out["close_away_ml_cur"])
