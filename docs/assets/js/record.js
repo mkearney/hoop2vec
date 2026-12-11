@@ -44,7 +44,7 @@ async function viewRecord() {
         ${!all && L.graded.length > TRACK_SHOW ? `<p class="bet-more"><button id="rec-more">Show all ${L.graded.length}</button></p>` : ""}`;
   app.innerHTML = `${head}
       <div class="bet-tiles">${tiles}</div>
-      ${L.series.length >= 2 ? `<div class="card section"><div class="chart-head"><h2>Average miss so far</h2>
+      ${L.series.length >= 2 ? `<div class="card section"><div class="chart-head"><h2>Average miss</h2>
         <div class="rec-legend"><span><i style="background:var(--accent)"></i>hoop2vec</span><span><i style="background:var(--hot)"></i>Line</span></div></div><div class="chart" id="rec-chart"></div></div>` : ""}
       <div class="card flush section"><div class="bet-head"><h2>Locked before tip-off</h2></div>
         ${L.open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th><th class="l nosort">Game</th><th class="l nosort">hoop2vec</th><th class="l nosort">Line</th>
@@ -85,7 +85,7 @@ function recordChart(el, pts) {
   let ym = y(last[1]), yl = y(last[2]);
   if (Math.abs(ym - yl) < 13) { const mid = (ym + yl) / 2, up = ym <= yl ? -1 : 1; ym = mid + up * 6.5; yl = mid - up * 6.5; }
   const dot = (cx, cy, c) => `<circle cx="${cx}" cy="${cy}" r="4" fill="${c}" stroke="var(--surface)" stroke-width="2"/>`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average miss in points to date. hoop2vec ${fmt(last[1])}, the line ${fmt(last[2])}, over ${last[3]} games.">
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average miss in points. hoop2vec ${fmt(last[1])}, the line ${fmt(last[2])}, over ${last[3]} games.">
       ${grid}
       <path d="${path(2)}" fill="none" stroke="var(--hot)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
       <path d="${path(1)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>

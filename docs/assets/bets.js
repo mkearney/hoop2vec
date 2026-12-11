@@ -149,7 +149,7 @@ const result = (r) => `<span class="pill ${r.result === "win" ? "good" : r.resul
 function hero(b, p) {
   if (!b.n) {
     return `<div class="card bet-hero"><div class="hero-v">No bets yet</div>
-      <p>No bet has settled${where()} so far. ${p.n ? `Our forecast has picked a side in ${plural(p.n, "game")}, but none looked good enough at the posted odds to bet.` : ""}</p></div>`;
+      <p>No bet has settled${where()}. ${p.n ? `Our forecast has picked a side in ${plural(p.n, "game")}, but none looked good enough at the posted odds to bet.` : ""}</p></div>`;
   }
   return `<div class="card bet-hero"><div class="k">With $100 on each bet</div><div class="hero-v num">${upDown(b.units).replace(/^./, (c) => c.toUpperCase())}</div>
     <p>Our ${plural(b.n, "bet")}${where()} went ${record(b)}. That's about $${Math.abs(Math.round(b.roi * 100))} ${b.roi >= 0 ? "profit" : "lost"} per bet. ${luck(b)}</p></div>`;
