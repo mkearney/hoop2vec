@@ -131,6 +131,14 @@ def carryover(hist: pd.DataFrame, n_first: int, cols: list[str], boot: int = 400
                          sd_first=float(x.std()), sd_rest=float(y.std()), n=int(len(x))))
     out = pd.DataFrame(rows)
     out.attrs["seasons"] = sorted(set(keys))
+    # Does adding up each shot type's carry-over predict a team's total better than one slope on the total?
+    sl = out.set_index("part")["slope"]
+    ok = X[PARTS].notna().all(axis=1) & Y["total"].notna()
+    y = Y.loc[ok, "total"]
+    by_part = (X.loc[ok, PARTS] * sl[PARTS]).sum(axis=1)
+    one = X.loc[ok, "total"] * sl["total"]
+    out.attrs["rmse"] = {k: float(np.sqrt(((y - v) ** 2).mean())) for k, v in
+                         (("zero", 0 * y), ("one slope", one), ("by shot type", by_part))}
     return out
 
 
@@ -153,6 +161,7 @@ def main():
     slope = co.set_index("part")["slope"]
     for c in cols:
         now[f"{c}_next"] = slope[c] * now[c]
+    now["total_next_by_part"] = sum(now[f"{c}_next"] for c in PARTS)
     now = now.sort_values("total", ascending=False)
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -161,9 +170,10 @@ def main():
     last = cur["date"].max()
     md = [f"# Shooting luck, {cur_season} season through {last}", "",
           f"Median games played: {n_first}. Carry-over seasons: {co.attrs['seasons']}.", "",
+          f"Rest-of-season total, RMSE per game: {co.attrs['rmse']}", "",
           "## Carry-over (slope of rest-of-season luck on first-N luck)", "", co.round(3).to_string(index=False), "",
           "## Teams (points per game vs league average)", "",
-          now[["name", "gp"] + cols + ["total_next"]].round(2).to_string(), ""]
+          now[["name", "gp"] + cols + ["total_next", "total_next_by_part"]].round(2).to_string(), ""]
     (OUT / "shooting_luck.md").write_text("\n".join(md))
     print("\n".join(md))
 
