@@ -1,22 +1,22 @@
-# Prop bets: what our models could price, and what lines exist
+# Prop bets: what our models could price, and an NBA test
 
 Written 2026-12-12. Code: `research/props/`.
 
 A prop is a bet on something inside a game: a player's points, a team's total, the first half. The question here is
 whether the work behind our game forecasts can find props worth betting, with the same edge layer we use on spreads
-(`design/market.md`). This note checks three things: which props our models can forecast, whether free and legal
-line history exists to test against, and what a real test would cost.
+(`design/market.md`). This note checks which props our models can forecast and whether free, legal line history
+exists. Then it tests an NBA player projection against four seasons of prop lines.
 
 ## The short version
 
-Not with the models we have now. The only league where our forecasts beat the line is men's college basketball
-(slope b of 0.25, one season of single-book closes). No free source carries any props for college basketball. Where
-prop history does exist, in the NBA from 2022-23 and the NFL from 2024, our game forecasts have no edge over the
-spread: b is 0.00 in the NBA and 0.12 in the NFL, with a standard error of 0.11. Player props would need a model we
-haven't built, one that projects each player's minutes and stat line.
+Our game models can't price props. The only league where they beat the line is men's college basketball, and no free
+source carries college basketball props. In the NBA and NFL, where prop history exists, the game models have no edge
+over the spread.
 
-A test is possible, though. ESPN keeps prop lines for past NBA and NFL games, and both pipelines already have the
-box scores to grade them.
+A new NBA player projection does know something the prop market misses. Its slope against the market is clearly above
+zero in every season. But the edge is shrinking, and it doesn't clear the price in the last full season. Replayed bets
+returned 3.1 percent per bet in 2023-24, 0.2 percent in 2024-25 (an interval from -2.1 to +2.6), and -2.1 percent in
+the first two months of 2025-26. That trips the stop rule set before the test, so nothing gets built.
 
 ## Which props our models can forecast
 
@@ -28,89 +28,103 @@ bigger than our edge on the full-game line. Men's college is the only place with
 college basketball halves or team totals. Basketball has no totals model either; the site's game totals come from a
 pace formula that has never been backtested. Football has one, and its slope is 0.02 in the NFL and 0.12 in college,
 where the replayed bets lose 1.1 percent per bet. Moneylines carry the same signal as the spread, and the ledger
-already locks the no-vig market chance (`market_p`) next to ours. So game props add nothing new.
+already locks the no-vig market chance (`market_p`) next to ours.
 
 The second kind is player props: points, rebounds, assists, threes, and combinations in basketball; passing, rushing,
-and receiving yards, receptions, and carries in football. These need a forecast of each player's stat line, and
-neither repo makes one. Most of the parts exist. hoop2vec has per-game box scores for every NBA, WNBA, and women's
-player, a minutes-share model, and an availability model with NBA injury reports saved since 2022
-(`history/nba/injuries_*.parquet`). hike2vec has player box lines, targets and carries from the play-by-play, EPA by
-role, the starting quarterback model, and nflverse's weekly injury reports.
-
-A projection would be expected minutes (or targets and carries) times a per-minute rate shrunk toward the player's
-role, adjusted for the opponent and the game's pace and expected margin. Pace and margin can come from the market's
-own spread and total. Our game forecasts add nothing to those in the NBA or NFL, and the market's numbers are known
-before the game, so using them isn't a leak. Any edge would have to come from the player side: minutes, injuries, and
-who picks up the shots when a starter sits.
+and receiving yards, receptions, and carries in football. These need a forecast of each player's stat line, which
+neither repo made before this test. The parts exist in both. hoop2vec has per-game box scores for every NBA player
+since 2008 and the league's injury reports since 2022. hike2vec has player box lines, targets and carries from the
+play-by-play, and nflverse's weekly injury reports.
 
 ## What line history exists
 
 ESPN's core API keeps the prop board for past games. It's the same free source as our game lines and futures:
-`sports.core.api.espn.com/v2/sports/<sport>/leagues/<league>/events/<id>/competitions/<id>/odds/<book>/propBets`. I
-sampled up to 18 games per league and season (three games on each of six dates) with `research/props/coverage.py`.
+`sports.core.api.espn.com/v2/sports/<sport>/leagues/<league>/events/<id>/competitions/<id>/odds/<book>/propBets`.
+`research/props/coverage.py` sampled up to 18 games per league and season.
 
 | League | Seasons with player props | Books | Notes |
 |---|---|---|---|
-| NBA | 2022-23, 2023-24, 2024-25, 2026-27 | DraftKings, Caesars, MGM, SugarHouse; then ESPN BET; then DraftKings | 2025-26 had props in 3 of 17 sampled games; nothing before 2022-23 |
+| NBA | 2022-23, 2023-24, 2024-25, 2026-27 | DraftKings, Caesars, MGM, SugarHouse; then ESPN BET; then DraftKings | 2025-26 has boards for October and November only (ESPN BET), plus a few DraftKings games; nothing before 2022-23 |
 | NFL | 2024, 2025, 2026 | ESPN BET, then DraftKings | 2022 and 2023 have touchdown-scorer and interception props only; 2025 thins out after November |
 | WNBA | 2025, 2026 | ESPN BET, then DraftKings | 2026 is mostly milestone ladders ("20+ points") |
 | College football | 2024 (11 of 18 games), 2025 (4 of 18) | ESPN BET | too thin to test |
 | Men's and women's college basketball | none, 2022 to 2027 | | no player props, team totals, or halves |
 
-An NBA game carries about 50 to 60 over/under pairs on single stats, and an NFL game about 20 to 35 on yards,
-receptions, and carries. NBA games also carry team totals, halves, and quarters.
-
-The records need care, for four reasons. The first is timing. Each prop has an open number and a "current" one. For
+The records need care, for three reasons. The first is timing. Each prop has an open number and a "current" one. For
 DraftKings in 2022-23, the current number is an in-game line: when it moved, it moved toward the player's final stat
-84 percent of the time. One points line opened at 19.5 and shows 38.5, for a player who scored 43. Those seasons can
-only be tested against openers. From 2023-24 on, the current number acts like a pregame close. It moves toward the final 55
-to 65 percent of the time, which is about what injury news does.
+84 percent of the time. One points line opened at 19.5 and shows 38.5, for a player who scored 43. MGM's 2022-23
+numbers and every board from 2023-24 on act like pregame closes. ESPN BET's openers in 2024-25 are posted early and
+miss a lot of news, so they aren't a fair benchmark.
 
-The second is sides. Over and under are separate items, and most seasons don't say which is which. Item order doesn't
-settle it: in 2022-23, where they're labelled, the first item was the over 78 percent of the time. The third is
-prices. NFL props from DraftKings in 2026 have lines but no prices, and some books list several alternate lines per
-player. The fourth is gaps. ESPN BET's feed ends in late 2025, and DraftKings' replacement was patchy until this
-season, so ESPN's history can't be counted on to stay complete.
+The second is sides and prices. ESPN BET and MGM label each price over or under. DraftKings' boards from late 2025 on
+don't, so their bets can't be priced, and its NFL boards have no prices at all. The third is gaps. ESPN BET's feed ends
+in December 2025, and DraftKings' replacement was patchy until this season.
 
 I found no other free source with prop history. The Odds API has props from May 2023 in 5-minute snapshots across
-many books, but history is on paid plans only. It's the fallback if ESPN's records prove too messy.
+many books, but history is on paid plans only.
 
-## A small pilot
+## The NBA test
 
-`research/props/pull.py` pulled 172 of the sampled games (112 NBA, 60 NFL) and matched 8,251 over/under pairs to
-the players' box scores. There are three findings.
+There are four parts. The first is the lines. `backfill.py` saved every NBA prop board ESPN has from 2022-23 to now:
+6,795 game-and-book boards, in S3 under `hoop2vec/nba/raw/espn/props/`. `parse_props.py` keeps each player's main
+line per stat, the pair whose two prices are closest to even. That's 378,000 lines. The priced test uses MGM in
+2022-23, ESPN BET (with MGM where it's missing) in 2023-24 and 2024-25, and ESPN BET in October and November 2025.
+The 2023-24 and 2024-25 game spreads and totals weren't in our tables, so `fetch_game_odds.py` saved those odds lists
+to S3 too.
 
-The first is that the lines are good. An NBA points line misses the player's final by 4.9 points on average, for a
-typical line of 13.4. An NFL receiving-yards line misses by 22 yards, for a typical line of 35.
+The second is the projection. `features.py` builds, for every player-game, the player's recent minutes and per-game
+lines, last season's line, rest, games missed, and the game's spread and total. It also counts the minutes and points of
+rotation teammates listed out on the last injury report before tip-off. `model.py` fits one gradient-boosted model per
+stat, and each season's projections come from a model trained only on earlier seasons. The projection is a little
+worse than the line on its own: on points it misses by 5.0 points, the line by 4.9.
 
-The second is that props cost more than spreads. The two sides' implied chances add up to 1.067 on average, against
-1.048 for a spread at -110 on both sides. A prop bet needs to win about 53.4 percent of the time to break even, not
-52.4.
+The third is the comparison. Props are priced as well as lined. A threes line of 1.5 with the under at -190 means the
+book expects about 1.2 threes, so "final minus line" mostly measures the juice. `edge_prob.py` compares chances
+instead. The market's chance of the over comes from the two prices with the hold removed. Ours comes from a negative
+binomial around the projection, a count distribution whose spread is fit on earlier seasons. The edge model is the
+same idea as the spread version, in log-odds:
 
-The third is that there's no easy pattern to bet. Betting every under is the usual folk edge. On the 2022-23 openers,
-the one stretch with labelled sides and prices, unders won 51.7 percent and lost 5.4 percent per bet; overs lost 7.1
-percent. At 2023-24 and 2026-27 closes, unders won 52.8 percent of 3,589 pairs, short of break-even once the extra
-juice on unders counts.
+    logit P(over) = logit(market) + b * (logit(ours) - logit(market))
 
-## What a real test would take
+The fourth is the replay. b comes from earlier seasons only, and a pick is a bet when its expected return at its own
+posted price is above zero.
 
-There are three steps. The first is a backfill. It's one request per game: about 4,500 NBA games from 2022-23 to now
-and about 800 NFL games from 2024 to now. The raw files would go under `data/<league>/raw/espn/props/<season>/` and up
-to S3 with `scripts/s3_data.sh push`.
+### Results
 
-The second is an NBA projection for points, rebounds, and assists. The NBA goes first because it has the most lines:
-two seasons of clean closes (2023-24 and 2024-25), the 2022-23 openers, and this season, roughly 200,000 pairs (many from the same games). The
-projection must use only what's known when a pick locks, 12 hours before tip-off: that day's injury report and recent
-minutes, never who actually played or for how long. That's the same trap as the NBA midseason-roster leak, and it
-would look the same: a slope that holds in the backtest and disappears live.
+| Season | b (that season) | Bets | Win rate | Return per bet | 95 percent interval |
+|---|---|---|---|---|---|
+| 2022-23 | 0.27 ± 0.02 | (fit only) | | | |
+| 2023-24 | 0.24 ± 0.02 | 15,740 | 53.9% | +3.1% | +1.5 to +4.7 |
+| 2024-25 | 0.18 ± 0.02 | 8,066 | 52.3% | +0.2% | -2.1 to +2.6 |
+| 2025-26 (Oct to Nov) | 0.09 ± 0.04 | 1,874 | 51.3% | -2.1% | -6.6 to +2.3 |
 
-The third is the edge layer, unchanged in form: result minus line equals b times (projection minus line), one b per
-stat, fit walk-forward by season. A bet is flagged when its expected return at the posted price is above zero. The
-stop rule is simple. If b's 95 percent interval on 2024-25 includes zero, or the replayed bets don't beat the posted
-prices, the work ends there.
+The b column pools points, rebounds, assists, and threes. Combined points, rebounds, and assists has no edge (b 0.03).
+In 2024-25, points has the smallest b (0.09) and threes the largest (0.29). Intervals are clustered by game, since a
+game's props move together.
 
-NBA spreads came out at b = 0, so I'd expect this to land near zero too. It's a cheap way to find out, not a plan to
-build a props product.
+The edge doesn't look like a leak or stale lines. It's the same with or without a teammate listed out (0.20 either
+way), so it isn't late injury news the line missed. It also survives a term for the market's general lean toward
+overs. In 2023-24 and 2024-25, overs won 48.1 percent of the time, while the prices said about 49.5. That lean alone doesn't pay: betting every under
+lost 3.3 to 5.8 percent per bet in each season.
 
-Saving prop boards in the 10-minute market snapshot is a small side step either way. One save at pick lock and one in
-the last 25 minutes would match the game-line ledger and cover any future gaps in ESPN's history.
+Nearly all of the profit is on unders. Under bets returned 3.9 percent in 2023-24 and 3.1 percent in 2024-25, and over
+bets lost money. That split was found after looking at the results, so it would need a fresh season to count.
+
+This season can't be priced, because DraftKings doesn't label sides. Its unpriced slope against the line is much
+smaller than ESPN BET's was (0.04 on points this season, against 0.18 to 0.24), which points the same way.
+
+### Verdict
+
+The stop rule said to quit if b's interval on 2024-25 included zero or the replayed bets didn't beat the posted prices.
+b passes, at 0.18 ± 0.02. The bets don't, at +0.2 percent with an interval from -2.1 to +2.6. So the test stops here.
+
+One caveat cuts toward the market. The test bets at the last pregame line with the last injury report before
+tip-off. Our ledger locks basketball picks 12 hours early, when the projection would know less.
+
+## Files
+
+`research/props/` has every script: `coverage.py`, `pull.py`, and `analyze.py` (the first coverage check and pilot),
+`backfill.py`, `tipoffs.py`, `fetch_game_odds.py`, `game_lines.py`, `parse_props.py`, `features.py`, `model.py`,
+`edge_test.py` (the slope on final minus line, kept for comparison), and `edge_prob.py` (the test above). The box
+scores come from the pipeline's play-by-play tables (`data/nba/processed/pbp/`), which a temporary workflow copied
+out of the Actions cache.
