@@ -42,6 +42,51 @@ def test_height_shift_keeps_team_totals():
     assert np.allclose(pb["bpm"], pb["obpm"] + pb["dbpm"])
 
 
+def _height_rows(seasons, rng, slope=0.6):
+    rows = []
+    for s in seasons:
+        for g in range(60):
+            for team in ("A", "B"):
+                for p in range(8):
+                    rows.append({"season": s, "muid": f"{s}g{g}", "team": team, "athlete_id": f"{s}{team}{p}",
+                                 "min": 25.0 if p < 5 else 5.0, "inches": 66 + 2 * p})
+    pb = pd.DataFrame(rows)
+    pb["obpm"] = slope * (pb["inches"] - 72) + rng.normal(0, 2, len(pb))
+    pb["dbpm"] = rng.normal(0, 2, len(pb))
+    return pb
+
+
+def test_height_shift_is_season_ahead(monkeypatch):
+    """A season's shift is fit on earlier seasons only: changing a later season leaves earlier values alone."""
+    from hoop2vec import espn_data as E
+    monkeypatch.setattr(E, "BOX_SEASON_AHEAD", True)
+    a = _height_rows([2021, 2022, 2023], np.random.default_rng(1))
+    b = a.copy()
+    later = b["season"] == 2023
+    b.loc[later, "obpm"] = 3.0 * (b.loc[later, "inches"] - 72)    # a very different last season
+    E._height_neutralize(a)
+    E._height_neutralize(b)
+    early = (a["season"] < 2023).to_numpy()
+    assert np.allclose(a.loc[early, "obpm"], b.loc[early, "obpm"])
+    monkeypatch.setattr(E, "BOX_SEASON_AHEAD", False)               # one pooled fit: the last season leaks back
+    a2, b2 = _height_rows([2021, 2022, 2023], np.random.default_rng(1)), None
+    b2 = a2.copy()
+    b2.loc[later, "obpm"] = 3.0 * (b2.loc[later, "inches"] - 72)
+    E._height_neutralize(a2)
+    E._height_neutralize(b2)
+    assert not np.allclose(a2.loc[early, "obpm"], b2.loc[early, "obpm"])
+
+
+def test_box_fit_rows(monkeypatch):
+    from hoop2vec import espn_data as E
+    s = np.array([2020, 2020, 2021, 2022])
+    monkeypatch.setattr(E, "BOX_SEASON_AHEAD", True)
+    assert E._fit_rows(s, 2020).tolist() == [True, True, False, False]   # first season: its own (training only)
+    assert E._fit_rows(s, 2022).tolist() == [True, True, True, False]    # later ones: earlier seasons only
+    monkeypatch.setattr(E, "BOX_SEASON_AHEAD", False)
+    assert E._fit_rows(s, 2020).all()
+
+
 def test_site_pages(tmp_path, monkeypatch):
     import json
 
