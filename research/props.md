@@ -15,8 +15,8 @@ over the spread.
 
 A new NBA player projection does know something the prop market misses. Its slope against the market is clearly above
 zero in every season. But the edge is shrinking, and it doesn't clear the price in the last full season. Replayed bets
-returned 3.1 percent per bet in 2023-24, 0.2 percent in 2024-25 (an interval from -2.1 to +2.6), and -2.1 percent in
-the first two months of 2025-26. That trips the stop rule set before the test, so nothing gets built.
+returned 3.1 percent per bet in 2023-24, 0.2 percent in 2024-25 (an interval from -2.1 to +2.6), -2.0 percent in
+2025-26, and 0.5 percent so far this season. That trips the stop rule set before the test, so nothing gets built.
 
 ## Which props our models can forecast
 
@@ -57,7 +57,10 @@ numbers and every board from 2023-24 on act like pregame closes. ESPN BET's open
 miss a lot of news, so they aren't a fair benchmark.
 
 The second is sides and prices. ESPN BET and MGM label each price over or under. DraftKings' boards from late 2025 on
-don't, so their bets can't be priced, and its NFL boards have no prices at all. The third is gaps. ESPN BET's feed ends
+don't. Its milestone markets fill the gap: a "20+ points" milestone is the over at 19.5, so the main line's price
+that matches it is the over. `dk_sides.py` labels 76 percent of DraftKings' main lines this way. The matched price is
+within 0.002 of the milestone's chance in the typical case, and the labelled over chances line up with how often overs
+won. DraftKings' NFL boards have no prices at all. The third is gaps. ESPN BET's feed ends
 in December 2025, and DraftKings' replacement was patchy until this season.
 
 I found no other free source with prop history. The Odds API has props from May 2023 in 5-minute snapshots across
@@ -68,7 +71,7 @@ many books, but history is on paid plans only.
 There are four parts. The first is the lines. `backfill.py` saved every NBA prop board ESPN has from 2022-23 to now:
 6,795 game-and-book boards, in S3 under `hoop2vec/nba/raw/espn/props/`. `parse_props.py` keeps each player's main
 line per stat, the pair whose two prices are closest to even. That's 378,000 lines. The priced test uses MGM in
-2022-23, ESPN BET (with MGM where it's missing) in 2023-24 and 2024-25, and ESPN BET in October and November 2025.
+2022-23, ESPN BET (with MGM where it's missing) in 2023-24 and 2024-25, and ESPN BET then DraftKings since.
 The 2023-24 and 2024-25 game spreads and totals weren't in our tables, so `fetch_game_odds.py` saved those odds lists
 to S3 too.
 
@@ -96,7 +99,8 @@ posted price is above zero.
 | 2022-23 | 0.27 ± 0.02 | (fit only) | | | |
 | 2023-24 | 0.24 ± 0.02 | 15,740 | 53.9% | +3.1% | +1.5 to +4.7 |
 | 2024-25 | 0.18 ± 0.02 | 8,066 | 52.3% | +0.2% | -2.1 to +2.6 |
-| 2025-26 (Oct to Nov) | 0.09 ± 0.04 | 1,874 | 51.3% | -2.1% | -6.6 to +2.3 |
+| 2025-26 | 0.10 ± 0.03 | 2,405 | 51.4% | -2.0% | -5.8 to +1.9 |
+| 2026-27 (to Dec 5) | 0.05 ± 0.04 | 1,407 | 52.9% | +0.5% | -5.1 to +6.0 |
 
 The b column pools points, rebounds, assists, and threes. Combined points, rebounds, and assists has no edge (b 0.03).
 In 2024-25, points has the smallest b (0.09) and threes the largest (0.29). Intervals are clustered by game, since a
@@ -107,11 +111,15 @@ way), so it isn't late injury news the line missed. It also survives a term for 
 overs. In 2023-24 and 2024-25, overs won 48.1 percent of the time, while the prices said about 49.5. That lean alone doesn't pay: betting every under
 lost 3.3 to 5.8 percent per bet in each season.
 
-Nearly all of the profit is on unders. Under bets returned 3.9 percent in 2023-24 and 3.1 percent in 2024-25, and over
-bets lost money. That split was found after looking at the results, so it would need a fresh season to count.
+Through 2024-25, nearly all of the profit was on unders: 3.9 percent in 2023-24 and 3.1 percent in 2024-25, while
+over bets lost money. That split was found after looking, so the next two seasons are its test. It fails both: under
+bets lost 1.5 percent in 2025-26 and 1.3 percent so far this season.
 
-This season can't be priced, because DraftKings doesn't label sides. Its unpriced slope against the line is much
-smaller than ESPN BET's was (0.04 on points this season, against 0.18 to 0.24), which points the same way.
+The filter matters. Betting our side of every line, with no filter, loses in every season: 2.1, 3.2, 4.4, and 5.5
+percent per bet from 2023-24 on.
+
+This season's projections are weaker than the rest, because the injury reports we keep cover only its last two
+weeks.
 
 ### Verdict
 
@@ -125,6 +133,7 @@ tip-off. Our ledger locks basketball picks 12 hours early, when the projection w
 
 `research/props/` has every script: `coverage.py`, `pull.py`, and `analyze.py` (the first coverage check and pilot),
 `backfill.py`, `tipoffs.py`, `fetch_game_odds.py`, `game_lines.py`, `parse_props.py`, `features.py`, `model.py`,
-`edge_test.py` (the slope on final minus line, kept for comparison), and `edge_prob.py` (the test above). The box
+`edge_test.py` (the slope on final minus line, kept for comparison), `dk_sides.py`, and `edge_prob.py` (the test
+above). The box
 scores come from the pipeline's play-by-play tables (`data/nba/processed/pbp/`), which a temporary workflow copied
 out of the Actions cache.

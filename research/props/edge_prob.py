@@ -11,9 +11,9 @@ juice. Here each side compares chances instead:
 
 b = 0 means the market already holds everything our projection knows; b = 1 means our chance should replace it. The
 replay walks forward a season at a time (b, dispersion, and the gap cap from earlier seasons only) and bets the side
-with positive expected return at its posted price. Only books that label over and under can be priced: 2022-23 MGM
-(47), 2023-24 ESPN BET (58, MGM where it has no board), 2024-25 ESPN BET, and 2025-26 ESPN BET (October to
-early December 2025).
+with positive expected return at its posted price. Only labelled lines can be priced: 2022-23 MGM (47), 2023-24
+ESPN BET (58, MGM where it has no board), 2024-25 ESPN BET, 2025-26 ESPN BET then DraftKings (100), and 2026-27
+DraftKings. DraftKings' sides come from dk_sides.py (pass its merged table as the lines file).
 
     python research/props/edge_prob.py <proj.parquet> <lines.parquet>
 """
@@ -25,7 +25,7 @@ import pandas as pd
 from scipy.stats import nbinom
 
 STATS = ["pts", "reb", "ast", "tpm", "pra"]
-PREF = {2023: ["47"], 2024: ["58", "47"], 2025: ["58"], 2026: ["58"]}
+PREF = {2023: ["47"], 2024: ["58", "47"], 2025: ["58"], 2026: ["58", "100"], 2027: ["100"]}
 
 
 def implied(a):
