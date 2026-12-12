@@ -14,6 +14,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from . import venue
+
 # b2b: did each team play the day before (a back-to-back)? The difference of the two flags, on top of the rest term,
 # which is linear in days and missed most of it: teams on the second night lost by 1.7 more points than forecast in
 # men's college (mostly conference tournaments) and 1.0 more in the NBA (2026-12-05, research/experiments.jsonl).
@@ -27,7 +29,7 @@ def frame(df: pd.DataFrame) -> pd.DataFrame:
         "poss": poss,
         "k_margin": df["k_margin"].to_numpy(float),
         "r_margin": ((df["a_adjem"] - df["b_adjem"]).fillna(0) * poss / 100).to_numpy(float),
-        "loc": df["loc"].to_numpy(float),
+        "loc": venue.site_loc(df),  # neutral sites near one team's home get part of a home game (venue.py)
         "travel": (df["b_dist"] - df["a_dist"]).fillna(0).to_numpy(float),
         "rest": (df["a_rest"].clip(upper=7) - df["b_rest"].clip(upper=7)).fillna(0).to_numpy(float),
         "b2b": ((df["a_rest"] <= 1).astype(float) - (df["b_rest"] <= 1).astype(float)).to_numpy(float),

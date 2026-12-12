@@ -10,6 +10,7 @@ import pandas as pd
 import torch
 
 from ..features import STYLE, TEAM_FEATS
+from . import venue
 from .net import CTX, MatchupNet, gaussian_nll
 
 torch.set_num_threads(int(os.environ.get("HOOP2VEC_THREADS", "4")))  # experiments run in parallel set 2
@@ -91,6 +92,7 @@ def team_matrix(df: pd.DataFrame, side: str, smeans: pd.DataFrame, feats=None,
 def ctx_matrix(df: pd.DataFrame) -> np.ndarray:
     d = df.copy()
     d["neutral"] = (d["loc"] == 0).astype(float)
+    d["loc"] = venue.site_loc(df)  # after the neutral flag: a neutral site near one team's home stays neutral
     d["is_ncaa"] = d["is_ncaa"].astype(float)
     d["day"] = d["day"] / 100.0
     return d[CTX].to_numpy(float)
