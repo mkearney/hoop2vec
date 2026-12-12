@@ -51,6 +51,26 @@ def test_linear_model_reads_back_to_backs_and_models_saved_before_them():
     assert np.allclose(old.predict_mu(X), X["k_margin"])
 
 
+def test_near_home_share_moves_only_neutral_games_and_flips_with_the_teams(monkeypatch):
+    from hoop2vec.model import train as TR
+    from hoop2vec.model import venue
+    km = np.array([[20, 1200], [1200, 20], [20, 25], [20, 1200], [np.nan, 1200]])  # A's and B's km to the venue
+    df = pd.DataFrame({"loc": [0.0, 0.0, 0.0, 1.0, 0.0], "a_dist": np.log1p(km[:, 0]), "b_dist": np.log1p(km[:, 1]),
+                       "is_ncaa": False, "is_conftourney": 0.0, "is_post": 0.0, "same_conf": 0.0, "day": 30.0})
+    assert list(venue.near(df, 50)) == [1, -1, 0, 0, 0]  # both near, a true home game, or a missing distance: 0
+    monkeypatch.setattr(venue, "PHI", 0.0)
+    assert list(venue.site_loc(df)) == list(df["loc"])  # off: the site input is unchanged
+    monkeypatch.setattr(venue, "PHI", 0.5)
+    monkeypatch.setattr(venue, "KM", 50.0)
+    assert list(venue.site_loc(df)) == [0.5, -0.5, 0.0, 1.0, 0.0]
+    swap = df.assign(loc=-df["loc"], a_dist=df["b_dist"], b_dist=df["a_dist"])
+    assert np.allclose(venue.site_loc(swap), -venue.site_loc(df))
+    ctx = TR.ctx_matrix(df)
+    assert list(ctx[:, 0]) == [0.5, -0.5, 0.0, 1.0, 0.0] and list(ctx[:, 1]) == [1, 1, 1, 0, 1]  # still neutral
+    assert list(LIN.frame(df.assign(k_margin=0.0, a_adjem=0.0, b_adjem=0.0, a_rest=4.0, b_rest=4.0,
+                                    a_avail_delta=0.0, b_avail_delta=0.0))["loc"]) == [0.5, -0.5, 0.0, 1.0, 0.0]
+
+
 def test_network_inputs_add_the_back_to_back_flag_after_rest():
     from hoop2vec.features import TEAM_FEATS
     from hoop2vec.model import train as TR
