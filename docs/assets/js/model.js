@@ -68,7 +68,14 @@ function predict(A, B, opts) {
   });
   const sgL = L.s0 * Math.sqrt(poss / 68);
   const w = MODEL.w_net;
-  const mu = w * muN + (1 - w) * muL;
+  let mu = w * muN + (1 - w) * muL;
+  // lopsided-game correction (women's college; predict.margin_adjust): folded into the ratings and site parts
+  const C = MODEL.margin_cal;
+  if (C) {
+    const nc = TEAMS[A] && TEAMS[B] && TEAMS[A].conf === TEAMS[B].conf ? 0 : 1, q = mu * Math.abs(mu) / 30;
+    const dR = (C.mu - 1) * mu + C.q_nonconf * q * nc + C.q_conf * q * (1 - nc), dS = C.loc * opts.loc;
+    parts.ratings += dR; parts.site += dS; mu += dR + dS;
+  }
   const sigma = Math.sqrt(w * sgN ** 2 + (1 - w) * sgL ** 2 + w * (1 - w) * (muN - muL) ** 2);
   // projected score from adjusted efficiencies and tempo
   const ta = TEAMS[A], tb = TEAMS[B];

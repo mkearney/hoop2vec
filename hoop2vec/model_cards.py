@@ -558,11 +558,15 @@ def w_net(c: Ctx):
 
 
 def win_rule(c: Ctx):
-    s = (c.A("blend.json") or {}).get("win_scale", 1.0)
+    b = c.A("blend.json") or {}
+    s = b.get("win_scale", 1.0)
+    cal = (" Lopsided margins are then corrected by game type, a fit on the backtest: big favorites win by more "
+           "outside their conference than inside it.") if b.get("margin_cal") else ""
     if abs(s - 1.0) < 1e-9:
-        return "Win probability = Φ(margin ÷ σ)."
-    return (f"Win probability = Φ(margin ÷ ({s:.2f} × σ)), where σ is the spread of final margins. Blowouts widen "
-            "that spread without making favorites lose more often, so the scale is fit on the backtest.")
+        return cal.strip() + (" " if cal else "") + "Win probability = Φ(margin ÷ σ)."
+    return (cal.strip() + (" " if cal else "") + f"Win probability = Φ(margin ÷ ({s:.2f} × σ)), where σ is the "
+            "spread of final margins. Blowouts widen that spread without making favorites lose more often, so the "
+            "scale is fit on the backtest.")
 
 
 def kal(c: Ctx, k, default):
@@ -622,7 +626,10 @@ CARDS = [
                   "game's date, as training does, instead of the season's averages so far."),
                  ("minor", "2026-12-13", ("womens",), "Win chances for favorites are less cautious. Teams given 85 percent "
                   "had won about 88 percent of the time, so the win probability now uses 0.9 times the margin's "
-                  "spread, a factor fit on earlier seasons. Predicted margins don't change.")]},
+                  "spread, a factor fit on earlier seasons."),
+                 ("minor", "2026-12-13", ("womens",), "Margins of 30 points and up are corrected by game type. Big "
+                  "favorites had won by 1.5 points more than forecast outside their conference and 1.1 less inside "
+                  "it. Close games barely move.")]},
 
     {"id": "network", "group": "game", "leagues": ALL, "name": "Matchup network",
      "purpose": "Predicts a game's margin and its uncertainty from both teams' full profiles.",

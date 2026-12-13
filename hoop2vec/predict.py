@@ -83,6 +83,32 @@ def pair_frame(state: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     return p
 
 
+# Margin correction for lopsided games (women's college; pipeline.MARGIN_CAL_LEAGUES). Big favorites beat the blend by
+# about 1.5 points in non-conference games and fell 1.1 short in conference games, 30-point spreads and up
+# (research/wcbb.md). margin' = b_mu x margin + b_nc x q x nonconf + b_c x q x conf + b_loc x loc, q = margin x |margin| / 30,
+# fit on the backtest. q is about 0.3 at 3 points and 30 at 30 points, so close games barely move.
+CAL_TERMS = ("mu", "q_nonconf", "q_conf", "loc")
+
+
+def margin_terms(mu, df: pd.DataFrame) -> np.ndarray:
+    mu = np.asarray(mu, float)
+    nc = 1.0 - (df["same_conf"].fillna(0).to_numpy(float) if "same_conf" in df else np.zeros(len(mu)))
+    q = mu * np.abs(mu) / 30.0
+    loc = df["loc"].fillna(0).to_numpy(float) if "loc" in df else np.zeros(len(mu))
+    return np.column_stack([mu, q * nc, q * (1 - nc), loc])
+
+
+def fit_margin_cal(mu, df: pd.DataFrame, y) -> dict:
+    b = np.linalg.lstsq(margin_terms(mu, df), np.asarray(y, float), rcond=None)[0]
+    return {k: round(float(v), 4) for k, v in zip(CAL_TERMS, b)}
+
+
+def margin_adjust(mu, df: pd.DataFrame, cal: dict | None):
+    if not cal:
+        return np.asarray(mu, float)
+    return margin_terms(mu, df) @ np.array([cal.get(k, 1.0 if k == "mu" else 0.0) for k in CAL_TERMS])
+
+
 def blend_predict(bundle: dict, df: pd.DataFrame, row_means: pd.DataFrame | None = None):
     """Final game model: margin blend of the matchup network and the linear game model (weight from backtest).
     ``row_means``: league means to centre each row with (train.season_means_asof for past games; None = the season's).
@@ -106,6 +132,7 @@ def blend_predict(bundle: dict, df: pd.DataFrame, row_means: pd.DataFrame | None
         var = var + w * (1 - w) * (mus[0][1] - mus[1][1]) ** 2
     from scipy.stats import norm as N
     sg = np.sqrt(var)
+    mu = margin_adjust(mu, df, bundle.get("margin_cal"))
     # sigma is the spread of the final margin; the win probability uses it times the backtest's scale (pipeline.py)
     return mu, sg, N.cdf(mu / (sg * bundle.get("win_scale", 1.0))), parts
 

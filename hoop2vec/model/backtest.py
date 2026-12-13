@@ -154,7 +154,7 @@ def run(feat: pd.DataFrame, models: dict, seasons, lines: pd.DataFrame | None = 
         if te.empty:
             continue
         P = te[["season", "date", "gid", "team_a", "team_b", "loc", "is_ncaa", "ncaa_round", "seed_a", "seed_b",
-                "margin", "torvik_p_a"]].copy()
+                "margin", "torvik_p_a"] + [c for c in ("same_conf",) if c in te]].copy()
         for name, make in models.items():
             mu, sg, p = make().fit(tr).predict(te)
             P[f"mu_{name}"], P[f"p_{name}"] = np.asarray(mu, float), np.asarray(p, float)
