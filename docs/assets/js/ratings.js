@@ -60,11 +60,11 @@ async function viewRatings() {
         <h1>Power Ratings</h1>${stamp([seasonLabel(r.season)], r.updated)}
       </div>${art("vector")}</div>
       <div class="controls">
-        <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" style="width:220px" aria-label="Search teams">
+        <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" aria-label="Search teams">
         <select id="conf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === R.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         ${seg("view", views, R.view)}
       </div>
-      <div class="card flush tbl-wrap"><table id="tbl" class="ratings-table"></table></div>`;
+      <div class="card flush tbl-wrap"><table id="tbl" class="ratings-table stick2"></table></div>`;
   $("#q").addEventListener("input", (e) => { R.q = e.target.value; drawRatings(); });
   $("#conf").addEventListener("change", (e) => { R.conf = e.target.value; drawRatings(); });
   onSeg("view", (v) => { R.view = v; if (!["rank", "team", "conf", "wins"].includes(R.sort)) { R.sort = "rank"; R.dir = 1; } drawRatings(); });

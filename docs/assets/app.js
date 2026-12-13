@@ -25,6 +25,12 @@ import { viewRecord } from "./js/record.js";
 import { viewMethod } from "./js/method.js";
 import "./js/tables.js";   // side effects only
 
+// iPhone Safari zooms in when a reader taps a search box or menu set in type under 16px, and stays zoomed. A maximum
+// scale stops that zoom; Safari still lets readers pinch to zoom. Other phones don't zoom on a tap and keep the default.
+const vp = $('meta[name="viewport"]');
+if (vp && (/iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  && !/maximum-scale/.test(vp.content)) vp.content += ", maximum-scale=1";
+
 // ---------------------------------------------------------------- theme & router
 const root = document.documentElement;
 try { const t = localStorage.getItem("hoop2vec-theme"); if (t) root.dataset.theme = t; } catch (e) { /* storage blocked */ }

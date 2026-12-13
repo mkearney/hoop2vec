@@ -26,6 +26,7 @@
   --heat-neg: #e34948;
   --dot: #c3c2bb;
   --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .04);
+  --edge-shade: rgba(0, 0, 0, .16);   /* the shadow at the edge of a sideways-scrolling table */
   --radius: 14px;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -37,7 +38,7 @@
     --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
     --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ff9330; --ball-lo: #ef5a17;
     --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #4a4a46;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3); --edge-shade: rgba(0, 0, 0, .55);
   }
 }
 :root[data-theme="dark"] {
@@ -47,7 +48,7 @@
   --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
   --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ff9330; --ball-lo: #ef5a17;
   --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #4a4a46;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3); --edge-shade: rgba(0, 0, 0, .55);
 }
 
 * { box-sizing: border-box; }
@@ -170,7 +171,11 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px v
 .tag.d { background: var(--accent-soft); }
 
 /* ------------------------------------------------------------------ tables */
-.tbl-wrap { overflow-x: auto; border-radius: var(--radius); }
+/* A table wider than its box scrolls sideways. A soft shadow at the right edge says there's more: the shadow stays put
+   (scroll) and a cover in the table's own color rides at the far end of the content (local) and hides it at the end. */
+.tbl-wrap { overflow-x: auto; border-radius: var(--radius); overscroll-behavior-x: contain; --tbl-bg: var(--surface);
+  background: linear-gradient(to right, transparent, var(--tbl-bg) 60%) 100% 0 / 36px 100% no-repeat local,
+    radial-gradient(farthest-side at 100% 50%, var(--edge-shade), transparent) 100% 0 / 12px 100% no-repeat scroll, var(--tbl-bg); }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
 th, td { padding: 8px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
 th:first-child, td:first-child { padding-left: 14px; }
@@ -214,10 +219,20 @@ th.rownum { text-decoration: none !important; }
 td.rownum { opacity: .8; }
 /* player filters: a menu moved off its default is tinted, so a filter that hides players is easy to spot */
 .filters select.set { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); color: var(--accent-ink); }
-.filters input[type=search] { width: 220px; }
+.controls > input[type=search], .filters input[type=search] { width: 220px; }
+.tbl-title { margin: 0; padding: 14px 16px 4px; }   /* a heading inside a flush table card */
 .fsum { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .fsum .chip[hidden] { display: none; }
 .ratings-table .teamcell { min-width: 150px; }
+/* pinned lead columns: rank and team (.stick2), or the team alone (.stick1), stay put while the other columns scroll
+   under them. tables.js measures the first column for the second one's offset (--stick-l). Once the table has moved,
+   the last pinned column casts a thin shadow (.more-l). */
+.stick1 :is(th, td:not([colspan])):first-child, .stick2 :is(th, td:not([colspan])):is(:first-child, :nth-child(2)) {
+  position: sticky; left: 0; z-index: 2; background: var(--tbl-bg, var(--surface)); }
+.stick2 :is(th, td:not([colspan])):nth-child(2) { left: var(--stick-l, 0); }
+.stick1 thead th:first-child, .stick2 thead th:is(:first-child, :nth-child(2)) { z-index: 3; }
+.stick1 tbody tr:hover td:first-child, .stick2 tbody tr:hover td:is(:first-child, :nth-child(2)) { background: var(--surface-2); }
+.more-l > .stick1 :is(th, td:not([colspan])):first-child, .more-l > .stick2 :is(th, td:not([colspan])):nth-child(2) { box-shadow: inset -1px 0 0 var(--border), 7px 0 7px -6px var(--edge-shade); }
 
 /* bars */
 .pbar { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; min-width: 60px; }
@@ -426,9 +441,6 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .ratings-table .teamcell { min-width: 118px; }
   th, td { padding: 7px 6px; }
   th:first-child, td:first-child { padding-left: 10px; }
-  /* keep the team visible while scrolling the wide ratings table sideways */
-  .ratings-table th:nth-child(2), .ratings-table td:nth-child(2) { position: sticky; left: 0; z-index: 2; background: var(--surface); }
-  .ratings-table tbody tr:hover td:nth-child(2) { background: var(--surface-2); }
   .profile-row { grid-template-columns: 92px minmax(0, 1fr) 38px minmax(0, 1fr) 38px; gap: 6px; }
   .res-row { grid-template-columns: 44px minmax(0, 1fr) 54px minmax(0, 1fr); }
   .res-row .pre { display: none; }
@@ -453,17 +465,11 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .topbar { position: static; }       /* a phone keeps its screen for the page; the menu is a scroll away */
   .nav { margin-left: -9px; }
   .nav a { padding: 6px 9px; }
-  .lab-pick { grid-template-columns: 1fr; }
   .vs-mid { display: none; }
   .odds-row { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) 50px; }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .games { grid-template-columns: minmax(0, 1fr); }
   .lb-row { grid-template-columns: 22px minmax(0, 1fr) 48px !important; }
-  /* filters: two menus a row, under a full-width search box */
-  .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  .filters input[type=search] { grid-column: 1 / -1; width: 100%; }
-  .filters select { width: 100%; }
-  .fsum { width: 100%; justify-content: flex-end; }
   .rownum { width: 20px; font-size: 11px; }
   .lb-bar { display: none; }
 }
@@ -476,6 +482,7 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .xd-rate span { font-size: 12px; color: var(--text-3); }
 .xdet td, .xdet th { white-space: normal; padding: 6px 6px; }
 .xdet table { background: var(--surface); border-radius: 10px; }
+.xdet .tbl-wrap { background: none; }   /* sits on the detail row's own color */
 @media (max-width: 1000px) {
   .xdet { grid-template-columns: minmax(0, 1fr); position: sticky; left: 8px; width: min(100%, calc(100vw - 56px)); }
 }
@@ -901,15 +908,15 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
    screen edges and fades there, so a section cut off at the edge shows there's more. app.js keeps the active one in view. */
 @media (max-width: 640px) {
   body .topbar-inner { padding-top: 10px; padding-bottom: 4px; row-gap: 4px; }
-  body .topbar-inner > .nav { order: 3; flex: 0 0 calc(100% + 32px); flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
-    margin: 0 -16px; padding: 0 16px 4px; scroll-padding: 0 32px; scrollbar-width: none;
+  body .topbar-inner > .nav { order: 3; flex: 0 0 calc(100% + 24px); flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    margin: 0 -12px; padding: 0 12px 4px; scroll-padding: 0 32px; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent); }
   body .topbar-inner > .nav::-webkit-scrollbar { display: none; }
   body .topbar-inner > .nav a { padding: 7px 11px; }
   body .topbar-inner > .nav a:first-child { margin-left: -11px; }   /* first label lines up with the logo */
-  main.wrap { padding-top: 18px; }
-  .page-head { margin-bottom: 14px; }
+  main.wrap { padding-top: 14px; }
+  .page-head { margin-bottom: 12px; }
 }
 
 /* league menu on a phone: one button with the current league, opening the full list */
@@ -1008,7 +1015,6 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .tape-head .tp { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
 .tape-head .tp.b { justify-content: flex-end; }
 .tape-grp { margin: 16px 0 2px; text-align: center; }
-}
 .fold .tape { max-width: 780px; margin: 0 auto; }
 .shot-tog { display: flex; justify-content: flex-end; margin-bottom: 10px; }
 
@@ -1048,4 +1054,67 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   :root { --glass-fill: var(--surface); --glass-edge: var(--border); }
   .topbar { background: var(--bg); }
   .topbar, .lg-menu, .combo .list { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ------------------------------------------------------------------ phones
+   Small type and tight rows: a ratings table shows rank, logo, team, record, and rating across one phone screen, and
+   about 20 teams down it. Tables run edge to edge. Rows of tabs, menus, and days scroll sideways and fade at an edge
+   that has more (tables.js hint). This block is the same in hoop2vec and hike2vec. */
+.fsel { display: contents; }   /* the filter menus: inline with the search box on a wide screen, one scrolling row on a phone */
+.more-r:is(.seg, .days, .fsel) { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+.more-l:is(.seg, .days, .fsel) { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.more-l.more-r:is(.seg, .days, .fsel) {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+@media (max-width: 640px) {
+  .wrap { padding: 0 12px; }   /* the top bar's section row (above) runs into these gutters */
+  h1 { font-size: 22px; }
+  .page-head { gap: 10px; }
+  .section { margin-top: 18px; }
+  .card { padding: 14px 14px; }
+  /* controls: smaller, and a search box shares its row */
+  .controls { gap: 6px; margin-bottom: 10px; }
+  select, input[type=search], input[type=text] { font-size: 13px; padding: 6px 9px; border-radius: 8px; }
+  .controls > input[type=search] { flex: 1 1 140px; width: auto; }
+  .controls > select { flex: 0 1 auto; max-width: 48%; }
+  .seg { border-radius: 9px; }
+  .seg button { font-size: 12.5px; padding: 4px 9px; border-radius: 7px; }
+  .filters { flex-wrap: wrap; }
+  .filters input[type=search] { flex: 1 1 100%; width: 100%; }
+  .fsel { display: flex; gap: 6px; flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .fsel::-webkit-scrollbar, .days::-webkit-scrollbar { display: none; }
+  .fsel select { flex: none; max-width: none; }
+  .fsum { margin-left: auto; }
+  /* tables */
+  table { font-size: 12.5px; }
+  th, td { padding: 5px 5px; line-height: 1.3; }
+  th { font-size: 10px; letter-spacing: .03em; }
+  th:first-child, td:first-child { padding-left: 12px; }
+  th:last-child, td:last-child { padding-right: 12px; }
+  td .logo { width: 18px; height: 18px; }
+  td .teamcell { gap: 7px; }
+  td .small { font-size: 11px; line-height: 1.25; }
+  .heat { min-width: 36px; padding: 1px 4px; border-radius: 5px; }
+  .rankcol { width: auto; padding-right: 3px; }
+  .rankcol .mv { font-size: 9px; margin-left: 2px; }
+  .rownum { width: auto; padding-right: 3px; font-size: 10.5px; }
+  .teamcell .nm, .ratings-table .teamcell .nm { max-width: 112px; }
+  .ratings-table .teamcell { min-width: 0; }
+  .card.flush.tbl-wrap, .card.flush:has(> .tbl-wrap) { margin-left: -12px; margin-right: -12px; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
+  .card.flush:has(> .tbl-wrap) > .tbl-wrap { border-radius: 0; }
+  /* stat tiles: three a row (two when there are four), and the last row's tiles stretch to fill it */
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tiles:has(> .tile:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles:not(:has(> .tile:nth-child(4):last-child)) > .tile:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  .tiles:not(:has(> .tile:nth-child(4):last-child)) > .tile:last-child:nth-child(3n+2) { grid-column: span 2; }
+  .tile { padding: 7px 9px; border-radius: 10px; }
+  .tile .k, .tile .r { font-size: 11px; line-height: 1.3; }
+  .tile .v { font-size: 18px; }
+  .evidence .minibar { width: 36px; }
+  /* matchups: the two team pickers side by side, the game settings on one row under them */
+  .lab-pick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .lab-pick label { font-size: 11px; margin-bottom: 3px; }
+  .combo .list { width: max(100%, 250px); }
+  .lab-pick > div:last-child .combo .list { left: auto; }
+  .lab-pick ~ .controls > select { flex: 1 1 0; max-width: none; }
 }
