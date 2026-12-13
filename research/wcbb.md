@@ -116,7 +116,8 @@ nothing.
 ## The edge model
 
 The edge model (`edge.py`, `artifacts/womens/edge.json`) was left as it was. The margin correction moves forecasts on lined games by 0.47 points on average (4 at most),
-so it changes which games show a gap from the line, mostly lopsided ones. The win-probability scale and the other
-changes move the women's own slope from 0.461 to 0.462. One thing to know: the women's file
+so it changes which games show a gap from the line, mostly lopsided ones. With the margin correction, the women's own
+slope (how much of our gap from the line shows up in results) is 0.431, against 0.461 before. Its standard error is
+about 0.15 on these 811 games, so that's noise-sized, but it's the number to watch. One thing to know: the women's file
 borrows its slope from the men's file, which was refit in December. The next backtest run (the monthly retrain on
 January 1) will refit it and the borrowed slope will drop from 0.34 to about 0.25, with or without these changes.
