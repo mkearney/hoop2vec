@@ -106,7 +106,8 @@ def blend_predict(bundle: dict, df: pd.DataFrame, row_means: pd.DataFrame | None
         var = var + w * (1 - w) * (mus[0][1] - mus[1][1]) ** 2
     from scipy.stats import norm as N
     sg = np.sqrt(var)
-    return mu, sg, N.cdf(mu / sg), parts
+    # sigma is the spread of the final margin; the win probability uses it times the backtest's scale (pipeline.py)
+    return mu, sg, N.cdf(mu / (sg * bundle.get("win_scale", 1.0))), parts
 
 
 def projected_total(df: pd.DataFrame, lg: float) -> pd.Series:

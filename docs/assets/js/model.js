@@ -75,7 +75,8 @@ function predict(A, B, opts) {
   const lg = RATINGS.league_eff || 105;
   const tempo = ((ta.adjt || 68) + (tb.adjt || 68)) / 2;
   const total = ((ta.eff_o + tb.eff_d - lg) + (tb.eff_o + ta.eff_d - lg)) * tempo / 100;
-  return { mu, sigma, p: Phi(mu / sigma), muN, muL, parts, poss, ptsA: total / 2 + mu / 2, ptsB: total / 2 - mu / 2 };
+  // sigma is the spread of the final margin; the win chance uses it times the backtest's scale (women's college ~0.9)
+  return { mu, sigma, p: Phi(mu / (sigma * (MODEL.win_scale || 1))), muN, muL, parts, poss, ptsA: total / 2 + mu / 2, ptsB: total / 2 - mu / 2 };
 }
 
 export { MODEL, VEC, loadModel, predict };

@@ -102,8 +102,10 @@ class _StoredSnaps:
 # up to PRIOR_SEASONS seasons back (a team missing an older season uses the next newer one): a program's level carries
 # across years beyond who is on the roster, which is part of what KenPom's and Torvik's preseason ratings use. Men's
 # backtest (research/accuracy_plan.md, 2026-11-30): three seasons cut the blend's log loss by 0.0003 on the dev seasons
-# (95% interval 0.0002 to 0.0004) and 0.0002 on the holdout. The other leagues weren't tested and keep one season.
-PRIOR_SEASONS = 3 if LEAGUE == "mens" else 1
+# (95% interval 0.0002 to 0.0004) and 0.0002 on the holdout. Women's college (research/wcbb.md, 2026-12-13): three
+# seasons cut the blend's log loss by 0.0003 too (95% interval 0.0001 to 0.0005), and every model improved. Women's
+# programs keep their level across rosters even more than men's. The pros weren't tested and keep one season.
+PRIOR_SEASONS = 3 if LEAGUE in ("mens", "womens") else 1
 
 
 def _centered(final: dict, s: int, c: str, index) -> np.ndarray:
@@ -218,7 +220,12 @@ def make_prior(season, final, roster0, coefs, teams):
     return out
 
 
-PRIOR_GAMES = 5.0  # weight of the preseason prior in the efficiency ratings, in games
+# Weight of the preseason prior in the efficiency ratings, in games. Women's college uses 3 (research/wcbb.md,
+# 2026-12-13). With three seasons of history in the prior, going from 5 to 3 cut the efficiency model's log loss by
+# 0.0013, the network's by 0.0006, and the blend's by 0.0003. The network already gets the roster and the Kalman
+# rating, and it does better with less-shrunk team stats. Lower weights helped the network more but made the
+# efficiency ratings, which the site shows, worse.
+PRIOR_GAMES = 3.0 if LEAGUE == "womens" else 5.0
 
 
 def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.DataFrame,

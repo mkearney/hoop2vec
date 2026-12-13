@@ -557,6 +557,14 @@ def w_net(c: Ctx):
     return f"{round(100 * b['w_net'])}%" if "w_net" in b else "a backtest-chosen share"
 
 
+def win_rule(c: Ctx):
+    s = (c.A("blend.json") or {}).get("win_scale", 1.0)
+    if abs(s - 1.0) < 1e-9:
+        return "Win probability = Φ(margin ÷ σ)."
+    return (f"Win probability = Φ(margin ÷ ({s:.2f} × σ)), where σ is the spread of final margins. Blowouts widen "
+            "that spread without making favorites lose more often, so the scale is fit on the backtest.")
+
+
 def kal(c: Ctx, k, default):
     return (c.A("rating_params.json") or {}).get(k, default)
 
@@ -595,7 +603,7 @@ CARDS = [
     {"id": "blend", "group": "game", "leagues": ALL, "name": "Game forecast",
      "purpose": "The live forecast: every game's predicted margin and win probability, and the Power ratings.",
      "approach": lambda c: (f"Weighted average of the network and linear margins ({w_net(c)} network, chosen by "
-                            "backtest). Win probability = Φ(margin ÷ σ)."),
+                            "backtest). " + win_rule(c)),
      "data": "Both models' season-ahead forecasts, to pick the weight.",
      "features": "The network's and the linear model's margins and spreads.",
      "perf": perf_blend,
@@ -611,7 +619,10 @@ CARDS = [
                  ("patch", "2026-12-08", PRO, "Upcoming playoff games are marked as playoff games, as they are in "
                   "training. They had been given a mix of flags the model never saw."),
                  ("patch", "2026-12-08", ALL, "This season's graded forecasts use the league averages known on each "
-                  "game's date, as training does, instead of the season's averages so far.")]},
+                  "game's date, as training does, instead of the season's averages so far."),
+                 ("minor", "2026-12-13", ("womens",), "Win chances for favorites are less cautious. Teams given 85 percent "
+                  "had won about 88 percent of the time, so the win probability now uses 0.9 times the margin's "
+                  "spread, a factor fit on earlier seasons. Predicted margins don't change.")]},
 
     {"id": "network", "group": "game", "leagues": ALL, "name": "Matchup network",
      "purpose": "Predicts a game's margin and its uncertainty from both teams' full profiles.",
@@ -630,7 +641,9 @@ CARDS = [
                   "each game with league averages known that day."),
                  ("minor", "2026-12-05", ALL, "Adds whether each team played the day before. Days of rest alone missed "
                   "it: those teams lost by about 1.6 points more than forecast in men's college and 1.1 in the NBA. "
-                  "Upcoming games now use real days of rest (they were all counted as 4).")]},
+                  "Upcoming games now use real days of rest (they were all counted as 4)."),
+                 ("minor", "2026-12-13", ("womens",), "Trains for 20 passes over the data instead of 14. The women's "
+                  "game has fewer seasons to learn from.")]},
 
     {"id": "linear", "group": "game", "leagues": ALL, "name": "Linear game model",
      "purpose": "Predicts the margin from a few rating gaps and the game's setting. The network's steadier partner.",
@@ -731,7 +744,8 @@ CARDS = [
     {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
      "purpose": "Opponent-adjusted offense, defense, tempo, and four factors, re-solved before every game day.",
      "approach": lambda c: ("Recency-weighted ridge regression: 45-day half-life, with old games kept at "
-                            f"{by(c.lg, {'college': '70%', 'pro': '40%'})} weight. The preseason prior counts as 5 games."),
+                            f"{by(c.lg, {'college': '70%', 'pro': '40%'})} weight. The preseason prior counts as "
+                            f"{3 if c.lg == 'womens' else 5} games."),
      "data": lambda c: f"{RATINGS_SINCE[c.lg]} with team box scores.",
      "features": ("Points per possession, tempo, eFG%, turnover, offensive rebound, and free-throw rates, 3-point rate "
                   "and %, 2P%, block, steal, and assist rates."),
@@ -742,7 +756,8 @@ CARDS = [
      "trained": ("data", "refit with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
-                 ("minor", "2026-11-28", COLLEGE, "Old games keep 70% weight (was 40%).")]},
+                 ("minor", "2026-11-28", COLLEGE, "Old games keep 70% weight (was 40%)."),
+                 ("minor", "2026-12-13", ("womens",), "The preseason prior counts as 3 games (was 5).")]},
 
     {"id": "elo", "group": "ratings", "leagues": ALL, "name": "Elo",
      "purpose": "A simple, transparent baseline rating, and one input to the network.",
@@ -763,10 +778,13 @@ CARDS = [
      "purpose": "Estimates each team's offense and defense before its first game.",
      "approach": {"mens": ("Least-squares regression of a season's final offense and defense on the three previous "
                            "seasons' ratings and the returning roster's strength."),
+                  "womens": ("Least-squares regression of a season's final offense and defense on the three previous "
+                             "seasons' ratings and the returning roster's strength."),
                   "*": ("Least-squares regression of a season's final offense and defense on last season's rating "
                         "and the returning roster's strength.")},
      "data": "Final efficiency ratings and season-opening roster values for every completed season. Each season's fit uses earlier seasons only.",
      "features": {"mens": "Ratings from the last three seasons, roster offense and defense values.",
+                  "womens": "Ratings from the last three seasons, roster offense and defense values.",
                   "*": "Last season's rating, roster offense and defense values."},
      "perf": perf_none("No standalone out-of-sample score. It's judged through the Kalman and efficiency ratings that start from it."),
      "eval": None,
@@ -775,7 +793,9 @@ CARDS = [
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("patch", "2026-11-28", ALL, "Each season's fit now uses earlier seasons only (it had learned from its own season)."),
-                 ("minor", "2026-12-01", ("mens",), "Adds ratings from two and three seasons back.")]},
+                 ("minor", "2026-12-01", ("mens",), "Adds ratings from two and three seasons back."),
+                 ("minor", "2026-12-13", ("womens",), "Adds ratings from two and three seasons back. Every women's "
+                  "game model scored better with them in the backtest.")]},
 
     # ------------------------------------------------------------- players
     {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",

@@ -194,8 +194,9 @@ def stage_backtest(feat, seasons=None, n_models=3):
               "kalman": lambda: BT.OLSNormal("kalman"), "linear": lambda: BT.LinearGame(),
               "net_mmai": lambda: BT.Net(n_models=n_models, feats=mm), "net": lambda: BT.Net(n_models=n_models)}
     P = BT.run(feat, models, seasons, lines=la)
-    w_best, lls = choose_blend(P)
-    BLEND_PATH.write_text(json.dumps({"w_net": w_best, "grid": {str(k): v for k, v in lls.items()}}, indent=1))
+    w_best, lls, scale = choose_blend(P)
+    BLEND_PATH.write_text(json.dumps({"w_net": w_best, "win_scale": scale, "grid": {str(k): v for k, v in lls.items()}},
+                                     indent=1))
     names = list(models) + ["blend"]
     res = BT.summarize(P, names, ref="linear")
     BT.save(res, P, "backtest")
@@ -228,10 +229,30 @@ def _best_w(P):
     return float(min(lls, key=lls.get)), lls
 
 
+# Win-probability scale: P(win) = Phi(margin / (scale x sigma)), with sigma still the spread of the final margin.
+# Women's college games are lopsided, and blowouts widen the margin's spread without making favorites lose more
+# often: 85 percent favorites won about 88 percent of the time. A scale of about 0.9, fit on earlier seasons, cut
+# the blend's log loss by 0.0008 on the 2023 to 2026 backtest (research/wcbb.md, 2026-12-13). Men's college's best
+# scale is about 1.0 (research/accuracy_plan.md), so the other leagues keep 1.
+WIN_SCALE_LEAGUES = ("womens",)
+
+
+def _best_scale(mu, sg, y) -> float:
+    from scipy.optimize import minimize_scalar
+    from scipy.stats import norm as N
+    z = np.asarray(mu, float) / np.asarray(sg, float)
+    return float(minimize_scalar(lambda s: BT.log_loss(y, N.cdf(z / s)), bounds=(0.7, 1.3), method="bounded").x)
+
+
 def choose_blend(P):
     """Network weight for the live model (all backtest seasons) and an honest 'blend' column in which every
-    season uses only the weight chosen on *earlier* test seasons (0.5 until two seasons are available)."""
-    mu = np.zeros(len(P)); sg = np.zeros(len(P))
+    season uses only the weight chosen on *earlier* test seasons (0.5 until two seasons are available). In the
+    WIN_SCALE_LEAGUES the win-probability scale is chosen the same way (1 until one earlier season is available)."""
+    from .config import LEAGUE
+    from scipy.stats import norm as N
+    scaled = LEAGUE in WIN_SCALE_LEAGUES
+    mu = np.zeros(len(P)); sg = np.zeros(len(P)); p = np.zeros(len(P))
+    y = (P["margin"] > 0).to_numpy()
     for S in sorted(P["season"].unique()):
         prev = P[P["season"] < S]
         w = _best_w(prev.copy())[0] if prev["season"].nunique() >= 2 else 0.5
@@ -239,10 +260,16 @@ def choose_blend(P):
         sub = P.loc[m].copy()
         BT.blend(sub, "net", "linear", w, "x")
         mu[m], sg[m] = sub["mu_x"], sub["sg_x"]
-    from scipy.stats import norm as N
-    P["mu_blend"], P["sg_blend"], P["p_blend"] = mu, sg, N.cdf(mu / sg)
+        before = (P["season"] < S).to_numpy()
+        s = _best_scale(mu[before], sg[before], y[before]) if scaled and before.any() else 1.0
+        p[m] = N.cdf(mu[m] / (s * sg[m]))
+    P["mu_blend"], P["sg_blend"], P["p_blend"] = mu, sg, p
     w_all, lls = _best_w(P.copy())
-    return w_all, lls
+    if scaled:
+        Q = P.copy()
+        BT.blend(Q, "net", "linear", w_all, "x")
+        return w_all, lls, round(_best_scale(Q["mu_x"], Q["sg_x"], y), 3)
+    return w_all, lls, 1.0
 
 
 def publish_backtest(res, P, names):
@@ -267,8 +294,9 @@ def load_bundle(feat=None):
         smeans = pd.concat([smeans[~smeans.index.isin(sm.index)], sm]).sort_index()
     with open(ARTIFACTS / "linear.pkl", "rb") as fh:
         lin = pickle.load(fh)
-    w = json.loads(BLEND_PATH.read_text())["w_net"] if BLEND_PATH.exists() else 0.5
-    return {"nets": (models, norm, smeans), "linear": lin, "w_net": w}
+    bl = json.loads(BLEND_PATH.read_text()) if BLEND_PATH.exists() else {}
+    return {"nets": (models, norm, smeans), "linear": lin, "w_net": bl.get("w_net", 0.5),
+            "win_scale": bl.get("win_scale", 1.0)}
 
 
 # ------------------------------------------------------------------------ publish
@@ -337,7 +365,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     # ---- in-browser model (network weights + linear coefficients + team vectors)
     TR.export_web(models, norm, SITE_DATA / "model.json",
                   extra={"linear": {k: v for k, v in bundle["linear"].to_json().items()}, "w_net": bundle["w_net"],
-                         "mu_t": float(state["k_mut"].iloc[0]), "poss_range": list(POSS_RANGE)})
+                         "win_scale": bundle.get("win_scale", 1.0), "mu_t": float(state["k_mut"].iloc[0]), "poss_range": list(POSS_RANGE)})
     from .config import PRO_LEAGUE
     pro_extra = {}
     if PRO_LEAGUE:  # Matchups: playoff context day and the series format
