@@ -53,16 +53,16 @@ async function viewPlayers(_, params) {
       <div class="page-head"><div class="title-row"><h1>Players</h1>${stamp([`${P.length.toLocaleString()} players`], d.updated)}</div></div>
       <div class="controls filters">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" aria-label="Search players">
-        <select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <div class="fsel"><select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <select id="pteam" aria-label="Team"></select>
         <select id="ppos" aria-label="Position"><option value="">All positions</option>${[["G", "Guards"], ["F", "Forwards"], ["C", "Centers"]].map(([v, l]) => `<option value="${v}" ${v === PF.pos ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="pcls" aria-label="${IS_PRO ? "Experience" : "Class"}"><option value="">${IS_PRO ? "Any experience" : "All classes"}</option>${CLS.map(([v, l]) => `<option value="${v}" ${v === PF.cls ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="ppool" aria-label="Minimum minutes per game">${POOLS.map(([v, l]) => `<option value="${v}" ${v === PF.pool ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="pgmin" aria-label="Minimum games played">${gameSteps(Math.max(gmax, PF.gmin)).map((g) => `<option value="${g}" ${g === PF.gmin ? "selected" : ""}>${g ? `${g}+ games` : "Any games"}</option>`).join("")}</select>
+        <select id="pgmin" aria-label="Minimum games played">${gameSteps(Math.max(gmax, PF.gmin)).map((g) => `<option value="${g}" ${g === PF.gmin ? "selected" : ""}>${g ? `${g}+ games` : "Any games"}</option>`).join("")}</select></div>
       </div>
       <div class="controls">${seg("pview", [["overview", "Overview"], ["scoring", "Scoring"], ["playmaking", "Playmaking & D"], ["profile", "Profile"]], PF.view)}
         <span class="fsum"><button type="button" class="chip" id="preset" hidden>Reset filters</button><span id="pcount" class="small muted"></span></span></div>
-      <div class="card flush tbl-wrap"><table id="ptbl" class="ratings-table players-table"></table></div>
+      <div class="card flush tbl-wrap"><table id="ptbl" class="ratings-table players-table stick2"></table></div>
       <div id="pmore" style="margin-top:10px"></div>`;
   // The team menu lists only the chosen conference's teams.
   const teamOpts = () => {

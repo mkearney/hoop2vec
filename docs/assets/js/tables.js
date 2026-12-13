@@ -1,4 +1,5 @@
-// Column headers: definitions on hover or tap, and a floating copy of the header row while a long table scrolls.
+// Tables: column definitions on hover or tap, a floating copy of the header row while a long table scrolls, pinned lead
+// columns on narrow screens, and edge hints on anything that scrolls sideways.
 
 import { $, $$ } from "./util.js";
 import { app } from "./league.js";
@@ -68,7 +69,7 @@ function floatHead() {
   const ws = [...tbl.tHead.rows[0].cells].map((c) => c.getBoundingClientRect().width);
   const key = `${tw}|${ws}`;
   if (fhSrc !== tbl.tHead || fhKey !== key) {
-    fhead.innerHTML = `<table class="${tbl.className}" style="width:${tw}px"><colgroup>${ws.map((w) => `<col style="width:${w}px">`).join("")}</colgroup>${tbl.tHead.outerHTML}</table>`;
+    fhead.innerHTML = `<table class="${tbl.className}" style="width:${tw}px;${tbl.style.cssText}"><colgroup>${ws.map((w) => `<col style="width:${w}px">`).join("")}</colgroup>${tbl.tHead.outerHTML}</table>`;
     fhSrc = tbl.tHead; fhKey = key;
   }
   fhead.style.top = `${top}px`;
@@ -76,11 +77,39 @@ function floatHead() {
   fhead.style.width = `${wrap.clientWidth}px`;
   fhead.hidden = false;
   fhead.scrollLeft = wrap.scrollLeft;
+  fhead.classList.toggle("more-l", wrap.classList.contains("more-l"));
 }
+// Pinned columns: a table marked .stick2 keeps its first two columns (rank and team, or row number and player) in view
+// while the rest scroll sideways under them (style.css, narrow screens). The second column sits one first-column width
+// from the left edge, and only the browser knows that width, so it's measured after every draw.
+function stickCols() {
+  $$(".tbl-wrap > table.stick2").forEach((t) => {
+    const c = t.rows[0] && t.rows[0].cells[0];
+    if (c) t.style.setProperty("--stick-l", `${c.getBoundingClientRect().width}px`);
+  });
+}
+// Edge hints: a sideways scroller notes whether it has more to show on the right (.more-r) or has moved off its start
+// (.more-l). Tabs and menus fade at those edges; a table's pinned columns cast a thin shadow (style.css).
+const HSCROLL = ".tbl-wrap, .seg, .days, .fsel";
+function hint(el) {
+  const max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle("more-r", max > 1 && el.scrollLeft < max - 1);
+  el.classList.toggle("more-l", max > 1 && el.scrollLeft > 1);
+}
+let layFrame = 0;
+const queueLayout = () => {
+  if (layFrame) return;
+  layFrame = requestAnimationFrame(() => { layFrame = 0; stickCols(); $$(HSCROLL).forEach(hint); floatHead(); });
+};
 const queueHead = () => { if (!fhFrame) fhFrame = requestAnimationFrame(floatHead); };
-document.addEventListener("scroll", (e) => { if (e.target !== fhead) { hideColTip(); queueHead(); } }, { capture: true, passive: true });
-addEventListener("resize", queueHead);
-new MutationObserver(queueHead).observe(app, { childList: true, subtree: true });
+document.addEventListener("scroll", (e) => {
+  if (e.target === fhead) return;
+  hideColTip(); queueHead();
+  if (e.target.matches && e.target.matches(HSCROLL)) hint(e.target);
+}, { capture: true, passive: true });
+addEventListener("resize", queueLayout);
+new MutationObserver(queueLayout).observe(app, { childList: true, subtree: true });
+queueLayout();
 fhead.addEventListener("click", (e) => {   // a click on the copy sorts the real table
   const th = e.target.closest("th"), src = fhSrc && th && fhSrc.rows[0].cells[th.cellIndex];
   if (src) { src.click(); floatHead(); }

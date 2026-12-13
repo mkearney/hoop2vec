@@ -29,7 +29,7 @@ async function viewPlayoffs() {
   const tables = groups.map((g) => {
     const ts = d.teams.filter((t) => g == null || t.conf === g)
       .sort((a, b) => (P(b).round[0] - P(a).round[0]) || (P(b).title - P(a).title) || (b.proj_w - a.proj_w));
-    return `<div class="card flush tbl-wrap section">${g ? `<h2 style="padding:14px 16px 0">${esc(g)}</h2>` : ""}<table class="ratings-table">${head}<tbody>${ts.map(row).join("")}</tbody></table></div>`;
+    return `<div class="card flush section">${g ? `<h2 class="tbl-title">${esc(g)}</h2>` : ""}<div class="tbl-wrap"><table class="ratings-table stick1">${head}<tbody>${ts.map(row).join("")}</tbody></table></div></div>`;
   }).join("");
   const fav = d.teams.slice().sort((a, b) => P(b).title - P(a).title).slice(0, 8);
   const mx = Math.max(...fav.map((t) => P(t).title), 0.01);
