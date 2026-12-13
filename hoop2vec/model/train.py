@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import torch
 
+from ..config import LEAGUE
 from ..features import STYLE, TEAM_FEATS
 from . import venue
 from .net import CTX, MatchupNet, gaussian_nll
@@ -16,7 +17,9 @@ from .net import CTX, MatchupNet, gaussian_nll
 torch.set_num_threads(int(os.environ.get("HOOP2VEC_THREADS", "4")))  # experiments run in parallel set 2
 
 CENTER_SEASON = ["eff_o", "eff_d"] + [f"{s}_{side}" for s in STYLE for side in ("o", "d")] + ["adjt"]
-EPOCHS = 14
+# Women's college trains for 20 epochs (research/wcbb.md, 2026-12-13): it has fewer seasons, so fewer steps per epoch,
+# and 20 cut the blend's log loss by about 0.0003 on two seeds. 30 was no better and 40 overfit.
+EPOCHS = 20 if LEAGUE == "womens" else 14
 ROSTER_COLS = ["roster", "roster_o", "roster_d", "avail_delta", "height", "experience", "star", "bench", "continuity"]
 ROSTER_IDX = torch.tensor([TEAM_FEATS.index(c) for c in ROSTER_COLS])  # used only if ROSTER_DROPOUT > 0
 ROSTER_DROPOUT = 0.0  # tested 0.05-0.15: hurts accuracy; missing roster is imputed instead
