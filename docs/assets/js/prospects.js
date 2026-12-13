@@ -53,7 +53,7 @@ function prospectDetail(p) {
   const yrs = (c) => { const [a, b] = c.years.split("–"); return a === b ? a : c.years; };
   const sty = (p.style || []).map((c) => `<tr title="${esc(statLine(c.line))}"><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(yrs(c))}</div></td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
   return `<div class="grid xdet wood" data-tc="${esc(tcOf(TEAMS[p.team]))}">
-      <div><h3 class="def" title="What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes). The closer to the rim, the higher.">Projected ${PRO} profile</h3><div class="fr-list">${prof}</div>
+      <div><h3 class="def" title="What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes). The further the ball rolls, the higher.">Projected ${PRO} profile</h3><div class="fr-list">${prof}</div>
         <div class="xd-rate" title="The ${r.n || 25} most similar finished college careers at this stage"><div><b class="num">${pct(r.nba)}</b><span>reached the ${PRO}</span></div><div><b class="num">${pct(r.success)}</b><span>became rotation players</span></div></div></div>
       <div><h3 class="def" title="Past college players at the same stage whose game projected most like this player's. Win Shares over the first ${w} ${PRO} seasons.">College comps</h3>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Pick</th><th class="nosort">${PRO} WS</th></tr></thead><tbody>${col || `<tr><td class="faint l" colspan="3">No comps.</td></tr>`}</tbody></table></div></div>

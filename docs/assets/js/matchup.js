@@ -6,7 +6,7 @@ import { logo, tcPair } from "./colors.js";
 import { combo, seg, onSeg } from "./controls.js";
 import { get, teams, availChip, STYLE, style, identities, arch } from "./data.js";
 import { MODEL, VEC, loadModel, predict } from "./model.js";
-import { HOOP, BALL } from "./court.js";
+import { strip } from "./court.js";
 
 // ================================================================ MATCHUPS
 
@@ -87,9 +87,9 @@ async function renderMatchup(st, T, ids) {
   if (hasAtt) onSeg("shm", (v) => { shotMode = v; drawShots(); });
 }
 
-// ---------------------------------------------------------------- key factors, hoop to hoop
+// ---------------------------------------------------------------- key factors, end to end
 // Each factor counts both ends of the floor: how Team A's offense fares against Team B's defense, and the other way.
-// The ball sits closer to the hoop of the team the factor favors. Numbers stay in the hover text.
+// The ball sits closer to the end of the team the factor favors. Numbers stay in the hover text.
 const BATTLES = [["Scoring", "eff_o", 1, "eff_d", -1], ["Three-point shooting", "tp_o", 1, "tp_d", -1], ["Inside scoring", "twop_o", 1, "twop_d", -1],
   ["Turnovers", "tov_o", -1, "tov_d", 1], ["Offensive rebounding", "orb_o", 1, "orb_d", -1], ["Free throws", "ftr_o", 1, "ftr_d", -1]];
 function battles(off, def, all) {
@@ -101,13 +101,10 @@ function battles(off, def, all) {
     return { lab, edge: po - pd, ro: rank(ko, off[ko], so), rd: rank(kd, def[kd], sd) };
   });
 }
-// one strip of floor between the two hoops. f: -1 (all Team B) to 1 (all Team A)
+// one strip of court. f: -1 (all Team B) to 1 (all Team A); the ball rolls from half court toward the team it favors
 function lane(lab, f, tip) {
-  const pos = 50 - f * 40, side = f > 0.04 ? "a" : f < -0.04 ? "b" : "";
-  const trail = side ? `<i class="kf-trail ${side}" style="${f > 0 ? `left:calc(${pos.toFixed(1)}% + 11px);right:50%` : `left:50%;right:calc(${(100 - pos).toFixed(1)}% + 11px)`}"></i>` : "";
-  return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(lab)}</span>
-    <div class="kf-court"><span class="kf-hoop a">${HOOP}</span><div class="kf-floor"><i class="paint a"></i><i class="paint b"></i><i class="arc a"></i><i class="arc b"></i><i class="mid"></i>
-      ${trail}<span class="kf-shadow" style="left:${pos.toFixed(1)}%"></span><span class="kf-ball" style="left:${pos.toFixed(1)}%">${BALL}</span></div><span class="kf-hoop b">${HOOP}</span></div></div>`;
+  const side = f > 0.04 ? "a" : f < -0.04 ? "b" : "";
+  return `<div class="kf-row" title="${esc(tip)}"><span class="kf-lab">${esc(lab)}</span>${strip(47, 47 - f * 42, side)}</div>`;
 }
 function keyFactors(A, B, ta, tb, all, comps) {
   const n = all.length, ba = battles(ta, tb, all), bb = battles(tb, ta, all);
