@@ -42,7 +42,7 @@ function courtLines() {
   return LINES;
 }
 
-// the logo's ball, from the page's own template (hoop2vec/brand.py), with its seams cut in the card color like the logo
+// the logo's ball, from the page's own template (hoop2vec/brand.py): the same shape and gradient, with black seams
 let BALL_SVG = "";
 const ball = () => BALL_SVG || (BALL_SVG = art("ball").replace(/class="art [^"]*"/, 'class="art"'));
 
