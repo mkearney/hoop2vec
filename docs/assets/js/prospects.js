@@ -5,7 +5,9 @@ import { app, IS_W, PRO, RATE_SRC, seasonLabel } from "./league.js";
 import { seg, onSeg } from "./controls.js";
 import { get, TEAMS, teams, teamLink } from "./data.js";
 import { htFmt } from "./players.js";
-import { playerHref, playerLink } from "./player.js";
+import { playerLink } from "./player.js";
+import { floorRow } from "./court.js";
+import { tcOf } from "./colors.js";
 
 // ================================================================ PRO (NBA / WNBA) PROSPECTS
 const MONTH = IS_W ? "April" : "June";
@@ -21,8 +23,7 @@ function prospectViews(d) {
       ["pts", "PTS", 1], ["reb", "REB", 1], ["ast", "AST", 1]]),
     success: [["p_success", `${PRO} success`, "pct", `P(${sw}+ Win Shares in ${yrs}): an established rotation player`],
       ["p_star", "Star start", "pct", `P(${st}+ Win Shares in ${yrs})`], ["exp_ws", "Exp. WS", 1, `Expected Win Shares, first ${w} ${PRO} seasons`],
-      [tierKey[1], tierLab[1], "pct"], ["rate", "Comp hit rate", "rate", `Of the 25 most similar finished college careers at the same stage: share that became ${PRO} rotation players`],
-      ["college", `Closest ${PRO} comps`, "comps", `College players with the most similar projected ${PRO} profile at the same stage (click a row for details)`]],
+      [tierKey[1], tierLab[1], "pct"]],
     stats: [["mpg", "MPG", 1], ["pts", "PTS", 1], ["reb", "REB", 1], ["ast", "AST", 1], ["stl", "STL", 1], ["blk", "BLK", 1],
       ["bpm", "BPM", 1], ["obpm", "OBPM", 1], ["dbpm", "DBPM", 1], ["usg", "Usg%", 1], ["ts", "TS%", 1], ["ast_pct", "Ast%", 1],
       ["to_pct", "TO%", 1, "", true], ["blk_pct", "Blk%", 1], ["stl_pct", "Stl%", 1], ["tp_pct", "3P%", 1], ["tpa", "3PA", 1]].concat(IS_W ? [["ht", "Ht", 0, "Height (inches)"]] : [["rec", "Recruit", 1]]),
@@ -37,23 +38,27 @@ const NBA_DIM = [["usg_pct", "Usage"], ["ts_pct", "True shooting"], ["tpar", "3P
 let XD = { window: 4, first: 2009, last: 2026 };
 const statLine = (l) => !l ? "" : `${fmt(l.pts)} pts · ${fmt(l.trb)} reb · ${fmt(l.ast)} ast${isNum(l.fg3_pct) && l.fg3a >= 0.5 ? ` · ${(100 * l.fg3_pct).toFixed(0)}% 3P` : ""}`;
 function prospectDetail(p) {
-  const w = XD.window, wy = `first ${w} yrs`;
+  const w = XD.window, r = p.rate || {};
+  // turnovers flip to ball security, so the ball nearer the rim is always the better end
   const prof = NBA_DIM.map(([k, lab]) => {
-    const v = p.proj_pct ? p.proj_pct[k] : null;
-    return `<div class="profile-row" style="grid-template-columns:110px minmax(0,1fr) 40px"><span class="lab">${lab}</span><div class="pct-track"><span style="width:${Math.max(3, 100 * (v ?? 0))}%;background:var(--accent)"></span></div><span class="small faint num" style="text-align:right">${v == null ? "" : ord(100 * v)}</span></div>`;
+    let v = p.proj_pct ? p.proj_pct[k] : null;
+    if (k === "tov_pct" && isNum(v)) { v = 1 - v; lab = "Ball security"; }
+    return floorRow(lab, v, isNum(v) ? ord(100 * v) : "");
   }).join("");
-  const r = p.rate || {};
-  const col = (p.college || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.cls || "")} at ${esc(c.team)}, ${seasonLabel(c.season)} · similarity ${c.sim}</div></td>
-      <td class="num">${c.pick ? "#" + c.pick : "undrafted"}</td><td class="l small">${esc(c.pos || "")} · ${statLine(c.line)}</td><td class="num"><b>${fmt(c.ws, 1)}</b><div class="small faint">${c.seasons >= w ? wy : c.done ? `${c.seasons} of first ${w} yrs` : c.seasons + (c.seasons === 1 ? " season" : " seasons")}</div></td></tr>`).join("");
+  // how much of the first seasons a comp's Win Shares cover, when it's not all of them
+  const span = (c) => (c.seasons >= w ? "" : c.done ? `${c.seasons} of ${w} yrs` : `${c.seasons} ${c.seasons === 1 ? "season" : "seasons"}`);
+  const col = (p.college || []).map((c) => `<tr title="${esc(`${c.pos || ""} · ${statLine(c.line)} · similarity ${c.sim}`)}"><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.team)}, ${seasonLabel(c.season)}</div></td>
+      <td class="num">${c.pick ? "#" + c.pick : `<span class="faint">–</span>`}</td><td class="num"><b>${fmt(c.ws, 1)}</b>${span(c) ? `<div class="small faint">${span(c)}</div>` : ""}</td></tr>`).join("");
   const imp = IS_W ? "ws_per_40" : "bpm";
-  const sty = (p.style || []).map((c) => `<tr><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(c.years.split("–")[0] === c.years.split("–")[1] ? c.years.split("–")[0] : c.years)}</div></td><td class="l small">${statLine(c.line)}</td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
-  return `${p.pid ? `<p class="xd-link" style="margin:6px 2px 0"><a href="${playerHref(p.team, p.pid)}">${esc(p.name)}: shot chart and career stats →</a></p>` : ""}<div class="grid xdet" style="padding:6px 2px">
-      <div><h3 class="def" title="What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes)">Projected ${PRO} profile</h3>${prof}
-        <p class="note" title="The ${r.n || 25} most similar finished college careers at this stage">Comps: ${pct(r.nba)} reached the ${PRO} · ${pct(r.success)} rotation players</p></div>
-      <div><h3 class="def" title="Past college players at the same stage whose game projected most like this player's, each season measured against that year's D-I average. ${PRO} line: first ${w} ${PRO} seasons.">College comps → what they became</h3>
-        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Pick</th><th class="l nosort">${PRO}</th><th class="nosort">WS</th></tr></thead><tbody>${col || `<tr><td class="faint l" colspan="4">No comps.</td></tr>`}</tbody></table></div></div>
-      <div><h3 class="def" title="Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to this player's projected one: usage, shot mix, rebounding, passing, and defense. Style, not quality. Line: career average in ${XD.first}–${XD.last}.">Plays like</h3>
-        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">${PRO} player</th><th class="l nosort">Line</th><th class="nosort">${IS_W ? "WS/40" : "BPM"}</th></tr></thead><tbody>${sty}</tbody></table></div></div></div>`;
+  const yrs = (c) => { const [a, b] = c.years.split("–"); return a === b ? a : c.years; };
+  const sty = (p.style || []).map((c) => `<tr title="${esc(statLine(c.line))}"><td class="l"><b>${esc(c.name)}</b><div class="small faint">${esc(c.pos || "")} · ${esc(yrs(c))}</div></td><td class="num">${IS_W ? fmt(c[imp], 3) : sgn(c[imp])}</td></tr>`).join("");
+  return `<div class="grid xdet wood" data-tc="${esc(tcOf(TEAMS[p.team]))}">
+      <div><h3 class="def" title="What the player's college game translates to in the first ${PRO} seasons, as a percentile among ${PRO} players (${IS_W ? "1,000" : "2,000"}+ minutes). The further the ball rolls, the higher.">Projected ${PRO} profile</h3><div class="fr-list">${prof}</div>
+        <div class="xd-rate" title="The ${r.n || 25} most similar finished college careers at this stage"><div><b class="num">${pct(r.nba)}</b><span>reached the ${PRO}</span></div><div><b class="num">${pct(r.success)}</b><span>became rotation players</span></div></div></div>
+      <div><h3 class="def" title="Past college players at the same stage whose game projected most like this player's. Win Shares over the first ${w} ${PRO} seasons.">College comps</h3>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th><th class="nosort">Pick</th><th class="nosort">${PRO} WS</th></tr></thead><tbody>${col || `<tr><td class="faint l" colspan="3">No comps.</td></tr>`}</tbody></table></div></div>
+      <div><h3 class="def" title="Established ${PRO} players (${IS_W ? "2,000" : "5,000"}+ minutes, internationals included) whose style is closest to this player's projected one: usage, shot mix, rebounding, passing, and defense. Style, not quality.">Plays like</h3>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">${PRO} player</th><th class="nosort">${IS_W ? "WS/40" : "BPM"}</th></tr></thead><tbody>${sty}</tbody></table></div></div></div>`;
 }
 
 async function viewProspects() {
@@ -102,13 +107,11 @@ function drawProspects(P) {
   });
   const n = rows.length, shown = rows.slice(0, XF.limit);
   const th = (key, label, title = "", cls = "") => `<th data-k="${key}" class="${cls} ${k === key ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${k === key ? (dr > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const head = `<thead><tr>${th("board", "Board", `Projected draft order among college players.${IS_W ? "" : " International and G League prospects push real picks later."}`, "rankcol")}${th("name", "Player", "", "l")}${th("team", "Team", "", "l")}${IS_W ? "" : th("age", "Age", "Age on draft day")}${cols.map(([c, l, , t]) => c === "comps" ? `<th class="l nosort" title="${esc(t)}">${l}</th>` : th(c, l, t || "")).join("")}</tr></thead>`;
+  const head = `<thead><tr>${th("board", "Board", `Projected draft order among college players.${IS_W ? "" : " International and G League prospects push real picks later."}`, "rankcol")}${th("name", "Player", "", "l")}${th("team", "Team", "", "l")}${IS_W ? "" : th("age", "Age", "Age on draft day")}${cols.map(([c, l, , t]) => th(c, l, t || "")).join("")}</tr></thead>`;
   const ncol = cols.length + (IS_W ? 3 : 4);
   const body = shown.map((p) => {
     const cells = cols.map(([c, , f, , inv]) => {
       const v = p[c];
-      if (c === "comps") return `<td class="l small wrap" style="min-width:220px">${(v || []).slice(0, 3).map((x) => esc(x.name)).join(", ")}</td>`;
-      if (f === "rate") return `<td class="num">${v && isNum(v.success) ? pct(v.success) : "–"}</td>`;
       if (f === "pct") return `<td><span class="heat num" style="background:color-mix(in srgb, var(--accent) ${Math.round(Math.min(1, v || 0) * 40)}%, transparent)">${v < 0.005 ? "<1%" : pct(v)}</span></td>`;
       return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${fmt(v, f)}</span></td>`;
     }).join("");

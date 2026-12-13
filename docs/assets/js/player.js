@@ -1,9 +1,10 @@
-// A player's own page: career table and shot chart.
+// A player's own page: shot chart, profile, and career table.
 
-import { $, esc, isNum, fmt, sgn, pct, slugify, dayKey } from "./util.js";
+import { $, esc, isNum, fmt, sgn, ord, slugify, dayKey, pctRank } from "./util.js";
 import { app, LEAGUE, IS_W, IS_PRO, ESPN_ONLY, LG, PDEF, seasonLabel } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
+import { floorRow } from "./court.js";
 import { get, TEAMS, teams, teamLink } from "./data.js";
 import { htFmt } from "./players.js";
 
@@ -59,13 +60,13 @@ function courtLines(c, P) {
       <rect x="${25 - lw}" y="${sy(ft)}" width="${c.lane}" height="${(ft - BASE).toFixed(2)}"/>
       <path d="M19 ${sy(ft)}A6 6 0 0 1 31 ${sy(ft)}"/><path d="M19 ${sy(ft)}A6 6 0 0 0 31 ${sy(ft)}" stroke-dasharray=".8 .8"/>
       <path d="M${25 - c.ra} ${sy(0)}A${c.ra} ${c.ra} 0 0 1 ${25 + c.ra} ${sy(0)}"/>
-      <line x1="22" y1="${sy(-1.25)}" x2="28" y2="${sy(-1.25)}" class="board"/><circle cx="25" cy="${sy(0)}" r=".75"/></g>`;
+      <line x1="22" y1="${sy(-1.25)}" x2="28" y2="${sy(-1.25)}" class="board"/><circle cx="25" cy="${sy(0)}" r=".75" class="rim"/></g>`;
 }
 // FG% vs league in points -> diverging fill (blue above, red below, gray near average)
 const zoneFill = (d, floor = 18) => {
-  if (!isNum(d)) return "var(--surface-3)";
+  if (!isNum(d)) return "var(--wood)";
   const t = Math.max(-1, Math.min(1, d / 10));
-  return `color-mix(in srgb, ${t >= 0 ? "var(--heat-pos)" : "var(--heat-neg)"} ${Math.round(floor + (80 - floor) * Math.abs(t))}%, var(--surface-2))`;
+  return `color-mix(in srgb, ${t >= 0 ? "var(--heat-pos)" : "var(--heat-neg)"} ${Math.round(floor + (80 - floor) * Math.abs(t))}%, var(--wood))`;
 };
 function zoneStats(pz, lz, keys) {
   const tot = keys.reduce((s, k) => s + (pz[k] ? pz[k][0] : 0), 0), ltot = keys.reduce((s, k) => s + (lz[k] ? lz[k][0] : 0), 0);
@@ -83,7 +84,7 @@ function shotChart(season, mode, rec, lg) {
   const { z } = zoneStats((rec.zones || {})[season] || {}, L.zones || {}, keys);
   const c = courtSpec(season), P = courtPaths(c);
   const located = mode === "loc" && rec.shots && rec.shots[season];
-  const zones = keys.map((k) => `<path d="${P.zone[k]}" fill-rule="evenodd" style="fill:${zoneFill(z[k].d)}" opacity="${located ? 0.22 : 0.92}"><title>${esc(ZONE_INFO[k][0])}: ${z[k].m}/${z[k].a}${isNum(z[k].fg) ? ` (${fmt(z[k].fg)}%, league ${fmt(z[k].lfg)}%)` : ""}</title></path>`).join("");
+  const zones = keys.map((k) => `<path d="${P.zone[k]}" fill-rule="evenodd" style="fill:${zoneFill(z[k].d)}" opacity="${located ? 0 : 0.92}"><title>${esc(ZONE_INFO[k][0])}: ${z[k].m}/${z[k].a}${isNum(z[k].fg) ? ` (${fmt(z[k].fg)}%, league ${fmt(z[k].lfg)}%)` : ""}</title></path>`).join("");
   let marks = "";
   if (located) {
     const cells = rec.shots[season];
@@ -103,26 +104,16 @@ function shotChart(season, mode, rec, lg) {
       return xs.map((x) => `<text x="${x}" y="${sy(y)}" class="zlab${sm}">${fmt(s.fg, 0)}%</text><text x="${x}" y="${sy(y - (sm ? 1.2 : 1.5))}" class="zsub${sm}">${s.m}/${s.a}</text>`).join("");
     }).join("");
   }
-  return `<svg class="court" viewBox="-0.5 -0.5 51 ${(sy(BASE) + 1).toFixed(2)}" role="img" aria-label="Shot chart, ${seasonLabel(season)}">
+  return `<svg class="court wood" viewBox="-0.5 -0.5 51 ${(sy(BASE) + 1).toFixed(2)}" role="img" aria-label="Shot chart, ${seasonLabel(season)}">
       <defs><clipPath id="courtclip"><rect x="0" y="0" width="50" height="${sy(BASE)}"/></clipPath></defs>
       <rect x="0" y="0" width="50" height="${sy(BASE)}" class="court-bg"/>
       <g clip-path="url(#courtclip)">${zones}</g>${courtLines(c, P)}<g clip-path="url(#courtclip)">${marks}</g></svg>`;
-}
-function zoneTable(season, rec, lg) {
-  const L = (lg && lg.seasons[season]) || { scheme: "full", zones: {} };
-  const keys = SCHEME_ZONES[L.scheme] || SCHEME_ZONES.full;
-  const { z, tot } = zoneStats((rec.zones || {})[season] || {}, L.zones || {}, keys);
-  if (!tot) return `<p class="muted">No play-by-play shots for this season.</p>`;
-  const rows = keys.map((k) => { const s = z[k]; return `<tr><td class="l wrap"><span class="zdot" style="background:${zoneFill(s.d)}"></span><span title="${esc(ZONE_INFO[k][1])}">${esc(ZONE_INFO[k][0])}</span></td>
-      <td class="num">${s.m}/${s.a}</td><td class="num"><b>${isNum(s.fg) ? fmt(s.fg) : "–"}</b></td><td class="num faint">${isNum(s.lfg) ? fmt(s.lfg) : "–"}</td>
-      <td class="num ${isNum(s.d) ? (s.d >= 0 ? "pos" : "neg") : "faint"}">${isNum(s.d) ? sgn(s.d) : "–"}</td><td class="num">${(100 * s.share).toFixed(0)}%<span class="faint small hide-sm"> / ${(100 * s.lshare).toFixed(0)}%</span></td></tr>`; }).join("");
-  return `<div class="tbl-wrap"><table class="zones"><thead><tr><th class="l nosort">Zone</th><th class="nosort">FGM/A</th><th class="nosort">FG%</th><th class="nosort" title="League FG% from this zone">Lg</th><th class="nosort" title="FG% minus the league's, in points. Needs 5+ attempts.">+/−</th><th class="nosort" title="Share of the player's attempts / the league's">Diet</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function careerTable(rows) {
   if (!rows || !rows.length) return `<p class="muted">No season lines yet.</p>`;
   const valLab = ESPN_ONLY ? "Value" : "BPM";
   const cols = [["g", "G", 0, PDEF.g], ["mpg", "MPG", 1, PDEF.mpg], ["ppg", "PTS", 1, PDEF.ppg], ["rpg", "REB", 1, PDEF.rpg], ["apg", "AST", 1, PDEF.apg],
-    ["spg", "STL", 1, PDEF.spg], ["bpg", "BLK", 1, PDEF.bpg], ["fg", "FG%", 1, PDEF.fg_pct], ["tp", "3P%", 1, PDEF.tp_pct], ["tpa", "3PA", 1, PDEF.tpa],
+    ["spg", "STL", 1, PDEF.spg], ["bpg", "BLK", 1, PDEF.bpg], ["tp", "3P%", 1, PDEF.tp_pct],
     ["ft", "FT%", 1, PDEF.ft_pct], ["ts", "TS%", 1, PDEF.ts]]
     .concat(ESPN_ONLY ? [] : [["usg", "Usg%", 1, PDEF.usg]])
     .concat([["val", valLab, 1, ESPN_ONLY ? `The season's Value before it's pulled toward the prior: points per 100 possessions compared with an average ${LG} player.`
@@ -137,6 +128,18 @@ function careerTable(rows) {
       ${cols.map(([k, , d]) => `<td class="num">${k === "g" ? G : ["fg", "tp", "ft", "ts", "usg"].includes(k) ? "" : k === "val" ? sgn(wavg(k, (r) => (r.g || 0) * (r.mpg || 0)), d) : fmt(wavg(k), d)}</td>`).join("")}</tr>` : "";
   return `<div class="tbl-wrap"><table class="career"><thead><tr><th class="l nosort">Season</th><th class="l nosort">Team</th>${IS_PRO ? "" : `<th class="nosort">Yr</th>`}${cols.map(([, l, , t]) => `<th class="nosort" title="${esc(t || "")}">${l}</th>`).join("")}</tr></thead><tbody>${body}${totals}</tbody></table></div>`;
 }
+// The profile: where the player ranks among the league's rotation players (15+ minutes a game), one floor row each.
+// [field, label, digits, signed]
+const PROFILE = [["value", "Value", 1, true], ["impact", "Impact", 1, true], ["ppg", "Points", 1], ["ts", "True shooting", 1], ["usg", "Usage", 1],
+  ["ast_pct", "Assist rate", 1], ["orb_pct", "Off. rebounds", 1], ["drb_pct", "Def. rebounds", 1], ["stl_pct", "Steals", 1], ["blk_pct", "Blocks", 1]];
+function profile(p, all) {
+  const pool = all.filter((x) => x.mpg >= 15);
+  return PROFILE.filter(([k]) => isNum(p[k])).map(([k, lab, dg, signed]) => {
+    const r = pctRank(pool.map((x) => x[k]).filter(isNum), p[k]);
+    const tip = `${ord(100 * r)} percentile among ${LG} players with 15+ minutes a game. ${PDEF[k] || ""}`;
+    return floorRow(lab, r, signed ? sgn(p[k], dg) : fmt(p[k], dg), tip);
+  }).join("");
+}
 async function viewPlayer(slug, params, pidArg) {
   const [d] = await Promise.all([get("players.json"), teams()]);
   const pid = Number(pidArg);
@@ -147,42 +150,34 @@ async function viewPlayer(slug, params, pidArg) {
   const name = p ? p.name : `Player ${pid}`, team = p ? p.team : (shard && shard.team);
   document.title = [name, team, "hoop2vec"].filter(Boolean).join(" · ");
   const t = TEAMS[team];
-  const stat = (k, v, r = "", title = "") => `<div class="tile"${title ? ` title="${esc(title)}"` : ""}><span class="k">${k}</span><span class="v num">${v}</span><span class="r">${r}</span></div>`;
-  const tiles = p ? [
-    stat("Value", sgn(p.value), p.value_rank ? `#${p.value_rank}` : "", PDEF.value),
-    stat("Impact", sgn(p.impact), p.impact_rank ? `#${p.impact_rank}` : "", PDEF.impact),
-    stat("Points", fmt(p.ppg), "per game"), stat("Rebounds", fmt(p.rpg), "per game"), stat("Assists", fmt(p.apg), "per game"),
-    stat("True shooting", fmt(p.ts), `${fmt(p.fg_pct)} FG% · ${fmt(p.tp_pct)} 3P%`), stat("Minutes", fmt(p.mpg), `${p.g} games`),
-    stat("Availability", isNum(p.avail) ? pct(p.avail) : "–", "", PDEF.avail),
-  ].join("") : "";
+  const line = p ? [["PTS", p.ppg], ["REB", p.rpg], ["AST", p.apg], ["MIN", p.mpg]].map(([k, v]) => `<div><b class="num">${fmt(v)}</b><span>${k}</span></div>`).join("") : "";
   const seasons = [...new Set([...Object.keys(rec.zones || {}), ...Object.keys(rec.shots || {})])].map(Number).sort((a, b) => b - a);
   let season = Number(params.get("season")) || seasons[0];
   if (!seasons.includes(season)) season = seasons[0];
   let mode = params.get("view") === "zones" ? "zones" : "loc";
   const bio = p ? [p.pos, htFmt(p.ht), IS_PRO ? (p.cls ? (p.cls === "R" ? "Rookie" : `Year ${p.cls}`) : "") : p.cls, p.role, p.conf].filter(Boolean) : [];
-  app.innerHTML = `
-      <div class="card team-card" data-tc="${esc(tcOf(t))}">
+  const prof = p ? profile(p, d.players) : "";
+  app.innerHTML = `<div class="wood player-page" data-tc="${esc(tcOf(t))}">
+      <div class="card team-card">
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
           <div class="badges">${team ? `<a class="pill acc" href="#/team/${slugify(team)}">${esc(team)}</a>` : ""}${bio.map((b) => `<span class="pill">${esc(b)}</span>`).join("")}${p && p.status ? injPill(p) : ""}</div></div>
-          <a href="#/players${team ? `?team=${encodeURIComponent(team)}` : ""}">All ${esc(team || "")} players →</a></div>
+          ${line ? `<div class="hero-line" title="Per game, ${esc(String(p.g))} games">${line}</div>` : ""}</div>
       </div>
-      ${tiles ? `<div class="section tiles">${tiles}</div>` : ""}
       <div class="section grid g2 top">
         <div class="card"><div class="chart-head"><h2>Shot chart</h2><div class="controls">
           ${seasons.length ? `<select id="shseason" aria-label="Season">${seasons.map((s) => `<option value="${s}" ${s === season ? "selected" : ""}>${seasonLabel(s)}</option>`).join("")}</select>` : ""}
           <span id="shmode"></span></div></div>
           <div id="shchart"></div><p class="note" id="shnote"></p></div>
-        <div class="card"><h2>By zone</h2><div id="shzones"></div></div>
+        ${prof ? `<div class="card"><h2>Profile</h2><div class="fr-list">${prof}</div></div>` : ""}
       </div>
       <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2></div>
-        ${careerTable(rec.career)}</div>`;
+        ${careerTable(rec.career)}</div></div>`;
   const draw = () => {
     const has = rec.shots && rec.shots[season];
     if (!has && mode === "loc") mode = "zones";
-    $("#shmode").innerHTML = has ? seg("shm", [["loc", "Locations"], ["zones", "Zones"]], mode) : "";
+    $("#shmode").innerHTML = has ? seg("shm", [["loc", "Shots"], ["zones", "Zones"]], mode) : "";
     if (has) onSeg("shm", (v) => { mode = v; draw(); });
     $("#shchart").innerHTML = seasons.length ? shotChart(String(season), mode, rec, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
-    $("#shzones").innerHTML = seasons.length ? zoneTable(String(season), rec, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
     const L = lg && lg.seasons[String(season)];
     $("#shnote").innerHTML = !seasons.length ? "" : `<span class="shot-key" title="FG% from each zone against the ${LG} average there. Full color is 10 points."><span><i style="background:var(--heat-pos)"></i>Above ${LG} avg</span><span><i style="background:var(--heat-neg)"></i>Below</span></span>`
       + (L && L.scheme !== "full" ? ` The play-by-play didn't record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so zones are broader.` : "")

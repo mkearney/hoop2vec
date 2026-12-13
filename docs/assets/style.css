@@ -235,6 +235,10 @@ td.rownum { opacity: .8; }
 .team-hero { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .team-hero .meta { flex: 1; min-width: 220px; }
 .team-hero h1 { font-size: 32px; margin: 0; }
+.hero-line { display: flex; gap: 22px; }
+.hero-line div { display: grid; justify-items: center; }
+.hero-line b { font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+.hero-line span { font-size: 11.5px; font-weight: 600; color: var(--text-3); letter-spacing: .06em; }
 .badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
 .headline { font-size: 15.5px; margin: 14px 0 0; }
 .identity { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
@@ -413,6 +417,8 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: 24px; }
   .team-hero h1 { font-size: 25px; }
+  .hero-line { gap: 0; width: 100%; justify-content: space-between; padding: 2px 6px 0; }
+  .hero-line b { font-size: 22px; }
   .logo.lg { width: 50px; height: 50px; }
   .ff { grid-template-columns: 1fr; }
   .hide-sm { display: none; }
@@ -463,7 +469,11 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 }
 
 /* prospect detail panel */
-.xdet { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(0, 1.1fr); }
+.xdet { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); padding: 10px 4px 6px; }
+.xd-rate { display: flex; gap: 28px; margin-top: 12px; }
+.xd-rate div { display: grid; }
+.xd-rate b { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+.xd-rate span { font-size: 12px; color: var(--text-3); }
 .xdet td, .xdet th { white-space: normal; padding: 6px 6px; }
 .xdet table { background: var(--surface); border-radius: 10px; }
 @media (max-width: 1000px) {
@@ -516,7 +526,6 @@ tr.xrow { cursor: pointer; }
 .xtog { font: inherit; font-size: 11px; line-height: 1; color: var(--text-3); background: none; border: 0; border-radius: 5px;
   padding: 5px 6px; margin: -5px 0 -5px 2px; cursor: pointer; vertical-align: 1px; }
 .xtog:hover, tr.xrow:hover .xtog { color: var(--text); background: var(--surface-3); }
-.xd-link { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
 /* a leaderboard row that is one link: the player link stretches over the whole row, so a tap anywhere opens it */
 .linkrow { position: relative; border-radius: 7px; margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
 .linkrow:hover { background: var(--surface-2); }
@@ -535,17 +544,16 @@ tr.xrow { cursor: pointer; }
 .chart-head h2 { margin: 0; }
 .chart-head .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .court { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
-.court-bg { fill: var(--surface-2); }
-.court-lines * { fill: none; stroke: var(--text-3); stroke-width: .16; }
-.court-lines .board { stroke-width: .32; stroke: var(--text-2); }
-.court .shot { stroke: var(--text-3); stroke-opacity: .55; stroke-width: .06; }
+.court-bg { fill: var(--wood, var(--surface-2)); }
+.court-lines * { fill: none; stroke: var(--wood-line, var(--text-3)); stroke-width: .22; }
+.court-lines .board { stroke-width: .36; stroke: var(--text-2); }
+.court-lines .rim { stroke: #e2581c; stroke-width: .3; }
+.court .shot { stroke: var(--wood-line, var(--text-3)); stroke-opacity: .7; stroke-width: .08; }
 .court .zlab { font: 700 1.9px Inter, system-ui, sans-serif; fill: var(--text); text-anchor: middle; }
 .court .zsub { font: 500 1.15px Inter, system-ui, sans-serif; fill: var(--text-2); text-anchor: middle; }
 .court .zlab.sm { font-size: 1.15px; }
 .court .zsub.sm { font-size: .85px; }
-.zdot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; border: 1px solid var(--border); }
 table.career tr.total td { border-top: 1px solid var(--border); font-weight: 600; }
-table.zones td:first-child { min-width: 128px; }
 
 /* static team pages (site.py team_page): one per team, for search engines and shared links */
 .team-static { padding-top: 24px; padding-bottom: 32px; }
@@ -922,10 +930,32 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   .top-right { gap: 8px; }
 }
 
-/* Matchups: edges. Each row is a strip of hardwood between two hoops; the ball sits nearer the team it favors */
-.kf-card { --wood: color-mix(in srgb, #d19a5b 32%, var(--surface)); --wood-line: rgba(255, 255, 255, .85); }
-:root[data-theme="dark"] .kf-card { --wood: color-mix(in srgb, #c98d4b 16%, var(--surface)); --wood-line: color-mix(in srgb, #fff 14%, var(--wood)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kf-card { --wood: color-mix(in srgb, #c98d4b 16%, var(--surface)); --wood-line: color-mix(in srgb, #fff 14%, var(--wood)); } }
+/* Hardwood. .wood (and .kf-card) set the floor colors for anything drawn on it: the court strips and the player
+   shot chart. Light wood by day, dark stained wood at night. */
+.kf-card, .wood { --w0: #efc893; --w1: #e2ab6d; --w-edge: #bd7d45; --w-line: rgba(255, 255, 255, .78); --w-grain: rgba(125, 70, 20, .16);
+  --w-paint: rgba(214, 112, 38, .2); --wood: #ecc28d; --wood-line: rgba(255, 255, 255, .92); }
+:root[data-theme="dark"] :is(.kf-card, .wood) { --w0: #6e4e2f; --w1: #573a20; --w-edge: #352212; --w-line: rgba(255, 255, 255, .3); --w-grain: rgba(0, 0, 0, .28);
+  --w-paint: rgba(255, 140, 60, .13); --wood: #5f4328; --wood-line: rgba(255, 255, 255, .42); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.kf-card, .wood) { --w0: #6e4e2f; --w1: #573a20; --w-edge: #352212;
+  --w-line: rgba(255, 255, 255, .3); --w-grain: rgba(0, 0, 0, .28); --w-paint: rgba(255, 140, 60, .13); --wood: #5f4328; --wood-line: rgba(255, 255, 255, .42); } }
+
+/* Court strip (court.js): a full court at a low angle, the logo's ball rolled along it, and an orange trail behind */
+.fc { position: relative; aspect-ratio: 1000 / 72; min-width: 0; container-type: inline-size; }
+.fc-floor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .14)); }
+.fc:empty { aspect-ratio: auto; }
+.fc-floor .w0 { stop-color: var(--w0); } .fc-floor .w1 { stop-color: var(--w1); }
+.fc-front { fill: var(--w-edge); }
+.fc-grain { fill: none; stroke: var(--w-grain); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fc-paint { fill: var(--w-paint); }
+.fc-lines { fill: none; stroke: var(--w-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fc-floor .t0 { stop-color: var(--ball-lo); stop-opacity: .12; } .fc-floor .t1 { stop-color: var(--ball-lo); stop-opacity: .95; }
+.fc-floor .t0.a, .fc-floor .t1.a { stop-color: var(--ta, var(--accent)); } .fc-floor .t0.b, .fc-floor .t1.b { stop-color: var(--tb, var(--hot)); }
+.fc-ball { position: absolute; width: clamp(13px, 3.9cqw, 26px); aspect-ratio: 1; transform: translate(-50%, -64%); z-index: 1; }
+.fc-ball svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
+.fc-ball .art { --art-cut: #111; }   /* black seams on the court; the logo itself keeps its cut-out seams */
+.fc-shadow { position: absolute; width: clamp(12px, 3.6cqw, 24px); height: clamp(4px, 1cqw, 7px); transform: translate(-46%, 30%); border-radius: 50%; background: rgba(40, 20, 0, .3); filter: blur(1.5px); }
+
+/* Matchups: edges. Each row is a court; the ball rolls from half court toward the team the edge favors */
 .kf { max-width: 880px; margin: 0 auto; }
 .kf-head, .kf-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; }
 .kf-head { margin-bottom: 2px; }
@@ -938,40 +968,20 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .kf-grp { margin: 14px 0 2px; }
 .kf-row { padding: 3px 0; }
 .kf-lab { font-size: 14px; font-weight: 550; padding-right: 12px; }
-.kf-court { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; align-items: end; }
-.kf-hoop { position: relative; z-index: 2; height: 40px; }
-.kf-hoop.a { margin-right: -14px; }
-.kf-hoop.b { margin-left: -14px; }
-.hoop { display: block; width: 44px; height: 48px; margin-top: -8px; }
-.kf-hoop.b .hoop { transform: scaleX(-1); }
-.hoop .bb { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
-.hoop .bb-sq { fill: none; stroke: var(--bad); stroke-width: .9; }
-.hoop .arm { stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; }
-.hoop .rim { fill: none; stroke: #e2581c; stroke-width: 2.4; }
-.hoop .net { fill: none; stroke: var(--text-3); stroke-width: .8; stroke-linejoin: round; opacity: .85; }
-.kf-floor { position: relative; height: 32px; margin-bottom: 2px; overflow: hidden; border-radius: 4px; background: var(--wood);
-  box-shadow: inset 0 0 0 1.5px var(--wood-line); }
-.kf-floor > i { position: absolute; pointer-events: none; }
-.kf-floor .paint { top: 16%; bottom: 16%; width: 11%; }
-.kf-floor .paint.a { left: 0; background: color-mix(in srgb, var(--ta, var(--accent)) 16%, var(--wood)); border: 1.5px solid var(--wood-line); border-left: 0; }
-.kf-floor .paint.b { right: 0; background: color-mix(in srgb, var(--tb, var(--hot)) 16%, var(--wood)); border: 1.5px solid var(--wood-line); border-right: 0; }
-.kf-floor .arc { top: -6%; bottom: -6%; width: 50%; border: 1.5px solid var(--wood-line); border-radius: 50%; }
-.kf-floor .arc.a { left: -27%; }
-.kf-floor .arc.b { right: -27%; }
-.kf-floor .mid { left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--wood-line); }
-.kf-floor .mid::after { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid var(--wood-line); }
-.kf-trail { top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; }
-.kf-trail.a { background: linear-gradient(90deg, var(--ta, var(--accent)), transparent); }
-.kf-trail.b { background: linear-gradient(270deg, var(--tb, var(--hot)), transparent); }
-.kf-ball { position: absolute; top: 50%; width: 22px; height: 22px; margin: -12px 0 0 -11px; z-index: 1; }
-.kf-ball svg { display: block; width: 100%; height: 100%; }
-.kf-shadow { position: absolute; top: 50%; width: 20px; height: 6px; margin: 8px 0 0 -10px; border-radius: 50%; background: rgba(0, 0, 0, .22); filter: blur(1.5px); }
 @media (max-width: 640px) {
   .kf-head, .kf-row { grid-template-columns: minmax(0, 1fr); }
   .kf-head .kf-lab { margin-bottom: 8px; }
-  .kf-row .kf-lab { font-size: 12.5px; font-weight: 500; color: var(--text-2); padding: 4px 0 0; text-align: center; }
+  .kf-row .kf-lab { font-size: 12.5px; font-weight: 500; color: var(--text-2); padding: 4px 0 2px; text-align: center; }
   .kf-names { font-size: 13.5px; }
   .kf-names .logo { width: 22px; height: 22px; }
+}
+/* Profile rows: one percentile per court. The higher the number, the further the ball rolls. */
+.fr-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 52px; align-items: center; padding: 3px 0; }
+.fr-lab { font-size: 13px; color: var(--text-2); padding-right: 10px; }
+.fr-r { font-size: 13px; font-weight: 600; text-align: right; }
+@media (max-width: 640px) {
+  .fr-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab r" "court court"; padding: 4px 0; }
+  .fr-row .fr-lab { grid-area: lab; font-size: 12.5px; } .fr-row .fr-r { grid-area: r; font-size: 12.5px; } .fr-row .fc { grid-area: court; margin-top: 2px; }
 }
 /* Matchups: shot charts */
 .ball-h { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
@@ -983,8 +993,6 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .court .tint { fill: var(--o); }
 .court .lines * { fill: none; stroke: var(--text-3); stroke-opacity: .55; stroke-width: 2.5; pointer-events: none; }
 @media (max-width: 640px) {
-  .kf { grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 4px; }
-  .hoop { width: 34px; height: 46px; }
   .shot-pair { gap: 8px; }
 }
 /* tale of the tape: team A's word, the dimension, team B's word */
