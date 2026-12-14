@@ -362,15 +362,30 @@ def edge_approach(c: Ctx):
            "points count as that size, since a bigger gap more often means news the forecast missed. A pick is a bet "
            "when its expected return at the posted price is above zero. The game models never see a line.")
     if e.get("borrowed"):
-        out = (f"Uses {SIB_NAME.get(e['borrowed'], e['borrowed'])}'s fit, since this league has fewer than 2,000 "
-               "games with a sportsbook line. " + out)
+        who = SIB_NAME.get(e["borrowed"], e["borrowed"])
+        now = _sib_b(c, e)
+        if now is None or abs(now - e["b"]) < 0.005:
+            out = f"Uses {who}'s fit, since this league has fewer than 2,000 games with a sportsbook line. " + out
+        else:
+            out = (f"Uses an earlier fit from {who}, since this league has fewer than 2,000 games with a sportsbook "
+                   f"line. {who[0].upper() + who[1:]} has since been refit, to {now:.2f}. " + out)
     return out
+
+
+def _sib_b(c: Ctx, e: dict):
+    """The borrowed-from league's current slope, from its own edge.json."""
+    s = (c._load(c.root / "artifacts" / e["borrowed"] / "edge.json") or {}).get("spread") or {}
+    return s.get("b")
 
 
 def edge_data(c: Ctx):
     e = _edge(c)
     if not e or e.get("borrowed"):
-        return f"None of its own yet: it borrows {SIB_NAME.get(e.get('borrowed'), 'a sibling league')}'s fit."
+        who = SIB_NAME.get(e.get("borrowed"), "a sibling league")
+        if e.get("own_b") is not None and e.get("n"):
+            return (f"It borrows {who}'s fit. This league's own {num(e['n'])} games with a sportsbook line give "
+                    f"b = {e['own_b']:.2f}, too few to rely on.")
+        return f"None of its own yet: it borrows {who}'s fit."
     return (f"The season-ahead backtest's forecasts for {num(e['n'])} games with a sportsbook's closing spread, "
             f"seasons {span(*e['seasons'])}.")
 
@@ -721,6 +736,26 @@ CARDS = [
                   "more. The Matchups page already used the full formula.")]},
 
     # ------------------------------------------------------------- team ratings
+    {"id": "power", "group": "ratings", "leagues": ALL, "name": "Power",
+     "purpose": lambda c: (f"The rating teams are ranked by: how many points per 100 possessions a team would beat an "
+                           f"average {by(c.lg, D1)} team by on a neutral floor."),
+     "approach": lambda c: ("Every team plays every other team on a neutral floor through the game forecast. Each "
+                            "margin is divided by the two teams' average tempo. "
+                            + by(c.lg, {"college": "A team's Power is its average margin against the top 100 teams, ",
+                                        "pro": "A team's Power is its average margin against the rest of the league, "})
+                            + "shifted so the average team is 0."),
+     "data": "Today's game forecast for every possible matchup.",
+     "features": "Neutral-floor forecast margins and each team's adjusted tempo.",
+     "perf": perf_none("No separate test. Power is the game forecast's view of each team, so the Game forecast card's "
+                       "results cover it."),
+     "eval": None,
+     "limits": ("The gap between two teams' Power is close to their neutral-floor forecast, not equal to it. Real "
+                "games also depend on site, rest, and travel."),
+     "inputs": ["blend", "efficiency"],
+     "trained": ("data", "recomputed with every update"),
+     "changes": [("new", "2026-11-24", ("mens",), "First release."),
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",
      "purpose": "Tracks each team's offense, defense, and tempo after every game, with an uncertainty.",
      "approach": lambda c: ("Kalman filter on points per 100 possessions. Blowouts are capped, each season starts from "
@@ -833,7 +868,10 @@ CARDS = [
                  ("patch", "2026-11-28", ALL, "Prior fits (class progression, recruiting, newcomers) use earlier seasons only."),
                  ("minor", "2026-11-28", COLLEGE, "Returning players' values shrink less (last season counts as 125 extra minutes, was 250)."),
                  ("patch", "2026-11-28", ("mens",), "Player names from the two box-score feeds now match across commas, nicknames, and short "
-                  "first names, so no player is split in two.")]},
+                  "first names, so no player is split in two."),
+                 ("patch", "2026-12-12", ("womens",), "The box-score weights and the height adjustment are fit on earlier "
+                  "seasons only. They had been fit on every season at once, so past seasons' values had seen later ones. "
+                  "Backtest log loss moved by 0.0001.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Measures each player's impact from lineup results. It's the target the player-value box model learns.",
@@ -854,6 +892,8 @@ CARDS = [
                             f"go to a replacement worth {by(c.lg, {'college': '−4', 'pro': '−2'})}."),
      "data": {"mens": "Injury reports, a daily report archive, box scores, hand edits.",
               "womens": "Box scores and hand-edited reports.",
+              "nba": "The league's official injury report (archived from 2021–22 on), a daily report archive, box "
+                     "scores, hand edits.",
               "pro": "The league injury report, a daily report archive, box scores, hand edits."},
      "features": {"pro": "Report status, games missed in a row, first playoff game, usual minutes share, player value.",
                   "*": "Report status, games missed in a row, usual minutes share, player value."},
@@ -872,7 +912,10 @@ CARDS = [
                  ("minor", "2026-11-28", ("womens",), "Odds of playing after missed games measured from history."),
                  ("minor", "2026-11-28", ALL, "Archived injury reports set pre-game availability, and each status's "
                   "chance of playing is measured once it has 30 cases."),
-                 ("patch", "2026-11-28", ("mens",), "Name matching fixes: players split by spelling no longer look absent.")]},
+                 ("patch", "2026-11-28", ("mens",), "Name matching fixes: players split by spelling no longer look absent."),
+                 ("minor", "2026-12-09", ("nba",), "Past seasons from 2021–22 on use the league's official pre-game "
+                  "injury report, the last one posted at least 30 minutes before tip-off. Training and backtests had "
+                  "guessed those games' availability from games missed in a row.")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",
@@ -1073,10 +1116,10 @@ def build(lg: str, root: Path = ROOT) -> dict:
                 "features": _val(k["features"], c), "perf": _val(k["perf"], c), "eval": ev,
                 "limits": _val(k["limits"], c), "trained": tr, "changelog": list(reversed(h))}
         if ev and ev.get("run"):  # results older than the model, or than anything it's built on
-            newer = [(hist[i][-1]["date"], i == k["id"], i) for i in upstream(k["id"])
+            newer = [(hist[i][-1]["date"], -n, i) for n, i in enumerate(upstream(k["id"]))
                      if i in hist and hist[i][-1]["date"] > ev["run"]]
             if newer:
-                d, _, i = max(newer)  # the newest change; on a tie, the model's own
+                d, _, i = max(newer)  # the newest change; on a tie, the model's own, then its nearest input
                 card["stale"] = {"name": None if i == k["id"] else name_of(i, lg, c), "v": hist[i][-1]["v"], "date": d}
         out.append(card)
     return {"league": lg, "built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
@@ -1084,10 +1127,10 @@ def build(lg: str, root: Path = ROOT) -> dict:
 
 
 def upstream(card_id: str) -> list[str]:
-    """The card and every model it's built on, through its inputs' inputs."""
+    """The card and every model it's built on, through its inputs' inputs, nearest first."""
     seen, todo = [], [card_id]
     while todo:
-        i = todo.pop()
+        i = todo.pop(0)
         if i not in seen:
             seen.append(i)
             todo += next((x.get("inputs", []) for x in CARDS if x["id"] == i), [])
