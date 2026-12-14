@@ -37,6 +37,7 @@ def test_change_logs_are_in_date_order_and_start_with_a_release():
 @pytest.mark.parametrize("lg", MC.LEAGUES)
 def test_every_card_is_complete(lg):
     b = MC.build(lg)
+    published = (MC.ROOT / "docs" / lg / "data" / "backtest.json").exists()
     assert b["versioning"] and b["testing"] and b["groups"]
     assert len({m["id"] for m in b["models"]}) == len(b["models"])
     for m in b["models"]:
@@ -51,7 +52,9 @@ def test_every_card_is_complete(lg):
         if p["kind"] == "none":   # no results to show, so no tiles or test description
             assert not p.get("groups") and not p.get("eval"), (lg, m["id"])
         else:                     # results always say how, when, and on what they were tested
-            assert p.get("groups") and p["eval"]["method"] and p["eval"]["period"], (lg, m["id"])
+            assert p.get("groups") and p["eval"]["method"], (lg, m["id"])
+            if published:         # game backtests take their seasons from the published copy (docs/<league>/data)
+                assert p["eval"]["period"], (lg, m["id"])
         if p["kind"] == "oos":
             assert p["eval"]["n"], (lg, m["id"])
         for r in (p.get("bench") or {}).get("rows") or []:
