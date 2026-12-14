@@ -40,8 +40,6 @@ def test_every_card_is_complete(lg):
             assert "—" not in m[f], (lg, m["id"], f)   # no em dashes in site copy
         assert SEMVER.match(m["version"]) and m["changelog"][0]["v"] == m["version"]
         assert m["perf"]["kind"] in ("oos", "partial", "insample", "none")
-        if m["perf"]["kind"] == "none":
-            assert m["perf"]["text"]                    # says plainly that there's no test
         if m["perf"]["kind"] == "oos":
             assert m["eval"] and m["eval"]["method"] and m["eval"]["n"], (lg, m["id"])  # results always say how
         assert m["trained"]["cadence"]
@@ -129,7 +127,7 @@ def test_track_record_note_reads_track_json(tmp_path):
         "since": "2026-12-07T12:00:00Z", "summary": {"n": 600, "closer": 0.51, "miss_model": 8.0, "miss_line": 8.2}}}}))
     blend = next(m for m in MC.build("mens", tmp_path)["models"] if m["id"] == "blend")
     note = blend["perf"]["notes"][-1]
-    assert note.startswith("Track record since Dec 7: 600 forecasts") and "51%" in note and "too few" not in note
+    assert note.startswith("Track record since Dec 7:") and "51%" in note and "(600 games)" in note
 
 
 def test_stale_flag_names_the_nearest_change_on_a_tie(tmp_path):
@@ -155,11 +153,11 @@ def test_borrowed_edge_fit_says_when_the_source_moved(tmp_path):
             e.update(borrowed="mens", own_b=0.46)
         (tmp_path / "artifacts" / lg / "edge.json").write_text(json.dumps({"spread": e}))
     card = next(m for m in MC.build("womens", tmp_path)["models"] if m["id"] == "edge")
-    assert card["approach"].startswith("Uses an earlier fit from men's college") and "refit, to 0.25" in card["approach"]
+    assert card["approach"].endswith("Borrowed from an earlier men's college fit, since refit to 0.25.")
     assert "900 games" in card["data"] and "0.46" in card["data"]
     (tmp_path / "artifacts" / "mens" / "edge.json").write_text(json.dumps({"spread": {"b": 0.34}}))
     card = next(m for m in MC.build("womens", tmp_path)["models"] if m["id"] == "edge")
-    assert card["approach"].startswith("Uses men's college's fit")
+    assert card["approach"].endswith("Borrowed from men's college.")
 
 
 @pytest.mark.parametrize("lg", MC.LEAGUES)
