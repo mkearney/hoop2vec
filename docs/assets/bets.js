@@ -8,8 +8,9 @@ const LIVE = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/bets.json
 const LEAGUES = [["all", "All"], ["mens", "Men's college"], ["womens", "Women's college"], ["nba", "NBA"], ["wnba", "WNBA"], ["nfl", "NFL"], ["cfb", "College football"]];
 const NAME = Object.fromEntries(LEAGUES);
 const root = document.documentElement, app = $("#bets-app"), tip = $("#tooltip");
-const SHOW = 25;   // settled bets listed before "Show all"
-let D = null, league = "all", all = false;
+const SHOW = 25;   // settled bets listed in a league's group before "Show all"
+let D = null, league = "all";
+const opened = new Set(), showAll = new Set();   // leagues whose finished bets are expanded, and fully listed
 
 // ---------------------------------------------------------------- theme (the same saved choice as the rest of the site)
 try { const t = localStorage.getItem("hoop2vec-theme"); if (t) root.dataset.theme = t; } catch (e) { /* storage blocked */ }
@@ -33,13 +34,28 @@ function pick(r, line = r.line) {
 const payout = (o) => (o < 0 ? 100 / -o : o / 100);   // profit per unit risked, as in bets.py
 const record = (x) => (x && x.n ? `${x.w}-${x.l}${x.push ? "-" + x.push : ""}` : "0-0");
 
-function showTip(html, ev) {
+// A mouse gets the tip beside the pointer. A finger would cover that, so a touch puts it well above the finger, and
+// above the box it's reading from (the chart) when there's room. A touched tip stays up until the next tap or scroll.
+function showTip(html, ev, box) {
   tip.innerHTML = html; tip.classList.add("show");
   const w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.max(8, Math.min(ev.clientX + 14, innerWidth - w - 8)) + "px";
-  tip.style.top = Math.max(8, Math.min(ev.clientY + 14, innerHeight - h - 8)) + "px";
+  let left = ev.clientX + 14, top = ev.clientY + 14;
+  if (ev.pointerType && ev.pointerType !== "mouse") {
+    left = ev.clientX - w / 2;
+    top = ev.clientY - h - 48;
+    if (box) top = Math.min(top, box.getBoundingClientRect().top - h - 8);
+    if (top < 8) top = ev.clientY - h - 48 >= 8 ? ev.clientY - h - 48 : ev.clientY + 48;
+  }
+  tip.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + "px";
+  tip.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + "px";
 }
-const hideTip = () => tip.classList.remove("show");
+function hideTip() {
+  tip.classList.remove("show");
+  app.querySelectorAll(".chart .hover").forEach((el) => { el.style.display = "none"; });
+}
+const leave = (e) => { if (e.pointerType === "mouse") hideTip(); };
+addEventListener("scroll", hideTip, { passive: true });
+document.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" && !e.target.closest(".chart, .bcmp-row")) hideTip(); });
 
 // ---------------------------------------------------------------- plain-language helpers
 // Every result is shown in dollars: a bet risks 1 unit, shown as $100.
@@ -90,8 +106,8 @@ function curve(el, pts) {
   const last = pts[n];
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running total with $100 on each bet. Now ${usd(last[1])}.">
       ${grid}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <line class="hover-line" id="hl" y1="${P.t}" y2="${H - P.b}" style="display:none"/>
-      <circle id="hd" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none"/>
+      <line class="hover-line hover" id="hl" y1="${P.t}" y2="${H - P.b}" style="display:none"/>
+      <circle class="hover" id="hd" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none"/>
       <circle cx="${x(n)}" cy="${y(last[1])}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
       <text class="end" x="${x(n) + 9}" y="${y(last[1]) + 4}">${usd(last[1])}</text>${ticks}
       <rect x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent" id="hz"/></svg>`;
@@ -102,11 +118,11 @@ function curve(el, pts) {
     const i = Math.max(0, Math.min(n, Math.round(((fx - P.l) / (W - P.l - P.r)) * n)));
     hl.setAttribute("x1", x(i)); hl.setAttribute("x2", x(i)); hl.style.display = "";
     hd.setAttribute("cx", x(i)); hd.setAttribute("cy", y(pts[i][1])); hd.style.display = "";
-    showTip(pts[i][2], e);
+    showTip(pts[i][2], e, svg);
   };
   hz.addEventListener("pointermove", move);
   hz.addEventListener("pointerdown", move);
-  hz.addEventListener("pointerleave", () => { hl.style.display = hd.style.display = "none"; hideTip(); });
+  hz.addEventListener("pointerleave", leave);
 }
 
 // One point per bet when the page has every settled bet, otherwise one per day. Both start at $0.
@@ -137,7 +153,8 @@ function compare(el, rows) {
   el.querySelectorAll(".bcmp-row").forEach((row) => {
     const t = rows[+row.dataset.i].tip;
     row.addEventListener("pointermove", (e) => showTip(t, e));
-    row.addEventListener("pointerleave", hideTip);
+    row.addEventListener("pointerdown", (e) => showTip(t, e));
+    row.addEventListener("pointerleave", leave);
   });
 }
 
@@ -159,15 +176,29 @@ function render() {
   const s = row(league) || { bets: {}, picks: {} }, b = s.bets, p = s.picks;
   const open = (D.open || []).filter((r) => league === "all" || r.league === league);
   const done = (D.settled || []).filter((r) => league === "all" || r.league === league);
-  const pickCell = (r) => `<td class="l"><b>${pick(r)}</b><span class="bet-sub">${game(r)}${league === "all" ? " · " + esc(NAME[r.league] || r.league) : ""}</span></td>`;
+  const pickCell = (r) => `<td class="l"><b>${pick(r)}</b><span class="bet-sub">${game(r)}</span></td>`;
+  const leagues = (rows) => LEAGUES.slice(1).map(([k]) => [k, rows.filter((r) => r.league === k)]).filter(([, rs]) => rs.length);
   const cmp = [];
   if (b.n) cmp.push({ label: "Our bets", sub: `${record(b)} in ${plural(b.n, "game")}`, v: b.roi, tip: `<b>Our bets</b><br>Won ${record(b)} (${pct(b.win)})<br>${usd(b.units)} in all` });
   if (p.n) cmp.push({ label: "Every pick", sub: `${record(p)} in ${plural(p.n, "game")}`, v: p.roi, tip: `<b>Every pick</b><br>Won ${record(p)} (${pct(p.win)})<br>${usd(p.units)} in all` });
   cmp.push({ label: "Random guess", sub: "Wins half the time", v: COIN, tip: "<b>Random guess</b><br>A win pays $91, a loss costs $100" });
   const moved = b.clv_n ? Math.round(b.clv_beat * b.clv_n) : 0;
-  const openRows = open.map((r) => `<tr><td class="l">${when(r.start)}</td>${pickCell(r)}<td>${pct(r.p, 0)}</td><td class="num">${usd(payout(r.odds))}</td><td>${forecast(r)}</td></tr>`).join("");
-  const doneRows = (all ? done : done.slice(0, SHOW)).map((r) => `<tr><td class="l">${day(r.start)}</td>${pickCell(r)}<td>${result(r)}</td><td class="num">${usd(r.units)}</td>
+  // Upcoming bets: one table, a header row per league on the All view.
+  const openRows = leagues(open).map(([k, rs]) => (league === "all" ? `<tr class="bet-grp-h"><th class="l" colspan="5">${NAME[k]}</th></tr>` : "")
+    + rs.map((r) => `<tr><td class="l">${when(r.start)}</td>${pickCell(r)}<td>${pct(r.p, 0)}</td><td class="num">${usd(payout(r.odds))}</td><td>${forecast(r)}</td></tr>`).join("")).join("");
+  // Finished bets: a folded group per league, its record on the fold.
+  const doneGroups = leagues(done).map(([k, rs]) => {
+    const tot = rs.reduce((t, r) => t + r.units, 0), full = showAll.has(k), count = (res) => rs.filter((r) => r.result === res).length;
+    const rec = record({ n: rs.length, w: count("win"), l: count("loss"), push: count("push") });
+    const trs = (full ? rs : rs.slice(0, SHOW)).map((r) => `<tr><td class="l">${day(r.start)}</td>${pickCell(r)}<td>${result(r)}</td><td class="num">${usd(r.units)}</td>
       <td class="l">${esc(r.away)} ${num(r.away_score)}, ${esc(r.home)} ${num(r.home_score)}</td><td>${r.close === undefined ? "" : pick(r, r.close)}</td></tr>`).join("");
+    return `<details class="per bet-grp" data-lg="${k}"${opened.has(k) ? " open" : ""}>
+        <summary><span class="dr-main"><b>${NAME[k]}</b><span class="small faint">${plural(rs.length, "bet")} · ${rec}</span></span>
+          <span class="bet-grp-v num ${tot > 0.005 ? "up" : tot < -0.005 ? "dn" : ""}">${usd(tot)}</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th><th class="l nosort">Our pick</th><th class="nosort">Result</th><th class="nosort" title="Profit or loss on a $100 bet">$100 bet</th><th class="l nosort">Final</th>
+          <th class="nosort" title="The same pick at the last line before the game started">Line at start</th></tr></thead><tbody>${trs}</tbody></table></div>
+        ${!full && rs.length > SHOW ? `<p class="bet-more"><button data-more="${k}">Show all ${rs.length}</button></p>` : ""}</details>`;
+  }).join("");
   const byLeague = LEAGUES.slice(1).map(([k, name]) => {
     const r = row(k); if (!r) return "";
     const x = r.bets, q = r.picks;
@@ -188,15 +219,14 @@ function render() {
       : `<p class="bet-empty">No upcoming bets right now.</p>`}</div>
       ${league === "all" && byLeague ? `<div class="card flush section"><div class="bet-head"><h2>By league</h2></div>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">League</th><th class="nosort">Our bets</th><th class="nosort">Every pick</th></tr></thead><tbody>${byLeague}</tbody></table></div></div>` : ""}
-      <div class="card flush section"><div class="bet-head"><h2>Finished bets</h2></div>
-        ${done.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th><th class="l nosort">Our pick</th><th class="nosort">Result</th><th class="nosort" title="Profit or loss on a $100 bet">$100 bet</th><th class="l nosort">Final</th>
-          <th class="nosort" title="The same pick at the last line before the game started">Line at start</th></tr></thead><tbody>${doneRows}</tbody></table></div>${!all && done.length > SHOW ? `<p class="bet-more"><button id="more">Show all ${done.length}</button></p>` : ""}`
-      : `<p class="bet-empty">No bets have finished yet.</p>`}</div>
+      <div class="card flush section bet-done"><div class="bet-head"><h2>Finished bets</h2></div>
+        ${doneGroups || `<p class="bet-empty">No bets have finished yet.</p>`}</div>
       <p class="note">${D.picks} picks since ${day(D.since || D.updated)}. Updated ${when(D.updated)}.</p>`;
   compare($("#cmp"), cmp);
   if (b.n) curve($("#curve"), curvePoints(done, b, (D.curves || {})[league] || []));
-  app.querySelectorAll(".seg button").forEach((el) => el.addEventListener("click", () => { league = el.dataset.lg; all = false; render(); }));
-  const more = $("#more"); if (more) more.addEventListener("click", () => { all = true; render(); });
+  app.querySelectorAll(".seg button").forEach((el) => el.addEventListener("click", () => { league = el.dataset.lg; render(); }));
+  app.querySelectorAll(".bet-grp").forEach((el) => el.addEventListener("toggle", () => { opened[el.open ? "add" : "delete"](el.dataset.lg); }));
+  app.querySelectorAll("[data-more]").forEach((el) => el.addEventListener("click", () => { showAll.add(el.dataset.more); render(); }));
 }
 
 let rw = 0;
