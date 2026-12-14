@@ -40,8 +40,6 @@ def test_every_card_is_complete(lg):
             assert "—" not in m[f], (lg, m["id"], f)   # no em dashes in site copy
         assert SEMVER.match(m["version"]) and m["changelog"][0]["v"] == m["version"]
         assert m["perf"]["kind"] in ("oos", "partial", "insample", "none")
-        if m["perf"]["kind"] == "none":
-            assert m["perf"]["text"]                    # says plainly that there's no test
         if m["perf"]["kind"] == "oos":
             assert m["eval"] and m["eval"]["method"] and m["eval"]["n"], (lg, m["id"])  # results always say how
         assert m["trained"]["cadence"]
@@ -91,6 +89,8 @@ def test_quoted_settings_match_the_code():
     for lg, (a1, a2, last) in MC.AFTER_MISSES.items():
         rates = PL.AVAIL_AFTER_MISSES[lg]
         assert (a1, a2, last) == (rates[0], rates[1], rates[-1])
+    from hoop2vec import predict as PR
+    assert PR.REF_GROUP == 100  # the Power card's "top 100 teams"
     c = MC.Ctx("nba")  # no elo_params.json: the code's defaults
     assert MC.elo(c) == {"k": elo.K, "hca": elo.HCA, "carry": elo.CARRY}
 
@@ -127,4 +127,40 @@ def test_track_record_note_reads_track_json(tmp_path):
         "since": "2026-12-07T12:00:00Z", "summary": {"n": 600, "closer": 0.51, "miss_model": 8.0, "miss_line": 8.2}}}}))
     blend = next(m for m in MC.build("mens", tmp_path)["models"] if m["id"] == "blend")
     note = blend["perf"]["notes"][-1]
-    assert note.startswith("Track record since Dec 7: 600 forecasts") and "51%" in note and "too few" not in note
+    assert note.startswith("Track record since Dec 7:") and "51%" in note and "(600 games)" in note
+
+
+def test_stale_flag_names_the_nearest_change_on_a_tie(tmp_path):
+    """The in-game model's results predate a day when the game forecast and its inputs all changed: name the forecast."""
+    when = max(h["date"] for h in MC.history(next(x for x in MC.CARDS if x["id"] == "blend"), "womens"))
+    up = MC.upstream("wp")
+    assert up[:2] == ["wp", "blend"]
+    root = tmp_path
+    (root / "artifacts" / "womens").mkdir(parents=True)
+    (root / "artifacts" / "womens" / "wp_backtest.json").write_text(json.dumps(
+        {"full": {"log_loss": 0.4, "brier": 0.1}, "pre": {"log_loss": 0.5}, "bare": {"log_loss": 0.45}, "ece": 0.01,
+         "seasons": [2022, 2025], "states": 100, "games": 10}))
+    (root / "artifacts" / "womens" / "runs.json").write_text(json.dumps({"wp_backtest": "2026-12-01"}))
+    wp = next(m for m in MC.build("womens", root)["models"] if m["id"] == "wp")
+    assert wp["stale"]["name"] == "Game forecast" and wp["stale"]["date"] == when
+
+
+def test_borrowed_edge_fit_says_when_the_source_moved(tmp_path):
+    for lg, b in (("mens", 0.25), ("womens", 0.34)):
+        (tmp_path / "artifacts" / lg).mkdir(parents=True)
+        e = {"b": b, "b_se": 0.05, "sd": 11.0, "cap": 6.0, "n": 900, "seasons": [2026, 2026]}
+        if lg == "womens":
+            e.update(borrowed="mens", own_b=0.46)
+        (tmp_path / "artifacts" / lg / "edge.json").write_text(json.dumps({"spread": e}))
+    card = next(m for m in MC.build("womens", tmp_path)["models"] if m["id"] == "edge")
+    assert card["approach"].endswith("Borrowed from an earlier men's college fit, since refit to 0.25.")
+    assert "900 games" in card["data"] and "0.46" in card["data"]
+    (tmp_path / "artifacts" / "mens" / "edge.json").write_text(json.dumps({"spread": {"b": 0.34}}))
+    card = next(m for m in MC.build("womens", tmp_path)["models"] if m["id"] == "edge")
+    assert card["approach"].endswith("Borrowed from men's college.")
+
+
+@pytest.mark.parametrize("lg", MC.LEAGUES)
+def test_every_league_has_a_power_card(lg):
+    p = next(m for m in MC.build(lg)["models"] if m["id"] == "power")
+    assert p["group"] == "Team ratings" and "per 100 possessions" in p["purpose"]

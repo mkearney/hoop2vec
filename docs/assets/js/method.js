@@ -14,8 +14,7 @@ const PERF_KIND = { oos: "Out-of-sample results", partial: "Partial test", insam
 function modelCard(m) {
   const p = m.perf || {}, ev = m.eval, tr = m.trained || {};
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
-  const tested = ev ? `<b>${esc([ev.period, ev.n].filter(Boolean).join(" · "))}</b><br>${esc(ev.method)}${ev.run ? `, run ${day(ev.run)}` : ""}`
-    : `<span class="faint">Not separately evaluated.</span>`;
+  const tested = ev ? `<b>${esc([ev.period, ev.n].filter(Boolean).join(" · "))}</b><br>${esc(ev.method)}${ev.run ? `, ${day(ev.run)}` : ""}` : "";
   const st = m.stale ? `<p class="mc-stale">Run before ${m.stale.name ? `${esc(m.stale.name)} ` : ""}v${esc(m.stale.v)} (${day(m.stale.date)}).</p>` : "";
   return `<article class="card mc" id="model-${esc(m.id)}">
       <header class="mc-head"><h3>${esc(m.name)}</h3><span class="mc-ver" title="${esc(`Released ${day(m.released)}. ${VERSIONING}`)}">v${esc(m.version)}</span></header>
