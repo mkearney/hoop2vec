@@ -117,7 +117,8 @@ main.wrap { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }     /* 
    the scrollbar on desktop), and both jumped back when the data arrived: nearly all of the site's layout shift (CLS). */
 #app { min-height: 100vh; }
 .loading { padding: 80px 0; text-align: center; color: var(--text-3); }
-.footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; color: var(--text-3); font-size: 12.5px; padding-bottom: 32px; }
+.footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; color: var(--text-3); font-size: 12.5px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
 .footer::before { content: ""; flex-basis: 100%; height: 1px; background: var(--border); margin-bottom: 4px; }   /* a rule above it, inside the gutters */
 .footer a:first-of-type { margin-left: auto; }   /* the links sit together at the right */
 .footer .gh { display: inline-flex; align-items: center; gap: 5px; }
@@ -1124,6 +1125,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 @media (max-width: 640px) {
   .wrap { padding: 0 12px; }   /* the top bar's section row (above) runs into these gutters */
+  .wrap.footer { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }   /* the shorthand above would zero it */
   h1 { font-size: 22px; }
   .page-head { gap: 10px; }
   .section { margin-top: 18px; }
