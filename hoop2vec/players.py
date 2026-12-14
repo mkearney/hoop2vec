@@ -32,6 +32,10 @@ PRIOR_MINUTES = {"mens": 125.0, "womens": 125.0}.get(LEAGUE, 250.0)
 # 2.98 to 2.63), but game forecasts didn't improve in any league (men's +0.00002, women's +0.0004, NBA +0.0001,
 # WNBA +0.0001 on dev seasons), since team ratings learn from games within weeks.
 PRIOR_V2 = False
+# Unranked newcomers (no recruiting rank, no D-I season last year: imports from pro leagues abroad, junior college and
+# Division II transfers, walk-ons) start from a line in their new team's quality last season, fit season-ahead on
+# past newcomers who played. A flat -4.5 had them 2.2 BPM too low on average, more at strong teams.
+NEWCOMER_TEAM = LEAGUE == "mens"
 REC_BINS = [0, 50, 70, 80, 90, 95, 98, 100.01]
 
 
@@ -134,7 +138,7 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     from .config import PRO_LEAGUE
     new = ps[is_first & (ps["season"] > ps["season"].min()) & (ps["mins"] > 150) & ps["bpm"].notna()]
     # team quality last season (minute-weighted player value x 5), known before this season; transfers' outcomes
-    q = ps.dropna(subset=["bpm", "mins"]) if PRIOR_V2 else ps.iloc[:0]
+    q = ps.dropna(subset=["bpm", "mins"]) if PRIOR_V2 or NEWCOMER_TEAM else ps.iloc[:0]
     q = q[q["mins"] >= 40]
     tmin = q["mins"].groupby([q["season"] + 1, q["team"]]).sum()
     tq = ((q["bpm"] * q["mins"]).groupby([q["season"] + 1, q["team"]]).sum() / tmin * 5)
@@ -144,6 +148,9 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     trf["tq_dest"] = tq.reindex(pd.MultiIndex.from_arrays([trf["season"], trf["team"]])).to_numpy()
     trf["tq_orig"] = tq.reindex(pd.MultiIndex.from_arrays([trf["season"], trf["prev_team"]])).to_numpy()
     trf = trf.dropna(subset=["tq_dest", "tq_orig", "bpm", "p_bpm"])
+    unr = ps[is_first & ps["rec_rank"].isna() & (ps["season"] > ps["season"].min()) & (ps["mins"] > 150)
+             & ps["bpm"].notna()][["season", "team", "bpm", "mins"]]
+    unr = unr.assign(tq=tq.reindex(pd.MultiIndex.from_arrays([unr["season"], unr["team"]])).to_numpy()).dropna()
 
     def fit(upto):
         """(class progression, recruiting slope and intercept, newcomer level) from seasons before ``upto``,
@@ -156,7 +163,11 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
         if PRO_LEAGUE:  # no recruiting ranks: newcomers start at the minute-weighted mean of past first-season players
             n = new[new["season"] < upto]
             base = float(np.average(n["bpm"], weights=n["mins"])) if len(n) > 50 else None
-        curve = tcoef = None
+        curve = tcoef = ncoef = None
+        u = unr[unr["season"] < upto]
+        if NEWCOMER_TEAM and len(u) > 300:  # unranked newcomers: a line in the new team's quality, and the mean
+            ncoef = tuple(np.polyfit(u["tq"], u["bpm"], 1, w=np.sqrt(u["mins"]))) + (
+                float(np.average(u["bpm"], weights=u["mins"])),)
         if PRIOR_V2:
             if len(f) > 300:  # recruiting curve: weighted mean rank and value in each rank bin, interpolated
                 wf = np.sqrt(f["mins"])
@@ -170,18 +181,25 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
                 res = t["bpm"] - (sh * t["p_bpm"] + (1 - sh) * -3.0) - t["p_cls"].map(prog).fillna(0.0)
                 X = np.c_[t["tq_dest"], t["tq_orig"], np.ones(len(t))]
                 tcoef = tuple(np.linalg.lstsq(X, res.to_numpy(float), rcond=None)[0])
-        return prog, rec, base, curve, tcoef
+        return prog, rec, base, curve, tcoef, ncoef
 
     cur = current_season()
     seasons = sorted(r["season"].unique())
     fits = {s: fit(min(s, cur)) for s in seasons}
     # the first seasons (training data only) borrow the earliest fit that has enough data; failing that, defaults
-    default = ({}, (0.08, -6.0), -4.5, None, None)
-    earliest = [next((fits[s][k] for s in seasons if fits[s][k] is not None), default[k]) for k in range(5)]
+    default = ({}, (0.08, -6.0), -4.5, None, None, None)
+    earliest = [next((fits[s][k] for s in seasons if fits[s][k] is not None), default[k]) for k in range(6)]
     fits = {s: tuple(v if v is not None else earliest[k] for k, v in enumerate(fs)) for s, fs in fits.items()}
     b1 = r["season"].map({s: f[1][0] for s, f in fits.items()}).to_numpy(float)
     b0 = r["season"].map({s: f[1][1] for s, f in fits.items()}).to_numpy(float)
-    newcomer_base = r["season"].map({s: f[2] for s, f in fits.items()}).to_numpy(float)
+    newcomer_base = r["season"].map({s: f[2] for s, f in fits.items()}).to_numpy(float, copy=True)
+    if NEWCOMER_TEAM:
+        td = tq.reindex(pd.MultiIndex.from_arrays([r["season"], r["team"]])).to_numpy(float)
+        for s, fs in fits.items():
+            if fs[5] is not None:
+                m = (r["season"] == s).to_numpy()
+                b, a, mean = fs[5]
+                newcomer_base[m] = np.where(np.isfinite(td[m]), a + b * td[m], mean)
 
     shrink = r["p_mins"].fillna(0) / (r["p_mins"].fillna(0) + PRIOR_MINUTES)
     bump = pd.Series([fits[s][0].get(c, 0.0) if pd.notna(c) else 0.0 for s, c in zip(r["season"], r["p_cls"])],
