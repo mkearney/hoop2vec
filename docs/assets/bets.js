@@ -5,7 +5,7 @@
 import { $, esc } from "./js/util.js";
 
 const LIVE = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/bets.json";
-const LEAGUES = [["all", "All"], ["mens", "Men's college"], ["womens", "Women's college"], ["nba", "NBA"], ["wnba", "WNBA"], ["nfl", "NFL"], ["cfb", "College football"]];
+const LEAGUES = [["all", "All"], ["mens", "NCAAB"], ["womens", "NCAAW"], ["nba", "NBA"], ["wnba", "WNBA"], ["nfl", "NFL"], ["cfb", "College football"]];
 const NAME = Object.fromEntries(LEAGUES);
 const root = document.documentElement, app = $("#bets-app"), tip = $("#tooltip");
 const SHOW = 25;   // settled bets listed in a league's group before "Show all"
@@ -63,22 +63,6 @@ const usd = (units) => { const v = Math.round(units * 100); return (v > 0 ? "+" 
 const upDown = (units) => { const v = Math.round(units * 100); return v > 0 ? `up $${v.toLocaleString("en-US")}` : v < 0 ? `down $${(-v).toLocaleString("en-US")}` : "even"; };
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const COIN = -0.0455;   // the average return of a coin flip at the usual −110 price: win $90.91 half the time, lose $100 the other half
-// The chance a fair coin wins at least w of n tries.
-function coinTail(w, n) {
-  let lg = [0]; for (let i = 1; i <= n; i++) lg[i] = lg[i - 1] + Math.log(i);
-  let p = 0; for (let k = w; k <= n; k++) p += Math.exp(lg[n] - lg[k] - lg[n - k] - n * Math.LN2);
-  return Math.min(1, p);
-}
-function luck(b) {
-  const n = b.w + b.l;
-  if (!n) return "";
-  const few = `${plural(b.n, "bet")} is too few to tell skill from luck.`;
-  if (b.w <= b.l) return few;
-  const p = coinTail(b.w, n);
-  if (p >= 0.5) return `${few} A coin flip would do at least this well more often than not.`;
-  const odds = p >= 0.05 ? `about 1 time in ${Math.round(1 / p)}` : `less than 1 time in ${p >= 0.01 ? 20 : 100}`;
-  return `${p >= 0.05 ? few + " " : ""}A coin flip would go ${b.w}-${b.l} or better ${odds}.`;
-}
 function forecast(r) {
   if (r.market === "total") return `${num(Math.round(r.model * 10) / 10)} points`;
   const m = Math.round(Math.abs(r.model) * 10) / 10;
@@ -160,7 +144,7 @@ function compare(el, rows) {
 
 // ---------------------------------------------------------------- the page
 const row = (lg, market = "all") => (D.summary || []).find((r) => r.league === lg && r.market === market);
-const where = () => (league === "all" ? "" : league === "nba" || league === "wnba" || league === "nfl" ? ` in the ${NAME[league]}` : ` in ${NAME[league].toLowerCase()}`);
+const where = () => (league === "all" ? "" : league === "nba" || league === "wnba" || league === "nfl" ? ` in the ${NAME[league]}` : league === "cfb" ? " in college football" : ` in ${NAME[league]}`);
 const result = (r) => `<span class="pill ${r.result === "win" ? "good" : r.result === "loss" ? "bad" : ""}">${r.result === "win" ? "Won" : r.result === "loss" ? "Lost" : "Push"}</span>`;
 
 function hero(b, p) {
@@ -168,8 +152,7 @@ function hero(b, p) {
     return `<div class="card bet-hero"><div class="hero-v">No bets yet</div>
       <p>No bet has settled${where()}. ${p.n ? `Our forecast has picked a side in ${plural(p.n, "game")}, but none looked good enough at the posted odds to bet.` : ""}</p></div>`;
   }
-  return `<div class="card bet-hero"><div class="k">With $100 on each bet</div><div class="hero-v num">${upDown(b.units).replace(/^./, (c) => c.toUpperCase())}</div>
-    <p>Our ${plural(b.n, "bet")}${where()} went ${record(b)}. That's about $${Math.abs(Math.round(b.roi * 100))} ${b.roi >= 0 ? "profit" : "lost"} per bet. ${luck(b)}</p></div>`;
+  return `<div class="card bet-hero"><div class="k">With $100 on each bet</div><div class="hero-v num">${upDown(b.units).replace(/^./, (c) => c.toUpperCase())}<span>${usd(b.roi)}/bet</span></div></div>`;
 }
 
 function render() {
@@ -179,10 +162,9 @@ function render() {
   const pickCell = (r) => `<td class="l"><b>${pick(r)}</b><span class="bet-sub">${game(r)}</span></td>`;
   const leagues = (rows) => LEAGUES.slice(1).map(([k]) => [k, rows.filter((r) => r.league === k)]).filter(([, rs]) => rs.length);
   const cmp = [];
-  if (b.n) cmp.push({ label: "Our bets", sub: `${record(b)} in ${plural(b.n, "game")}`, v: b.roi, tip: `<b>Our bets</b><br>Won ${record(b)} (${pct(b.win)})<br>${usd(b.units)} in all` });
-  if (p.n) cmp.push({ label: "Every pick", sub: `${record(p)} in ${plural(p.n, "game")}`, v: p.roi, tip: `<b>Every pick</b><br>Won ${record(p)} (${pct(p.win)})<br>${usd(p.units)} in all` });
-  cmp.push({ label: "Random guess", sub: "Wins half the time", v: COIN, tip: "<b>Random guess</b><br>A win pays $91, a loss costs $100" });
-  const moved = b.clv_n ? Math.round(b.clv_beat * b.clv_n) : 0;
+  if (b.n) cmp.push({ label: "Our bets", sub: record(b), v: b.roi, tip: `<b>Our bets</b><br>Won ${record(b)} (${pct(b.win)})<br>${usd(b.units)} in all` });
+  if (p.n) cmp.push({ label: "Every pick", sub: record(p), v: p.roi, tip: `<b>Every pick</b><br>Won ${record(p)} (${pct(p.win)})<br>${usd(p.units)} in all` });
+  cmp.push({ label: "Random guess", sub: "", v: COIN, tip: "<b>Random guess</b><br>A win pays $91, a loss costs $100" });
   // Upcoming bets: one table, a header row per league on the All view.
   const openRows = leagues(open).map(([k, rs]) => (league === "all" ? `<tr class="bet-grp-h"><th class="l" colspan="5">${NAME[k]}</th></tr>` : "")
     + rs.map((r) => `<tr><td class="l">${when(r.start)}</td>${pickCell(r)}<td>${pct(r.p, 0)}</td><td class="num">${usd(payout(r.odds))}</td><td>${forecast(r)}</td></tr>`).join("")).join("");
@@ -193,7 +175,7 @@ function render() {
     const trs = (full ? rs : rs.slice(0, SHOW)).map((r) => `<tr><td class="l">${day(r.start)}</td>${pickCell(r)}<td>${result(r)}</td><td class="num">${usd(r.units)}</td>
       <td class="l">${esc(r.away)} ${num(r.away_score)}, ${esc(r.home)} ${num(r.home_score)}</td><td>${r.close === undefined ? "" : pick(r, r.close)}</td></tr>`).join("");
     return `<details class="per bet-grp" data-lg="${k}"${opened.has(k) ? " open" : ""}>
-        <summary><span class="dr-main"><b>${NAME[k]}</b><span class="small faint">${plural(rs.length, "bet")} · ${rec}</span></span>
+        <summary><span class="dr-main"><b>${NAME[k]}</b><span class="small faint">${rec}</span></span>
           <span class="bet-grp-v num ${tot > 0.005 ? "up" : tot < -0.005 ? "dn" : ""}">${usd(tot)}</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Date</th><th class="l nosort">Our pick</th><th class="nosort">Result</th><th class="nosort" title="Profit or loss on a $100 bet">$100 bet</th><th class="l nosort">Final</th>
           <th class="nosort" title="The same pick at the last line before the game started">Line at start</th></tr></thead><tbody>${trs}</tbody></table></div>
@@ -211,8 +193,8 @@ function render() {
       <div class="bet-top">${hero(b, p)}
         <div class="card"><h2>Per $100 bet</h2><div class="bcmp" id="cmp"></div></div></div>
       ${b.n ? `<div class="card section"><h2>Running total</h2><div class="chart" id="curve"></div></div>` : ""}
-      ${b.clv_n ? `<div class="card section"><h2>Line movement</h2>
-        <p>The betting line moved toward our pick in ${moved} of the ${plural(b.clv_n, "bet")} we could check. On average it moved ${num(Math.round(Math.abs(b.clv) * 100) / 100)} points ${b.clv >= 0 ? "our way" : "against us"}.</p></div>` : ""}
+      ${b.clv_n ? `<div class="card section bet-clv" title="Average points the line moved toward our pick after we made it"><h2>Line movement</h2>
+        <span class="num">${b.clv > 0.005 ? "+" : b.clv < -0.005 ? "−" : ""}${Math.abs(b.clv).toFixed(1)}</span></div>` : ""}
       <div class="card flush section"><div class="bet-head"><h2>Upcoming bets</h2></div>
         ${open.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l nosort">Starts</th><th class="l nosort">Our pick</th>
           <th class="nosort" title="Our model's chance that the bet wins">Chance</th><th class="nosort" title="Profit on a $100 bet if it wins">$100 wins</th><th class="nosort" title="Who our forecast expects to win, and by how much">We expect</th></tr></thead><tbody>${openRows}</tbody></table></div>`

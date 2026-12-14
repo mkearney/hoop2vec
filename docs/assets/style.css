@@ -837,10 +837,15 @@ table.lg-num, table.lg-pl { font-size: 13.5px; }
 .bets-page .seg { margin-bottom: 14px; }
 /* the headline, and return per $100 for our bets, every pick, and guessing */
 .bet-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
+.bet-hero { display: flex; flex-direction: column; justify-content: center; }
 .bet-hero .k { font-size: 13px; font-weight: 600; color: var(--text-3); }
 .bet-hero .hero-v { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 8px; }
+.bet-hero .hero-v span { font-size: 19px; font-weight: 600; letter-spacing: 0; color: var(--text-2); margin-left: 10px; }
 .bet-hero p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.5; }
 .bet-hero p:last-child { margin-bottom: 0; }
+.bet-clv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.bet-clv h2 { margin: 0; }
+.bet-clv .num { font-size: 19px; font-weight: 650; }
 .bcmp { display: grid; gap: 12px; margin-top: 12px; }
 .bcmp-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 52px; align-items: center; gap: 10px; }
 .bcmp-k { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
