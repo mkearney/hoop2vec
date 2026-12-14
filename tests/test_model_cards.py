@@ -1,5 +1,5 @@
-"""Model cards (hoop2vec/model_cards.py): versions follow the change logs, every card is complete, numbers come from
-the stored backtests, and the few settings the cards quote match the code."""
+"""Model cards (hoop2vec/model_cards.py): versions follow the change logs, every card has the five sections, numbers
+come from the stored backtests, and the few settings the cards quote match the code."""
 import json
 import re
 
@@ -8,7 +8,12 @@ import pytest
 from hoop2vec import model_cards as MC
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
-FIELDS = ("name", "purpose", "approach", "data", "features", "limits")
+FIELDS = ("name", "purpose", "method", "inputs", "limits")
+CAPTIONS = {"Probability", "Classification", "Regression", "Ranking", "Betting", "Year to year"}
+
+
+def tiles(card):
+    return {t["k"]: t["v"] for g in card["perf"].get("groups") or [] for t in g["tiles"]}
 
 
 def test_versions_follow_the_change_log():
@@ -39,9 +44,18 @@ def test_every_card_is_complete(lg):
             assert isinstance(m[f], str) and len(m[f]) >= (3 if f == "name" else 10), (lg, m["id"], f)
             assert "—" not in m[f], (lg, m["id"], f)   # no em dashes in site copy
         assert SEMVER.match(m["version"]) and m["changelog"][0]["v"] == m["version"]
-        assert m["perf"]["kind"] in ("oos", "partial", "insample", "none")
-        if m["perf"]["kind"] == "oos":
-            assert m["eval"] and m["eval"]["method"] and m["eval"]["n"], (lg, m["id"])  # results always say how
+        p = m["perf"]
+        assert p["kind"] in ("oos", "partial", "insample", "none"), (lg, m["id"])
+        for g in p.get("groups") or []:
+            assert g["g"] in CAPTIONS and g["tiles"], (lg, m["id"], g["g"])
+        if p["kind"] == "none":   # no results to show, so no tiles or test description
+            assert not p.get("groups") and not p.get("eval"), (lg, m["id"])
+        else:                     # results always say how, when, and on what they were tested
+            assert p.get("groups") and p["eval"]["method"] and p["eval"]["period"], (lg, m["id"])
+        if p["kind"] == "oos":
+            assert p["eval"]["n"], (lg, m["id"])
+        for r in (p.get("bench") or {}).get("rows") or []:
+            assert r["k"] and r["v"], (lg, m["id"])
         assert m["trained"]["cadence"]
 
 
@@ -51,9 +65,8 @@ def test_game_results_are_the_stored_backtest(lg):
     cards = {m["id"]: m for m in MC.build(lg)["models"]}
     for cid, key in (("blend", "blend"), ("network", "net"), ("linear", "linear"), ("kalman", "kalman"),
                      ("efficiency", "efficiency"), ("elo", "elo")):
-        tiles = {t["k"]: t["v"] for t in cards[cid]["perf"]["tiles"]}
-        assert tiles["Log loss"] == f"{bt[key]['log_loss']:.4f}"
-        assert cards[cid]["eval"]["n"] == f"{bt[key]['n']:,} games"
+        assert tiles(cards[cid])["Log loss"] == f"{bt[key]['log_loss']:.4f}"
+        assert cards[cid]["perf"]["eval"]["n"] == f"{bt[key]['n']:,} games"
 
 
 def test_stale_results_name_the_newer_version(tmp_path):
@@ -63,10 +76,10 @@ def test_stale_results_name_the_newer_version(tmp_path):
         {"all": {"kalman": {"n": 10, "log_loss": 0.5, "brier": 0.2, "accuracy": 0.7, "rmse": 11.0}}}))
     (root / "artifacts" / "mens" / "runs.json").write_text(json.dumps({"game_backtest": "2026-11-27"}))
     k = next(m for m in MC.build("mens", root)["models"] if m["id"] == "kalman")
-    assert k["stale"]["v"] == k["version"] and k["stale"]["name"] is None   # Kalman itself changed after the run
+    assert k["perf"]["stale"]["v"] == k["version"] and k["perf"]["stale"]["name"] is None   # Kalman itself changed after the run
     (root / "artifacts" / "mens" / "runs.json").write_text(json.dumps({"game_backtest": "2099-01-01"}))
     k = next(m for m in MC.build("mens", root)["models"] if m["id"] == "kalman")
-    assert "stale" not in k
+    assert "stale" not in k["perf"]
 
 
 def test_upstream_follows_inputs():
@@ -107,15 +120,16 @@ def test_site_build_writes_models_json(tmp_path):
 def test_edge_card_reads_the_stored_fit(lg):
     e = json.loads((MC.ROOT / "artifacts" / lg / "edge.json").read_text())["spread"]
     card = next(m for m in MC.build(lg)["models"] if m["id"] == "edge")
-    assert f"b is {e['b']:.2f}" in card["approach"]
+    assert f"b is {e['b']:.2f}" in card["method"]
     if e.get("replay"):
-        tiles = {t["k"]: t["v"] for t in card["perf"]["tiles"]}
-        assert tiles["Bets"] == f"{e['replay']['bets']['n']:,}" and card["eval"]["n"].startswith(f"{e['replay']['picks']['n']:,} games")
+        r = e["replay"]
+        assert tiles(card)["Bets won"] == f"{100 * r['bets']['win']:.1f}%"
+        assert card["perf"]["eval"]["n"] == f"{r['picks']['n']:,} games, {r['bets']['n']:,} bets"
     elif e.get("borrowed"):
-        assert card["perf"]["kind"] == "none" and "borrows" in card["data"]
+        assert card["perf"]["kind"] == "none" and "another league's fit" in card["perf"]["text"]
     else:   # its own fit, but too few seasons with a sportsbook's close for the replay
-        assert card["perf"]["kind"] == "none" and card["perf"]["text"].startswith("Not tested yet")
-        assert f"{e['n']:,} games" in card["data"]
+        assert card["perf"]["kind"] == "none" and card["perf"]["text"].startswith("No replay yet")
+        assert f"{e['n']:,} games" in card["inputs"]
 
 
 def test_track_record_note_reads_track_json(tmp_path):
@@ -126,8 +140,8 @@ def test_track_record_note_reads_track_json(tmp_path):
     (tmp_path / "docs" / "bets" / "data" / "track.json").write_text(json.dumps({"leagues": {"mens": {
         "since": "2026-12-07T12:00:00Z", "summary": {"n": 600, "closer": 0.51, "miss_model": 8.0, "miss_line": 8.2}}}}))
     blend = next(m for m in MC.build("mens", tmp_path)["models"] if m["id"] == "blend")
-    note = blend["perf"]["notes"][-1]
-    assert note.startswith("Track record since Dec 7:") and "51%" in note and "(600 games)" in note
+    live = blend["perf"]["live"][0]
+    assert live.startswith("Since Dec 7, locked 12 hours before tip-off:") and "51%" in live and "(600 games)" in live
 
 
 def test_stale_flag_names_the_nearest_change_on_a_tie(tmp_path):
@@ -142,7 +156,7 @@ def test_stale_flag_names_the_nearest_change_on_a_tie(tmp_path):
          "seasons": [2022, 2025], "states": 100, "games": 10}))
     (root / "artifacts" / "womens" / "runs.json").write_text(json.dumps({"wp_backtest": "2026-12-01"}))
     wp = next(m for m in MC.build("womens", root)["models"] if m["id"] == "wp")
-    assert wp["stale"]["name"] == "Game forecast" and wp["stale"]["date"] == when
+    assert wp["perf"]["stale"]["name"] == "Game forecast" and wp["perf"]["stale"]["date"] == when
 
 
 def test_borrowed_edge_fit_says_when_the_source_moved(tmp_path):
@@ -153,11 +167,11 @@ def test_borrowed_edge_fit_says_when_the_source_moved(tmp_path):
             e.update(borrowed="mens", own_b=0.46)
         (tmp_path / "artifacts" / lg / "edge.json").write_text(json.dumps({"spread": e}))
     card = next(m for m in MC.build("womens", tmp_path)["models"] if m["id"] == "edge")
-    assert card["approach"].endswith("Borrowed from an earlier men's college fit, since refit to 0.25.")
-    assert "900 games" in card["data"] and "0.46" in card["data"]
+    assert card["method"].endswith("b is an earlier men's college fit; that league's is now 0.25.")
+    assert card["inputs"].endswith("Its own 900 games give b = 0.46.")
     (tmp_path / "artifacts" / "mens" / "edge.json").write_text(json.dumps({"spread": {"b": 0.34}}))
     card = next(m for m in MC.build("womens", tmp_path)["models"] if m["id"] == "edge")
-    assert card["approach"].endswith("Borrowed from men's college.")
+    assert card["method"].endswith("b is the men's college fit.")
 
 
 @pytest.mark.parametrize("lg", MC.LEAGUES)
