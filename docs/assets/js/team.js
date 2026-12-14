@@ -9,39 +9,60 @@ import { injPill, injNote, playerLink } from "./player.js";
 import { LIVE_ON } from "./live.js";
 
 // ================================================================ TEAM
-function lineChart(el, pts, color, label) {
-  if (pts.length < 2) { el.innerHTML = `<p class="faint small">Not enough games yet.</p>`; return; }
-  const W = 560, H = 210, P = { l: 34, r: 14, t: 14, b: 24 };
-  const ys = pts.map((p) => p.y);
+// Power (the number the page leads with; saved daily since Dec 2026) in the team color, AdjEM for the whole season
+// as a thinner gray line. Both share the dates in d.history, so a day with only one of them leaves a gap in the other.
+function ratingChart(el, hist, color) {
+  const rows = hist.filter((h) => isNum(h.adjem) || isNum(h.power));
+  const S = [
+    { k: "power", rk: "power_rank", label: "Power", stroke: color, w: 2.5 },
+    { k: "adjem", rk: "rank", label: "AdjEM", stroke: "var(--text-3)", w: 1.5 },
+  ].filter((s) => rows.some((h) => isNum(h[s.k])));
+  if (rows.length < 2 || !S.length) { el.innerHTML = `<p class="faint small">Not enough games yet.</p>`; return; }
+  const W = 560, H = 210, P = { l: 34, r: 66, t: 14, b: 24 };
+  const ys = rows.flatMap((h) => S.map((s) => h[s.k]).filter(isNum));
   let lo = Math.min(...ys), hi = Math.max(...ys);
   const pad = Math.max(2, (hi - lo) * 0.15); lo -= pad; hi += pad;
-  const x = (i) => P.l + (i / (pts.length - 1)) * (W - P.l - P.r);
+  const x = (i) => P.l + (i / (rows.length - 1)) * (W - P.l - P.r);
   const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
-  const path = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join("");
   let grid = "";
   for (let i = 0; i <= 4; i++) {
     const v = lo + ((hi - lo) * i) / 4;
     grid += `<line class="grid-line" x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${P.l - 6}" y="${y(v) + 3}" text-anchor="end">${v.toFixed(0)}</text>`;
   }
-  const labels = [0, Math.floor(pts.length / 2), pts.length - 1].map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${pts[i].x.slice(5)}</text>`).join("");
-  const last = pts[pts.length - 1];
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
-      ${grid}<path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  const labels = [0, Math.floor(rows.length / 2), rows.length - 1].map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${rows[i].date.slice(5)}</text>`).join("");
+  // the end of each line: a dot, and its value in the right margin, nudged apart when the two ends are close
+  const ends = S.map((s) => { const i = rows.map((h) => isNum(h[s.k])).lastIndexOf(true); return { s, i, v: rows[i][s.k], r: rows[i][s.rk] }; });
+  ends.forEach((e) => (e.ty = y(e.v) + 4));
+  if (ends.length === 2 && Math.abs(ends[0].ty - ends[1].ty) < 14) {
+    const [a, b] = ends[0].v >= ends[1].v ? ends : [ends[1], ends[0]];
+    const mid = (a.ty + b.ty) / 2; a.ty = mid - 7; b.ty = mid + 7;
+  }
+  const lines = S.slice().reverse().map((s) => {
+    let d = "", on = false;
+    rows.forEach((h, i) => { if (isNum(h[s.k])) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${y(h[s.k]).toFixed(1)}`; on = true; } else on = false; });
+    return `<path d="${d}" fill="none" stroke="${s.stroke}" stroke-width="${s.w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }).join("");
+  const marks = ends.map((e) => {
+    const main = e.s.k === "power" || S.length === 1;
+    return `<circle cx="${x(e.i)}" cy="${y(e.v)}" r="${main ? 4 : 3}" fill="${e.s.stroke}" stroke="var(--surface)" stroke-width="2"/>
+      <text x="${x(rows.length - 1) + 9}" y="${e.ty}" style="${main ? "fill:var(--text);font-weight:600" : ""}">${e.v.toFixed(1)}${isNum(e.r) ? ` · #${e.r}` : ""}</text>`;
+  }).join("");
+  el.innerHTML = `${S.length > 1 ? `<div class="slider-key">${S.map((s) => `<span><i class="k-line" style="background:${s.stroke};height:${s.w}px"></i>${s.label}</span>`).join("")}</div>` : ""}
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(S.map((s) => s.label).join(" and "))} through the season">
+      ${grid}${lines}
       <line class="hover-line" id="hl" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" style="display:none"/>
-      <circle id="hd" r="4" fill="${color}" stroke="var(--surface)" stroke-width="2" style="display:none"/>
-      <circle cx="${x(pts.length - 1)}" cy="${y(last.y)}" r="4" fill="${color}" stroke="var(--surface)" stroke-width="2"/>${labels}
-      <text x="${x(pts.length - 1) - 8}" y="${y(last.y) - 9}" text-anchor="end" style="fill:var(--text);font-weight:600">${last.y.toFixed(1)} · #${last.r}</text>
+      ${marks}${labels}
       <rect x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent" id="hz"/></svg>`;
-  const svg = $("svg", el), hz = $("#hz", el), hl = $("#hl", el), hd = $("#hd", el);
+  const svg = $("svg", el), hz = $("#hz", el), hl = $("#hl", el);
   hz.addEventListener("mousemove", (e) => {
     const b = svg.getBoundingClientRect();
     const fx = ((e.clientX - b.left) / b.width) * W;
-    const i = Math.max(0, Math.min(pts.length - 1, Math.round(((fx - P.l) / (W - P.l - P.r)) * (pts.length - 1))));
+    const i = Math.max(0, Math.min(rows.length - 1, Math.round(((fx - P.l) / (W - P.l - P.r)) * (rows.length - 1))));
     hl.setAttribute("x1", x(i)); hl.setAttribute("x2", x(i)); hl.style.display = "";
-    hd.setAttribute("cx", x(i)); hd.setAttribute("cy", y(pts[i].y)); hd.style.display = "";
-    showTip(`<b>${pts[i].x}</b><br>${esc(label)}: ${pts[i].y.toFixed(1)}<br>Rank #${pts[i].r}`, e);
+    const h = rows[i];
+    showTip(`<b>${h.date}</b>${S.filter((s) => isNum(h[s.k])).map((s) => `<br>${s.label}: ${h[s.k].toFixed(1)}${isNum(h[s.rk]) ? ` (#${h[s.rk]})` : ""}`).join("")}`, e);
   });
-  hz.addEventListener("mouseleave", () => { hl.style.display = hd.style.display = "none"; hideTip(); });
+  hz.addEventListener("mouseleave", () => { hl.style.display = "none"; hideTip(); });
 }
 
 // legend drawn with the same marks the sliders use
@@ -139,7 +160,7 @@ async function viewTeam(slug, params) {
       <div class="section tiles">${tiles}</div>
       ${identityHtml}
       <div class="section grid g2 top">
-        <div class="card"><h2>AdjEM through the season</h2><div class="chart" id="hist" data-tc="${esc(tcOf(t))}"></div></div>
+        <div class="card"><h2>${(d.history || []).some((h) => isNum(h.power)) ? "Power and AdjEM" : "AdjEM"} through the season</h2><div class="chart" id="hist" data-tc="${esc(tcOf(t))}"></div></div>
         <div class="card"><h2>Four factors &amp; style, percentile</h2>${profileHtml}</div>
       </div>
       ${styleHtml}
@@ -149,8 +170,7 @@ async function viewTeam(slug, params) {
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2></div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>
       </div>`;
-  const pts = (d.history || []).filter((h) => isNum(h.adjem)).map((h) => ({ x: h.date, y: h.adjem, r: h.rank }));
-  lineChart($("#hist"), pts, "var(--tc, var(--accent))", "AdjEM");
+  ratingChart($("#hist"), d.history || [], "var(--tc, var(--accent))");
   const sel = $("#idseason");
   if (sel) sel.addEventListener("change", () => { location.hash = `#/team/${slug}?season=${sel.value}`; });
 }

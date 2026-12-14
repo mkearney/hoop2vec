@@ -525,6 +525,7 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .slider-key .k-pt { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
 .slider-key .k-pt.r { width: 8px; height: 8px; background: var(--hot); }
 .slider-key .k-band { width: 18px; height: 6px; border-radius: 3px; background: var(--accent-soft); }
+.slider-key .k-line { width: 16px; border-radius: 2px; }
 .slider-key .k-sig { font-style: normal; color: var(--hot); font-size: 12px; line-height: 1; }
 /* ------------------------------------------------------------------ player pages: shot chart + career */
 .plink { color: inherit; }

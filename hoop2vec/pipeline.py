@@ -343,7 +343,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         sos[t] = float(np.mean(vals)) if vals else np.nan
     st["sos"] = pd.Series(sos)
     st["sos_rank"] = st["sos"].rank(ascending=False, method="min")
-    hist = update_power_history(st["rank"])
+    hist = update_power_history(st["rank"], st["power"])
     # rank_prev = rank on the previous day in the history (the day before today), for the daily ▲▼ arrows
     prev_i = len(hist["dates"]) - 2
     st["rank_prev"] = [(hist["ranks"].get(t) or [None] * len(hist["dates"]))[prev_i] if prev_i >= 0 else None
@@ -419,7 +419,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     write_json("parts.json", forecast_parts(soon if len(soon) else pd.DataFrame(), bundle["w_net"]))
 
     log("team pages")
-    write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events)
+    write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events, hist)
 
     log("players")
     pdf = write_players(st, live, pg, inj_report, season)
@@ -562,24 +562,50 @@ def season_tracking(feat, season, bundle, starts: dict | None = None, events: di
     return recent, acc
 
 
-def update_power_history(rank: pd.Series) -> dict:
+def update_power_history(rank: pd.Series, power: pd.Series | None = None) -> dict:
+    """One column per US Eastern day of each team's Power rank and, since Dec 2026, its Power value (the team page
+    charts it). A file from before values were kept gets an empty "power" table, filled in from today on."""
     f = SITE_DATA / "power_history.json"
     h = json.loads(f.read_text()) if f.exists() else {"dates": [], "ranks": {}}
+    h.setdefault("power", {})
     day = today().isoformat()  # one column per US Eastern day
     if h["dates"] and h["dates"][-1] == day:  # re-run on the same day: replace today's column
         h["dates"].pop()
-        h["ranks"] = {k: v[:len(h["dates"])] for k, v in h["ranks"].items()}
+        for tab in ("ranks", "power"):
+            h[tab] = {k: v[:len(h["dates"])] for k, v in h[tab].items()}
     h["dates"].append(day)
     n = len(h["dates"])
     for t in set(h["ranks"]) | set(rank.index):
         v = (h["ranks"].get(t, []) + [None] * n)[:n - 1]
         v.append(int(rank[t]) if t in rank.index else None)
         h["ranks"][t] = v
+    if power is not None:
+        for t in set(h["power"]) | set(power.index):
+            v = (h["power"].get(t, []) + [None] * n)[:n - 1]
+            x = power.get(t)
+            v.append(round(float(x), 2) if x is not None and np.isfinite(x) else None)
+            h["power"][t] = v
     if n > 150:
         h["dates"] = h["dates"][-150:]
-        h["ranks"] = {k: v[-150:] for k, v in h["ranks"].items()}
+        for tab in ("ranks", "power"):
+            h[tab] = {k: v[-150:] for k, v in h[tab].items()}
     write_json("power_history.json", h)
     return h
+
+
+def power_points(hist: dict, team: str) -> dict:
+    """date -> (power, rank) for one team from the power history, keyed the way the AdjEM snapshots are: the day
+    after the run, since a day's last run comes after its games and a snapshot is the ratings going into its date."""
+    vals = (hist or {}).get("power", {}).get(team) or []
+    ranks = (hist or {}).get("ranks", {}).get(team) or []
+    out = {}
+    for i, d in enumerate((hist or {}).get("dates", [])):
+        v = vals[i] if i < len(vals) else None
+        if v is None:
+            continue
+        r = ranks[i] if i < len(ranks) else None
+        out[(pd.Timestamp(d) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")] = (v, r)
+    return out
 
 
 def stage_identity(season):
@@ -748,7 +774,7 @@ def injury_notes(inj_report) -> dict:
     return out
 
 
-def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events=None):
+def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle, up, events=None, power_hist=None):
     s = snaps[snaps["season"] == season].copy()
     s["rk"] = s.groupby("snap")["adjem"].rank(ascending=False, method="min")
     hist = {t: g for t, g in s.groupby("team")}
@@ -776,6 +802,15 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
             h = h.sort_values("snap")
             history = [{"date": d.strftime("%Y-%m-%d"), "adjem": _clean(a), "o": _clean(o), "d": _clean(dd), "rank": _clean(r)}
                        for d, a, o, dd, r in zip(h["snap"], h["adjem"], h["eff_o"], h["eff_d"], h["rk"])]
+        # Power on the same dates (saved daily since Dec 2026), so the chart can show the number the page leads with
+        pw = power_points(power_hist, t)
+        if pw and history:
+            first = history[0]["date"]  # this season only
+            by = {x["date"]: x for x in history}
+            for d, (v, r) in pw.items():
+                if d >= first:
+                    by.setdefault(d, {"date": d}).update({"power": _clean(v), "power_rank": _clean(r)})
+            history = sorted(by.values(), key=lambda x: x["date"])
         roster = []
         lp = live.get(t)
         if lp is not None:
