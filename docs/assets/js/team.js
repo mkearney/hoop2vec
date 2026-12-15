@@ -5,8 +5,9 @@ import { app, IS_PRO, PDEF, TOPN, GAME_MIN, BLOCKS } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { get, locWord, teams, availChip, teamLink, LAB_ICON, labHref, STYLE, style, identities, arch } from "./data.js";
-import { floorRow, heatGrid, shotCourt } from "./court.js";
-import { injPill, injNote, playerLink } from "./player.js";
+import { floorRow } from "./court.js";
+import { seg, onSeg } from "./controls.js";
+import { injPill, injNote, playerLink, teamShotChart } from "./player.js";
 import { LIVE_ON } from "./live.js";
 
 // ================================================================ TEAM
@@ -74,7 +75,7 @@ const PROFILE = {
   defense: [["Scoring", "eff_d", -1], ["Three-point shooting", "tp_d", -1], ["Inside scoring", "twop_d", -1], ["Turnovers", "tov_d", 1],
     ["Offensive rebounding", "orb_d", -1], ["Free throws", "ftr_d", -1]],
 };
-function endCard(t, all, side, shots, top) {
+function endCard(t, all, side, shots) {
   const n = all.length;
   const rows = PROFILE[side].map(([lab, k, s]) => {
     if (!isNum(t[k])) return "";
@@ -82,10 +83,14 @@ function endCard(t, all, side, shots, top) {
     const rank = 1 + vals.filter((x) => s * (x - t[k]) > 0).length;
     return floorRow(lab, s > 0 ? p : 1 - p, `#${rank}`, `${fmt(t[k])}, ${ord(rank)} of ${n}`);
   }).join("");
-  const nm = t.team || "";
-  const court = shots ? shotCourt(shots, top, `hm-${side}`, side === "offense" ? `Where ${nm} scores` : `Where opponents score on ${nm}`) : "";
-  return `<div class="card end-card"><h2>${side === "offense" ? "Offense" : "Defense"}</h2>${court}<div class="wood end-rows">${rows}</div></div>`;
+  // the shot chart, drawn after the page lands (the Shots / Zones toggle redraws both)
+  const head = `<div class="chart-head"><h2>${side === "offense" ? "Offense" : "Defense"}</h2>${shots && side === "offense" ? `<div class="controls"><span id="shmode"></span></div>` : ""}</div>`;
+  const chart = shots ? `<div id="sh-${side}"></div><p class="note">${SHOT_KEY}</p>` : "";
+  return `<div class="card end-card">${head}${chart}<div class="wood end-rows">${rows}</div></div>`;
 }
+
+// blue is good at both ends: the team shoots better than average, or its opponents shoot worse
+const SHOT_KEY = `<span class="shot-key" title="FG% from each zone against the league average there. On defense, the opponents' FG%. Full color is 10 points."><span><i style="background:var(--heat-pos)"></i>Better than avg</span><span><i style="background:var(--heat-neg)"></i>Worse</span></span>`;
 
 async function viewTeam(slug, params) {
   const T = await teams();
@@ -106,10 +111,9 @@ async function viewTeam(slug, params) {
     stat("Roster", fmt(t.roster), `#${t.roster_rank}`, "Strength from the players alone, in points per 100 possessions"), stat(`Win vs top ${TOPN}`, pct(t.win_vs_top25), "", `Chance to beat an average top-${TOPN} team on a neutral floor`),
   ].join("");
 
-  // shot charts: offense and defense share one scale
-  let off = null, def = null, top = 1;
-  if (d.shots) { off = heatGrid(d.shots.o || []); def = heatGrid(d.shots.d || []); top = Math.max(...off, ...def) || 1; }
-  const ends = `<div class="section grid g2 top" style="--o:var(--tc, var(--accent))">${endCard({ ...t, team: name }, all, "offense", off, top)}${endCard({ ...t, team: name }, all, "defense", def, top)}</div>`;
+  const lg = d.shots ? await get("shots_league.json", true) : null;
+  const shots = d.shots && lg && lg.seasons[String(lg.season)] ? d.shots : null;
+  const ends = `<div class="section grid g2 top">${endCard(t, all, "offense", shots)}${endCard(t, all, "defense", shots)}</div>`;
 
   const sched = d.schedule.map((g) => {
     const opp = T[g.opp];
@@ -148,6 +152,16 @@ async function viewTeam(slug, params) {
       <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Roster <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2></div>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th>${[["cls", "Yr", "hide-xs"], ["ht", "Ht", "hide-sm"], ["mpg", "MPG"], ["value", "Value"], ["o", "Off", "hide-sm"], ["d", "Def", "hide-sm"], ["avail", "Avail"]].map(([k, l, c]) => `<th class="nosort ${c || ""}" title="${esc(PDEF[k])}">${l}</th>`).join("")}</tr></thead><tbody>${roster}</tbody></table></div></div>`;
   ratingChart($("#hist"), d.history || [], "var(--tc, var(--accent))");
+  if (shots) {
+    let mode = "loc";
+    const draw = () => {
+      $("#shmode").innerHTML = seg("shm", [["loc", "Shots"], ["zones", "Zones"]], mode);
+      onSeg("shm", (v) => { mode = v; draw(); });
+      $("#sh-offense").innerHTML = teamShotChart(shots.o || [], String(lg.season), mode, lg);
+      $("#sh-defense").innerHTML = teamShotChart(shots.d || [], String(lg.season), mode, lg, true);
+    };
+    draw();
+  }
 }
 
 export { viewTeam };

@@ -993,7 +993,9 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .ball-h { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
 .ball-h h2 { margin: 0; }
 /* team page: one card per end of the floor, its shot chart over its court strips */
-.end-card .court { margin: 2px 0 12px; }
+.end-card .court { margin: 4px 0 0; }
+.end-card .note { margin: 6px 0 12px; }
+.end-card .chart-head { min-height: 48px; }   /* the same height with or without the Shots / Zones toggle */
 @media (min-width: 641px) { .end-card .fr-row { grid-template-columns: 150px minmax(0, 1fr) 52px; } }
 .shot-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .shot-pair h3 { margin: 0 0 6px; }

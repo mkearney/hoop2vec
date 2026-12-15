@@ -78,10 +78,12 @@ function zoneStats(pz, lz, keys) {
   });
   return { z: out, tot };
 }
-function shotChart(season, mode, rec, lg) {
+// flip: lower is better (a team's defense, where the FG% is the opponents'), so blue means below average
+function shotChart(season, mode, rec, lg, flip = false) {
   const L = (lg && lg.seasons[season]) || { scheme: "full", zones: {} };
   const keys = SCHEME_ZONES[L.scheme] || SCHEME_ZONES.full;
   const { z } = zoneStats((rec.zones || {})[season] || {}, L.zones || {}, keys);
+  if (flip) keys.forEach((k) => { if (isNum(z[k].d)) z[k].d = -z[k].d; });
   const c = courtSpec(season), P = courtPaths(c);
   const located = mode === "loc" && rec.shots && rec.shots[season];
   const zones = keys.map((k) => `<path d="${P.zone[k]}" fill-rule="evenodd" style="fill:${zoneFill(z[k].d)}" opacity="${located ? 0.22 : 0.92}"><title>${esc(ZONE_INFO[k][0])}: ${z[k].m}/${z[k].a}${isNum(z[k].fg) ? ` (${fmt(z[k].fg)}%, league ${fmt(z[k].lfg)}%)` : ""}</title></path>`).join("");
@@ -108,6 +110,26 @@ function shotChart(season, mode, rec, lg) {
       <defs><clipPath id="courtclip"><rect x="0" y="0" width="50" height="${sy(BASE)}"/></clipPath></defs>
       <rect x="0" y="0" width="50" height="${sy(BASE)}" class="court-bg"/>
       <g clip-path="url(#courtclip)">${zones}</g>${courtLines(c, P)}<g clip-path="url(#courtclip)">${marks}</g></svg>`;
+}
+// A team's shots from its one-foot cells ([x, y, points, attempts], basket at (25, 0)), sorted into the zones above
+// and drawn like a player's chart. Makes are the points over the shot's value.
+function teamShotChart(cells, season, mode, lg, flip = false) {
+  const c = courtSpec(season), keys = SCHEME_ZONES.full, zones = {}, shots = [];
+  keys.forEach((k) => (zones[k] = [0, 0]));
+  const yc = Math.sqrt(Math.max(c.arc ** 2 - c.corner ** 2, 0));
+  for (const [x, y, pts, a] of cells) {
+    if (!a) continue;
+    const r = Math.hypot(x - 25, y), three = Math.abs(x - 25) >= c.corner && y <= yc ? true : r >= c.arc;
+    const zi = three ? (y <= CORNER_Y ? 3 : 4) : r <= c.ra ? 0 : r <= 14 ? 1 : 2;
+    const m = Math.round(pts / (three ? 3 : 2));
+    zones[keys[zi]][0] += a; zones[keys[zi]][1] += m;
+    shots.push([x, y, zi, a, m]);
+  }
+  // a league that only records broad zones: fold the full set into its scheme's zones
+  const L = (lg && lg.seasons[season]) || {};
+  if (L.scheme === "dist") zones.three = [zones.c3[0] + zones.ab3[0], zones.c3[1] + zones.ab3[1]];
+  if (L.scheme === "coarse") { zones.mid = [zones.smid[0] + zones.lmid[0], zones.smid[1] + zones.lmid[1]]; zones.three = [zones.c3[0] + zones.ab3[0], zones.c3[1] + zones.ab3[1]]; }
+  return shotChart(season, mode, { zones: { [season]: zones }, shots: { [season]: shots } }, lg, flip);
 }
 function careerTable(rows) {
   if (!rows || !rows.length) return `<p class="muted">No season lines yet.</p>`;
@@ -188,4 +210,4 @@ async function viewPlayer(slug, params, pidArg) {
   if (sel) sel.addEventListener("change", () => { season = Number(sel.value); mode = "loc"; draw(); });
 }
 
-export { playerHref, injShort, injPill, injNote, playerLink, viewPlayer };
+export { playerHref, injShort, injPill, injNote, playerLink, viewPlayer, teamShotChart };
