@@ -2,7 +2,7 @@
 
 import { $, $$, esc, isNum, fmt, pct, slugify, art, timeFmt, dayKey, gameDay, boardDay,
   onLeave } from "./util.js";
-import { app, LEAGUE, IS_PRO, LG } from "./league.js";
+import { app, LEAGUE, IS_PRO } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
 import { get, teams, LAB_ICON, labHref } from "./data.js";
@@ -11,6 +11,8 @@ import { qName, qOf, BALL } from "./game.js";
 import { SB, boardWP, boardFor, sbTick } from "./scoreboard.js";
 
 // ================================================================ GAMES
+// the home team is listed second, with an @ before it (none at a neutral site)
+const AT = `<span class="at" aria-label="at">@</span>`;
 // the Games page's college filters, kept per league so a fan's conference sticks between visits
 const GKEY = `hoop2vec-games-${LEAGUE}`;
 const GV = { top: true, conf: "", day: "", q: "", nres: 50 };
@@ -42,12 +44,12 @@ async function viewGames() {
     const w = boardWP(b, isNum(x.margin) ? (aHome ? x.margin : -x.margin) : 0);   // the home team's chance
     const wa = isNum(w) ? (aHome ? w : 1 - w) : null;                             // team_a's chance
     const clk = /HALFTIME/.test(b.name || "") ? "Halftime" : /END_PERIOD/.test(b.name || "") ? `End of ${isOT(b.q) ? "OT" : qOf(b.q)}` : `${qName(b.q)} ${b.disp || ""}`;
-    const row = (t, team, s, o, p) => `<div class="g-team${s.score > o.score ? " fav" : ""}">${logo(team)}<a href="#/team/${slugify(t)}">${esc(t)}${b.poss === s.id && !/HALFTIME|END_PERIOD/.test(b.name || "") ? `<span class="sr"> has the ball</span>${BALL}` : ""}</a><span class="small faint">${isNum(p) ? `${pct(p)} to win` : ""}</span><b class="num">${s.score}</b></div>`;
+    const row = (t, team, s, o, p) => `<div class="g-team${s.score > o.score ? " fav" : ""}">${logo(team)}<a href="#/team/${slugify(t)}">${t === x.team_b && x.loc !== 0 ? AT : ""}${esc(t)}${b.poss === s.id && !/HALFTIME|END_PERIOD/.test(b.name || "") ? `<span class="sr"> has the ball</span>${BALL}` : ""}</a><span class="small faint">${isNum(p) ? `${pct(p)} to win` : ""}</span><b class="num">${s.score}</b></div>`;
     const pa = isNum(wa) ? wa : x.p_a;
-    return `<div class="game live"><div class="g-meta small faint"><span class="ellip">${x.loc === 0 ? `neutral${x.city ? " · " + esc(x.city) : ""}` : `at ${esc(x.loc > 0 ? x.team_a : x.team_b)}`}</span><span class="live-pill"><i></i>${esc(clk)}</span></div>
+    return `<div class="game live"><div class="g-meta small faint"><span class="ellip">${x.loc === 0 ? `Neutral${x.city ? " · " + esc(x.city) : ""}` : ""}</span><span class="live-pill"><i></i>${esc(clk)}</span></div>
         ${row(x.team_a, ta, sa, sb, wa)}${row(x.team_b, tb, sb, sa, isNum(wa) ? 1 - wa : null)}
         <div class="prob${isNum(w) ? "" : " stale"}" data-tc="${esc(tcPair(ta, tb, x.loc > 0 ? "1" : x.loc < 0 ? "2" : ""))}"><i style="width:${pa * 100}%"></i><i style="width:${(1 - pa) * 100}%"></i></div>
-        <div class="g-foot small"><span class="muted">Win probability after every play</span><a class="lab-a stretch" href="#/game/${esc(b.id)}">Follow live →</a></div></div>`;
+        <div class="g-foot small"><span></span><a class="lab-a stretch" href="#/game/${esc(b.id)}">Follow live →</a></div></div>`;
   };
   const card = (x0) => {
     const b = LIVE_ON ? boardFor(x0) : null;
@@ -59,20 +61,18 @@ async function viewGames() {
     const feat = featured(x);
     const favA = x.p_a >= 0.5;
     const fin = !!x.final, wonA = fin && x.pts_a > x.pts_b, ok = fin && favA === wonA;
-    const edgeT = x.edge > 0 ? x.team_a : x.team_b;
-    const site = x.loc === 0 ? `neutral${x.city ? " · " + esc(x.city) : ""}` : `at ${esc(x.loc > 0 ? x.team_a : x.team_b)}`;
+    const site = x.loc === 0 ? `Neutral${x.city ? " · " + esc(x.city) : ""}` : "";
     const when = timeFmt(x.start);
     const row = (t, team, isA) => {
       const won = fin && (isA ? wonA : !wonA);
       const cls = fin ? (won ? "won" : "lost") : (isA === favA ? "fav" : "");
-      return `<div class="g-team ${cls}">${logo(team)}<a href="#/team/${slugify(t)}">${esc(t)}</a><span class="faint small">${won ? `<span class="win-check" title="Winner">✓</span> ` : ""}#${team ? team.rank : "–"}</span><b class="num">${fin ? (isA ? x.pts_a : x.pts_b) : fmt(isA ? x.pts_a : x.pts_b, 0)}</b></div>`;
+      return `<div class="g-team ${cls}">${logo(team)}<a href="#/team/${slugify(t)}">${!isA && x.loc !== 0 ? AT : ""}${esc(t)}</a><span class="faint small">${won ? `<span class="win-check" title="Winner">✓</span> ` : ""}#${team ? team.rank : "–"}</span><b class="num">${fin ? (isA ? x.pts_a : x.pts_b) : fmt(isA ? x.pts_a : x.pts_b, 0)}</b></div>`;
     };
     const pill = fin ? `<span class="pill final-pill">Final</span>` : feat ? `<span class="pill acc" title="Both teams are in the top ${topN} by Power">Top ${topN} matchup</span>` : "";
     const foot = fin
       ? `<span>Pre-game <b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} <span class="${ok ? "pos" : "neg"}" title="${ok ? "Called it" : "Missed"}">${ok ? "✓" : "✗"}</span></span>`
-      : `<span><b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} · by ${fmt(Math.abs(x.margin))}</span>
-          ${isNum(x.edge) && Math.abs(x.edge) >= 0.75 ? `<span class="pill edge" title="How these two teams match up, beyond the gap in their Power ratings, is worth ${fmt(Math.abs(x.edge))} points to ${esc(edgeT)}. It's already in the forecast.">Matchup helps ${esc(edgeT)} by ${fmt(Math.abs(x.edge))}</span>` : ""}`;
-    return `<div class="game${feat ? " featured" : ""}${fin ? " final" : ""}"><div class="g-meta small faint"><span class="ellip">${when ? `<span class="g-time">${esc(when)}</span> · ` : ""}${site}</span>${pill}</div>
+      : `<span><b>${esc(favA ? x.team_a : x.team_b)} ${Math.abs(x.margin) < 0.05 ? "Even" : `−${fmt(Math.abs(x.margin))}`}</b> · ${pct(Math.max(x.p_a, 1 - x.p_a))}</span>`;
+    return `<div class="game${feat ? " featured" : ""}${fin ? " final" : ""}"><div class="g-meta small faint"><span class="ellip">${[when ? `<span class="g-time">${esc(when)}</span>` : "", site].filter(Boolean).join(" · ")}</span>${pill}</div>
         ${row(x.team_a, ta, true)}${row(x.team_b, tb, false)}
         <div class="prob" role="img" aria-label="${fin ? "Pre-game: " : ""}${esc(x.team_a)} ${pct(x.p_a)}" data-tc="${esc(tcPair(ta, tb, x.loc > 0 ? "1" : x.loc < 0 ? "2" : ""))}"><i style="width:${x.p_a * 100}%"></i><i style="width:${(1 - x.p_a) * 100}%"></i></div>
         <div class="g-foot small">${foot}
@@ -132,9 +132,11 @@ async function viewGames() {
     else {
       const all = byDate[GV.day] || [], ys = all.filter(keep);
       html = ys.length ? dayBlock(GV.day, ys)
-        : all.length ? `<p class="faint" style="margin-top:16px">No games for these filters on ${dayLong(GV.day)}. There are ${all.length} in all.</p>` : "";
+        : all.length ? `<p style="margin-top:16px"><button class="chip" id="gall">Show all ${all.length} games</button></p>` : "";
     }
-    $("#up").innerHTML = html || `<p class="faint">No ${LG} games scheduled in the next week${q ? " for that team" : ""}.</p>`;
+    $("#up").innerHTML = html || `<p class="faint">No games${q ? " for that team" : ""} in the next week.</p>`;
+    const ga = $("#gall");
+    if (ga) ga.addEventListener("click", () => { GV.top = false; GV.conf = ""; $("#gconf").value = ""; $$("#gtop button").forEach((b) => b.classList.toggle("on", b.dataset.v === "0")); saveGV(); both(); });
   };
   const drawRes = () => {
     const q = query();
