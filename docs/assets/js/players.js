@@ -150,4 +150,4 @@ function drawPlayers(P) {
   }
 }
 
-export { htFmt, viewPlayers };
+export { htFmt, playerCell, viewPlayers };

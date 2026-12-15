@@ -228,6 +228,8 @@ th.rownum { text-decoration: none !important; }
 .pcell { display: flex; align-items: center; gap: 6px; }
 .players-table .teamcell { min-width: 0; }
 .pcell .pill { padding: 0 5px; }
+/* prospects: the arrow that opens a player's comps sits at the cell's right edge, so the arrows line up */
+.pcell .xtog { margin-left: auto; }
 /* pinned lead columns: rank and team (.stick2), or the team alone (.stick1), stay put while the other columns scroll
    under them. tables.js measures the first column for the second one's offset (--stick-l). Once the table has moved,
    the last pinned column casts a thin shadow (.more-l). */
