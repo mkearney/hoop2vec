@@ -57,7 +57,7 @@ function strip(x0, x1, cls = "") {
   })() : "";
   return `<div class="fc"><svg class="fc-floor" viewBox="0 0 ${W} ${H}" aria-hidden="true">
       <defs><linearGradient id="fc-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="w0"/><stop offset="1" class="w1"/></linearGradient>
-        ${["", "a", "b"].map((k) => `<linearGradient id="fc-trail-r${k}"><stop offset="0" class="t0 ${k}"/><stop offset="1" class="t1 ${k}"/></linearGradient><linearGradient id="fc-trail-l${k}" x1="1" x2="0"><stop offset="0" class="t0 ${k}"/><stop offset="1" class="t1 ${k}"/></linearGradient>`).join("")}</defs>
+        ${["", "a", "b"].map((k) => `<linearGradient id="fc-trail-r${k}"><stop offset="0" class="t0 ${k}"/><stop offset=".5" class="tm ${k}"/><stop offset="1" class="t1 ${k}"/></linearGradient><linearGradient id="fc-trail-l${k}" x1="1" x2="0"><stop offset="0" class="t0 ${k}"/><stop offset=".5" class="tm ${k}"/><stop offset="1" class="t1 ${k}"/></linearGradient>`).join("")}</defs>
       <path class="fc-front" d="${C.front}"/><path class="fc-top" d="${C.top}" fill="url(#fc-wood)"/>
       <path class="fc-grain" d="${C.seams}${C.joints}"/><path class="fc-paint" d="${C.pa}${C.pb}"/>
       <path class="fc-lines" d="${C.lines}"/>${trail}</svg>
