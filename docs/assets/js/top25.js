@@ -18,7 +18,7 @@ const mv = (t) => {
   const ch = t.rank_prev - t.rank;
   return `<span class="mv ${ch > 0 ? "up" : "dn"}">${ch > 0 ? "▲" : "▼"}${Math.abs(ch)}</span>`;
 };
-const row = (t) => `<a class="t25-row" href="../#/team/${esc(t.slug || slugify(t.team))}"><span class="rk">${t.rank}</span>${logo(t)}`
+const row = (t) => `<a class="t25-row" href="../team/${esc(t.slug || slugify(t.team))}/"><span class="rk">${t.rank}</span>${logo(t)}`
   + `<span class="nm"><span>${esc(t.team)}</span>${mv(t)}</span><span class="rec">${t.wins}-${t.losses}</span><b class="pw">${sgn(t.power)}</b></a>`;
 
 try {

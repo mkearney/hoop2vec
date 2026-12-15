@@ -1,7 +1,7 @@
 // Styles: the map of team identities, and the style guide.
 
-import { $, $$, esc, ord, slugify, art } from "./util.js";
-import { app, seasonLabel, BLOCKS } from "./league.js";
+import { $, $$, esc, ord, slugify, art, go } from "./util.js";
+import { app, seasonLabel, BLOCKS, href } from "./league.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { get, BY_ESPN, teams, STYLE, style, identities, arch } from "./data.js";
 
@@ -15,7 +15,7 @@ async function viewStyles(_, params) {
   const d = await identities(s);
   const M = (b) => STYLE.blocks[b];
   app.innerHTML = `
-      <div class="page-head"><div><h1>Team styles</h1><p class="sub"><a href="#/guide">Style guide →</a></p></div>${art("latent")}</div>
+      <div class="page-head"><div><h1>Team styles</h1><p class="sub"><a href="${href("guide")}">Style guide →</a></p></div>${art("latent")}</div>
       <section class="card"><div class="section-head"><h2 style="margin:0">Style map</h2>
           <select id="season" aria-label="Season">${seasons.seasons.slice().reverse().map((x) => `<option value="${x}" ${x === s ? "selected" : ""}>${seasonLabel(x)}</option>`).join("")}</select></div>
         <div class="controls"><label class="small faint" for="mx">X</label><select id="mx"></select><label class="small faint" for="my">Y</label><select id="my"></select><input type="search" id="mq" placeholder="Find a team…" style="flex:1;min-width:140px" aria-label="Find a team"></div>
@@ -33,7 +33,7 @@ async function viewStyles(_, params) {
   $("#mchips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; hl = hl === c.dataset.k ? null : c.dataset.k; $$("#mchips .chip").forEach((x) => x.classList.toggle("on", x.dataset.k === hl)); draw(); });
   const draw = () => styleMap($("#map"), d, $("#mx").value, $("#my").value, hl, $("#mq").value.trim().toLowerCase(), s);
   ["mx", "my"].forEach((id) => $("#" + id).addEventListener("change", draw)); $("#mq").addEventListener("input", draw);
-  $("#season").addEventListener("change", (e) => { location.hash = `#/styles?season=${e.target.value}`; });
+  $("#season").addEventListener("change", (e) => { go(`${href("styles")}?season=${e.target.value}`); });
   draw();
   const ro = new ResizeObserver(() => { if (!document.body.contains(ro.el)) return ro.disconnect(); draw(); });
   ro.el = $("#map"); ro.observe(ro.el);
@@ -49,7 +49,7 @@ function idLink(card, season) {
   const t = BY_ESPN[String(card.id)];
   const nm = card.short || card.name;
   if (!t) return esc(nm);
-  return `<a href="#/team/${slugify(t.team)}${season ? `?season=${season}` : ""}">${esc(nm)}</a>`;
+  return `<a href="${href("team", slugify(t.team))}${season ? `?season=${season}` : ""}">${esc(nm)}</a>`;
 }
 function styleMap(el, d, xk, yk, hl, q, season) {
   const [xb, xi] = xk.split(":"), [yb, yi] = yk.split(":");
@@ -78,7 +78,7 @@ function styleMap(el, d, xk, yk, hl, q, season) {
     showTip(`<b>${esc(t.name)}</b> · ${esc(t.conf || "")}<br>O: ${esc(arch("offense", t.blocks.offense.primary).name)}<br>D: ${esc(arch("defense", t.blocks.defense.primary).name)}<br>${esc(fx.name)}: ${ord(t.blocks[xb].pct[xi] * 100)} pct<br>${esc(fy.name)}: ${ord(t.blocks[yb].pct[yi] * 100)} pct`, e);
   });
   svg.addEventListener("mouseleave", hideTip);
-  svg.addEventListener("click", (e) => { const c = e.target.closest("circle"); if (!c) return; const t = BY_ESPN[String(ts[c.dataset.i].id)]; if (t) location.hash = `#/team/${slugify(t.team)}?season=${season}`; });
+  svg.addEventListener("click", (e) => { const c = e.target.closest("circle"); if (!c) return; const t = BY_ESPN[String(ts[c.dataset.i].id)]; if (t) go(`${href("team", slugify(t.team))}?season=${season}`); });
 }
 async function viewGuide() {
   await style();

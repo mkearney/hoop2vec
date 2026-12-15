@@ -1,7 +1,7 @@
 // A player's own page: shot chart, profile, and career table.
 
 import { $, esc, isNum, fmt, sgn, ord, slugify, dayKey, pctRank } from "./util.js";
-import { app, LEAGUE, IS_W, IS_PRO, ESPN_ONLY, LG, PDEF, seasonLabel } from "./league.js";
+import { app, LEAGUE, IS_W, IS_PRO, ESPN_ONLY, LG, PDEF, seasonLabel, href } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
 import { floorRow } from "./court.js";
@@ -9,7 +9,7 @@ import { get, TEAMS, teams, teamLink } from "./data.js";
 import { htFmt } from "./players.js";
 
 // ================================================================ PLAYER PAGES (career + shot chart)
-const playerHref = (team, pid) => `#/player/${slugify(team)}/${pid}`;
+const playerHref = (team, pid) => href("player", slugify(team), pid);
 // Injury labels: "Out (Hip)" plus, on team rosters, the feed's news line (inj_note) and estimated return (inj_ret).
 // Data published before those fields carried the whole news line in the label ("Out (Landale (hip) is out…)"):
 // that gets split the same way, with the body part pulled from the first parentheses.
@@ -168,7 +168,7 @@ async function viewPlayer(slug, params, pidArg) {
   const p = d.players.find((x) => x.pid === pid && slugify(x.team) === slug) || d.players.find((x) => x.pid === pid);
   const [shard, lg] = await Promise.all([get(`players/${slug}.json`, true), get("shots_league.json", true)]);
   const rec = (shard && shard.players[String(pid)]) || { career: [], zones: {}, shots: {} };
-  if (!p && !rec.career.length) { app.innerHTML = `<div class="card">Player not found. <a href="#/players">All players</a></div>`; return; }
+  if (!p && !rec.career.length) { app.innerHTML = `<div class="card">Player not found. <a href="${href("players")}">All players</a></div>`; return; }
   const name = p ? p.name : `Player ${pid}`, team = p ? p.team : (shard && shard.team);
   document.title = [name, team, "hoop2vec"].filter(Boolean).join(" · ");
   const t = TEAMS[team];
@@ -182,7 +182,7 @@ async function viewPlayer(slug, params, pidArg) {
   app.innerHTML = `<div class="wood player-page" data-tc="${esc(tcOf(t))}">
       <div class="card team-card">
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
-          <div class="badges">${team ? `<a class="pill acc" href="#/team/${slugify(team)}">${esc(team)}</a>` : ""}${bio.map((b) => `<span class="pill">${esc(b)}</span>`).join("")}${p && p.status ? injPill(p) : ""}</div></div>
+          <div class="badges">${team ? `<a class="pill acc" href="${href("team", slugify(team))}">${esc(team)}</a>` : ""}${bio.map((b) => `<span class="pill">${esc(b)}</span>`).join("")}${p && p.status ? injPill(p) : ""}</div></div>
           ${line ? `<div class="hero-line" title="Per game, ${esc(String(p.g))} games">${line}</div>` : ""}</div>
       </div>
       <div class="section grid g2 top">

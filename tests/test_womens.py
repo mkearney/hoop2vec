@@ -120,10 +120,18 @@ def test_site_pages(tmp_path, monkeypatch):
     for lg in ("mens", "womens", "nba", "wnba"):
         assert f'href="{lg}/"' in home
         page = (tmp_path / lg / "index.html").read_text()
-        assert f'data-league="{lg}"' in page and "../assets/app.js" in page
-        assert all(f'href="../{o}/"' in page for o in ("mens", "womens", "nba", "wnba"))
+        assert f'data-league="{lg}"' in page and '"/assets/app.js' in page
+        assert all(f'href="/{o}/"' in page for o in ("mens", "womens", "nba", "wnba"))
         pro = lg in ("nba", "wnba")
-        assert ('#/playoffs' in page) == pro and ('#/prospects' in page) != pro and ('#/bracket' in page) != pro
+        assert (f'href="/{lg}/playoffs/"' in page) == pro and (f'href="/{lg}/prospects/"' in page) != pro
+        assert (f'href="/{lg}/bracket/"' in page) != pro
+        # each view has a page of its own at its address, with its own canonical URL
+        for v in ("players", "games", "method", *(("playoffs",) if pro else ("prospects", "bracket"))):
+            pg = (tmp_path / lg / v / "index.html").read_text()
+            assert f'rel="canonical" href="https://hoop2vec.net/{lg}/{v}/"' in pg and f'data-league="{lg}"' in pg
+        assert not (tmp_path / lg / ("bracket" if pro else "playoffs")).exists()
+    fallback = (tmp_path / "404.html").read_text()
+    assert 'content="noindex"' in fallback and 'rel="canonical"' not in fallback
 
 
 def test_team_pages(tmp_path, monkeypatch):
@@ -145,7 +153,7 @@ def test_team_pages(tmp_path, monkeypatch):
     assert slugs["mens"] == ["illinois", "texas-a-m"] and not stale.exists()
     page = (tmp_path / "mens" / "team" / "illinois" / "index.html").read_text()
     assert 'rel="canonical" href="https://hoop2vec.net/mens/team/illinois/"' in page
-    assert 'href="../../#/team/illinois"' in page and "<td>132.9 (#1)</td>" in page and "#1 in Division I" in page
+    assert '"/assets/app.js' in page and "<td>132.9 (#1)</td>" in page and "#1 in Division I" in page
     assert "Texas A&amp;M" in (tmp_path / "mens" / "team" / "texas-a-m" / "index.html").read_text()
     from PIL import Image
     img = tmp_path / "mens" / "team" / "illinois" / "share.png"

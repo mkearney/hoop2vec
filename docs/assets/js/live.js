@@ -5,7 +5,7 @@ import { LEAGUE, IS_PRO } from "./league.js";
 import { get, TEAMS, BY_ESPN } from "./data.js";
 
 // ================================================================ LIVE (NBA, college)
-// A game's own page (#/game/<id>): score, win probability through the game, the biggest swings, team and player
+// A game's own page (/mens/game/<id>/): score, win probability through the game, the biggest swings, team and player
 // numbers, and every play. Every NBA game has one. In college, games.json gives an id (and so a page) to games with a
 // team in the top 25 by Power, conference tournament games, and NCAA tournament games (pipeline.live_events). Win probability comes from the site's own model, run here in the browser from
 // data/live_model.json (hoop2vec/winprob.py writes it, as plain trees), on the game states the play-by-play gives:

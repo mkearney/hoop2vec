@@ -1,7 +1,7 @@
 // Players: the sortable, filterable table of every player.
 
-import { $, $$, esc, isNum, fmt, etTime, stamp, sgn, pct, slugify, pctRank, heat } from "./util.js";
-import { app, IS_PRO, ESPN_ONLY, LG, PDEF } from "./league.js";
+import { $, $$, esc, isNum, fmt, etTime, stamp, sgn, pct, slugify, pctRank, heat, go } from "./util.js";
+import { app, IS_PRO, ESPN_ONLY, LG, PDEF, href } from "./league.js";
 import { seg, onSeg } from "./controls.js";
 import { get, teams, TEAMS } from "./data.js";
 import { logo } from "./colors.js";
@@ -51,11 +51,11 @@ async function viewPlayers(_, params) {
   const P = d.players;
   const confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
   const gmax = Math.max(0, ...P.map((p) => p.g || 0));
-  // A team link (#/players?team=X) opens that team's list under its own heading.
+  // A team link (/mens/players/?team=X) opens that team's list under its own heading.
   const tv = params.get("team");
   app.innerHTML = `${tv ? `
       <div class="page-head"><div><h1>${esc(tv)} players</h1>
-        <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="#/team/${slugify(tv)}">Team page</a> · <a href="#/players?team=">All ${LG} players</a></p></div></div>
+        <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="${href("team", slugify(tv))}">Team page</a> · <a href="${href("players")}">All ${LG} players</a></p></div></div>
       <div class="controls filters">` : `
       <div class="page-head"><div class="title-row"><h1>Players</h1>${stamp([], d.updated)}</div></div>
       <div class="controls filters">`}
@@ -93,7 +93,7 @@ async function viewPlayers(_, params) {
     Object.assign(PF, PF_DEF);
     $("#pq").value = ""; [["#pconf", "conf"], ["#ppos", "pos"], ["#pcls", "cls"], ["#ppool", "pool"], ["#pgmin", "gmin"]].forEach(([id, k]) => { $(id).value = String(PF[k]); });
     // a team's own list goes back to the league-wide page
-    if (location.hash.includes("team=")) { location.hash = "#/players?team="; return; }
+    if (new URLSearchParams(location.search).get("team")) { go(href("players")); return; }
     teamOpts(); redraw();
   });
   onSeg("pview", (v) => { PF.view = v; redraw(); });
