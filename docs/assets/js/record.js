@@ -1,7 +1,7 @@
 // Track record: locked forecasts against the betting line.
 
 import { $, esc, isNum, fmt, pct, slugify, art, inTZ, timeFmt, clamp, onLeave } from "./util.js";
-import { app, LEAGUE } from "./league.js";
+import { app, LEAGUE, href } from "./league.js";
 import { logo } from "./colors.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { TEAMS, BY_ESPN, RATINGS, teams } from "./data.js";
@@ -13,14 +13,14 @@ const TRACK_URL = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/trac
 const TRACK_SHOW = 25;
 async function viewRecord() {
   const fetchJ = (u) => fetch(u, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
-  const [d] = await Promise.all([fetchJ(TRACK_URL).catch(() => fetchJ("../bets/data/track.json")).catch(() => null), teams()]);
+  const [d] = await Promise.all([fetchJ(TRACK_URL).catch(() => fetchJ("/bets/data/track.json")).catch(() => null), teams()]);
   // no record yet (or it didn't load): the same page, with dashes and empty tables
   const L = (d && d.leagues && d.leagues[LEAGUE]) || { summary: {}, open: [], graded: [], series: [] };
   const byAbbr = {};
   RATINGS.teams.forEach((t) => { if (t.abbr) byAbbr[t.abbr] = t; });
   const team = (r, side) => BY_ESPN[r[side + "_id"]] || byAbbr[r[side]] || { team: r[side] };
   const label = (t) => `<span class="rec-full">${esc(t.team)}</span>${t.abbr ? `<span class="rec-abbr">${esc(t.abbr)}</span>` : ""}`;
-  const nm = (t) => (TEAMS[t.team] ? `<a href="#/team/${slugify(t.team)}" title="${esc(t.team)}">${label(t)}</a>` : label(t));
+  const nm = (t) => (TEAMS[t.team] ? `<a href="${href("team", slugify(t.team))}" title="${esc(t.team)}">${label(t)}</a>` : label(t));
   const gameCell = (r) => { const a = team(r, "away"), h = team(r, "home"); return `<span class="rec-game"><span>${logo(TEAMS[a.team] && a)}${nm(a)}</span><span><span class="faint">at</span>${logo(TEAMS[h.team] && h)}${nm(h)}</span></span>`; };
   // every number is "Team by N" from the home margin, so our forecast, the line, and the final read the same way
   const by = (r, m) => { if (!isNum(m)) return "–"; const t = team(r, m >= 0 ? "home" : "away"); return Math.abs(m) < 0.05 ? "Even" : `${esc(t.abbr || t.team)} by ${fmt(Math.abs(m), Number.isInteger(Math.abs(m)) ? 0 : 1)}`; };

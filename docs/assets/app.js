@@ -4,8 +4,8 @@
    This file is the entry point: the theme switch and the router. Each page's code is a native ES module in js/, which
    the browser loads through import (no build step). */
 
-import { $, $$, esc, etTime, art, leave } from "./js/util.js";
-import { app, LEAGUE } from "./js/league.js";
+import { $, $$, esc, etTime, art, leave, go } from "./js/util.js";
+import { app, LEAGUE, BASE, href } from "./js/league.js";
 import { relogo } from "./js/colors.js";
 import { hideTip } from "./js/tooltip.js";
 import { get } from "./js/data.js";
@@ -47,10 +47,8 @@ const NAV = { team: "ratings", guide: "styles", player: "players", game: "games"
 async function route() {
   hideTip();
   leave();   // a live view stops its updates
-  const h = location.hash.replace(/^#\/?/, "") || "ratings";
-  const [path, query] = h.split("?");
-  const [name, arg, arg2] = path.split("/");
-  const params = new URLSearchParams(query || "");
+  const [name = "ratings", arg, arg2] = location.pathname.slice(BASE.length).split("/").filter(Boolean);
+  const params = new URLSearchParams(location.search);
   $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === (NAV[name] || name)));
   // on a phone the sections scroll sideways (style.css): center the active one
   const nav = $("#nav"), on = $("#nav a.active");
@@ -77,16 +75,28 @@ async function route() {
   const y = history.state && history.state.y;
   if (y) window.scrollTo({ top: y });
 }
-window.addEventListener("hashchange", route);
-// Back from a player or team page lands where you left the list. A click on an in-app link notes the scroll position
-// in the history entry it leaves, and route() returns to it when the back button brings that entry back. A new
-// page opens at the top.
+window.addEventListener("popstate", route);
+// Back from a player or team page lands where you left the list. A click on a link to another view opens it here
+// without reloading the page (go() in util.js): it notes the scroll position in the history entry it leaves, and
+// route() returns to it when the back button brings that entry back. A new page opens at the top.
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+// a path in this league's app ("" is ratings), not a data file or the top 25 page
+const inApp = (path) => path === BASE || (path.startsWith(BASE) && path.slice(BASE.length).split("/")[0] in routes);
 document.addEventListener("click", (e) => {
-  const a = e.target.closest && e.target.closest('a[href^="#/"]');
-  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  try { history.replaceState({ ...(history.state || {}), y: window.scrollY }, ""); } catch (err) { /* ignore */ }
-}, true);
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest("a[href]");
+  if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+  const u = new URL(a.href, location.href);
+  if (u.origin !== location.origin || !inApp(u.pathname)) return;
+  e.preventDefault();
+  if (u.pathname + u.search !== location.pathname + location.search) go(u.pathname + u.search);
+});
+// Links from before the sites had a page per view put it after a # (/mens/#/team/duke). They open the same view at
+// its new address.
+if (location.hash.startsWith("#/")) {
+  const [p, q] = location.hash.slice(2).split("?");
+  history.replaceState(null, "", href(...p.split("/").filter(Boolean)) + (q ? `?${q}` : ""));
+}
 // structured data (page head) follows the data actually loaded: HTML can be cached, data/*.json never is
 function syncLd(updated, ratings) {
   const el = document.getElementById("ld");

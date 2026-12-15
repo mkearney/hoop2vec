@@ -1,7 +1,7 @@
 // A team's own page.
 
 import { $, esc, isNum, fmt, sgn, pct, ord, slugify, pctRank } from "./util.js";
-import { app, IS_PRO, PDEF, TOPN, GAME_MIN, BLOCKS } from "./league.js";
+import { app, IS_PRO, PDEF, TOPN, GAME_MIN, BLOCKS, href } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { get, locWord, teams, availChip, teamLink, LAB_ICON, labHref, STYLE, style, identities, arch } from "./data.js";
@@ -96,7 +96,7 @@ async function viewTeam(slug, params) {
   const T = await teams();
   await style();
   const name = Object.keys(T).find((n) => slugify(n) === slug);
-  if (!name) { app.innerHTML = `<div class="card">Team not found. <a href="#/ratings">All teams</a></div>`; return; }
+  if (!name) { app.innerHTML = `<div class="card">Team not found. <a href="${href("ratings")}">All teams</a></div>`; return; }
   const t = T[name];
   const seasons = await get("seasons.json", true);
   const idSeason = Number(params.get("season")) || (seasons && seasons.current);
@@ -120,7 +120,7 @@ async function viewTeam(slug, params) {
     // a game to come: the win chance opens it in Matchups, this team as Team A
     const type = g.type === "post" ? "ncaa" : g.type === "conftourney" && !IS_PRO ? "conf" : "reg";
     // a finished game with a live page links to it: win probability through the game and every play
-    const score = LIVE_ON && g.id ? `<a class="num" href="#/game/${esc(g.id)}" title="Open the game: win probability and every play">${g.pts}-${g.opp_pts}</a>` : `${g.pts}-${g.opp_pts}`;
+    const score = LIVE_ON && g.id ? `<a class="num" href="${href("game", esc(g.id))}" title="Open the game: win probability and every play">${g.pts}-${g.opp_pts}</a>` : `${g.pts}-${g.opp_pts}`;
     const res = g.played ? `<span class="${g.pts > g.opp_pts ? "pos" : "neg"}"><b>${g.pts > g.opp_pts ? "W" : "L"}</b> ${score}</span>`
       : !isNum(g.p) ? "" : opp ? `<a class="lab-link" href="${labHref(name, g.opp, g.loc, type)}" title="Open this game in Matchups" aria-label="${esc(`${pct(g.p)} to win. Open this game in Matchups.`)}">${pct(g.p)}${LAB_ICON}</a>`
       : `<span class="muted">${pct(g.p)}</span>`;
@@ -140,7 +140,7 @@ async function viewTeam(slug, params) {
       <div class="card team-card" data-tc="${esc(tcOf(t))}">
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
           <div class="badges"><span class="pill acc">#${t.rank} Power</span><span class="pill">${esc(t.conf || "")}</span><span class="pill">${t.wins}-${t.losses}</span>${injChip}${tags}</div></div>
-          <a class="lab-a" href="#/matchup?a=${encodeURIComponent(name)}">${LAB_ICON}Open in Matchups →</a></div>
+          <a class="lab-a" href="${href("matchup")}?a=${encodeURIComponent(name)}">${LAB_ICON}Open in Matchups →</a></div>
       </div>
       <div class="section tiles">${tiles}</div>
       <div data-tc="${esc(tcOf(t))}">${ends}</div>
@@ -149,7 +149,7 @@ async function viewTeam(slug, params) {
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2></div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>
       </div>
-      <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Roster <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2></div>
+      <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Roster <a class="small" style="font-weight:500" href="${href("players")}?team=${encodeURIComponent(name)}">all stats →</a></h2></div>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th>${[["cls", "Yr", "hide-xs"], ["ht", "Ht", "hide-sm"], ["mpg", "MPG"], ["value", "Value"], ["o", "Off", "hide-sm"], ["d", "Def", "hide-sm"], ["avail", "Avail"]].map(([k, l, c]) => `<th class="nosort ${c || ""}" title="${esc(PDEF[k])}">${l}</th>`).join("")}</tr></thead><tbody>${roster}</tbody></table></div></div>`;
   ratingChart($("#hist"), d.history || [], "var(--tc, var(--accent))");
   if (shots) {

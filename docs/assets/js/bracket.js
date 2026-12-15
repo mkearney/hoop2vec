@@ -1,7 +1,7 @@
 // The tournament bracket, picked by the model, with an upset mode.
 
 import { $, esc, isNum, fmt, pct, slugify } from "./util.js";
-import { app, ROUND_NAMES } from "./league.js";
+import { app, ROUND_NAMES, href } from "./league.js";
 import { logo } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
 import { get, teams, teamLink } from "./data.js";
@@ -191,7 +191,7 @@ function upsetSummary(b, M, tree) {
   return `<div class="card flush"><div style="padding:16px 20px 6px"><h2>Upsets by round</h2></div>
         <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Round</th><th class="nosort" title="Average per tournament since ${U.seasons[0]}">Past</th><th class="nosort" title="What the game model expects in this bracket">Model</th><th class="nosort">Picked</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="note" style="padding:0 20px 14px">Pool score ${fmt(score(tree), 1)} <span class="faint">vs ${fmt(score(b.pool), 1)} pool-optimal</span></p></div>
-      <div class="card"><h2>Upset picks</h2>${list.length ? list.map((x) => `<div class="up-row"><span class="faint small">${short[x.r]}</span><span class="ellip"><span class="faint">${M.seed[x.w]}</span> <a href="#/team/${slugify(x.w)}">${esc(x.w)}</a> over <span class="faint">${M.seed[x.l]}</span> ${esc(x.l)}</span><span class="num muted" title="The model's chance for this upset, if the game happens">${pct(x.p)}</span></div>`).join("") : `<p class="muted">No upsets at this level.</p>`}</div>`;
+      <div class="card"><h2>Upset picks</h2>${list.length ? list.map((x) => `<div class="up-row"><span class="faint small">${short[x.r]}</span><span class="ellip"><span class="faint">${M.seed[x.w]}</span> <a href="${href("team", slugify(x.w))}">${esc(x.w)}</a> over <span class="faint">${M.seed[x.l]}</span> ${esc(x.l)}</span><span class="num muted" title="The model's chance for this upset, if the game happens">${pct(x.p)}</span></div>`).join("") : `<p class="muted">No upsets at this level.</p>`}</div>`;
 }
 function matchCard(n, T, title = "") {
   if (!n) return "";

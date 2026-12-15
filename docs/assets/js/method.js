@@ -76,7 +76,7 @@ async function viewMethod(_, params) {
     : `<div class="card"><p class="muted">The model cards for this league haven't been published yet.</p></div>`;
   app.innerHTML = `<div class="page-head"><div><h1>Method</h1></div>${art("mark")}</div>
       ${groups}`;
-  // #/method?card=<id> opens the page at that model's card, clear of the sticky header
+  // /mens/method/?card=<id> opens the page at that model's card, clear of the sticky header
   const el = params && params.get("card") && document.getElementById(`model-${params.get("card")}`);
   if (el) requestAnimationFrame(() => { const bar = document.querySelector(".topbar"); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - (bar && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0) - 12); });
 }

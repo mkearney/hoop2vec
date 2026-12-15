@@ -1,7 +1,7 @@
 // The Matchups page: any two teams, anywhere.
 
-import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank } from "./util.js";
-import { app, LEAGUE, IS_PRO, BLOCKS } from "./league.js";
+import { $, esc, isNum, fmt, pct, ord, slugify, art, pctRank, go as open } from "./util.js";
+import { app, LEAGUE, IS_PRO, BLOCKS, href } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { combo, seg, onSeg } from "./controls.js";
 import { get, teams, availChip, STYLE, style, identities, arch } from "./data.js";
@@ -35,7 +35,7 @@ async function viewMatchup(_, params) {
   $("#site").value = st.site; $("#gtype").value = st.type;
   const go = () => {
     st.site = $("#site").value; st.type = $("#gtype").value;
-    history.replaceState(null, "", `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`);
+    history.replaceState(null, "", `${href("matchup")}?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`);
     renderMatchup(st, T, ids);
   };
   combo($("#ca"), names, st.a, (n) => { if (n === st.b) return false; st.a = n; go(); });
@@ -44,7 +44,7 @@ async function viewMatchup(_, params) {
   $("#swap").addEventListener("click", () => { [st.a, st.b] = [st.b, st.a]; const s = $("#site").value; if (s === "a" || s === "b") $("#site").value = s === "a" ? "b" : "a"; viewMatchupKeep(st); });
   go();
 }
-function viewMatchupKeep(st) { location.hash = `#/matchup?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${$("#site").value}&type=${$("#gtype").value}`; }
+function viewMatchupKeep(st) { open(`${href("matchup")}?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${$("#site").value}&type=${$("#gtype").value}`); }
 
 async function renderMatchup(st, T, ids) {
   const A = st.a, B = st.b, ta = T[A], tb = T[B];
@@ -74,9 +74,9 @@ async function renderMatchup(st, T, ids) {
   $("#mres").dataset.tc = tcPair(ta, tb, st.site === "a" ? "1" : st.site === "b" ? "2" : "");
   $("#mres").innerHTML = `
       <div class="card">
-        <div class="versus"><a href="#/team/${slugify(A)}" class="side teamcell">${logo(ta, "md")}<div><h2>${esc(A)}</h2><div class="small muted">#${ta.rank} · ${esc(ta.conf || "")} · ${inj(ta)}</div></div></a>
+        <div class="versus"><a href="${href("team", slugify(A))}" class="side teamcell">${logo(ta, "md")}<div><h2>${esc(A)}</h2><div class="small muted">#${ta.rank} · ${esc(ta.conf || "")} · ${inj(ta)}</div></div></a>
           <div class="score" title="${esc(A)} by ${fmt(r.mu)}, give or take ${fmt(r.sigma)}"><b class="num">${Math.round(r.ptsA)}</b><span class="faint small">projected</span><b class="num">${Math.round(r.ptsB)}</b></div>
-          <a href="#/team/${slugify(B)}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
+          <a href="${href("team", slugify(B))}" class="side right teamcell"><div><h2>${esc(B)}</h2><div class="small muted">#${tb.rank} · ${esc(tb.conf || "")} · ${inj(tb)}</div></div>${logo(tb, "md")}</a></div>
         <div class="split" style="margin-top:14px" role="img" aria-label="Win probability ${esc(A)} ${pct(r.p, 1)}, ${esc(B)} ${pct(1 - r.p, 1)}"><div style="width:${(r.p * 100).toFixed(1)}%">${pct(r.p, 1)}</div><div style="width:${(100 - r.p * 100).toFixed(1)}%">${pct(1 - r.p, 1)}</div></div>
       </div>
       ${edges}

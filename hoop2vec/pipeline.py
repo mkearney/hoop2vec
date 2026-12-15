@@ -401,7 +401,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         up["edge"] = neutral["margin"].to_numpy() - ptsg * up["poss_exp"].to_numpy() / 100
     starts = start_times(season, gcur)  # tip-off times: the site shows them in each visitor's time zone
     from .config import LIVE_GAMES
-    events = live_events(gcur, st["rank"], hist) if LIVE_GAMES else None   # game page links (#/game/<ESPN event id>)
+    events = live_events(gcur, st["rank"], hist) if LIVE_GAMES else None   # game page links (/<league>/game/<ESPN event id>/)
     recent, acc = season_tracking(feat, season, bundle, starts, events)
     # eid (ESPN event) and a_espn (team_a's ESPN id) on every game let hoop2vec/market.py pair each line with our forecast
     gcols = ["date", "start", "team_a", "team_b", "loc", "city", "p_a", "margin", "pts_a", "pts_b", "edge", "eid",

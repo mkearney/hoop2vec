@@ -69,6 +69,16 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let teardown = null;
 const onLeave = (fn) => { teardown = fn; };
 const leave = () => { if (teardown) { teardown(); teardown = null; } };
+// opens another view without reloading the page. The entry it leaves keeps the scroll position for the back button;
+// replace swaps the current entry instead (a view that sends the reader elsewhere).
+const go = (url, replace = false) => {
+  if (replace) history.replaceState(null, "", url);
+  else {
+    try { history.replaceState({ ...(history.state || {}), y: window.scrollY }, ""); } catch (e) { /* ignore */ }
+    history.pushState(null, "", url);
+  }
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
 
 export { $, $$, esc, isNum, fmt, etTime, ago, stamp, sgn, pct, ord, slugify, art, inTZ, timeFmt, dayKey, gameDay, boardDay, Phi,
-  pctRank, heat, clamp, onLeave, leave };
+  pctRank, heat, clamp, onLeave, leave, go };

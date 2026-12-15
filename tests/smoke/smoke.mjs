@@ -1,4 +1,5 @@
-// Browser smoke test: serves docs/ locally, opens every league in Chromium, and walks the main views.
+// Browser smoke test: serves docs/ locally the way GitHub Pages does (docs/404.html for any missing path), opens every
+// league in Chromium, and walks the main views at their own addresses.
 //
 //   node tests/smoke/smoke.mjs [docs-dir]
 //
@@ -25,7 +26,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" });
     res.end(await readFile(f));
   } catch {
-    res.writeHead(404); res.end("not found");
+    let page = "not found";
+    try { page = await readFile(join(ROOT, "404.html")); } catch { /* no fallback page */ }
+    res.writeHead(404, { "content-type": "text/html" }); res.end(page);
   }
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -78,7 +81,8 @@ for (const lg of leagues) {
   const ratings = JSON.parse(await readFile(join(ROOT, lg, "data", "ratings.json"), "utf8"));
   const team = ratings.teams?.[0]?.slug;
   for (const v of VIEWS) {
-    await visit(`${lg} #/${v}`, `${base}/${lg}/#/${v}`, async (page) => {
+    const path = v === "ratings" ? `/${lg}/` : `/${lg}/${v}/`;
+    await visit(`${lg} ${path}`, `${base}${path}`, async (page) => {
       await appRendered(page);
       if (v === "ratings") {
         const rows = await page.locator("#app table tbody tr").count();
@@ -94,7 +98,7 @@ for (const lg of leagues) {
   let bracket = null;
   try { bracket = JSON.parse(await readFile(join(ROOT, lg, "data", "bracket.json"), "utf8")); } catch { /* pro league */ }
   if (bracket) {
-    await visit(`${lg} #/bracket`, `${base}/${lg}/#/bracket`, async (page) => {
+    await visit(`${lg} /${lg}/bracket/`, `${base}/${lg}/bracket/`, async (page) => {
       await appRendered(page);
       if (!bracket.pairs || !bracket.upsets) return;   // data published before the upset mode
       await page.click('#mode button[data-v="upset"]');
@@ -110,15 +114,39 @@ for (const lg of leagues) {
     });
   }
   if (team) {
-    await visit(`${lg} #/team/${team}`, `${base}/${lg}/#/team/${team}`, appRendered);
-    try {
-      await stat(join(ROOT, lg, "team", team, "index.html"));
-      await visit(`${lg} team page ${team}`, `${base}/${lg}/team/${team}/`, async (page) => {
-        const h1 = await page.locator("h1").innerText();
-        if (!h1.trim()) throw new Error("team page has no heading");
-      });
-    } catch { /* team pages not built */ }
+    await visit(`${lg} /${lg}/team/${team}/`, `${base}/${lg}/team/${team}/`, async (page) => {
+      await appRendered(page);
+      if (!(await page.locator("#app h1").first().innerText()).trim()) throw new Error("team page has no heading");
+    });
+    // a link from before views had their own addresses opens the same view at its new one
+    await visit(`${lg} old link #/team/${team}`, `${base}/${lg}/#/team/${team}`, async (page) => {
+      await appRendered(page);
+      const u = new URL(page.url());
+      if (u.pathname !== `/${lg}/team/${team}/` || u.hash) throw new Error(`landed on ${u.pathname}${u.hash}`);
+    });
   }
+  // a player page has no file of its own: the 404 page opens the app there
+  const players = JSON.parse(await readFile(join(ROOT, lg, "data", "players.json"), "utf8"));
+  const pl = (players.players || []).find((p) => p.team && p.pid && ratings.teams.some((t) => t.team === p.team));
+  if (pl) {
+    const slug = ratings.teams.find((t) => t.team === pl.team).slug;
+    await visit(`${lg} /${lg}/player/${slug}/${pl.pid}/`, `${base}/${lg}/player/${slug}/${pl.pid}/`, async (page) => {
+      await appRendered(page);
+      if (/not found/i.test(await page.locator("#app").innerText())) throw new Error("player not found");
+    });
+  }
+  // a click on a team opens its page without reloading, and the back button returns to the list
+  await visit(`${lg} click through`, `${base}/${lg}/`, async (page) => {
+    await appRendered(page);
+    await page.evaluate(() => { window.sameDoc = true; });
+    await page.locator("#app table tbody a.teamcell").first().click();
+    await page.waitForURL((u) => u.pathname.startsWith(`/${lg}/team/`), { timeout: 10000 });
+    await appRendered(page);
+    await page.goBack();
+    await page.waitForURL((u) => u.pathname === `/${lg}/`, { timeout: 10000 });
+    await page.waitForSelector("#app table tbody tr", { timeout: 10000 });
+    if (!(await page.evaluate(() => window.sameDoc))) throw new Error("the page reloaded");
+  });
 }
 
 // live game pages, with the game feed answered from recorded snapshots: an NBA game in the third quarter and a men's
@@ -128,7 +156,7 @@ for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
   if (!leagues.includes(lg)) continue;
   const GAME = JSON.parse(await readFile(new URL(`fixtures/${file}`, import.meta.url), "utf8"));
   const id = GAME.header.id;
-  await visit(`${lg} #/game/${id}`, `${base}/${lg}/#/game/${id}`, async (page) => {
+  await visit(`${lg} /${lg}/game/${id}/`, `${base}/${lg}/game/${id}/`, async (page) => {
     await page.waitForSelector("#lg-hero .lg-score", { timeout: 30000 });
     const score = (await page.locator("#lg-hero .lg-score").allInnerTexts()).join(" ");
     if (!scores.every((x) => score.includes(x))) throw new Error(`hero score reads "${score}"`);
@@ -168,7 +196,7 @@ for (const lg of leagues) {
         for (const e of l.getEntries()) {
           if (e.hadRecentInput) continue;
           const src = (e.sources || []).map((s) => s.node && s.node.nodeType === 1 ? s.node.tagName.toLowerCase() + (s.node.id ? "#" + s.node.id : "") : "?");
-          window.__shifts.push({ t: e.startTime, v: e.value, src: src.join(", "), at: location.hash || "(load)" });
+          window.__shifts.push({ t: e.startTime, v: e.value, src: src.join(", "), at: location.pathname });
         }
       }).observe({ type: "layout-shift", buffered: true });
     });
@@ -176,9 +204,9 @@ for (const lg of leagues) {
     try {
       await page.goto(`${base}/${lg}/`, { waitUntil: "load", timeout: 30000 });
       await appRendered(page);
-      for (const h of [...VIEWS.filter((v) => v !== "ratings").map((v) => `#/${v}`), ...(team ? [`#/team/${team}`] : []), "#/ratings"]) {
+      for (const h of [...VIEWS.filter((v) => v !== "ratings").map((v) => `/${lg}/${v}/`), ...(team ? [`/${lg}/team/${team}/`] : []), `/${lg}/`]) {
         await page.evaluate(() => window.scrollTo(0, 600));
-        await page.evaluate((x) => { location.hash = x; }, h);
+        await page.evaluate((x) => { history.pushState(null, "", x); dispatchEvent(new PopStateEvent("popstate")); }, h);
         await page.waitForTimeout(150);
         await appRendered(page);
       }

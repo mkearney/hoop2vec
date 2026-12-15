@@ -13,12 +13,11 @@ research/results/
 
 # Published site data lives on the site-data branch (scripts/site_data.sh pull / push), not on main. Page shells,
 # share images, team pages and crawl files are rebuilt from it at every Pages deploy (python -m hoop2vec site).
-/docs/*/data/
-/docs/*/team/
-/docs/*/top25/
-/docs/bets/
+# Every folder under docs/ but assets/ (each league's data, the app's pages, team pages, top 25, bets) is built.
+/docs/*/
+!/docs/assets/
 /docs/index.html
-/docs/*/index.html
+/docs/404.html
 /docs/share.png
 /docs/*/share.png
 /docs/robots.txt
