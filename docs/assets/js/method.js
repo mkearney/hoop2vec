@@ -9,22 +9,32 @@ import { get } from "./data.js";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
 let VERSIONING = "", TESTING = "";   // hover text, from models.json
-const PERF_KIND = { oos: "Out-of-sample results", partial: "Partial test", insample: "In-sample only", none: "No out-of-sample test" };
+// Every card: Purpose, Performance, Method, Inputs, Limitations, then the metadata (version, last run, history).
+const KIND = { oos: "Out-of-sample", partial: "Partly out-of-sample", insample: "In-sample only", none: "No out-of-sample test" };
+
+function perfBlock(p) {
+  const kind = KIND[p.kind] ? p.kind : "none", ev = p.eval, st = p.stale;
+  const groups = (p.groups || []).map((g) => `<div class="mc-tg"><div class="mc-tg-h">${esc(g.g)}</div><div class="mc-tiles">${g.tiles.map((t) => `<div title="${esc(t.h || "")}"><b>${esc(t.v)}</b><span>${esc(t.k)}</span></div>`).join("")}</div></div>`).join("");
+  const note = (x) => `<p class="mc-note">${esc(x)}</p>`;
+  const how = ev ? `<p class="mc-eval">${[ev.method, ev.period, ev.n].filter(Boolean).map(esc).join(" · ")}${ev.run ? ` · run ${day(ev.run)}` : ""}</p>` : "";
+  const stale = st ? `<p class="mc-note mc-stale">Run before ${st.name ? `${esc(st.name)} ` : ""}v${esc(st.v)} (${day(st.date)}).</p>` : "";
+  const b = p.bench, rows = (b && b.rows) || [];
+  const bench = rows.length ? `<div class="mc-sub"><div class="mc-sub-h">Benchmarks${b.metric ? ` <span>· ${esc(b.metric)}</span>` : ""}</div>${rows.map((r) => `<p class="mc-note">${esc(r.k)}: <b>${esc(r.v)}</b>${r.ours ? `, ours <b>${esc(r.ours)}</b>` : ""}${r.x ? ` <span class="faint">(${esc(r.x)})</span>` : ""}</p>`).join("")}</div>` : "";
+  const live = (p.live || []).length ? `<div class="mc-sub"><div class="mc-sub-h">Live tracking</div>${p.live.map(note).join("")}</div>` : "";
+  return `<section class="mc-perf ${kind}">
+        <div class="mc-perf-h"><span class="mc-lab">Performance</span><span class="mc-kind" title="${esc(TESTING)}">${KIND[kind]}</span></div>
+        ${groups ? `<div class="mc-groups">${groups}</div>` : ""}${how}${p.text ? note(p.text) : ""}${(p.also || []).map(note).join("")}${stale}${bench}${live}
+      </section>`;
+}
 
 function modelCard(m) {
-  const p = m.perf || {}, ev = m.eval, tr = m.trained || {};
-  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
-  const tested = ev ? `<b>${esc([ev.period, ev.n].filter(Boolean).join(" · "))}</b><br>${esc(ev.method)}${ev.run ? `, ${day(ev.run)}` : ""}` : "";
-  const st = m.stale ? `<p class="mc-stale">Run before ${m.stale.name ? `${esc(m.stale.name)} ` : ""}v${esc(m.stale.v)} (${day(m.stale.date)}).</p>` : "";
+  const tr = m.trained || {};
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "");
   return `<article class="card mc" id="model-${esc(m.id)}">
       <header class="mc-head"><h3>${esc(m.name)}</h3><span class="mc-ver" title="${esc(`Released ${day(m.released)}. ${VERSIONING}`)}">v${esc(m.version)}</span></header>
-      <p class="mc-purpose">${esc(m.purpose)}</p>
-      <div class="mc-perf ${esc(p.kind || "none")}">
-        <div class="mc-kind" title="${esc(TESTING)}">${PERF_KIND[p.kind] || PERF_KIND.none}</div>
-        ${(p.tiles || []).length ? `<div class="mc-tiles">${p.tiles.map((t) => `<div title="${esc(t.h || "")}"><b>${esc(t.v)}</b><span>${esc(t.k)}</span></div>`).join("")}</div>` : ""}
-        ${p.text ? `<p class="mc-note">${esc(p.text)}</p>` : ""}${(p.notes || []).map((n) => `<p class="mc-note">${esc(n)}</p>`).join("")}${st}
-      </div>
-      <dl class="mc-dl">${row("Tested", tested)}${row("Approach", esc(m.approach))}${row("Data", esc(m.data))}${row("Features", esc(m.features))}${row("Limits", esc(m.limits))}</dl>
+      <dl class="mc-dl">${row("Purpose", m.purpose)}</dl>
+      ${perfBlock(m.perf || {})}
+      <dl class="mc-dl">${row("Method", m.method)}${row("Inputs", m.inputs)}${row("Limitations", m.limits)}</dl>
       <footer class="mc-foot">
         <span>${tr.date ? `${esc(tr.label || "Last trained")}: <b>${day(tr.date)}</b>${tr.cadence ? ` · ${esc(tr.cadence)}` : ""}` : esc((tr.cadence || "").replace(/^./, (x) => x.toUpperCase()))}</span>
         <details class="mc-log"><summary>Version history (${(m.changelog || []).length})</summary>

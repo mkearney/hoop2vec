@@ -217,7 +217,6 @@ td.wrap .pill { white-space: normal; border-radius: 8px; }
 .rankcol { width: 44px; color: var(--text-2); font-weight: 600; }
 .rownum { width: 28px; color: var(--text-3); font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
 th.rownum { text-decoration: none !important; }
-td.rownum { opacity: .8; }
 /* player filters: a menu moved off its default is tinted, so a filter that hides players is easy to spot */
 .filters select.set { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); color: var(--accent-ink); }
 .controls > input[type=search], .filters input[type=search] { width: 220px; }
@@ -225,6 +224,10 @@ td.rownum { opacity: .8; }
 .fsum { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .fsum .chip[hidden] { display: none; }
 .ratings-table .teamcell { min-width: 150px; }
+/* players: logo and name in one link, like a team in Ratings, with an injury mark after it */
+.pcell { display: flex; align-items: center; gap: 6px; }
+.players-table .teamcell { min-width: 0; }
+.pcell .pill { padding: 0 5px; }
 /* pinned lead columns: rank and team (.stick2), or the team alone (.stick1), stay put while the other columns scroll
    under them. tables.js measures the first column for the second one's offset (--stick-l). Once the table has moved,
    the last pinned column casts a thin shadow (.more-l). */
@@ -278,6 +281,8 @@ ul.clean li.empty::before { content: ""; }
 .g-team a { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-team b { text-align: right; }
 .g-team.fav a { font-weight: 700; }
+/* the home team, listed second, gets a small @ (none at a neutral site) */
+.at { color: var(--text-3); font-weight: 500; margin-right: 4px; }
 .g-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
 .g-meta .ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .g-meta .pill { flex: none; }
@@ -544,20 +549,32 @@ table.career tr.total td { border-top: 1px solid var(--border); font-weight: 600
 .mc-head h3 { margin: 0; font-size: 16.5px; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
 .mc-ver { flex: none; font-family: var(--mono); font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
   background: var(--accent-soft); color: var(--accent-ink); }
-.mc-purpose { margin: -4px 0 0; color: var(--text-2); }
-.mc-perf { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
-.mc-kind { width: max-content; cursor: help; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); margin-bottom: 6px; }
-.mc-perf.oos .mc-kind { color: var(--good); }
-.mc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
-.mc-tiles > div { min-width: 0; cursor: help; }
-.mc-tiles b { display: block; font-size: 21px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
-.mc-tiles span { display: block; font-size: 11.5px; line-height: 1.25; color: var(--text-3); }
-.mc-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
-.mc-stale { margin: 8px 0 0; padding-left: 8px; border-left: 3px solid var(--hot); font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
-.mc-dl { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 5px 10px; margin: 0; font-size: 13px; line-height: 1.45; }
-.mc-dl dt { padding-top: 2px; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
+/* the five sections: Purpose, Performance, Method, Inputs, Limitations. Labels share one small-caps style */
+.mc-dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 5px 10px; margin: 0; font-size: 13px; line-height: 1.45; }
+.mc-dl dt, .mc-lab { padding-top: 2px; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
 .mc-dl dd { margin: 0; color: var(--text-2); }
 .mc-dl dd b { color: var(--text); font-weight: 600; }
+.mc-perf { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.mc-perf-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.mc-perf-h .mc-lab { padding: 0; }
+.mc-perf-h:last-child { margin-bottom: 0; }
+.mc-kind { cursor: help; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.mc-perf.oos .mc-kind { color: var(--good); }
+/* results grouped by what they measure: a small caption over each group's tiles */
+.mc-groups { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.mc-tg { flex: 1 1 auto; min-width: 0; }
+.mc-tg-h { font-size: 10.5px; color: var(--text-3); padding-bottom: 3px; margin-bottom: 5px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.mc-tiles { display: flex; gap: 10px; }
+.mc-tiles > div { flex: 1 1 0; min-width: 52px; cursor: help; }
+.mc-tiles b { display: block; font-size: 20px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; color: var(--text); }
+.mc-tiles span { display: block; font-size: 11.5px; line-height: 1.25; color: var(--text-3); }
+.mc-eval { margin: 8px 0 0; color: var(--text-3); }
+.mc-note { margin: 4px 0 0; }
+.mc-note b { color: var(--text); font-weight: 600; }
+.mc-sub { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); }
+.mc-sub-h { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+.mc-sub-h span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mc-stale { margin: 8px 0 0; padding-left: 8px; border-left: 3px solid var(--hot); }
 .mc-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
 .mc-foot b { color: var(--text-2); font-weight: 600; }
 .mc-log summary { margin-top: 4px; cursor: pointer; color: var(--accent-ink); width: max-content; }
@@ -576,7 +593,8 @@ table.career tr.total td { border-top: 1px solid var(--border); font-weight: 600
   .mc { padding: 14px; }
   .mc-dl { grid-template-columns: 1fr; gap: 1px 0; }
   .mc-dl dd { margin-bottom: 6px; }
-  .mc-tiles { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; }
+  .mc-dl dd:last-child { margin-bottom: 0; }
+  .mc-tiles { gap: 8px; }
   .mc-tiles b { font-size: 18px; }
 }
 
@@ -601,6 +619,8 @@ svg.poss { display: inline-block; width: 13px; height: 13px; flex: none; margin-
 .game.live { border-color: color-mix(in srgb, var(--bad) 30%, var(--border)); box-shadow: var(--shadow); }
 .game.live .g-team b { font-size: 17px; font-weight: 800; }
 .game.live .g-team.fav a { font-weight: 700; }
+/* the home team, listed second, gets a small @ (none at a neutral site) */
+.at { color: var(--text-3); font-weight: 500; margin-right: 4px; }
 .game.live .g-team > .small { white-space: nowrap; }
 .game.live .g-team a { display: flex; align-items: center; min-width: 0; }
 .game.live .g-foot .red { color: var(--bad); font-weight: 600; }
@@ -1125,6 +1145,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   .rankcol .mv { font-size: 9px; margin-left: 2px; }
   .rownum { width: auto; padding-right: 3px; font-size: 10.5px; }
   .teamcell .nm, .ratings-table .teamcell .nm { max-width: 112px; }
+  .players-table .teamcell .nm { max-width: 128px; }
   .ratings-table .teamcell { min-width: 0; }
   .card.flush.tbl-wrap, .card.flush:has(> .tbl-wrap) { margin-left: -12px; margin-right: -12px; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
   .card.flush:has(> .tbl-wrap) > .tbl-wrap { border-radius: 0; }
