@@ -3,9 +3,8 @@
 import { $, $$, esc, isNum, fmt, sgn, pct, ord, pctRank, heat } from "./util.js";
 import { app, IS_W, PRO, RATE_SRC, seasonLabel } from "./league.js";
 import { seg, onSeg } from "./controls.js";
-import { get, TEAMS, teams, teamLink } from "./data.js";
-import { htFmt } from "./players.js";
-import { playerLink } from "./player.js";
+import { get, TEAMS, teams } from "./data.js";
+import { playerCell } from "./players.js";
 import { floorRow } from "./court.js";
 import { tcOf } from "./colors.js";
 
@@ -24,12 +23,18 @@ function prospectViews(d) {
     success: [["p_success", `${PRO} success`, "pct", `P(${sw}+ Win Shares in ${yrs}): an established rotation player`],
       ["p_star", "Star start", "pct", `P(${st}+ Win Shares in ${yrs})`], ["exp_ws", "Exp. WS", 1, `Expected Win Shares, first ${w} ${PRO} seasons`],
       [tierKey[1], tierLab[1], "pct"]],
-    stats: [["mpg", "MPG", 1], ["pts", "PTS", 1], ["reb", "REB", 1], ["ast", "AST", 1], ["stl", "STL", 1], ["blk", "BLK", 1],
+    stats: [["cls", "Yr", null], ["ht", "Ht", null]].concat(IS_W ? [] : [["age", "Age", 1, "Age on draft day"]]).concat([["role", "Role", null], ["mpg", "MPG", 1], ["pts", "PTS", 1], ["reb", "REB", 1], ["ast", "AST", 1], ["stl", "STL", 1], ["blk", "BLK", 1],
       ["bpm", "BPM", 1], ["obpm", "OBPM", 1], ["dbpm", "DBPM", 1], ["usg", "Usg%", 1], ["ts", "TS%", 1], ["ast_pct", "Ast%", 1],
-      ["to_pct", "TO%", 1, "", true], ["blk_pct", "Blk%", 1], ["stl_pct", "Stl%", 1], ["tp_pct", "3P%", 1], ["tpa", "3PA", 1]].concat(IS_W ? [["ht", "Ht", 0, "Height (inches)"]] : [["rec", "Recruit", 1]]),
+      ["to_pct", "TO%", 1, "", true], ["blk_pct", "Blk%", 1], ["stl_pct", "Stl%", 1], ["tp_pct", "3P%", 1], ["tpa", "3PA", 1]]).concat(IS_W ? [] : [["rec", "Recruit", 1]]),
   };
   return { T, tierKey, tierLab };
 }
+// a short position from the style role ("Scoring PG" is PG, "Wing F" is F); the role itself is in the hover and the Stats view
+const POS = { "Scoring PG": "PG", "Pure PG": "PG", "Combo G": "G", "Wing G": "G", "Wing F": "F", "Stretch 4": "F", "PF/C": "F/C", C: "C" };
+const posOf = (p) => POS[p.role] || p.role || "";
+// heights sort by inches, not as text ("6-10" after "6-9")
+const CLS_N = { Fr: 1, So: 2, Jr: 3, Sr: 4 };
+const inches = (h) => { const m = /^(\d+)-(\d+)/.exec(h || ""); return m ? 12 * +m[1] + +m[2] : null; };
 const XF = { sort: "board", dir: 1, view: "draft", q: "", cls: "", conf: "", limit: 60 };
 const XOPEN = new Set();
 const NBA_DIM = [["usg_pct", "Usage"], ["ts_pct", "True shooting"], ["tpar", "3PA rate"], ["ftr", "FT rate"], ["ast_pct", "Assist%"],
@@ -82,7 +87,7 @@ async function viewProspects() {
         <select id="xconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === XF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         ${seg("xview", [["draft", "Draft"], ["success", `${PRO} success`], ["stats", "Stats"]], XF.view)}
       </div>
-      <div class="card flush tbl-wrap"><table id="xtbl" class="ratings-table stick2"></table></div>
+      <div class="card flush tbl-wrap"><table id="xtbl" class="ratings-table players-table stick2"></table></div>
       <div id="xmore" style="margin-top:10px"></div>
       ${prospectMethod(d, bt)}`;
   const redraw = () => { XF.limit = 60; drawProspects(P); };
@@ -100,29 +105,32 @@ function drawProspects(P) {
   const dist = {};
   cols.forEach(([k]) => (dist[k] = rows.map((p) => p[k]).filter(isNum)));
   const k = XF.sort, dr = XF.dir;
+  const val = (p) => (k === "ht" ? inches(p.ht) : k === "cls" ? CLS_N[p.cls] : k === "pos" ? posOf(p) : p[k]);
   rows.sort((a, b) => {
-    const x = a[k], y = b[k];
+    const x = val(a), y = val(b);
+    if (x == null || y == null) return (x == null) - (y == null);  // missing values sort last either way
     if (typeof x === "string" || typeof y === "string") return dr * String(x ?? "~").localeCompare(String(y ?? "~"));
     return dr * ((x ?? -1e9) - (y ?? -1e9));
   });
   const n = rows.length, shown = rows.slice(0, XF.limit);
   const th = (key, label, title = "", cls = "") => `<th data-k="${key}" class="${cls} ${k === key ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${k === key ? (dr > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const head = `<thead><tr>${th("board", "Board", `Projected draft order among college players.${IS_W ? "" : " International and G League prospects push real picks later."}`, "rankcol")}${th("name", "Player", "", "l")}${th("team", "Team", "", "l")}${IS_W ? "" : th("age", "Age", "Age on draft day")}${cols.map(([c, l, , t]) => th(c, l, t || "")).join("")}</tr></thead>`;
-  const ncol = cols.length + (IS_W ? 3 : 4);
+  const head = `<thead><tr>${th("board", "#", `Projected draft order among college players.${IS_W ? "" : " International and G League prospects push real picks later."}`, "rankcol")}${th("name", "Player", "", "l")}${th("pos", "Pos", "", "l")}${cols.map(([c, l, , t]) => th(c, l, t || "", c === "role" ? "l" : "")).join("")}</tr></thead>`;
+  const ncol = cols.length + 3;
   const body = shown.map((p) => {
     const cells = cols.map(([c, , f, , inv]) => {
       const v = p[c];
+      if (f === null) return `<td class="${c === "role" ? "l " : ""}faint">${esc(v ?? "")}</td>`;
       if (f === "pct") return `<td><span class="heat num" style="background:color-mix(in srgb, var(--accent) ${Math.round(Math.min(1, v || 0) * 40)}%, transparent)">${v < 0.005 ? "<1%" : pct(v)}</span></td>`;
       return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${fmt(v, f)}</span></td>`;
     }).join("");
     // the name opens the player page; the rest of the row, or the arrow, opens the comps below it
     const open = XOPEN.has(p.pid);
-    return `<tr class="xrow" data-pid="${p.pid}" title="Click for ${PRO} comps. The name opens the player's stats page."><td class="rankcol">${p.board}</td><td class="l">${playerLink(p)}<button type="button" class="xtog" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} ${PRO} comps for ${esc(p.name)}">${open ? "▾" : "▸"}</button><div class="small faint">${esc([p.cls, typeof p.ht === "number" ? htFmt(p.ht) : p.ht, p.role].filter(Boolean).join(" · "))}</div></td>
-        <td class="l">${TEAMS[p.team] ? teamLink(p.team) : esc(p.team)}</td>${IS_W ? "" : `<td class="num">${fmt(p.age, 1)}</td>`}${cells}</tr>`
+    return `<tr class="xrow" data-pid="${p.pid}" title="Click for ${PRO} comps. The name opens the player's stats page."><td class="rankcol">${p.board}</td><td class="l"><span class="pcell">${playerCell(p)}<button type="button" class="xtog" aria-expanded="${open}" aria-label="${open ? "Hide" : "Show"} ${PRO} comps for ${esc(p.name)}">${open ? "▾" : "▸"}</button></span></td>
+        <td class="l faint" title="${esc(p.role || "")}">${esc(posOf(p))}</td>${cells}</tr>`
       + (XOPEN.has(p.pid) ? `<tr class="xdetail"><td colspan="${ncol}" class="l" style="white-space:normal;background:var(--surface-2)">${prospectDetail(p)}</td></tr>` : "");
   }).join("");
   const tbl = $("#xtbl");
-  tbl.innerHTML = head + `<tbody>${body || `<tr><td class="l faint" colspan="9">No prospects match.</td></tr>`}</tbody>`;
+  tbl.innerHTML = head + `<tbody>${body || `<tr><td class="l faint" colspan="${ncol}">No prospects match.</td></tr>`}</tbody>`;
   $$("tr.xrow", tbl).forEach((tr) => tr.addEventListener("click", (e) => {
     if (e.target.closest("a")) return;
     const id = +tr.dataset.pid, kb = !!e.target.closest(".xtog");
@@ -134,10 +142,10 @@ function drawProspects(P) {
   $$("th[data-k]", tbl).forEach((h) => h.addEventListener("click", () => {
     const key = h.dataset.k;
     if (XF.sort === key) XF.dir *= -1;
-    else { XF.sort = key; const spec = cols.find((c) => c[0] === key); XF.dir = ["board", "name", "team", "age"].includes(key) || (spec && spec[4] === true) ? 1 : -1; }
+    else { XF.sort = key; const spec = cols.find((c) => c[0] === key); XF.dir = ["board", "name", "pos", "age"].includes(key) || (spec && (spec[2] === null || spec[4] === true)) ? 1 : -1; }
     drawProspects(P);
   }));
-  $("#xmore").innerHTML = n > shown.length ? `<span class="small muted">Showing ${shown.length} of ${n} prospects.</span> <button class="chip" id="xm1">Show 100 more</button> <button class="chip" id="xm2">Show all</button>` : `<span class="small muted">${n} prospects.</span>`;
+  $("#xmore").innerHTML = n > shown.length ? `<button class="chip" id="xm1">Show 100 more</button> <button class="chip" id="xm2">Show all ${n}</button>` : "";
   if (n > shown.length) {
     $("#xm1").addEventListener("click", () => { XF.limit += 100; drawProspects(P); });
     $("#xm2").addEventListener("click", () => { XF.limit = n; drawProspects(P); });
