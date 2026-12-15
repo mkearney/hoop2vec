@@ -3,8 +3,9 @@
 import { $, $$, esc, isNum, fmt, etTime, stamp, sgn, pct, slugify, pctRank, heat } from "./util.js";
 import { app, IS_PRO, ESPN_ONLY, LG, PDEF } from "./league.js";
 import { seg, onSeg } from "./controls.js";
-import { get, teams, teamLink } from "./data.js";
-import { injShort, playerLink } from "./player.js";
+import { get, teams, TEAMS } from "./data.js";
+import { logo } from "./colors.js";
+import { injShort, playerHref } from "./player.js";
 
 // ================================================================ PLAYERS
 // [field, label, digits (null = text), lower is better]; the definition comes from PDEF
@@ -16,7 +17,7 @@ const PCOLS = {
     pc("ts", "TS%", 1), pc("efg", "eFG%", 1), pc("usg", "Usg%", 1)].concat(ESPN_ONLY ? [] : [pc("ortg", "ORtg", 1)]),
   playmaking: [pc("apg", "APG", 1), pc("tpg", "TOPG", 1), pc("ast_pct", "Ast%", 1), pc("to_pct", "TO%", 1, true),
     pc("rpg", "RPG", 1), pc("orb_pct", "OR%", 1), pc("drb_pct", "DR%", 1), pc("spg", "SPG", 1), pc("bpg", "BPG", 1), pc("stl_pct", "Stl%", 1), pc("blk_pct", "Blk%", 1)],
-  profile: [pc("cls", "Yr", null), pc("ht", "Ht", null), pc("pos", "Pos", null)].concat(ESPN_ONLY ? [] : [pc("role", "Role", null), pc("rec", "Recruit", 1)]).concat([
+  profile: [pc("team", "Team", null), pc("cls", "Yr", null), pc("ht", "Ht", null)].concat(ESPN_ONLY ? [] : [pc("role", "Role", null), pc("rec", "Recruit", 1)]).concat([
     pc("g", "G", 0), pc("gs", "GS", 0), pc("mpg", "MPG", 1), pc("min_pct", "Min%", 1)]),
 };
 // Filters: the defaults show regular rotation players league-wide. A team link shows its whole roster instead.
@@ -38,6 +39,12 @@ const inCls = (p) => {
 const gameSteps = (gmax) => [0, 3, 5, 8, 10, 15, 20, 30, 40, 50, 60, 70].filter((g) => g === 0 || g <= gmax);
 const htFmt = (h) => (isNum(h) && h > 0 ? `${Math.floor(h / 12)}'${Math.round(h % 12)}"` : "");
 
+// the lead cell, like a team's in Ratings: the team's logo, then the player's name, one link to the player
+const playerCell = (p) => {
+  const inner = `${logo(TEAMS[p.team]).replace("<img ", `<img title="${esc(p.team)}" `)}<span class="nm">${esc(p.name)}</span>`;
+  return p.pid ? `<a href="${playerHref(p.team, p.pid)}" class="teamcell">${inner}</a>` : `<span class="teamcell">${inner}</span>`;
+};
+
 async function viewPlayers(_, params) {
   const [d] = await Promise.all([get("players.json"), teams()]);
   if (params.has("team")) { PF.team = params.get("team"); if (PF.team) { PF.pool = "all"; PF.gmin = 0; PF.conf = ""; } }  // "?team=" clears it
@@ -50,12 +57,12 @@ async function viewPlayers(_, params) {
       <div class="page-head"><div><h1>${esc(tv)} players</h1>
         <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="#/team/${slugify(tv)}">Team page</a> · <a href="#/players?team=">All ${LG} players</a></p></div></div>
       <div class="controls filters">` : `
-      <div class="page-head"><div class="title-row"><h1>Players</h1>${stamp([`${P.length.toLocaleString()} players`], d.updated)}</div></div>
+      <div class="page-head"><div class="title-row"><h1>Players</h1>${stamp([], d.updated)}</div></div>
       <div class="controls filters">`}
         <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" aria-label="Search players">
         <div class="fsel"><select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <select id="pteam" aria-label="Team"></select>
-        <select id="ppos" aria-label="Position"><option value="">All positions</option>${[["G", "Guards"], ["F", "Forwards"], ["C", "Centers"]].map(([v, l]) => `<option value="${v}" ${v === PF.pos ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select id="ppos" aria-label="Position"><option value="">All positions</option>${["G", "F", "C"].map((v) => `<option ${v === PF.pos ? "selected" : ""}>${v}</option>`).join("")}</select>
         <select id="pcls" aria-label="${IS_PRO ? "Experience" : "Class"}"><option value="">${IS_PRO ? "Any experience" : "All classes"}</option>${CLS.map(([v, l]) => `<option value="${v}" ${v === PF.cls ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="ppool" aria-label="Minimum minutes per game">${POOLS.map(([v, l]) => `<option value="${v}" ${v === PF.pool ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="pgmin" aria-label="Minimum games played">${gameSteps(Math.max(gmax, PF.gmin)).map((g) => `<option value="${g}" ${g === PF.gmin ? "selected" : ""}>${g ? `${g}+ games` : "Any games"}</option>`).join("")}</select></div>
@@ -113,30 +120,30 @@ function drawPlayers(P) {
   const n = rows.length;
   const shown = rows.slice(0, PF.limit);
   const th = (key, label, cls = "", title = "") => `<th data-k="${key}" class="${cls} ${k === key ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${k === key ? (dr > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const head = `<thead><tr><th class="rownum nosort" title="Row number in the current sort.">#</th>${th("name", "Player", "l")}${th("team", "Team", "l")}${cols.map(([c, l, , t, inv]) => th(c, l, "", t || "")).join("")}</tr></thead>`;
+  const head = `<thead><tr><th class="rownum nosort">#</th>${th("name", "Player", "l")}${th("pos", "Pos", "l")}${cols.map(([c, l, , t, inv]) => th(c, l, "", t || "")).join("")}</tr></thead>`;
   const body = shown.map((p, i) => {
     const cells = cols.map(([c, , dg, , inv]) => {
       const v = p[c];
       if (c === "ht") return `<td class="faint">${htFmt(v)}</td>`;
+      if (c === "team") return `<td class="l faint">${esc(v)}</td>`;
       if (dg === null) return `<td class="faint">${esc(v ?? "")}</td>`;
       if (c === "avail") return `<td class="num ${isNum(v) && v < 0.5 ? "neg" : "faint"}">${isNum(v) ? pct(v) : ""}</td>`;
       const txt = ["impact", "value", "o", "d"].includes(c) ? sgn(v, dg) : fmt(v, dg);
       return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${isNum(v) ? txt : "–"}</span></td>`;
     }).join("");
-    return `<tr><td class="rownum">${i + 1}</td><td class="l">${playerLink(p)}${p.status ? ` <span class="pill bad" title="${esc(injShort(p))}">✚</span>` : ""}<div class="small faint">${esc([p.cls, htFmt(p.ht), p.pos].filter(Boolean).join(" · "))}</div></td>
-        <td class="l">${teamLink(p.team)}</td>${cells}</tr>`;
+    return `<tr><td class="rownum">${i + 1}</td><td class="l"><span class="pcell">${playerCell(p)}${p.status ? `<span class="pill bad" title="${esc(injShort(p))}">✚</span>` : ""}</span></td>
+        <td class="l faint">${esc(p.pos || "")}</td>${cells}</tr>`;
   }).join("");
   const tbl = $("#ptbl");
   tbl.innerHTML = head + `<tbody>${body || `<tr><td colspan="${cols.length + 3}" class="l faint">No players match.</td></tr>`}</tbody>`;
   $$("th[data-k]", tbl).forEach((h) => h.addEventListener("click", () => {
     const key = h.dataset.k;
     if (PF.sort === key) PF.dir *= -1;
-    else { PF.sort = key; const spec = cols.find((c) => c[0] === key); PF.dir = key === "name" || key === "team" || (spec && (spec[2] === null || spec[4] === true)) ? 1 : -1; }
+    else { PF.sort = key; const spec = cols.find((c) => c[0] === key); PF.dir = ["name", "team", "pos"].includes(key) || (spec && (spec[2] === null || spec[4] === true)) ? 1 : -1; }
     drawPlayers(P);
   }));
   $("#pcount").textContent = `${n.toLocaleString()} ${n === 1 ? "player" : "players"}`;
-  $("#pmore").innerHTML = n > shown.length ? `<span class="small muted">Showing ${shown.length} of ${n.toLocaleString()} players.</span> <button class="chip" id="pm1">Show 200 more</button> <button class="chip" id="pm2">Show all</button>`
-    : `<span class="small muted">${n.toLocaleString()} players.</span>`;
+  $("#pmore").innerHTML = n > shown.length ? `<button class="chip" id="pm1">Show 200 more</button> <button class="chip" id="pm2">Show all ${n.toLocaleString()}</button>` : "";
   if (n > shown.length) {
     $("#pm1").addEventListener("click", () => { PF.limit += 200; drawPlayers(P); });
     $("#pm2").addEventListener("click", () => { PF.limit = n; drawPlayers(P); });
