@@ -6,7 +6,7 @@ name: coach-wp
 on:
   push:
     branches: ["claude/project-thread-m5197y"]
-    paths: ["research/coach_wp/**", ".github/workflows/coach-wp.yml"]
+    paths: ["research/coach_wp/run.py", "research/coach_wp/coaches_nba.csv"]
   workflow_dispatch:
 
 permissions:
