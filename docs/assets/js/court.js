@@ -72,4 +72,37 @@ function floorRow(lab, p, right, tip = "") {
   return `<div class="fr-row"${tip ? ` title="${esc(tip)}"` : ""}><span class="fr-lab">${esc(lab)}</span>${has ? strip(0, x) : `<div class="fc"></div>`}<span class="fr-r num">${right}</span></div>`;
 }
 
-export { strip, floorRow };
+// ---------------------------------------------------------------- team shot charts
+// Made-shot points (or attempts, mode "fga") by one-foot cell, blurred into a heat map in the team color. Matchups
+// and team pages use it. Cells are [x, y, points, attempts].
+const HW = 51, HH = 32, SIGMA = 2;   // grid: x 0..50 ft, y -5..26 ft from the basket
+const KERNEL = (() => { const k = []; for (let i = -6; i <= 6; i++) k.push(Math.exp(-0.5 * (i / SIGMA) ** 2)); const t = k.reduce((x, y) => x + y); return k.map((v) => v / t); })();
+function heatGrid(cells, mode = "pts") {
+  const k = mode === "fga" ? 3 : 2;
+  let g = new Float64Array(HW * HH), tot = 0;
+  for (const c of cells) { const [x, y] = c, p = c[k] || 0; const r = y + 5; if (x >= 0 && x < HW && r >= 0 && r < HH) { g[r * HW + x] += p; tot += p; } }
+  const pass = (src, dx, dy) => { const out = new Float64Array(HW * HH);
+    for (let r = 0; r < HH; r++) for (let c = 0; c < HW; c++) { let v = 0;
+      for (let i = -6; i <= 6; i++) { const rr = r + i * dy, cc = c + i * dx; if (rr >= 0 && rr < HH && cc >= 0 && cc < HW) v += src[rr * HW + cc] * KERNEL[i + 6]; }
+      out[r * HW + c] = v; }
+    return out; };
+  g = pass(pass(g, 1, 0), 0, 1);
+  if (tot) for (let i = 0; i < g.length; i++) g[i] /= tot;
+  return g;
+}
+// white pixels whose alpha is the heat; used as a mask over a team-color rect, so it follows the theme
+function heatImage(g, top) {
+  const cv = document.createElement("canvas"); cv.width = HW; cv.height = HH;
+  const cx = cv.getContext("2d"), im = cx.createImageData(HW, HH);
+  for (let i = 0; i < g.length; i++) { im.data.set([255, 255, 255, Math.round(255 * 0.92 * Math.min(1, g[i] / top) ** 0.6)], i * 4); }
+  cx.putImageData(im, 0, 0);
+  return cv.toDataURL();
+}
+// half court, baseline on top, 10 units to the foot, cut at 31 feet; the image's pixel centers sit on whole feet
+function shotCourt(g, top, id, label) {
+  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(label)}"><mask id="${id}"><image href="${heatImage(g, top)}" x="-5" y="-2.5" width="${HW * 10}" height="${HH * 10}" preserveAspectRatio="none"/></mask>
+    <rect width="500" height="312" class="base"/><rect width="500" height="312" class="tint" mask="url(#${id})"/>
+    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g></svg>`;
+}
+
+export { strip, floorRow, heatGrid, shotCourt };

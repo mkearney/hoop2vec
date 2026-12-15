@@ -1,10 +1,11 @@
 // A team's own page.
 
-import { $, esc, isNum, fmt, sgn, pct, ord, slugify, Phi, pctRank } from "./util.js";
-import { app, IS_PRO, LG, PDEF, TOPN, seasonLabel, BLOCKS } from "./league.js";
+import { $, esc, isNum, fmt, sgn, pct, ord, slugify, pctRank } from "./util.js";
+import { app, IS_PRO, PDEF, TOPN, GAME_MIN, BLOCKS } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { get, locWord, teams, availChip, teamLink, LAB_ICON, labHref, STYLE, style, identities, arch } from "./data.js";
+import { floorRow, heatGrid, shotCourt } from "./court.js";
 import { injPill, injNote, playerLink } from "./player.js";
 import { LIVE_ON } from "./live.js";
 
@@ -65,20 +66,25 @@ function ratingChart(el, hist, color) {
   hz.addEventListener("mouseleave", () => { hl.style.display = "none"; hideTip(); });
 }
 
-// legend drawn with the same marks the sliders use
-const sliderKey = (recent) => `<div class="slider-key"><span><i class="k-pt"></i>season</span>${recent ? `<span><i class="k-pt r"></i>last ~8 games</span>` : ""}<span><i class="k-band"></i>uncertainty</span><span><i class="k-sig">★</i>signature trait</span></div>`;
-function slider(f, score, sd, p, strong, score2, cls2 = "b") {
-  const lo = Phi(score - sd) * 100, hi = Phi(score + sd) * 100;
-  const extra = isNum(score2) ? `<span class="pt ${cls2}" style="left:${(Phi(score2) * 100).toFixed(1)}%"></span>` : "";
-  return `<div class="slider${strong ? " strong" : ""}"><div class="lab"><b>${esc(f.name)}</b><span class="pct num">${ord(p * 100)} pct</span></div>
-      <div class="track"><span class="mid"></span>${sd ? `<span class="band" style="left:${lo.toFixed(1)}%;width:${Math.max(hi - lo, 1).toFixed(1)}%"></span>` : ""}<span class="pt" style="left:${(Phi(score) * 100).toFixed(1)}%"></span>${extra}</div>
-      <div class="poles"><span>${esc(f.low)}</span><span>${esc(f.high)}</span></div></div>`;
-}
-function idCard(card, b, lab) {
-  const B = card.blocks[b], a = arch(b, B.primary), a2 = arch(b, B.secondary), p1 = B.members[B.primary], p2 = B.members[B.secondary];
-  return `<div class="id-card" style="--c:${b === "offense" ? "var(--hot)" : b === "defense" ? "var(--accent)" : "var(--text-3)"}"><div class="kind">${lab} identity</div><div class="arch">${esc(a.name)}</div>
-      <div class="small muted">${Math.round(p1 * 100)}% match${p2 > 0.12 ? ` · also <b>${esc(a2.name)}</b> (${Math.round(p2 * 100)}%)` : ""}</div>
-      <div class="memb"><i style="width:${p1 * 100}%"></i><i style="width:${p2 * 100}%"></i></div><p class="desc">${esc(a.desc)}</p></div>`;
+// The four factors and the rest, one strip of court each. The ball rolls from the left baseline, further for a better
+// rank. so: 1 when a higher number is better, -1 when lower is.
+const PROFILE = {
+  offense: [["Scoring", "eff_o", 1], ["Three-point shooting", "tp_o", 1], ["Inside scoring", "twop_o", 1], ["Turnovers", "tov_o", -1],
+    ["Offensive rebounding", "orb_o", 1], ["Free throws", "ftr_o", 1]],
+  defense: [["Scoring", "eff_d", -1], ["Three-point shooting", "tp_d", -1], ["Inside scoring", "twop_d", -1], ["Turnovers", "tov_d", 1],
+    ["Offensive rebounding", "orb_d", -1], ["Free throws", "ftr_d", -1]],
+};
+function endCard(t, all, side, shots, top) {
+  const n = all.length;
+  const rows = PROFILE[side].map(([lab, k, s]) => {
+    if (!isNum(t[k])) return "";
+    const vals = all.map((x) => x[k]).filter(isNum), p = pctRank(vals, t[k]);
+    const rank = 1 + vals.filter((x) => s * (x - t[k]) > 0).length;
+    return floorRow(lab, s > 0 ? p : 1 - p, `#${rank}`, `${fmt(t[k])}, ${ord(rank)} of ${n}`);
+  }).join("");
+  const nm = t.team || "";
+  const court = shots ? shotCourt(shots, top, `hm-${side}`, side === "offense" ? `Where ${nm} scores` : `Where opponents score on ${nm}`) : "";
+  return `<div class="card end-card"><h2>${side === "offense" ? "Offense" : "Defense"}</h2>${court}<div class="wood end-rows">${rows}</div></div>`;
 }
 
 async function viewTeam(slug, params) {
@@ -93,29 +99,17 @@ async function viewTeam(slug, params) {
   const card = ids && t.espn_id ? ids.byId[String(t.espn_id)] : null;
   const all = Object.values(T);
   const injChip = availChip(t);
-  const stat = (k, v, r) => `<div class="tile"><span class="k">${k}</span><span class="v num">${v}</span><span class="r">${r}</span></div>`;
+  const stat = (k, v, r, tip = "") => `<div class="tile"${tip ? ` title="${esc(tip)}"` : ""}><span class="k">${k}</span><span class="v num">${v}</span><span class="r">${r}</span></div>`;
   const tiles = [
-    stat("Power", sgn(t.power), `#${t.rank}`), stat("Adj. offense", fmt(t.eff_o), `#${t.eff_o_rank}`),
-    stat("Adj. defense", fmt(t.eff_d), `#${t.eff_d_rank}`), stat("Tempo", fmt(t.adjt), `#${t.adjt_rank}`),
-    stat("Dynamic rating", sgn(t.k_em), `#${t.k_em_rank} · ±${fmt(t.k_sd)}`), stat("Roster strength", fmt(t.roster), `#${t.roster_rank}`),
-    stat("Win vs avg team", pct(t.win_vs_avg), ""), stat(`Win vs top ${TOPN}`, pct(t.win_vs_top25), ""),
+    stat("Power", sgn(t.power), `#${t.rank}`, "Points per 100 possessions better than an average team"), stat("Offense", fmt(t.eff_o), `#${t.eff_o_rank}`, "Points per 100 possessions, adjusted for opponents"),
+    stat("Defense", fmt(t.eff_d), `#${t.eff_d_rank}`, "Points per 100 possessions allowed, adjusted for opponents"), stat("Tempo", fmt(t.adjt), `#${t.adjt_rank}`, `Possessions per ${GAME_MIN} minutes`),
+    stat("Roster", fmt(t.roster), `#${t.roster_rank}`, "Strength from the players alone, in points per 100 possessions"), stat(`Win vs top ${TOPN}`, pct(t.win_vs_top25), "", `Chance to beat an average top-${TOPN} team on a neutral floor`),
   ].join("");
-  const profile = [
-    ["Shooting (eFG%)", "efg_o", false, "efg_d", true], ["Turnovers", "tov_o", true, "tov_d", false],
-    ["Off. rebounding", "orb_o", false, "orb_d", true], ["Free-throw rate", "ftr_o", false, "ftr_d", true],
-    ["3PA rate", "tpar_o", null, "tpar_d", null], ["3P%", "tp_o", false, "tp_d", true], ["2P%", "twop_o", false, "twop_d", true],
-    ["Assist rate", "ast_o", false, "ast_d", true], ["Blocks", "blk_o", true, "blk_d", false], ["Steals", "stl_o", true, "stl_d", false],
-  ];
-  const bar = (key, inv) => {
-    const vals = all.map((x) => x[key]).filter(isNum);
-    const p = pctRank(vals, t[key]);
-    if (p === null) return `<div></div><div></div>`;
-    const shown = inv === null ? p : inv ? 1 - p : p;
-    const col = inv === null ? "var(--text-3)" : shown >= 0.5 ? "var(--heat-pos)" : "var(--heat-neg)";
-    return `<div class="pct-track" title="${ord(shown * 100)} percentile"><span style="width:${Math.max(3, shown * 100)}%;background:${col}"></span></div><div class="small muted num" style="text-align:right">${fmt(t[key])}</div>`;
-  };
-  const profileHtml = `<div class="profile-row profile-head"><span></span><span>Offense</span><span></span><span>Defense</span><span></span></div>` +
-    profile.map(([lab, ko, io, kd, id]) => `<div class="profile-row"><span class="lab">${lab}</span>${bar(ko, io)}${bar(kd, id)}</div>`).join("");
+
+  // shot charts: offense and defense share one scale
+  let off = null, def = null, top = 1;
+  if (d.shots) { off = heatGrid(d.shots.o || []); def = heatGrid(d.shots.d || []); top = Math.max(...off, ...def) || 1; }
+  const ends = `<div class="section grid g2 top" style="--o:var(--tc, var(--accent))">${endCard({ ...t, team: name }, all, "offense", off, top)}${endCard({ ...t, team: name }, all, "defense", def, top)}</div>`;
 
   const sched = d.schedule.map((g) => {
     const opp = T[g.opp];
@@ -134,45 +128,26 @@ async function viewTeam(slug, params) {
       <td class="num">${fmt(p.mpg)}</td><td class="num"><b>${sgn(p.value)}</b></td><td class="num hide-sm">${sgn(p.o)}</td><td class="num hide-sm">${sgn(p.d)}</td>
       <td class="num">${isNum(p.avail) ? pct(p.avail) : ""}</td></tr>`).join("");
 
-  let identityHtml = "", styleHtml = "";
-  if (card && STYLE) {
-    const strong = new Set((card.traits || []).map((x) => x.block + ":" + x.idx));
-    const seasonSel = seasons ? `<select id="idseason" aria-label="Identity season">${seasons.seasons.slice().reverse().map((s) => `<option value="${s}" ${s === idSeason ? "selected" : ""}>${seasonLabel(s)}</option>`).join("")}</select>` : "";
-    identityHtml = `<div class="section card"><div class="section-head"><h2 style="margin:0">Identity <span class="conf-badge conf-${card.confidence.level}" title="${esc(card.confidence.notes.join(" · "))}">${card.confidence.level} confidence</span></h2>${seasonSel}</div>
-        <div class="identity">${BLOCKS.map(([b, lab]) => idCard(card, b, lab)).join("")}</div></div>
-        <div class="section grid g2">
-          <div class="card"><h2>Strengths</h2><ul class="clean plus">${card.strengths.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>Nothing stands out yet.</li>"}</ul></div>
-          <div class="card"><h2>Vulnerabilities</h2><ul class="clean minus">${card.weaknesses.map((s) => `<li>${esc(s)}</li>`).join("") || "<li class='empty muted'>No clear weak spots yet.</li>"}</ul></div></div>`;
-    styleHtml = `<div class="section section-head dims-head"><h2 style="margin:0">Style dimensions</h2>${sliderKey(card.recent)}</div><div class="grid g3">${BLOCKS.map(([b, lab]) => `<div class="card"><h2>${lab}</h2><div class="sliders">${STYLE.blocks[b].factors.map((f, i) => slider(f, card.blocks[b].scores[i], card.blocks[b].sd[i], card.blocks[b].pct[i], strong.has(b + ":" + i), card.recent ? card.recent[b][i] : null, "r")).join("")}</div></div>`).join("")}</div>
-        <div class="section card"><h2>Supporting evidence</h2>
-          <div class="tbl-wrap"><table class="evidence"><thead><tr><th class="l nosort">Stat</th><th class="nosort">${esc(t.abbr || name)}</th><th class="nosort">${LG} avg</th><th class="l nosort">Percentile</th></tr></thead><tbody>${(card.evidence || []).map((e) => `<tr><td class="l">${esc(e.label)}</td><td class="num">${esc(e.value)}</td><td class="num faint">${esc(e.avg)}</td><td class="l"><span class="minibar"><i style="width:${e.pct}%"></i></span> <span class="small faint num">${ord(e.pct)}</span></td></tr>`).join("")}</tbody></table></div></div>`;
-  } else if (ids) {
-    identityHtml = `<div class="section card"><h2>Identity</h2><p class="muted">No style profile for this season (needs enough play-by-play games).</p></div>`;
-  }
+  // the team's style, as tags under the name; the description is the hover text
+  const tags = card && STYLE ? BLOCKS.map(([b]) => { const a = arch(b, card.blocks[b].primary);
+    return `<span class="tag ${b === "offense" ? "o" : b === "defense" ? "d" : ""}" title="${esc(a.desc)}">${esc(a.name)}</span>`; }).join("") : "";
 
   app.innerHTML = `
       <div class="card team-card" data-tc="${esc(tcOf(t))}">
         <div class="team-hero">${logo(t, "lg")}<div class="meta"><h1>${esc(name)}</h1>
-          <div class="badges"><span class="pill acc">#${t.rank} Power</span><span class="pill">${esc(t.conf || "")}</span><span class="pill">${t.wins}-${t.losses}</span>${injChip}
-          ${card ? BLOCKS.map(([b, , ]) => `<span class="tag ${b === "offense" ? "o" : b === "defense" ? "d" : ""}">${esc(arch(b, card.blocks[b].primary).name)}</span>`).join("") : ""}</div></div>
+          <div class="badges"><span class="pill acc">#${t.rank} Power</span><span class="pill">${esc(t.conf || "")}</span><span class="pill">${t.wins}-${t.losses}</span>${injChip}${tags}</div></div>
           <a class="lab-a" href="#/matchup?a=${encodeURIComponent(name)}">${LAB_ICON}Open in Matchups →</a></div>
       </div>
       <div class="section tiles">${tiles}</div>
-      ${identityHtml}
+      <div data-tc="${esc(tcOf(t))}">${ends}</div>
       <div class="section grid g2 top">
         <div class="card"><h2>${(d.history || []).some((h) => isNum(h.power)) ? "Power and AdjEM" : "AdjEM"} through the season</h2><div class="chart" id="hist" data-tc="${esc(tcOf(t))}"></div></div>
-        <div class="card"><h2>Four factors &amp; style, percentile</h2>${profileHtml}</div>
-      </div>
-      ${styleHtml}
-      <div class="section grid g2 top">
-        <div class="card flush"><div style="padding:16px 20px 6px"><h2>Roster &amp; availability <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2></div>
-          <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th>${[["cls", "Yr", "hide-xs"], ["ht", "Ht", "hide-sm"], ["mpg", "MPG"], ["value", "Value"], ["o", "Off", "hide-sm"], ["d", "Def", "hide-sm"], ["avail", "Avail"]].map(([k, l, c]) => `<th class="nosort ${c || ""}" title="${esc(PDEF[k])}">${l}</th>`).join("")}</tr></thead><tbody>${roster}</tbody></table></div></div>
         <div class="card flush"><div style="padding:16px 20px 6px"><h2>Schedule</h2></div>
           <div class="tbl-wrap"><table><tbody>${sched}</tbody></table></div></div>
-      </div>`;
+      </div>
+      <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Roster <a class="small" style="font-weight:500" href="#/players?team=${encodeURIComponent(name)}">all stats →</a></h2></div>
+        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Player</th>${[["cls", "Yr", "hide-xs"], ["ht", "Ht", "hide-sm"], ["mpg", "MPG"], ["value", "Value"], ["o", "Off", "hide-sm"], ["d", "Def", "hide-sm"], ["avail", "Avail"]].map(([k, l, c]) => `<th class="nosort ${c || ""}" title="${esc(PDEF[k])}">${l}</th>`).join("")}</tr></thead><tbody>${roster}</tbody></table></div></div>`;
   ratingChart($("#hist"), d.history || [], "var(--tc, var(--accent))");
-  const sel = $("#idseason");
-  if (sel) sel.addEventListener("change", () => { location.hash = `#/team/${slug}?season=${sel.value}`; });
 }
 
-export { slider, viewTeam };
+export { viewTeam };

@@ -260,42 +260,11 @@ th.rownum { text-decoration: none !important; }
 .hero-line span { font-size: 11.5px; font-weight: 600; color: var(--text-3); letter-spacing: .06em; }
 .badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
 .headline { font-size: 15.5px; margin: 14px 0 0; }
-.identity { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-.id-card { border-radius: 12px; padding: 14px 16px; border: 1px solid var(--border); background: var(--surface); position: relative; overflow: hidden; }
-.id-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c, var(--accent)); }
-.id-card .kind { font-size: 11.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
-.id-card .arch { font-size: 18px; font-weight: 700; margin: 2px 0; }
-.id-card .desc { color: var(--text-2); font-size: 13px; margin: 6px 0 0; }
-.memb { display: flex; height: 6px; border-radius: 4px; overflow: hidden; margin-top: 10px; gap: 2px; background: var(--surface-2); }
-.memb i { display: block; height: 100%; background: var(--accent); }
-.memb i + i { opacity: .45; }
-.conf-badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
-.conf-High { background: color-mix(in srgb, var(--good) 15%, var(--surface)); color: var(--good); }
-.conf-Medium { background: color-mix(in srgb, #c98500 18%, var(--surface)); color: #9a6600; }
-.conf-Low { background: color-mix(in srgb, var(--bad) 14%, var(--surface)); color: var(--bad); }
-.profile-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; padding: 4px 0; font-size: 12.5px; }
-.profile-row .lab { color: var(--text-2); }
-.profile-head { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
-.pct-track { position: relative; height: 8px; background: var(--surface-2); border-radius: 4px; }
-.pct-track > span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; }
 .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
 .chart .grid-line { stroke: var(--border); stroke-width: 1; }
 .chart text { fill: var(--text-3); font-size: 10.5px; font-family: Inter, sans-serif; }
 .chart .hover-line { stroke: var(--text-3); stroke-width: 1; }
 
-/* factor sliders */
-.sliders { display: grid; gap: 13px; }
-.slider .lab { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-3); margin-bottom: 4px; gap: 8px; }
-.slider .lab b { color: var(--text); font-weight: 600; font-size: 13.5px; }
-.slider .track { position: relative; height: 10px; border-radius: 6px; background: var(--surface-2); }
-.slider .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--surface-3); }
-.slider .band { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; background: var(--accent-soft); }
-.slider .pt { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--ta, var(--accent)); border: 2px solid var(--surface); }
-.slider .pt.b { background: var(--tb, var(--hot)); }
-.slider .pt.r { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--hot); border-width: 1.5px; }
-.slider .pct { font-size: 12px; color: var(--text-2); }
-.slider .poles { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-top: 3px; gap: 8px; }
-.slider.strong .lab b::after { content: " ★"; color: var(--hot); font-size: 11px; vertical-align: 1px; }
 ul.clean { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 ul.clean li { padding-left: 22px; position: relative; font-size: 13.5px; }
 ul.clean li::before { position: absolute; left: 0; top: 0; font-weight: 700; }
@@ -304,9 +273,6 @@ ul.minus li::before { content: "−"; color: var(--bad); }
 ul.arrow li::before { content: "→"; color: var(--text-3); }
 ul.warn li::before { content: "Δ"; color: var(--hot); }
 ul.clean li.empty::before { content: ""; }
-.evidence td:first-child { white-space: normal; }
-.minibar { display: inline-block; width: 70px; height: 6px; background: var(--surface-2); border-radius: 3px; position: relative; vertical-align: middle; }
-.minibar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; background: var(--text-3); }
 
 /* ------------------------------------------------------------------ games */
 .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -431,7 +397,6 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .versus { grid-template-columns: 1fr; }
   .versus .side.right { justify-content: flex-start; text-align: left; flex-direction: row-reverse; }
   .score b { font-size: 32px; }
-  .identity { grid-template-columns: 1fr; }
   .hero { grid-template-columns: 1fr; }
 }
 @media (max-width: 860px) {
@@ -447,7 +412,6 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
   .ratings-table .teamcell { min-width: 118px; }
   th, td { padding: 7px 6px; }
   th:first-child, td:first-child { padding-left: 10px; }
-  .profile-row { grid-template-columns: 92px minmax(0, 1fr) 38px minmax(0, 1fr) 38px; gap: 6px; }
   .res-row { grid-template-columns: 44px minmax(0, 1fr) 54px minmax(0, 1fr); }
   .res-row .pre { display: none; }
 }
@@ -1026,6 +990,9 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 /* Matchups: shot charts */
 .ball-h { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
 .ball-h h2 { margin: 0; }
+/* team page: one card per end of the floor, its shot chart over its court strips */
+.end-card .court { margin: 2px 0 12px; }
+@media (min-width: 641px) { .end-card .fr-row { grid-template-columns: 150px minmax(0, 1fr) 52px; } }
 .shot-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .shot-pair h3 { margin: 0 0 6px; }
 .court { display: block; width: 100%; height: auto; border-radius: 8px; overflow: hidden; }
@@ -1191,7 +1158,6 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   .tile { padding: 7px 9px; border-radius: 10px; }
   .tile .k, .tile .r { font-size: 11px; line-height: 1.3; }
   .tile .v { font-size: 18px; }
-  .evidence .minibar { width: 36px; }
   /* matchups: the two team pickers side by side, the game settings on one row under them */
   .lab-pick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .lab-pick label { font-size: 11px; margin-bottom: 3px; }
