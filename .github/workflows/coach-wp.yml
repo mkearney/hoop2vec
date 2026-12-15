@@ -1,0 +1,51 @@
+name: coach-wp
+
+# One-off research run (research/coach_wp): in-game win probability vs results for each current NBA coach.
+# Reads the data cache and a saved backtest; commits and publishes nothing.
+
+on:
+  push:
+    branches: ["claude/project-thread-m5197y"]
+    paths: ["research/coach_wp/**", ".github/workflows/coach-wp.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - name: Published site data (read only)
+        run: scripts/site_data.sh pull
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: grep -v '^torch' requirements.txt > /tmp/req.txt && pip install -r /tmp/req.txt
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/nba
+          key: hoop2vec-data-nba-none
+          restore-keys: hoop2vec-data-nba-
+      - name: Saved season-ahead backtest (pregame forecasts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/16245016430/zip > /tmp/bt.zip
+          mkdir -p /tmp/bt && unzip -q -o /tmp/bt.zip -d /tmp/bt
+          cp /tmp/bt/branch_games.parquet artifacts/nba/backtest_games.parquet
+      - name: Run
+        env:
+          HOOP2VEC_LEAGUE: nba
+        run: python research/coach_wp/run.py out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coach-wp
+          path: out/
