@@ -92,7 +92,7 @@ class RatingEngine:
         if p.shot_d > 0 and {"home_sluck", "away_sluck"} <= set(g.columns):
             sl = np.c_[g["home_sluck"].to_numpy(float), g["away_sluck"].to_numpy(float)]
             lm = 0.0  # running league mean of a side's luck (expected rates come from earlier seasons, so it drifts)
-        out = np.zeros((len(g), 12)) if record else None
+        out = np.zeros((len(g), 14)) if record else None
         cur_season = None
         first_season = (season.min() if len(season) else None) if init is None else -1
         for i in range(len(g)):
@@ -123,8 +123,10 @@ class RatingEngine:
                 Po[k] += p.q * dt; Pd[k] += p.q * dt; Pt[k] += p.tq * dt
                 last[k] = day[i]
             A, B = hi[i], ai[i]
-            if record:
-                out[i] = (o[A], d[A], o[B], d[B], Po[A], Pd[A], Po[B], Pd[B], t[A], t[B], mu, mu_t)
+            if record:  # last two: mean o and d of this season's teams (the league-average team's ratings)
+                act = seen_season == s
+                out[i] = (o[A], d[A], o[B], d[B], Po[A], Pd[A], Po[B], Pd[B], t[A], t[B], mu, mu_t,
+                          o[act].mean(), d[act].mean())
             Rg = p.R * 70.0 / poss[i]
             # home offense vs away defense
             for (off, de, y, sgn, j) in ((A, B, yh[i], 1.0, 0), (B, A, ya[i], -1.0, 1)):
@@ -157,7 +159,8 @@ class RatingEngine:
                           season=seen_season, last_day=last, day0=g["date"].min())
         if not record:
             return None
-        cols = ["k_oA", "k_dA", "k_oB", "k_dB", "k_PoA", "k_PdA", "k_PoB", "k_PdB", "k_tA", "k_tB", "k_mu", "k_mut"]
+        cols = ["k_oA", "k_dA", "k_oB", "k_dB", "k_PoA", "k_PdA", "k_PoB", "k_PdB", "k_tA", "k_tB", "k_mu", "k_mut",
+                "k_mo", "k_md"]
         pre = pd.DataFrame(out, columns=cols)
         pre["game_id"] = g["game_id"].to_numpy()
         return pre
@@ -249,7 +252,8 @@ def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None
     """Pre-game Kalman state for every played D-I game, re-keyed to team_a/team_b. ``prior``: roster-based
     preseason ratings {(season, team): (o, d)}, used when the league's settings have prior_w > 0.
 
-    Returns (per-game frame keyed by gid with a_k_o, a_k_d, a_k_t, a_k_sd, b_..., k_mu, k_mut), engine)."""
+    Returns (per-game frame keyed by gid with a_k_o, a_k_d, a_k_t, a_k_sd, b_..., k_mu, k_mut, and k_mo, k_md: the
+    mean o and d over the season's teams), engine)."""
     p = params or load_params()
     if p.shot_d > 0:
         from .shot_luck import attach
@@ -267,6 +271,7 @@ def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None
     out["a_k_sd"] = np.sqrt(pick("k_PoA", "k_PoB") + pick("k_PdA", "k_PdB"))
     out["b_k_sd"] = np.sqrt(pick("k_PoB", "k_PoA") + pick("k_PdB", "k_PdA"))
     out["k_mu"], out["k_mut"] = pre["k_mu"].to_numpy(), pre["k_mut"].to_numpy()
+    out["k_mo"], out["k_md"] = pre["k_mo"].to_numpy(), pre["k_md"].to_numpy()
     return out, eng
 
 
