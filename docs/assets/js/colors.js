@@ -51,7 +51,7 @@ const TC = (() => {
   };
   const dist = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
   const FILL = 2.4;   // contrast a bar or line needs against the page (text gets 4.5)
-  const BG = { light: rgbOf("fcfcfb"), dark: rgbOf("1a1a19") };
+  const BG = { light: rgbOf("fcfcfb"), dark: rgbOf("0d1015") };
   // the closest color to rgb (same hue) with at least min contrast against the page: darker on a light page, lighter
   // on a dark one. dL: how far the lightness had to move.
   const fit = (rgb, dark, min) => {
