@@ -408,8 +408,9 @@ def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit
     pb = _player_box(seasons, d)
     g = games[games["played"] & games["poss"].notna()].merge(kpre, on=["season", "gid"], how="left")
     # Pros: measure each game against what the league-average team would do vs this opponent, so 0 = average. The
-    # Kalman ratings' league mean drifts during a season (NBA o - d averaged about -5 by mid-December 2026), and
-    # without this every player value inherited that drift.
+    # Kalman ratings' league mean drifts (NBA o - d averaged -3.9 in 2025-26 and -4.4 in 2024-25), and without this
+    # every player value inherited it: NBA values averaged -0.8. Backtest 2026-12-16, NBA 2022 on: blend log loss
+    # -0.0016 (95 percent interval -0.0021 to -0.0011), RMSE -0.03.
     mo = g["k_mo"] if PRO_LEAGUE and "k_mo" in g else 0.0
     md = g["k_md"] if PRO_LEAGUE and "k_md" in g else 0.0
     sides = []
