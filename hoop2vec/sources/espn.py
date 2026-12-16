@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -73,18 +74,21 @@ def _date_path(season: int, d: dt.date, groups: int) -> Path:
 
 
 def fetch_season(season: int, groups: int = 50, *, refresh_recent_days: int = 3,
-                 lookahead_days: int = 7, workers: int = 6) -> pd.DataFrame:
-    """Fetch every scoreboard date of a season (cached per date)."""
+                 lookahead_days: int = 7, far_refresh_hours: float = 20, workers: int = 6) -> pd.DataFrame:
+    """Fetch every scoreboard date of a season (cached per date), through the end of the season: the team pages list
+    every remaining game, and the pro playoff model plays out the regular season. Past dates are fetched once, the
+    last few days and the coming week on every run, and later dates at most once per ``far_refresh_hours`` (the live
+    refresh runs every 10 minutes, and a schedule weeks out rarely changes)."""
     start, end = season_dates(season)
     t = today()
-    from ..config import PRO_LEAGUE
-    if not PRO_LEAGUE:  # pros: the whole remaining schedule (the playoff model plays out the regular season)
-        end = min(end, t + dt.timedelta(days=lookahead_days))
+    soon = t + dt.timedelta(days=lookahead_days)
     dates = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
 
     def work(d: dt.date):
         p = _date_path(season, d, groups)
         stale = d >= t - dt.timedelta(days=refresh_recent_days)
+        if stale and d > soon and p.exists():
+            stale = time.time() - p.stat().st_mtime > far_refresh_hours * 3600
         if p.exists() and not stale:
             return json.loads(p.read_text())
         try:
