@@ -112,7 +112,7 @@ def structured(*, title: str, desc: str, url: str, image: str | None, S: dict, l
 
 
 THEME_COLOR = ('\n  <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">'
-               '\n  <meta name="theme-color" content="#121211" media="(prefers-color-scheme: dark)">')
+               '\n  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">')
 THEME_COLOR_LIGHT = '\n  <meta name="theme-color" content="#f6f6f4">'
 
 

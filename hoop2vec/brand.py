@@ -221,7 +221,7 @@ def favicon() -> str:
     through, brackets dark on light browsers and light on dark ones."""
     s = HALF_W + 1
     svg = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{_n(-s)} {_n(-s)} {_n(2 * s)} {_n(2 * s)}'>"
-           f"<style>.k{{fill:{INK}}}@media (prefers-color-scheme:dark){{.k{{fill:#f0efec}}}}</style>"
+           f"<style>.k{{fill:{INK}}}@media (prefers-color-scheme:dark){{.k{{fill:#eef1f5}}}}</style>"
            f"<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop stop-color='{BALL_HI}'/>"
            f"<stop offset='1' stop-color='{BALL_LO}'/></linearGradient>"
            f"<mask id='m'><circle r='{_n(BALL_R)}' fill='#fff'/>"
