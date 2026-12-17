@@ -865,7 +865,8 @@ CARDS = [
                  ("patch", "2026-11-28", ALL, "Prior fits use earlier seasons only."),
                  ("minor", "2026-11-28", COLLEGE, "Returning players shrink less (125 minutes, was 250)."),
                  ("patch", "2026-11-28", ("mens",), "Names match across the two box-score feeds."),
-                 ("patch", "2026-12-12", ("womens",), "Box weights fit on earlier seasons only.")]},
+                 ("patch", "2026-12-12", ("womens",), "Box weights fit on earlier seasons only."),
+                 ("minor", "2026-12-16", PRO, "0 is the league average again (values had drifted about 0.8 low).")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",

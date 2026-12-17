@@ -407,12 +407,18 @@ def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit
     seasons = sorted(games["season"].unique())
     pb = _player_box(seasons, d)
     g = games[games["played"] & games["poss"].notna()].merge(kpre, on=["season", "gid"], how="left")
+    # Pros: measure each game against what the league-average team would do vs this opponent, so 0 = average. The
+    # Kalman ratings' league mean drifts (NBA o - d averaged -3.9 in 2025-26 and -4.4 in 2024-25), and without this
+    # every player value inherited it: NBA values averaged -0.8. Backtest 2026-12-16, NBA 2022 on: blend log loss
+    # -0.0016 (95 percent interval -0.0021 to -0.0011), RMSE -0.03.
+    mo = g["k_mo"] if PRO_LEAGUE and "k_mo" in g else 0.0
+    md = g["k_md"] if PRO_LEAGUE and "k_md" in g else 0.0
     sides = []
     for me, op in (("a", "b"), ("b", "a")):
         sides.append(pd.DataFrame({
             "season": g["season"], "muid": g["gid"], "team": g[f"team_{me}"], "opp": g[f"team_{op}"], "date": g["date"],
-            "y_o": 100 * g[f"pts_{me}"] / g["poss"] - g["k_mu"] - g[f"{op}_k_d"],      # opponent-adjusted offense
-            "y_d": g["k_mu"] - 100 * g[f"pts_{op}"] / g["poss"] + g[f"{op}_k_o"]}))   # opponent-adjusted defense
+            "y_o": 100 * g[f"pts_{me}"] / g["poss"] - g["k_mu"] - mo - g[f"{op}_k_d"],      # opponent-adjusted offense
+            "y_d": g["k_mu"] + md - 100 * g[f"pts_{op}"] / g["poss"] + g[f"{op}_k_o"]}))   # opponent-adjusted defense
     side = pd.concat(sides, ignore_index=True).dropna(subset=["y_o", "y_d"])
     pb = pb.merge(side, on=["season", "muid", "team"], how="inner")
     m = pb["min"].clip(lower=1)
@@ -546,6 +552,10 @@ def build(refresh: bool = True, refit_box: bool = False):
     cont = KAL.continuity(pb.assign(pid=pd.to_numeric(pb["athlete_id"], errors="coerce")))
     kpre, _ = KAL.pregame(g[g["type"] != "nond1"], cont)
     pg = player_games(g[g["type"] != "nond1"], d, kpre, refit_box=refit_box)
+    lvl = pg.assign(w=pg["bpm"] * pg["min"]).groupby("season")[["w", "min"]].sum()
+    em = kpre.assign(em=kpre["k_mo"] - kpre["k_md"]).groupby("season")["em"].mean()
+    print("  player values, minute-weighted mean by season (0 = average): "
+          + ", ".join(f"{s} {w / m:+.2f} (league o-d {em.get(s, np.nan):+.1f})" for s, (w, m) in lvl.iterrows()), flush=True)
     for s, x in pg.groupby("season"):
         x.astype({"cls": "string", "loc": "string"}).to_parquet(PROC / f"pg_{s}.parquet")
     ps = player_seasons(pg, conf)
