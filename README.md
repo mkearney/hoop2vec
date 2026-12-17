@@ -96,8 +96,14 @@ injury reports, the last one posted at least 30 minutes before each tip-off (`py
 --nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
 gives coordinates for travel distance.
 
-Requests identify themselves as `hoop2vec-research/1.0`. Calls to barttorvik.com are at least 10 seconds apart, as
-its robots.txt asks.
+The men's Ratings Compared page puts Power next to four other sites' ratings, pulled once a day by
+`hoop2vec/compare.py`. They are T-Rank, ESPN's BPI, [Haslametrics](https://haslametrics.com), and
+[TeamRankings](https://www.teamrankings.com)' predictive ratings. None of them feeds the models. KenPom and EvanMiya
+aren't there: KenPom turns away automated requests, and EvanMiya builds its tables in the browser. Each site uses its own scale, so the page
+places every site by rank on Power's scale: a site's fifth-best team sits at Power's fifth-best value.
+
+Requests identify themselves as `hoop2vec-research/1.0`. Calls to barttorvik.com and teamrankings.com are at least 10
+seconds apart, as their robots.txt files ask.
 
 ## Running it
 

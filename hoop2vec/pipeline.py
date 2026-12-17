@@ -368,6 +368,14 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     out.insert(0, "team", out.index)
     write_json("ratings.json", {"season": season, "updated": utcnow(), "league_eff": _clean(float(st["mu"].mean())),
                                 "teams": records(out.sort_values("rank"))})
+    from .config import LEAGUE
+    if LEAGUE == "mens" and not is_live:  # other sites' ratings for the compare view (they update once a day)
+        log("other sites' ratings")
+        try:
+            from . import compare
+            log(f"  {compare.publish(st, write_json, utcnow())} sites")
+        except Exception as e:  # optional for the rest of the site
+            log(f"  compare skipped: {e!r}")
 
     # ---- in-browser model (network weights + linear coefficients + team vectors)
     TR.export_web(models, norm, SITE_DATA / "model.json",

@@ -52,7 +52,8 @@ FIRST_TRAIN_SEASON = {"mens": 2009, "womens": 2020, "nba": 2009, "wnba": 2009}[L
 
 USER_AGENT = os.environ.get("HOOP2VEC_UA", "hoop2vec-research/1.0 (non-commercial academic research)")
 # minimum seconds between requests to a host (barttorvik.com asks for a 10s crawl delay)
-HOST_MIN_INTERVAL = {"barttorvik.com": 10.0, "basketball-reference.com": 6.0}  # robots: 10s, 3s crawl delays
+HOST_MIN_INTERVAL = {"barttorvik.com": 10.0, "basketball-reference.com": 6.0,  # robots: 10s, 3s crawl delays
+                     "teamrankings.com": 10.0}  # robots: 10s
 
 
 EASTERN = ZoneInfo("America/New_York")

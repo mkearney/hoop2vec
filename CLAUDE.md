@@ -21,7 +21,7 @@ testament, nuanced, profound, and vibrant. In longer prose like the README, coun
 bullet lists, and keep headers few and plain.
 
 The site never names its data sources. It describes the type of data (play-by-play, box scores, aggregated season
-stats). It can say, briefly, that it's free, has no ads, and is open source. The README can name the specific sources.
+stats). The one exception is the men's Ratings Compared page, which names the other rating sites it compares. It can say, briefly, that it's free, has no ads, and is open source. The README can name the specific sources.
 
 `tests/test_style.py` checks the mechanical rules: no em dashes, banned words, exclamation points, or source names in
 site text.

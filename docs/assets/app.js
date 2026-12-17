@@ -10,6 +10,7 @@ import { relogo } from "./js/colors.js";
 import { hideTip } from "./js/tooltip.js";
 import { get } from "./js/data.js";
 import { viewRatings } from "./js/ratings.js";
+import { viewCompare } from "./js/compare.js";
 import { viewPlayers } from "./js/players.js";
 import { viewPlayer } from "./js/player.js";
 import { viewProspects } from "./js/prospects.js";
@@ -41,9 +42,9 @@ $("#theme").addEventListener("click", () => {
   relogo();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", relogo);
-const routes = { playoffs: viewPlayoffs, ratings: viewRatings, players: viewPlayers, prospects: viewProspects, team: viewTeam, bracket: viewBracket, matchup: viewMatchup, games: viewGames, record: viewRecord,
+const routes = { playoffs: viewPlayoffs, ratings: viewRatings, compare: viewCompare, players: viewPlayers, prospects: viewProspects, team: viewTeam, bracket: viewBracket, matchup: viewMatchup, games: viewGames, record: viewRecord,
   styles: viewStyles, guide: viewGuide, method: viewMethod, player: viewPlayer, game: viewGame };
-const NAV = { team: "ratings", guide: "styles", player: "players", game: "games" };
+const NAV = { team: "ratings", compare: "ratings", guide: "styles", player: "players", game: "games" };
 async function route() {
   hideTip();
   leave();   // a live view stops its updates
@@ -57,7 +58,7 @@ async function route() {
   }
   const fn = routes[name] || viewRatings;
   // tab title per section (link previews use the static tags in the page head)
-  const sec = { ratings: "Ratings", players: "Players", prospects: "Prospects", bracket: "Bracket", playoffs: "Playoffs",
+  const sec = { ratings: "Ratings", compare: "Ratings compared", players: "Players", prospects: "Prospects", bracket: "Bracket", playoffs: "Playoffs",
     matchup: "Matchups", games: "Games", game: "Game", record: "Track record", styles: "Styles", guide: "Style guide", method: "Method" }[name];
   const lgName = { mens: "Men's college", womens: "Women's college", nba: "NBA", wnba: "WNBA" }[LEAGUE];
   document.title = [name === "team" && arg ? decodeURIComponent(arg).replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : sec,
