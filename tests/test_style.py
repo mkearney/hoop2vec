@@ -15,7 +15,9 @@ JS_FILES = [ROOT / "docs" / "assets" / "app.js", ROOT / "docs" / "assets" / "bet
 BANNED = ["delve", "journey", "landscape", "navigate", "tapestry", "realm", "crucial", "robust", "leverage",
           "unlock", "game-changer", "seamless", "testament", "nuanced", "profound", "vibrant", "in today's world",
           "at the end of the day", "it's worth noting", "here's the thing", "spoiler", "the kicker"]
-# The site describes its data by type (play-by-play, box scores) and never names where it came from.
+# The site describes its data by type (play-by-play, box scores) and never names where it came from. The men's Ratings
+# Compared page does name the other rating sites it shows (kmw, Dec 2026), but those names come from compare.json
+# (hoop2vec/compare.py SITES), not from the text checked here.
 SOURCES = ["ESPN", "Torvik", "T-Rank", "barttorvik", "Basketball-Reference", "basketball-reference", "nflverse",
            "Rotowire", "Covers.com", "DraftKings", "free public data", "public data"]
 

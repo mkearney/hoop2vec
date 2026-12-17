@@ -55,7 +55,7 @@ def module_preloads(root: str) -> str:
 
 # The data files the first view needs, requested from the page head (before the stylesheets, which would hold a script
 # back) instead of after the modules load. data.js get() takes these responses. Team pages also need teams/<slug>.json.
-EARLY_FILES = {"ratings": ["style.json"], "players": ["players.json"], "player": ["players.json"],
+EARLY_FILES = {"ratings": ["style.json"], "compare": ["compare.json"], "players": ["players.json"], "player": ["players.json"],
                "prospects": ["prospects.json"], "matchup": ["model.json", "vectors.json", "style.json", "seasons.json"],
                "team": ["style.json", "seasons.json"], "games": ["games.json"], "game": ["games.json", "live_model.json"],
                "bracket": ["bracket.json"], "playoffs": ["playoffs.json"], "styles": ["seasons.json"]}
@@ -268,7 +268,7 @@ def app_body(league: str, crawl: str = "", updated: str = "") -> str:
 
 
 # the fixed views that get their own page (docs/<league>/<view>/), and the words after the league in their titles
-VIEW_TITLES = {"players": "players", "prospects": "draft prospects", "bracket": "tournament bracket", "playoffs": "playoff odds",
+VIEW_TITLES = {"compare": "ratings compared across sites", "players": "players", "prospects": "draft prospects", "bracket": "tournament bracket", "playoffs": "playoff odds",
                "matchup": "matchups", "games": "games and forecasts", "record": "forecast track record",
                "styles": "team styles", "guide": "style guide", "method": "method"}
 LEAGUE_TITLE = {"mens": "Men's college basketball", "womens": "Women's college basketball", "nba": "NBA", "wnba": "WNBA"}
@@ -276,6 +276,8 @@ LEAGUE_TITLE = {"mens": "Men's college basketball", "womens": "Women's college b
 
 def views(league: str) -> list[str]:
     skip = {"prospects", "bracket"} if league in PRO_LEAGUES else {"playoffs"}
+    if league != "mens":  # other sites' ratings (hoop2vec/compare.py) are men's only
+        skip |= {"compare"}
     return [k for k in VIEW_TITLES if k not in skip]
 
 

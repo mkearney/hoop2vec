@@ -1,0 +1,43 @@
+"""Other sites' ratings for the men's compare view (hoop2vec/compare.py): the parsers and the join to our teams."""
+import pandas as pd
+
+from hoop2vec import compare
+
+TR_HTML = b"""<html><body>
+<select><option value="423" data-logo-url="/images/logos-teams/ncaa/250/356.png?v=1">Illinois</option>
+<option value="615" data-logo-url="/images/logos-teams/ncaa/250/2197.png?v=1">E Illinois</option></select>
+<table><tr><th>Rank</th></tr>
+<tr class="div_428 team_423"><td>1</td><td><a href="#">Illinois</a> <small>(10-1)</small></td><td>31.6</td></tr>
+<tr class="div_441 team_615"><td>300</td><td><a href="#">E Illinois</a></td><td>-12.4</td></tr>
+<tr class="div_1 team_999"><td>301</td><td>Nobody</td><td>1.0</td></tr>
+</table></body></html>"""
+
+HASLAM_XML = b"""<?xml version="1.0"?><mydata>
+<mr rk="1" t="Illinois" id="356" oe="142.1" de="91.6"/><mr rk="300" t="E Illinois" id="2197" oe="98.0" de="110.5"/>
+<mr rk="301" t="Broken" id="1" oe="" de="100"/></mydata>"""
+
+BPI = {"teams": [{"team": {"id": "356"}, "categories": [{"name": "bpi", "values": [28.4, 1.0]}]},
+                 {"team": {"id": "2197"}, "categories": [{"name": "resume", "values": [4.0]}]}]}
+
+
+def test_parse_tr_maps_site_ids_to_espn():
+    assert compare.parse_tr(TR_HTML) == {"356": 31.6, "2197": -12.4}
+
+
+def test_parse_haslam_margin():
+    got = compare.parse_haslam(HASLAM_XML)
+    assert set(got) == {"356", "2197"} and abs(got["356"] - 50.5) < 1e-9
+
+
+def test_parse_bpi_skips_teams_without_bpi():
+    assert compare.parse_bpi(BPI) == {"356": 28.4}
+
+
+def test_build_joins_names_and_ids_and_drops_thin_sites():
+    teams = pd.DataFrame({"espn_id": ["356", "2197"]}, index=["Illinois", "Eastern Illinois"])
+    got = {"trank": {"by": "team", "vals": {"Illinois": 36.3, "Eastern Illinois": -10.0}},
+           "bpi": {"by": "espn", "vals": {"356": 28.4}},   # one of two teams: left out
+           "tr": {"by": "espn", "vals": {"356": 31.6, "2197": -12.4}}}
+    d = compare.build(teams, got, "2026-12-17 12:00 UTC", 2027)
+    assert [s["key"] for s in d["sites"]] == ["trank", "tr"]
+    assert d["teams"]["Eastern Illinois"] == {"trank": -10.0, "tr": -12.4}
