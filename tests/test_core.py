@@ -327,3 +327,21 @@ def test_kalman_shot_luck_discounts_only_the_defense():
     e2 = RatingEngine(RatingParams(shot_d=1.0)); e2.run(g)
     assert e2.state["o"][0] == e0.state["o"][0]          # offense keeps its full result
     assert e2.state["d"][1] < e0.state["d"][1]           # B's defense is blamed less for A's hot shooting
+
+
+def test_display_values_swap_box_for_lineup_values(monkeypatch):
+    """The site's men's values replace this season's box plus/minus with the lineup-fitted value, under the same
+    prior and prior weight; players without a lineup value, and the forecast frames, are left as they were."""
+    from hoop2vec import lineup_values as LV
+    lp = pd.DataFrame({"pid": [1, 2], "value": [1.0, -1.0], "o_value": [0.5, -0.5], "d_value": [0.5, -0.5],
+                       "minutes": [300.0, 300.0], "prior": [2.0, 0.0], "prior_o": [1.0, 0.0], "prior_d": [1.0, 0.0],
+                       "k": [300.0, 300.0]})
+    monkeypatch.setattr(LV, "current_values", lambda *a: pd.DataFrame(
+        {"pid": [1], "l_obpm": [4.0], "l_dbpm": [2.0], "l_poss": [500.0]}))
+    live = {"A": lp}
+    shown = PL.display_values(live, 2027, None, None)
+    a = shown["A"].set_index("pid")
+    assert a.at[1, "value"] == (2.0 * 300 + 300 * 6.0) / 600
+    assert a.at[1, "o_value"] == (1.0 * 300 + 300 * 4.0) / 600
+    assert a.at[2, "value"] == -1.0
+    assert live["A"].at[0, "value"] == 1.0

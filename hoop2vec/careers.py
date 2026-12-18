@@ -116,10 +116,37 @@ def match_espn(names: pd.DataFrame, ps: pd.DataFrame) -> dict:
 
 
 # ------------------------------------------------------------------ career lines
+def _lineup_vals() -> dict:
+    """(season, pid) -> lineup-fitted value, before any pull toward a prior, for seasons with play-by-play (men's),
+    so career lines match the site's player values (players.DISPLAY_LINEUP). Completed seasons come from history/
+    (lineup_values.save_history)."""
+    from . import features as F
+    from . import lineup_values as LV
+    from . import players as PL
+    from .config import current_season
+    cur = current_season()
+    lv = pd.read_parquet(LV.HIST_FILE)
+    lv = lv[(lv["l_poss"] > 0) & (lv["season"] < cur)]
+    mean = lv.groupby("season").apply(lambda d: np.average(d["l_bpm"], weights=d["l_poss"]), include_groups=False)
+    out = dict(zip(zip(lv["season"].astype(int), lv["pid"].astype(int)), lv["l_bpm"] - lv["season"].map(mean)))
+    now = range(cur - LV.WINDOW, cur + 1)  # the season in progress, centered the same way (current_values)
+    c = LV.current_values(cur, PL.load_player_seasons(now, refresh_current=False), F.conferences(now))
+    out.update({(cur, int(p)): o + d for p, o, d in zip(c["pid"], c["l_obpm"], c["l_dbpm"])})
+    return out
+
+
 def _career_mens(pids: set) -> pd.DataFrame:
+    from . import players as PL
     from .prospects import college
     c = college(refresh_current=False)
     c = c[c["pid"].isin(pids)].copy()
+    if PL.DISPLAY_LINEUP:
+        try:
+            lv = _lineup_vals()
+            lb = pd.Series([lv.get((int(s), int(p))) for s, p in zip(c["season"], c["pid"])], index=c.index, dtype=float)
+            c["bpm"] = lb.fillna(c["bpm"])
+        except Exception as e:  # career lines fall back to box plus/minus
+            print(f"  lineup career values skipped: {e!r}")
     gp = c["gp"].where(c["gp"] > 0)
     fga = c["twopa"] + c["tpa"]
     fgm = c["efg"] / 100 * fga - 0.5 * c["tpm"]

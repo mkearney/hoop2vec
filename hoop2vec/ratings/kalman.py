@@ -41,6 +41,16 @@ class RatingParams:
     prior_w: float = 0.0        # season start: shrink toward prior_w x the roster-based prior instead of toward 0
     luck3_d: float = 0.0        # share of the opponent's 3-point luck the defensive update ignores
     shot_d: float = 0.0         # share of the opponent's shot-location luck it ignores (games with located shots)
+    # Each team's own home edge (pts/100 per side, on top of h): a state learned from home results against road
+    # results. hv is its spread across teams (0 = off). Between seasons it keeps h_rho of its gap from the team's
+    # prior, which is h_att per unit of last season's home crowd (z-score of log attendance) plus h_alt per 1000 m
+    # of altitude above the league's average arena. h_gain lets the league-wide edge drift (crowds, eras).
+    hv: float = 0.0
+    h_rho: float = 0.8
+    h_att: float = 0.0
+    h_alt: float = 0.0
+    h_gain: float = 0.0
+    coach_var: float = 0.0      # extra season-start variance for a team with a new head coach (cont["coach_new"])
 
 
 class RatingEngine:
@@ -48,9 +58,11 @@ class RatingEngine:
         self.p = params or RatingParams()
 
     def run(self, games: pd.DataFrame, cont: pd.DataFrame | None = None, record: bool = True,
-            init: pd.DataFrame | None = None, init_mu: tuple | None = None, prior: dict | None = None):
+            init: pd.DataFrame | None = None, init_mu: tuple | None = None, prior: dict | None = None,
+            home: dict | None = None):
         """init: saved end-of-season state (team_id, o, d, t, Po, Pd, Pt, season) to continue from.
-        prior: {(season, team_id): (o, d)} roster-based preseason ratings (used when params.prior_w > 0)."""
+        prior: {(season, team_id): (o, d)} roster-based preseason ratings (used when params.prior_w > 0).
+        home: {(season, team_id): (attendance z, altitude above average in km)} for the home-edge prior (hv > 0)."""
         p = self.p
         g = games.sort_values(["date", "game_id"]).reset_index(drop=True)
         ids = np.r_[g["home_id"].to_numpy(), g["away_id"].to_numpy()]
@@ -60,6 +72,10 @@ class RatingEngine:
         T = len(teams)
         o = np.zeros(T); d = np.zeros(T); t = np.zeros(T)
         Po = np.full(T, p.init_var); Pd = np.full(T, p.init_var); Pt = np.full(T, 25.0)
+        hk = np.zeros(T); Ph = np.full(T, p.hv); hm = np.zeros(T)  # team home edge, its variance, its prior mean
+        use_h = p.hv > 0
+        home = home or {}
+        h = p.h
         last = np.full(T, -1, dtype=np.int64)  # last day index each team was updated
         seen_season = np.full(T, -1)
         if init is not None:
@@ -77,9 +93,12 @@ class RatingEngine:
         day = ((g["date"] - g["date"].min()).dt.days).to_numpy()
         season = g["season"].to_numpy()
         cmap = {}
+        newc = {}
         if cont is not None:
             for r in cont.itertuples():
                 cmap[(r.season, r.team_id)] = (r.returning, r.transfer_in)
+            if "coach_new" in cont:
+                newc = {(a, b): float(c) for a, b, c in zip(cont["season"], cont["team_id"], cont["coach_new"]) if c > 0}
         mu, mu_t = init_mu if init_mu else (103.0, 68.0)
         prior = prior if (prior and p.prior_w > 0) else {}
         luck = p.luck3_d > 0 and {"home_tpm", "home_tpa", "away_tpm", "away_tpa"} <= set(g.columns)
@@ -92,7 +111,7 @@ class RatingEngine:
         if p.shot_d > 0 and {"home_sluck", "away_sluck"} <= set(g.columns):
             sl = np.c_[g["home_sluck"].to_numpy(float), g["away_sluck"].to_numpy(float)]
             lm = 0.0  # running league mean of a side's luck (expected rates come from earlier seasons, so it drifts)
-        out = np.zeros((len(g), 14)) if record else None
+        out = np.zeros((len(g), 16)) if record else None
         cur_season = None
         first_season = (season.min() if len(season) else None) if init is None else -1
         for i in range(len(g)):
@@ -100,6 +119,15 @@ class RatingEngine:
             if s != cur_season:
                 cur_season = s
             for k in (hi[i], ai[i]):
+                if seen_season[k] != s and use_h:  # home edge: keep h_rho of the gap from the team's prior
+                    az, el = home.get((s, teams[k]), (0.0, 0.0))
+                    m = p.h_att * az + p.h_alt * el
+                    if seen_season[k] == -1:
+                        hk[k], Ph[k] = m, p.hv
+                    else:
+                        hk[k] = m + p.h_rho * (hk[k] - hm[k])
+                        Ph[k] = p.h_rho ** 2 * Ph[k] + (1 - p.h_rho ** 2) * p.hv
+                    hm[k] = m
                 if seen_season[k] != s:  # season rollover for this team
                     if seen_season[k] == -1:
                         nm = 0.0 if s == first_season else p.new_mean
@@ -114,8 +142,9 @@ class RatingEngine:
                             d[k] = rho * d[k] + (1 - rho) * p.prior_w * pd_
                         else:
                             o[k] *= rho; d[k] *= rho
-                        Po[k] = rho ** 2 * Po[k] + p.carry_var
-                        Pd[k] = rho ** 2 * Pd[k] + p.carry_var
+                        cv = p.carry_var + p.coach_var * newc.get((s, teams[k]), 0.0)
+                        Po[k] = rho ** 2 * Po[k] + cv
+                        Pd[k] = rho ** 2 * Pd[k] + cv
                         t[k] *= p.t_rho; Pt[k] = p.t_rho ** 2 * Pt[k] + 4.0
                     seen_season[k] = s
                     last[k] = day[i]
@@ -126,24 +155,33 @@ class RatingEngine:
             if record:  # last two: mean o and d of this season's teams (the league-average team's ratings)
                 act = seen_season == s
                 out[i] = (o[A], d[A], o[B], d[B], Po[A], Pd[A], Po[B], Pd[B], t[A], t[B], mu, mu_t,
-                          o[act].mean(), d[act].mean())
+                          o[act].mean(), d[act].mean(), hk[A], hk[B])
             Rg = p.R * 70.0 / poss[i]
+            he = (h + hk[A]) * loc[i] if use_h else h * loc[i]  # the home team's edge in this game, per side
+            hres = 0.0
             # home offense vs away defense
             for (off, de, y, sgn, j) in ((A, B, yh[i], 1.0, 0), (B, A, ya[i], -1.0, 1)):
-                pred = mu + o[off] + d[de] + sgn * p.h * loc[i]
+                pred = mu + o[off] + d[de] + sgn * he
                 r = np.clip(y - pred, -p.cap, p.cap)
+                hres += sgn * r
                 rd = r
                 if sl is not None and np.isfinite(sl[i, j]):  # field-goal points vs what the shot locations yield
                     rd = np.clip(y - p.shot_d * 100 * (sl[i, j] - lm) / poss[i] - pred, -p.cap, p.cap)
                 elif luck:
                     lk = 100 * 3 * (tpm[i, j] - tpa[i, j] * p3) / poss[i]  # pts/100 from threes vs the league rate
                     rd = np.clip(y - p.luck3_d * lk - pred, -p.cap, p.cap)
-                S = Po[off] + Pd[de] + Rg
+                Sh = Ph[A] * loc[i] if use_h else 0.0
+                S = Po[off] + Pd[de] + Rg + Sh
                 o[off] += Po[off] / S * r
                 d[de] += Pd[de] / S * rd
+                if Sh > 0:
+                    hk[A] += sgn * Ph[A] / S * r
+                    Ph[A] -= Ph[A] ** 2 / S
                 Po[off] -= Po[off] ** 2 / S
                 Pd[de] -= Pd[de] ** 2 / S
-                mu += 0.002 * (y - sgn * p.h * loc[i] - mu)
+                mu += 0.002 * (y - sgn * he - mu)
+            if p.h_gain > 0 and loc[i] > 0:  # the league's home edge drifts with home teams' results
+                h += p.h_gain * hres / 2
             # tempo
             tp = mu_t + t[A] + t[B]
             r = np.clip(tempo[i] - tp, -15, 15)
@@ -156,11 +194,11 @@ class RatingEngine:
             if luck and tpa[i].sum() > 0:
                 p3 += 0.002 * (tpm[i].sum() / tpa[i].sum() - p3)
         self.state = dict(teams=teams, o=o, d=d, t=t, Po=Po, Pd=Pd, Pt=Pt, mu=mu, mu_t=mu_t,
-                          season=seen_season, last_day=last, day0=g["date"].min())
+                          season=seen_season, last_day=last, day0=g["date"].min(), hk=hk, h=h)
         if not record:
             return None
         cols = ["k_oA", "k_dA", "k_oB", "k_dB", "k_PoA", "k_PdA", "k_PoB", "k_PdB", "k_tA", "k_tB", "k_mu", "k_mut",
-                "k_mo", "k_md"]
+                "k_mo", "k_md", "k_hA", "k_hB"]
         pre = pd.DataFrame(out, columns=cols)
         pre["game_id"] = g["game_id"].to_numpy()
         return pre
@@ -248,7 +286,8 @@ def continuity(pg: pd.DataFrame) -> pd.DataFrame:
     return c
 
 
-def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None = None, prior: dict | None = None):
+def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None = None, prior: dict | None = None,
+            home: dict | None = None):
     """Pre-game Kalman state for every played D-I game, re-keyed to team_a/team_b. ``prior``: roster-based
     preseason ratings {(season, team): (o, d)}, used when the league's settings have prior_w > 0.
 
@@ -260,7 +299,10 @@ def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None
         games = attach(games)
     G = to_engine_games(games)
     eng = RatingEngine(p)
-    pre = eng.run(G.drop(columns=["a_home", "gid"]), cont, prior=prior)
+    if home is None and p.hv > 0:
+        from .. import homecourt
+        home = homecourt.covariates(games)
+    pre = eng.run(G.drop(columns=["a_home", "gid"]), cont, prior=prior, home=home)
     pre = pre.set_index("game_id").reindex(G["game_id"]).reset_index()
     ah = G["a_home"].to_numpy()
     pick = lambda h, a: np.where(ah, pre[h].to_numpy(), pre[a].to_numpy())  # noqa: E731
@@ -272,6 +314,7 @@ def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None
     out["b_k_sd"] = np.sqrt(pick("k_PoB", "k_PoA") + pick("k_PdB", "k_PdA"))
     out["k_mu"], out["k_mut"] = pre["k_mu"].to_numpy(), pre["k_mut"].to_numpy()
     out["k_mo"], out["k_md"] = pre["k_mo"].to_numpy(), pre["k_md"].to_numpy()
+    out["a_k_h"], out["b_k_h"] = pick("k_hA", "k_hB"), pick("k_hB", "k_hA")
     return out, eng
 
 
@@ -284,9 +327,10 @@ def state_for_unplayed(eng: RatingEngine, teams, asof) -> pd.DataFrame:
     for t in teams:
         i = idx.get(t)
         if i is None:
-            rows.append((t, np.nan, np.nan, np.nan, np.nan))
+            rows.append((t, np.nan, np.nan, np.nan, np.nan, 0.0))
             continue
         gap = max(0, day - int(s["last_day"][i]))
         q = eng.p.q * gap
-        rows.append((t, s["o"][i], s["d"][i], s["t"][i], float(np.sqrt(s["Po"][i] + s["Pd"][i] + 2 * q))))
-    return pd.DataFrame(rows, columns=["team", "k_o", "k_d", "k_t", "k_sd"]).set_index("team")
+        rows.append((t, s["o"][i], s["d"][i], s["t"][i], float(np.sqrt(s["Po"][i] + s["Pd"][i] + 2 * q)),
+                     float(s["hk"][i])))
+    return pd.DataFrame(rows, columns=["team", "k_o", "k_d", "k_t", "k_sd", "k_h"]).set_index("team")

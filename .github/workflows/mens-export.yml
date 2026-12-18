@@ -1,0 +1,40 @@
+name: mens-export
+
+# One-off research export: copies the men's processed play-by-play tables (games with attendance, lineups, player
+# games) and the processed tables from the data cache into an artifact, for the coaching, home court, and player
+# value work in research/cooper/. Reads the cache only; commits and publishes nothing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/mens
+          key: hoop2vec-data-mens-none
+          restore-keys: hoop2vec-data-mens-
+      - name: List
+        run: |
+          du -sh data/mens/* data/mens/processed/* 2>/dev/null | sort -h | tail -60
+          ls data/mens/processed/pbp | head -40
+          du -sh data/mens/processed/pbp/*/* 2>/dev/null | sort -h | tail -40
+      - name: Pack
+        run: |
+          mkdir -p out
+          cd data/mens/processed
+          tar -cf ../../../out/processed.tar --exclude='states*' --exclude='shots*' .
+          ls -la ../../../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mens-processed
+          path: out/
+          compression-level: 1

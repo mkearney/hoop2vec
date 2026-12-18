@@ -1,11 +1,11 @@
 {
- "edge": "2026-12-08",
- "game_backtest": "2026-12-08",
- "game_models": "2026-12-08",
+ "edge": "2026-12-17",
+ "game_backtest": "2026-12-17",
+ "game_models": "2026-12-17",
  "prospects": "2026-12-17",
- "prospects_backtest": "2026-12-08",
+ "prospects_backtest": "2026-12-17",
  "style": "2026-11-24",
  "upsets": "2026-12-08",
- "wp": "2026-12-09",
- "wp_backtest": "2026-12-09"
+ "wp": "2026-12-17",
+ "wp_backtest": "2026-12-17"
 }
