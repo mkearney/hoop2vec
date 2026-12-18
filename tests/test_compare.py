@@ -61,7 +61,7 @@ def test_build_keeps_a_top_n_site_and_marks_it():
     teams = pd.DataFrame({"espn_id": [str(i) for i in range(100)]}, index=[f"T{i}" for i in range(100)])
     top = {f"T{i}": 2000.0 - i for i in range(25)}
     d = compare.build(teams, {"cooper": {"by": "team", "vals": top}}, "2026-12-17 12:00 UTC", 2027)
-    assert d["sites"] == [{"key": "cooper", "name": "COOPER", "abbr": "COOP", "unit": "Elo-style rating", "top": 25}]
+    assert d["sites"] == [{"key": "cooper", "name": "COOPER", "unit": "Elo-style rating", "top": 25}]
     thin = {f"T{i}": 2000.0 - i for i in range(10)}   # a short list means the source changed: left out
     assert compare.build(teams, {"cooper": {"by": "team", "vals": thin}}, "x", 2027)["sites"] == []
 

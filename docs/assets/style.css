@@ -1205,7 +1205,8 @@ tbody tr:hover .cs-dot { box-shadow: 0 0 0 2px var(--surface-2); }
 .cs-dot.ours { top: 2px; width: 16px; height: 16px; margin-left: -8px; background: none; }
 .cs-dot.ours svg { width: 100%; height: 100%; }
 .cs-table th.cs-site { min-width: 40px; }
-.cs-table th.cs-site svg.cs-ball { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+.cs-table :is(th.cs-site, td.cs-rk) { text-align: center; }
+.cs-table th.cs-site.ours { text-transform: none; }   /* h2v, lowercase like the wordmark */
 .cs-table th.hl { color: var(--accent-ink); }
 .cs-table td.hl .heat { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cs-table td.ours .heat { font-weight: 700; }

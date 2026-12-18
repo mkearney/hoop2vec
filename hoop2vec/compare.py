@@ -43,15 +43,15 @@ COOPER_URL = "https://cooper-b2f.pages.dev/top-25/data/cooper_25_men_1B.csv"
 COOPER_POST = "https://www.natesilver.net/p/cooper-college-basketball-rankings"
 KENPOM_API = "https://kenpom.com/api.php"
 
-# key, name, short label (the table's column headers), what the site's own number means, and how many teams it rates
-# (None: all)
+# key, name, what the site's own number means, and how many teams it rates (None: all). The page's short column labels
+# live in compare.js (SHORT), so they change without waiting on the daily run.
 SITES = [
-    ("kenpom", "KenPom", "KP", "points per 100 possessions", None),
-    ("trank", "T-Rank", "TRK", "points per 100 possessions", None),
-    ("bpi", "BPI", "BPI", "points per 70 possessions", None),
-    ("haslam", "Haslametrics", "HAS", "efficiency margin", None),
-    ("tr", "TeamRankings", "TMR", "points per game", None),
-    ("cooper", "COOPER", "COOP", "Elo-style rating", 25),
+    ("kenpom", "KenPom", "points per 100 possessions", None),
+    ("trank", "T-Rank", "points per 100 possessions", None),
+    ("bpi", "BPI", "points per 70 possessions", None),
+    ("haslam", "Haslametrics", "efficiency margin", None),
+    ("tr", "TeamRankings", "points per game", None),
+    ("cooper", "COOPER", "Elo-style rating", 25),
 ]
 
 
@@ -214,7 +214,7 @@ def build(teams: pd.DataFrame, got: dict[str, dict], updated: str, season: int |
     season = season or current_season()
     by_espn = {str(e): t for t, e in teams["espn_id"].items() if pd.notna(e)}
     sites, vals = [], {t: {} for t in teams.index}
-    for key, label, abbr, unit, top in SITES:
+    for key, label, unit, top in SITES:
         if key not in got:
             continue
         g = got[key]
@@ -224,7 +224,7 @@ def build(teams: pd.DataFrame, got: dict[str, dict], updated: str, season: int |
         if len(hit) < need or (top and len(g["vals"]) < 0.9 * top):
             print(f"  compare: {key} matched {len(hit)} of {top or len(teams)} teams; left out")
             continue
-        sites.append({"key": key, "name": label, "abbr": abbr, "unit": unit, **({"top": top} if top else {})})
+        sites.append({"key": key, "name": label, "unit": unit, **({"top": top} if top else {})})
         for t, v in hit.items():
             vals[t][key] = round(float(v), 2)
     return {"season": season, "updated": updated, "sites": sites,
