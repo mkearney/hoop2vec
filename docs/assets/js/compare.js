@@ -8,8 +8,9 @@
 // average across sites (Power included) sets the order. Spread is the widest gap between two sites on one team.
 // A site that publishes only its top N (COOPER's free top 25) is placed by rank among all D-I teams, so its 5th-best
 // team still sits at Power's 5th-best value, and teams outside its list get no dot.
+// Column headers use each site's short label (abbr), with the full name on hover; ours is the logo's ball.
 
-import { $, $$, esc, isNum, fmt, sgn, stamp, ord } from "./util.js";
+import { $, $$, esc, isNum, fmt, sgn, stamp, ord, art } from "./util.js";
 import { app, href, seasonLabel } from "./league.js";
 import { seg, onSeg } from "./controls.js";
 import { get, RATINGS, teams, teamLink } from "./data.js";
@@ -19,6 +20,10 @@ const C = { top: "25", conf: "", q: "", sort: "avg", dir: 1, hl: "" };
 let D = null;   // { sites, rows } built once per data load
 
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+
+// the logo's ball without the brackets (the page template from hoop2vec/brand.py), seams in black (style.css)
+let BALL_SVG = "";
+const ball = () => BALL_SVG || (BALL_SVG = art("ball").replace(/class="art [^"]*"/, 'class="art cs-ball"'));
 
 function build(cmp) {
   const all = RATINGS.teams.filter((t) => isNum(t.power));
@@ -63,7 +68,7 @@ async function viewCompare() {
         ${seg("top", [["25", "Top 25"], ["100", "Top 100"], ["all", "All"]], C.top)}
       </div>
       <div class="cs-key" id="key" role="group" aria-label="Highlight a site">${D.sites.map((s) =>
-        `<button class="cs-chip ${s.key === "power" ? "ours" : ""} ${C.hl === s.key ? "on" : ""}" data-k="${s.key}" aria-pressed="${C.hl === s.key}"><i></i>${esc(s.name)}</button>`).join("")}</div>
+        `<button class="cs-chip ${s.key === "power" ? "ours" : ""} ${C.hl === s.key ? "on" : ""}" data-k="${s.key}" aria-pressed="${C.hl === s.key}">${s.key === "power" ? ball() : "<i></i>"}${esc(s.name)}</button>`).join("")}</div>
       <div class="card flush tbl-wrap"><table id="tbl" class="cs-table stick2"></table></div>`;
   $("#q").addEventListener("input", (e) => { C.q = e.target.value; draw(); });
   $("#conf").addEventListener("change", (e) => { C.conf = e.target.value; draw(); });
@@ -107,19 +112,21 @@ function draw() {
   const th = (k, label, cls = "", title = "") => `<th data-k="${k}" class="${cls} ${key === k ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${key === k ? (d > 0 ? " ↑" : " ↓") : ""}</th>`;
   const head = `<thead><tr>${th("avg", "#", "rankcol", "Rank by the average of every site's rating.")}${th("team", "Team", "l")}
     <th class="cs-axis nosort" scope="col" title="Each site's rating on Power's scale: points per 100 possessions better than an average D-I team. The line spans the sites, and the tick marks their average."><div class="cs-ticks">${tk.filter((x) => X(x) > 4 && X(x) < 96).map((x) => `<span style="left:${X(x).toFixed(2)}%">${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}</span>`).join("")}</div></th>
-    ${D.sites.map((s) => th(s.key, esc(s.name), `cs-site ${C.hl === s.key ? "hl" : ""}`, `${s.name}'s rank${s.top ? ` (its top ${s.top} only)` : ""}. Shaded blue where it rates the team higher than the average of the sites, red where lower.`)).join("")}
+    ${D.sites.map((s) => th(s.key, s.key === "power" ? ball() : esc(s.abbr || s.name), `cs-site ${C.hl === s.key ? "hl" : ""}`, `${s.name}'s rank${s.top ? ` (its top ${s.top} only)` : ""}. Shaded blue where it rates the team higher than the average of the sites, red where lower.`)).join("")}
     ${th("spread", "Spread", "", "The gap between the highest and lowest site's rating, in Power's points.")}</tr></thead>`;
 
   const body = rows.map((r) => {
     const dot = (s) => {
       const b = r.by[s.key];
-      return b ? `<i class="cs-dot ${s.key === "power" ? "ours" : ""} ${C.hl === s.key ? "hl" : ""}" style="left:${X(b.v).toFixed(2)}%"></i>` : "";
+      if (!b) return "";
+      const left = `left:${X(b.v).toFixed(2)}%`;
+      return s.key === "power" ? `<span class="cs-dot ours" style="${left}">${ball()}</span>` : `<i class="cs-dot ${C.hl === s.key ? "hl" : ""}" style="${left}"></i>`;
     };
     const strip = `<div class="cs-strip" data-team="${esc(r.t.team)}">${grid}<span class="cs-range" style="left:${X(r.lo).toFixed(2)}%;width:${(X(r.hi) - X(r.lo)).toFixed(2)}%"></span>
       <span class="cs-avg" style="left:${X(r.avg).toFixed(2)}%"></span>${others.filter((s) => s.key !== C.hl).map(dot).join("")}${C.hl ? dot(others.find((s) => s.key === C.hl)) : ""}${dot(D.sites[0])}</div>`;
     const cells = D.sites.map((s) => {
       const b = r.by[s.key];
-      if (!b) return `<td class="faint">–</td>`;
+      if (!b) return `<td class="faint"><span class="heat">–</span></td>`;
       const diff = b.v - r.avg, a = Math.round(Math.min(1, Math.abs(diff) / 5) * 28);
       const bg = Math.abs(diff) >= 1 ? `background: color-mix(in srgb, var(${diff > 0 ? "--heat-pos" : "--heat-neg"}) ${a}%, transparent)` : "";
       return `<td class="${C.hl === s.key ? "hl" : ""} ${s.key === "power" ? "ours" : ""}"><span class="heat" style="${bg}">${b.rank}</span></td>`;
@@ -147,7 +154,7 @@ function tip(team, e) {
   const line = (s) => {
     const b = r.by[s.key];
     if (!b) return "";
-    return `<div class="cs-tip-row ${s.key === "power" ? "ours" : ""}"><i></i><b>${esc(s.name)}</b><span>${sgn(b.v)}</span><span class="faint">${ord(b.rank)}</span></div>`;
+    return `<div class="cs-tip-row ${s.key === "power" ? "ours" : ""}">${s.key === "power" ? ball() : "<i></i>"}<b>${esc(s.name)}</b><span>${sgn(b.v)}</span><span class="faint">${ord(b.rank)}</span></div>`;
   };
   showTip(`<div class="cs-tip"><b>${esc(team)}</b>${D.sites.map(line).join("")}<div class="cs-tip-row avg"><i></i><b>Average</b><span>${sgn(r.avg)}</span><span class="faint">${ord(r.rank)}</span></div></div>`, e);
 }

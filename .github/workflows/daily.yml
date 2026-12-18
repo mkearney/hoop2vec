@@ -41,6 +41,8 @@ jobs:
           key: hoop2vec-data-${{ matrix.league }}-${{ github.run_id }}
           restore-keys: hoop2vec-data-${{ matrix.league }}-
       - name: Refresh data, ratings, identities, predictions, bracket (${{ matrix.league }})
+        env:
+          KENPOM_API_KEY: ${{ matrix.league == 'mens' && secrets.KENPOM_API_KEY || '' }}   # Ratings Compared; skipped when unset
         run: python -m hoop2vec daily --${{ matrix.league }}
       - name: Save data cache (even if a later step fails)
         if: always()

@@ -98,13 +98,13 @@ gives coordinates for travel distance, and [OpenTopoData](https://www.opentopoda
 altitude for home court. Men's head coaches back to 1950 come from
 [Sports-Reference](https://www.sports-reference.com/cbb/)'s school pages (`python -m hoop2vec coaches`).
 
-The men's Ratings Compared page puts Power next to five other sites' ratings, pulled once a day by
-`hoop2vec/compare.py`. They are T-Rank, ESPN's BPI, [Haslametrics](https://haslametrics.com),
+The men's Ratings Compared page puts Power next to six other sites' ratings, pulled once a day by
+`hoop2vec/compare.py`. They are [KenPom](https://kenpom.com), T-Rank, ESPN's BPI, [Haslametrics](https://haslametrics.com),
 [TeamRankings](https://www.teamrankings.com)' predictive ratings, and [Silver Bulletin](https://www.natesilver.net)'s
-COOPER. COOPER's full table is for subscribers, so the page shows only its free top 25. None of them feeds the
-models. KenPom and EvanMiya
-aren't there: KenPom turns away automated requests, and EvanMiya builds its tables in the browser. Each site uses its own scale, so the page
-places every site by rank on Power's scale: a site's fifth-best team sits at Power's fifth-best value.
+COOPER. KenPom comes from its paid API, so it shows up only when a key is set in the `KENPOM_API_KEY` repository
+secret. COOPER's full table is for subscribers, so the page shows only its free top 25. None of them feeds the models.
+EvanMiya isn't there because it builds its tables in the browser. Each site uses its own scale, so the page places
+every site by rank on Power's scale: a site's fifth-best team sits at Power's fifth-best value.
 
 Requests identify themselves as `hoop2vec-research/1.0`. Calls to barttorvik.com and teamrankings.com are at least 10
 seconds apart, as their robots.txt files ask, and calls to sports-reference.com at least 6.
