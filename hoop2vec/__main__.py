@@ -21,6 +21,8 @@ style     refit the team-identity model from the league's play-by-play seasons (
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
 coaches   men's only: refresh history/mens/coaches.parquet from every school's page (about 40 minutes)
+lineup-values  men's only: refresh history/mens/lineup_values.parquet, completed seasons' lineup-fitted player values
+          (the site's career lines; `history` does it too)
 elevation refresh artifacts/<league>/elevation.csv (each team's home elevation, for the home-court prior)
 site      rewrite the static page shells (docs/index.html chooser + docs/<league>/index.html)
 """
@@ -54,6 +56,10 @@ if __name__ == "__main__":
     if mode == "coaches":
         from .sources.coaches import build, save_history
         save_history(build())
+        raise SystemExit(0)
+    if mode == "lineup-values":
+        from .lineup_values import save_history
+        save_history()
         raise SystemExit(0)
     if mode == "elevation":
         from .homecourt import fetch_elevations

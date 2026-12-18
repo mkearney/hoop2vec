@@ -133,13 +133,13 @@ function teamShotChart(cells, season, mode, lg, flip = false) {
 }
 function careerTable(rows) {
   if (!rows || !rows.length) return `<p class="muted">No season lines yet.</p>`;
-  const valLab = ESPN_ONLY ? "Value" : "BPM";
+  const valLab = "Value";
   const cols = [["g", "G", 0, PDEF.g], ["mpg", "MPG", 1, PDEF.mpg], ["ppg", "PTS", 1, PDEF.ppg], ["rpg", "REB", 1, PDEF.rpg], ["apg", "AST", 1, PDEF.apg],
     ["spg", "STL", 1, PDEF.spg], ["bpg", "BLK", 1, PDEF.bpg], ["tp", "3P%", 1, PDEF.tp_pct],
     ["ft", "FT%", 1, PDEF.ft_pct], ["ts", "TS%", 1, PDEF.ts]]
     .concat(ESPN_ONLY ? [] : [["usg", "Usg%", 1, PDEF.usg]])
     .concat([["val", valLab, 1, ESPN_ONLY ? `The season's Value before it's pulled toward the prior: points per 100 possessions compared with an average ${LG} player.`
-      : "Box plus/minus for the season: points per 100 possessions compared with an average D-I player, estimated from box-score stats."]]);
+      : "The season's Value: points per 100 possessions compared with an average D-I player. Box plus/minus before 2014–15."]]);
   const body = rows.slice().reverse().map((r) => `<tr><td class="l">${seasonLabel(r.season)}</td>
       <td class="l">${TEAMS[r.team] ? teamLink(r.team) : esc(r.team || "")}</td>${IS_PRO ? "" : `<td class="faint">${esc(r.cls || "")}</td>`}
       ${cols.map(([k, , d]) => `<td class="num">${k === "val" ? sgn(r[k], d) : fmt(r[k], d)}</td>`).join("")}</tr>`).join("");

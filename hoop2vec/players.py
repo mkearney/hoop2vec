@@ -43,6 +43,10 @@ PRIOR_GROWTH = False
 PRIOR_LINEUP = False
 LINEUP_KEEP_TEAM = True
 LINEUP_WEIGHT = 1.0
+# The site's men's player values (display_values): the lineup-fitted value in place of box plus/minus, with the same
+# prior and prior weight. They predict lineup results better (research/cooper/README.md); forecasts keep box plus/minus,
+# which made better game forecasts.
+DISPLAY_LINEUP = LEAGUE == "mens"
 
 
 def cls_num(s: pd.Series) -> pd.Series:
@@ -483,7 +487,7 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
             live[team] = pd.DataFrame({
                 "pid": pids, "value": V[n], "o_value": VO[n], "d_value": VD[n], "share": F[n],
                 "share_play": SP[n], "participation": part[n], "avail": A[n], "games": cp[n],
-                "minutes": cm[n],
+                "minutes": cm[n], "prior": pv, "prior_o": po, "prior_d": pdd, "k": K,
                 "last_played_idx": [int(np.nonzero(P[:, i])[0].max()) if P[:, i].any() else -1
                                     for i in range(len(pids))],
                 "team_games": n,
@@ -664,3 +668,32 @@ def _default_avail(P: np.ndarray, i: int) -> float:
         return 0.0
     probs = _miss_probs()
     return float(_avail_from_streak(_absence(P[:, [i]], P.shape[0], len(probs)), probs)[0])
+
+
+def display_values(live: dict, season: int, ps: pd.DataFrame, conf: pd.DataFrame) -> dict:
+    """The site's player values (men's): each player's prior, updated by this season's minutes at the lineup-fitted
+    value (lineup_values.current_values) instead of box plus/minus, with the same prior weight. Players without a
+    lineup value keep theirs. ``live`` is left as it is: forecasts and availability keep the box plus/minus values."""
+    from . import lineup_values as LV
+    lv = LV.current_values(season, ps, conf)
+    if lv.empty:
+        return live
+    lv = lv.set_index("pid")
+    out = {}
+    for team, lp in live.items():
+        if "prior" not in lp:
+            out[team] = lp
+            continue
+        lp = lp.copy()
+        lo = lv["l_obpm"].reindex(lp["pid"].astype(int)).to_numpy(float)
+        ld = lv["l_dbpm"].reindex(lp["pid"].astype(int)).to_numpy(float)
+        ok = np.isfinite(lo) & np.isfinite(ld) & np.isfinite(lp["prior"].to_numpy(float))
+        m, k = lp["minutes"].to_numpy(float), lp["k"].to_numpy(float)
+        o = (lp["prior_o"].to_numpy(float) * k + m * lo) / (k + m)
+        d = (lp["prior_d"].to_numpy(float) * k + m * ld) / (k + m)
+        v = (lp["prior"].to_numpy(float) * k + m * (lo + ld)) / (k + m)
+        lp["o_value"] = np.where(ok, o, lp["o_value"])
+        lp["d_value"] = np.where(ok, d, lp["d_value"])
+        lp["value"] = np.where(ok, v, lp["value"])
+        out[team] = lp
+    return out

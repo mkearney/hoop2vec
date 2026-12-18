@@ -859,17 +859,18 @@ CARDS = [
     # ------------------------------------------------------------- players
     {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",
      "purpose": lambda c: f"Each player's points per 100 possessions above an average {by(c.lg, D1)} player.",
-     "method": {"mens": "Game box plus/minus against pre-game opponent ratings, shrunk toward a prior.",
+     "method": {"mens": "A box-score model with shot types, fit to lineup RAPM, shrunk toward a prior.",
                 "womens": "Box plus/minus fit to the women's game, plus a team residual, shrunk toward a prior.",
                 "pro": "A box-score model fit to lineup RAPM, plus a team residual, shrunk toward a prior."},
-     "inputs": lambda c: {"mens": "Player game logs since 2007–08: game box plus/minus, minutes, last season, class, and "
-                                  "recruiting rank.",
+     "inputs": lambda c: {"mens": "Play-by-play lineups and box scores since 2014–15: box-score rates, shot types, "
+                                  "height, minutes, last season, class, and recruiting rank.",
                           "womens": "Box scores since 2018–19: box-score rates, minutes, last season, class, and height.",
                           }.get(c.lg) or (f"Box scores and lineup RAPM {PRO_SINCE[c.lg]}: box-score rates, height, "
                                           "minutes, last season, and years in the league."),
      "perf": lambda c: perf_player_pro(c) if c.lg in PRO else {"kind": "none"},
      "eval": lambda c: eval_player_pro(c) if c.lg in PRO else None,
-     "limits": "Defense and off-ball work are measured poorly.",
+     "limits": {"mens": "Game forecasts use game box plus/minus instead, which predicted games better.",
+                "*": "Defense and off-ball work are measured poorly."},
      "trained": ("data", "refit with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
@@ -878,7 +879,9 @@ CARDS = [
                  ("minor", "2026-11-28", COLLEGE, "Returning players shrink less (125 minutes, was 250)."),
                  ("patch", "2026-11-28", ("mens",), "Names match across the two box-score feeds."),
                  ("patch", "2026-12-12", ("womens",), "Box weights fit on earlier seasons only."),
-                 ("minor", "2026-12-16", PRO, "0 is the league average again (values had drifted about 0.8 low).")]},
+                 ("minor", "2026-12-16", PRO, "0 is the league average again (values had drifted about 0.8 low)."),
+                 ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
+                  "plus/minus. It predicts next-season lineups better.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",

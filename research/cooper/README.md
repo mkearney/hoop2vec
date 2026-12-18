@@ -109,8 +109,14 @@ team ratings learn from games within weeks, so a better guess about individual p
 
 ## What ships
 
-Per-team home court and coaches (prior inputs and extra start uncertainty), with the settings in
-`artifacts/mens/rating_params.json`. Together, against the same runs without either:
+The site's men's player values switch to the lineup-fitted ones (`players.display_values`), since they describe
+players better. Each player's prior is updated by this season's minutes at the lineup-fitted value instead of box
+plus/minus, with the same prior weight, and centered so 0 is the minute-weighted average player. This season's box
+weights come from the three completed seasons before it. Career lines use the same values from 2014-15 on
+(`history/mens/lineup_values.parquet`). Game forecasts, roster ratings, and availability keep box plus/minus.
+
+Per-team home court and coaches (prior inputs and extra start uncertainty) go into the forecasts, with the settings
+in `artifacts/mens/rating_params.json`. Together, against the same runs without either:
 
 | Model | Dev (2012-2024) | Holdout (2025-2026) |
 |---|---|---|

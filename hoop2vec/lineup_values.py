@@ -20,7 +20,7 @@ import pandas as pd
 
 from . import memo
 from . import rapm as RP
-from .config import ARTIFACTS, PROC
+from .config import ARTIFACTS, HIST, PROC, current_season
 
 WINDOW = 3
 H = 1.5          # home edge per side in the RAPM rows (pts/100), as rapm.fit_rapm
@@ -107,6 +107,76 @@ def _calibrate(v: pd.Series, ref: pd.Series, w: pd.Series) -> pd.Series:
     return mr + (v - mv) * sr / max(sv, 1e-9)
 
 
+def _heights(ps: pd.DataFrame, a2p: dict) -> dict:
+    """ESPN athlete id -> height in inches (the player's median listed height across seasons)."""
+    if "ht" not in ps:
+        return {}
+
+    def inch(h):
+        try:
+            f, i = str(h).split("-")
+            return int(f) * 12 + int(i)
+        except ValueError:
+            return np.nan
+    hp = ps.assign(inch=ps["ht"].map(inch)).dropna(subset=["inch"]).groupby("pid")["inch"].median()
+    return {a: hp.get(p, np.nan) for a, p in a2p.items()}
+
+
+def _names(tot: dict, id2team: dict) -> pd.DataFrame:
+    n = pd.concat([t.reset_index()[["athlete_id", "team_id", "name"]].assign(season=s) for s, t in tot.items()])
+    n["team"] = n["team_id"].map(id2team)
+    return n.dropna(subset=["team"])
+
+
+def _season_box(span: list, ps: pd.DataFrame, conf: pd.DataFrame, id2team: dict) -> dict:
+    """The box model fit to lineup RAPM over the completed seasons in ``span``."""
+    from .careers import match_espn
+    tot = {s: _player_totals(s) for s in span}
+    hmap = _heights(ps, match_espn(_names(tot, id2team), ps))
+    R = RP.fit_rapm(pd.concat([_stints(s, id2team, conf) for s in span], ignore_index=True), h=H)
+    Aw = pd.concat(tot.values()).groupby(level=0)[RP.BOX + SHOT + ["poss"]].sum()
+    return _fit_box(R, _rates(Aw, hmap))
+
+
+def current_values(season: int, ps: pd.DataFrame, conf: pd.DataFrame) -> pd.DataFrame:
+    """(pid, l_obpm, l_dbpm, l_poss) for a season in progress: this season's box score and shot inputs, weighted by
+    the box model fit on the WINDOW completed seasons before it, with T-Rank's spread for this season and centered
+    on the minute-weighted average player. These are the site's men's player values (players.display_values);
+    forecasts keep box plus/minus."""
+    from .careers import match_espn
+    empty = pd.DataFrame(columns=["pid", "l_obpm", "l_dbpm", "l_poss"])
+    span = [s for s in range(season - WINDOW, season) if (PROC / "pbp" / str(s) / "lineups.parquet").exists()]
+    if not span or not (PROC / "pbp" / str(season) / "player_games.parquet").exists():
+        return empty
+    cw = pd.read_csv(ARTIFACTS / "crosswalk.csv", dtype={"espn_id": str})
+    id2team = dict(zip(cw["espn_id"], cw["team"]))
+    old, oc = ps[ps["season"].isin(span)], conf[conf["season"].isin(span)]
+    box = memo.cached("lineup-box", (span, old, oc, WINDOW, ALPHA, FEATS, H, MIN_RAPM_POSS),
+                      lambda: _season_box(span, old, oc, id2team))
+    tot = _player_totals(season)
+    names = _names({season: tot}, id2team)
+    a2p = match_espn(names, ps[ps["season"] == season])
+    A = _rates(tot, _heights(ps, a2p))
+    X = (_design(A, box["ht_mu"]) - box["mu"]) / box["sd"]
+    v = pd.DataFrame({"o": box["o"].predict(X), "d": box["d"].predict(X), "poss": A["poss"]}, index=A.index)
+    v["pid"] = v.index.map(a2p)
+    v = v.dropna(subset=["pid"]).sort_values("poss").drop_duplicates("pid", keep="last").set_index("pid")
+    p = ps[ps["season"] == season].assign(
+        mins=lambda d: pd.to_numeric(d["mpg"], errors="coerce") * pd.to_numeric(d["gp"], errors="coerce"))
+    p = p.assign(pid=pd.to_numeric(p["pid"], errors="coerce")).dropna(subset=["pid"])
+    p = p.sort_values("mins").drop_duplicates("pid", keep="last").set_index("pid")
+    w = p["mins"].reindex(v.index).fillna(0)
+    l_o = _calibrate(v["o"], pd.to_numeric(p["obpm"], errors="coerce").reindex(v.index), w)
+    l_d = _calibrate(v["d"], pd.to_numeric(p["dbpm"], errors="coerce").reindex(v.index), w)
+    if l_o.isna().all():
+        return empty
+    ok = l_o.notna() & l_d.notna() & (w > 0)
+    l_o = l_o - np.average(l_o[ok], weights=w[ok])  # 0 = the average D-I player, weighted by minutes
+    l_d = l_d - np.average(l_d[ok], weights=w[ok])
+    return pd.DataFrame({"pid": v.index.astype(int), "l_obpm": l_o.to_numpy(), "l_dbpm": l_d.to_numpy(),
+                         "l_poss": v["poss"].to_numpy()})
+
+
 def season_values(ps: pd.DataFrame, conf: pd.DataFrame, seasons) -> pd.DataFrame:
     """(season, pid, l_obpm, l_dbpm, l_bpm, l_poss) for completed seasons with play-by-play lineups."""
     from .careers import match_espn
@@ -125,16 +195,7 @@ def _season_values(ps, conf, have, match_espn) -> pd.DataFrame:
     names["team"] = names["team_id"].map(id2team)
     a2p = match_espn(names.dropna(subset=["team"]), ps)
     psn = ps.assign(mins=pd.to_numeric(ps["mpg"], errors="coerce") * pd.to_numeric(ps["gp"], errors="coerce"))
-    hmap = {}
-    if "ht" in psn:
-        def inch(h):
-            try:
-                f, i = str(h).split("-")
-                return int(f) * 12 + int(i)
-            except ValueError:
-                return np.nan
-        hp = psn.assign(inch=psn["ht"].map(inch)).dropna(subset=["inch"]).groupby("pid")["inch"].median()
-        hmap = {a: hp.get(p, np.nan) for a, p in a2p.items()}
+    hmap = _heights(psn, a2p)
     st = {s: _stints(s, id2team, conf) for s in have}
     out = []
     for S in have:
@@ -159,3 +220,21 @@ def _season_values(ps, conf, have, match_espn) -> pd.DataFrame:
     d = pd.concat(out, ignore_index=True).dropna(subset=["l_obpm", "l_dbpm"])
     d["l_bpm"] = d["l_obpm"] + d["l_dbpm"]
     return d
+
+
+HIST_FILE = HIST / "lineup_values.parquet"
+
+
+def save_history():
+    """Completed seasons' lineup-fitted values -> history/mens/lineup_values.parquet, for the site's career lines
+    (careers.py), so the daily job never refits a dozen seasons of lineups. ``python -m hoop2vec lineup-values``."""
+    from . import features as F
+    from . import players as PL
+    seasons = list(range(2015, current_season()))
+    d = season_values(PL.load_player_seasons(seasons, refresh_current=False), F.conferences(seasons), seasons)
+    d = d.assign(season=d["season"].astype("int16"), pid=d["pid"].astype("int32"))
+    for c in ("l_obpm", "l_dbpm", "l_bpm", "l_poss"):
+        d[c] = d[c].astype("float32")
+    HIST_FILE.parent.mkdir(parents=True, exist_ok=True)
+    d.to_parquet(HIST_FILE, index=False)
+    print(f"lineup values: {len(d):,} player-seasons, {d['season'].min()}-{d['season'].max()} -> {HIST_FILE}")

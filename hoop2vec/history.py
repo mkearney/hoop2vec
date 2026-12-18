@@ -104,6 +104,10 @@ def export(seasons=None):
     save_conf(conferences(seasons))
     from .prospects import update_history
     update_history()
+    from .config import LEAGUE
+    if LEAGUE == "mens":  # the site's career lines (careers.py) read completed seasons' lineup-fitted values
+        from .lineup_values import save_history
+        save_history()
 
 
 # ---------------------------------------------------------------- current-season snapshot
