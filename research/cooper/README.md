@@ -125,9 +125,11 @@ in `artifacts/mens/rating_params.json`. Together, against the same runs without 
 | Network | -0.0005 | -0.0001 |
 | Blend | -0.0006 (-0.0009 to -0.0003) | -0.0001 |
 
-The blend's log loss over all seasons went from 0.5158 to 0.5153. Its share of winners picked fell from 73.6 to 73.5
-percent, which is within noise at these sizes. The production backtest (`python -m hoop2vec all --mens`, three
-networks per season) is in `artifacts/mens/backtest.json`.
+The production backtest (`python -m hoop2vec all --mens`, three networks per season) was run against main's code on
+the same data and compared game by game. The blend's log loss over all 81,758 games went from 0.5158 to 0.5153
+(-0.0005, interval -0.0008 to -0.0002), and it improved in 12 of 15 seasons. On the 2025 and 2026 holdout it moved
+-0.0001 (interval -0.0008 to +0.0006). RMSE fell by 0.013 points. On games with a closing line, log loss went from
+0.5258 to 0.5254. The share of winners picked fell from 73.6 to 73.5 percent.
 
 ## Reproducing
 
