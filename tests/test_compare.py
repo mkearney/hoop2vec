@@ -41,3 +41,26 @@ def test_build_joins_names_and_ids_and_drops_thin_sites():
     d = compare.build(teams, got, "2026-12-17 12:00 UTC", 2027)
     assert [s["key"] for s in d["sites"]] == ["trank", "tr"]
     assert d["teams"]["Eastern Illinois"] == {"trank": -10.0, "tr": -12.4}
+
+
+COOPER_CSV = b"""rank,team_id,team_name,team_short,team_code,conf,rating
+1,illinois,Illinois,Illinois,ILL,Big Ten,2298.0
+2,brighamyoung,BYU,BYU,BYU,Big 12,2014.0
+3,michiganstate,Michigan St.,Michigan St.,MSU,Big Ten,2035.0
+4,nowhere,Nowhere U,Nowhere,NOW,None,1500.0
+"""
+
+
+def test_parse_cooper_matches_school_slugs():
+    meta = pd.DataFrame({"team": ["Illinois", "BYU", "Michigan St."], "location": ["Illinois", "BYU", "Michigan State"],
+                         "name": ["Illinois Fighting Illini", "BYU Cougars", "Michigan State Spartans"]})
+    assert compare.parse_cooper(COOPER_CSV, meta) == {"Illinois": 2298.0, "BYU": 2014.0, "Michigan St.": 2035.0}
+
+
+def test_build_keeps_a_top_n_site_and_marks_it():
+    teams = pd.DataFrame({"espn_id": [str(i) for i in range(100)]}, index=[f"T{i}" for i in range(100)])
+    top = {f"T{i}": 2000.0 - i for i in range(25)}
+    d = compare.build(teams, {"cooper": {"by": "team", "vals": top}}, "2026-12-17 12:00 UTC", 2027)
+    assert d["sites"] == [{"key": "cooper", "name": "COOPER", "unit": "Elo-style rating", "top": 25}]
+    thin = {f"T{i}": 2000.0 - i for i in range(10)}   # a short list means the source changed: left out
+    assert compare.build(teams, {"cooper": {"by": "team", "vals": thin}}, "x", 2027)["sites"] == []
