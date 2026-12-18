@@ -94,7 +94,9 @@ also supplies play-by-play, lineups, shot locations, standings, closing lines, t
 injury reports come from Covers.com and Rotowire. Past NBA seasons from 2021–22 on use the league's official
 injury reports, the last one posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries 2022-2026
 --nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
-gives coordinates for travel distance.
+gives coordinates for travel distance, and [OpenTopoData](https://www.opentopodata.org) gives each men's team's
+altitude for home court. Men's head coaches back to 1950 come from
+[Sports-Reference](https://www.sports-reference.com/cbb/)'s school pages (`python -m hoop2vec coaches`).
 
 The men's Ratings Compared page puts Power next to four other sites' ratings, pulled once a day by
 `hoop2vec/compare.py`. They are T-Rank, ESPN's BPI, [Haslametrics](https://haslametrics.com), and
@@ -103,7 +105,7 @@ aren't there: KenPom turns away automated requests, and EvanMiya builds its tabl
 places every site by rank on Power's scale: a site's fifth-best team sits at Power's fifth-best value.
 
 Requests identify themselves as `hoop2vec-research/1.0`. Calls to barttorvik.com and teamrankings.com are at least 10
-seconds apart, as their robots.txt files ask.
+seconds apart, as their robots.txt files ask, and calls to sports-reference.com at least 6.
 
 ## Running it
 

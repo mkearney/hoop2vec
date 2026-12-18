@@ -648,8 +648,9 @@ def kal(c: Ctx, k, default):
 def kalman_method(c: Ctx):
     luck = (f"{round(100 * kal(c, 'shot_d', 0))} percent of opponents' shot-location luck" if kal(c, "shot_d", 0) > 0
             else f"{round(100 * kal(c, 'luck3_d', 0))} percent of opponents' 3-point luck")
+    home = " Each team has its own home edge, started from its crowds and altitude." if kal(c, "hv", 0) > 0 else ""
     return (f"Kalman filter on points per 100 possessions: blowouts are capped, each season starts from the prior, "
-            f"and it ignores {luck}.")
+            f"and it ignores {luck}.{home}")
 
 
 def elo(c: Ctx):
@@ -706,8 +707,9 @@ CARDS = [
      "purpose": "A game's predicted margin and its uncertainty.",
      "method": ("Neural network that encodes each team, then scores the pair, so matchup interactions count. "
                 "Antisymmetric (swapping the teams flips the margin), fit by Gaussian likelihood, 5-seed ensemble."),
-     "inputs": lambda c: (f"{GAMES_SINCE[c.lg]}: 43 inputs per team (ratings, four factors, roster, availability, "
-                          "height, experience, Elo, form, rest, back-to-backs, travel), plus site and game type."),
+     "inputs": lambda c: (f"{GAMES_SINCE[c.lg]}: {by(c.lg, {'mens': 44, '*': 43})} inputs per team (ratings, four "
+                          "factors, roster, availability, height, experience, Elo, form, rest, back-to-backs, travel"
+                          + by(c.lg, {"mens": ", own home edge", "*": ""}) + "), plus site and game type."),
      "perf": perf_backtest("net"),
      "eval": lambda c: game_eval(c, "net"),
      "limits": limits_net,
@@ -717,7 +719,8 @@ CARDS = [
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", ALL, "Trains on pre-game availability; centers on averages known that day."),
                  ("minor", "2026-12-05", ALL, "Adds back-to-backs. Upcoming games use real rest days."),
-                 ("minor", "2026-12-13", ("womens",), "20 training passes (was 14).")]},
+                 ("minor", "2026-12-13", ("womens",), "20 training passes (was 14)."),
+                 ("minor", "2026-12-18", ("mens",), "Adds the home team's own home edge.")]},
 
     {"id": "linear", "group": "game", "leagues": ALL, "name": "Linear game model",
      "purpose": "A game's predicted margin and its uncertainty, from the gaps between the two teams.",
@@ -733,7 +736,8 @@ CARDS = [
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", ALL, "Trains on pre-game availability."),
-                 ("minor", "2026-12-05", ALL, "Adds back-to-backs (about 1.8 points). Upcoming games use real rest days.")]},
+                 ("minor", "2026-12-05", ALL, "Adds back-to-backs (about 1.8 points). Upcoming games use real rest days."),
+                 ("minor", "2026-12-18", ("mens",), "The Kalman margin includes the home team's own home edge.")]},
 
     {"id": "wp", "group": "game", "leagues": ("mens", "womens", "nba"), "name": "In-game win probability",
      "purpose": {"nba": "Each team's win probability after every play.",
@@ -786,7 +790,9 @@ CARDS = [
     {"id": "kalman", "group": "ratings", "leagues": ALL, "name": "Dynamic rating (Kalman)",
      "purpose": "Each team's offense, defense, and tempo after every game, with its uncertainty.",
      "method": kalman_method,
-     "inputs": lambda c: f"{RATINGS_SINCE[c.lg]}: points, possessions, site, returning minutes, and the preseason prior.",
+     "inputs": lambda c: (f"{RATINGS_SINCE[c.lg]}: points, possessions, site, returning minutes, "
+                          + by(c.lg, {"mens": "crowd sizes, arena altitude, coaching changes, ", "*": ""})
+                          + "and the preseason prior."),
      "perf": perf_backtest("kalman"),
      "eval": lambda c: game_eval(c, "kalman", "Season-ahead backtest, rating alone"),
      "limits": {"nba": "Uses default settings, since tuning them overfit the backtest.",
@@ -798,7 +804,9 @@ CARDS = [
                  ("minor", "2026-11-28", ALL, "Starts from the roster prior, ignores some 3-point luck, re-tuned."),
                  ("minor", "2026-12-01", ("mens",), "Re-tuned for the three-season prior."),
                  ("minor", "2026-12-09", ("nba",), "Ignores half of shot-location luck (was a quarter of 3-point "
-                  "luck). Forecast log loss −0.0006.")]},
+                  "luck). Forecast log loss −0.0006."),
+                 ("minor", "2026-12-18", ("mens",), "Each team gets its own home edge. A new head coach widens the "
+                  "team's uncertainty. Forecast log loss −0.0008.")]},
 
     {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
      "purpose": "Each team's opponent-adjusted offense, defense, tempo, and four factors.",
@@ -832,17 +840,21 @@ CARDS = [
     {"id": "team_prior", "group": "ratings", "leagues": ALL, "name": "Preseason team prior",
      "purpose": "Each team's offense and defense before its first game.",
      "method": "Least-squares regression of final ratings on past ratings and the returning roster.",
-     "inputs": {"college": "Earlier seasons' final ratings and opening rosters: the last three seasons' ratings and roster values.",
+     "inputs": {"mens": ("Earlier seasons' final ratings and opening rosters: the last three seasons' ratings and "
+                         "roster values, plus the head coach's past results and seasons as a head coach."),
+                "college": "Earlier seasons' final ratings and opening rosters: the last three seasons' ratings and roster values.",
                 "pro": "Earlier seasons' final ratings and opening rosters: last season's rating and roster values."},
      "perf": perf_none(),
      "eval": None,
-     "limits": "Can't see coaching changes or late transfers.",
+     "limits": {"mens": "Can't see late transfers.", "*": "Can't see coaching changes or late transfers."},
      "trained": ("data", "refit with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("patch", "2026-11-28", ALL, "Fit on earlier seasons only."),
                  ("minor", "2026-12-01", ("mens",), "Adds ratings from two and three seasons back."),
-                 ("minor", "2026-12-13", ("womens",), "Adds ratings from two and three seasons back.")]},
+                 ("minor", "2026-12-13", ("womens",), "Adds ratings from two and three seasons back."),
+                 ("minor", "2026-12-18", ("mens",), "Adds head coaches: a new-coach flag, how the coach's teams beat "
+                  "or missed expectations, and seasons as a head coach.")]},
 
     # ------------------------------------------------------------- players
     {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",

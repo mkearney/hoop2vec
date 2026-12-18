@@ -5,9 +5,6 @@ name: mens-export
 # value work in research/cooper/. Reads the cache only; commits and publishes nothing.
 
 on:
-  push:
-    branches: ["claude/project-thread-ghc1ar"]
-    paths: [".github/workflows/mens-export.yml"]
   workflow_dispatch:
 
 permissions:
