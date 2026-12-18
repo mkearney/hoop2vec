@@ -8,7 +8,7 @@
 // average across sites (Power included) sets the order. Spread is the widest gap between two sites on one team.
 // A site that publishes only its top N (COOPER's free top 25) is placed by rank among all D-I teams, so its 5th-best
 // team still sits at Power's 5th-best value, and teams outside its list get no dot.
-// Column headers use each site's short label (abbr), with the full name on hover; ours is the logo's ball.
+// Column headers use each site's short label (SHORT), with the full name on hover.
 
 import { $, $$, esc, isNum, fmt, sgn, stamp, ord, art } from "./util.js";
 import { app, href, seasonLabel } from "./league.js";
@@ -17,6 +17,7 @@ import { get, RATINGS, teams, teamLink } from "./data.js";
 import { showTip, hideTip } from "./tooltip.js";
 
 const C = { top: "25", conf: "", q: "", sort: "avg", dir: 1, hl: "" };
+const SHORT = { power: "h2v", kenpom: "KP", trank: "TRK", bpi: "BPI", haslam: "HAS", tr: "TMR", cooper: "COOP" };
 let D = null;   // { sites, rows } built once per data load
 
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
@@ -112,7 +113,7 @@ function draw() {
   const th = (k, label, cls = "", title = "") => `<th data-k="${k}" class="${cls} ${key === k ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${key === k ? (d > 0 ? " ↑" : " ↓") : ""}</th>`;
   const head = `<thead><tr>${th("avg", "#", "rankcol", "Rank by the average of every site's rating.")}${th("team", "Team", "l")}
     <th class="cs-axis nosort" scope="col" title="Each site's rating on Power's scale: points per 100 possessions better than an average D-I team. The line spans the sites, and the tick marks their average."><div class="cs-ticks">${tk.filter((x) => X(x) > 4 && X(x) < 96).map((x) => `<span style="left:${X(x).toFixed(2)}%">${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}</span>`).join("")}</div></th>
-    ${D.sites.map((s) => th(s.key, s.key === "power" ? ball() : esc(s.abbr || s.name), `cs-site ${C.hl === s.key ? "hl" : ""}`, `${s.name}'s rank${s.top ? ` (its top ${s.top} only)` : ""}. Shaded blue where it rates the team higher than the average of the sites, red where lower.`)).join("")}
+    ${D.sites.map((s) => th(s.key, esc(SHORT[s.key] || s.name), `cs-site ${s.key === "power" ? "ours" : ""} ${C.hl === s.key ? "hl" : ""}`, `${s.name}'s rank${s.top ? ` (its top ${s.top} only)` : ""}. Shaded blue where it rates the team higher than the average of the sites, red where lower.`)).join("")}
     ${th("spread", "Spread", "", "The gap between the highest and lowest site's rating, in Power's points.")}</tr></thead>`;
 
   const body = rows.map((r) => {
@@ -126,10 +127,10 @@ function draw() {
       <span class="cs-avg" style="left:${X(r.avg).toFixed(2)}%"></span>${others.filter((s) => s.key !== C.hl).map(dot).join("")}${C.hl ? dot(others.find((s) => s.key === C.hl)) : ""}${dot(D.sites[0])}</div>`;
     const cells = D.sites.map((s) => {
       const b = r.by[s.key];
-      if (!b) return `<td class="faint"><span class="heat">–</span></td>`;
+      if (!b) return `<td class="cs-rk faint"><span class="heat">–</span></td>`;
       const diff = b.v - r.avg, a = Math.round(Math.min(1, Math.abs(diff) / 5) * 28);
       const bg = Math.abs(diff) >= 1 ? `background: color-mix(in srgb, var(${diff > 0 ? "--heat-pos" : "--heat-neg"}) ${a}%, transparent)` : "";
-      return `<td class="${C.hl === s.key ? "hl" : ""} ${s.key === "power" ? "ours" : ""}"><span class="heat" style="${bg}">${b.rank}</span></td>`;
+      return `<td class="cs-rk ${C.hl === s.key ? "hl" : ""} ${s.key === "power" ? "ours" : ""}"><span class="heat" style="${bg}">${b.rank}</span></td>`;
     }).join("");
     return `<tr><td class="rankcol">${r.rank}</td><td class="l">${teamLink(r.t.team, r.t)}</td><td class="cs-cell">${strip}</td>${cells}<td>${fmt(r.spread, 1)}</td></tr>`;
   }).join("");
