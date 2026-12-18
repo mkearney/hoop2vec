@@ -13,12 +13,16 @@ from .ratings import kalman as KAL
 from .sources import torvik
 
 STYLE = [s for s in EF.STATS if s not in ("eff", "pace")]
+# Leagues whose dynamic rating learns each team's own home edge (RatingParams.hv > 0) give the network that edge as
+# an input: k_hx is a team's edge when it's the home team, else 0.
+HOME_EDGE = KAL.load_params().hv > 0
 TEAM_FEATS = (
     ["eff_o", "eff_d", "adjem", "adjt", "games", "elo"]
     + [f"{s}_{side}" for s in STYLE for side in ("o", "d")]
     + ["roster", "roster_o", "roster_d", "avail_delta", "height", "experience", "star", "bench",
        "continuity", "form", "rest", "dist"]
     + ["k_o", "k_d", "k_t", "k_sd"]
+    + (["k_hx"] if HOME_EDGE else [])
 )
 
 
@@ -120,8 +124,37 @@ def _lag(k: int, c: str) -> str:
     return f"prev_{c}" if k == 1 else f"prev{k}_{c}"
 
 
-def _eff_cols(c: str) -> list:
-    return [_lag(1, c), "roster_o", "roster_d"] + [_lag(k, c) for k in range(2, int(PRIOR_SEASONS) + 1)]
+# Head coaches in the efficiency prior (coaching.py): a new-coach flag, the incoming coach's ratings, a new-coach x
+# last-season term (a new coach breaks some of the program's carryover), and the coach's experience. Men's only:
+# the coach list comes from Sports-Reference's men's school pages (sources/coaches.py).
+COACHING = LEAGUE == "mens"
+
+
+def _coach_cols(c: str, coach: bool = True) -> list:
+    if not (COACHING and coach):
+        return []
+    side = c.split("_")[1]
+    return ["coach_new", f"coach_{side}", "coach_srs", "coach_exp", f"coach_newprev_{c}"]
+
+
+def _eff_cols(c: str, coach: bool = False) -> list:
+    return ([_lag(1, c), "roster_o", "roster_d"] + [_lag(k, c) for k in range(2, int(PRIOR_SEASONS) + 1)]
+            + _coach_cols(c, coach))
+
+
+def _with_coach_terms(t: dict, c: str, r0: pd.DataFrame | None = None, teams=None):
+    """Adds the coach inputs for efficiency stat ``c`` to ``t`` (a dict or frame of columns that already holds the
+    lagged rating): from ``r0`` (the season's roster0 rows, indexed by team) when given, else from ``t`` itself."""
+    if not COACHING:
+        return t
+    for k in ("coach_new", "coach_o", "coach_d", "coach_srs", "coach_exp"):
+        if r0 is not None:
+            t[k] = (r0[k].reindex(teams).to_numpy(float) if k in r0 else np.zeros(len(teams)))
+        elif k not in t:
+            t[k] = np.zeros(len(t[_lag(1, c)]))
+        t[k] = np.nan_to_num(np.asarray(t[k], float))
+    t[f"coach_newprev_{c}"] = t["coach_new"] * np.nan_to_num(np.asarray(t[_lag(1, c)], float))
+    return t
 
 
 def _older(final: dict, s: int, c: str, index, pv) -> dict:
@@ -151,11 +184,15 @@ def fit_priors(final: dict, roster0: pd.DataFrame):
                     row.update(_older(final, s, c, cur.index, row[f"prev_{c}"]))
         recs.append(pd.DataFrame(row))
     d = pd.concat(recs, ignore_index=True).merge(roster0, on=["season", "team"], how="left")
+    coach = COACHING and "coach_new" in roster0  # coach inputs exist (features.build added them)
+    if coach:
+        for c in ("eff_o", "eff_d"):
+            _with_coach_terms(d, c)
     coefs = {}
     for st in EF.STATS:
         for side in ("o", "d"):
             c = f"{st}_{side}"
-            cols = _eff_cols(c) if st == "eff" else [f"prev_{c}"]
+            cols = _eff_cols(c, coach) if st == "eff" else [f"prev_{c}"]
             sub = d.dropna(subset=[c] + cols)
             if st == "eff" and _enough(sub):
                 X = np.column_stack([sub[cols].to_numpy(), np.ones(len(sub))])
@@ -209,6 +246,8 @@ def make_prior(season, final, roster0, coefs, teams):
         elif c.startswith("eff_"):
             b, b2 = cf["beta"], cf["beta_noprev"]
             t = {_lag(1, c): pv, "roster_o": ro, "roster_d": rd, **_older(final, season, c, teams, pv)}
+            if any(k.startswith("coach_") for k in cf["cols"]):
+                _with_coach_terms(t, c, r0, teams)
             full = sum(bi * t[k] for bi, k in zip(b, cf["cols"])) + b[-1]
             noprev = b2[0] * ro + b2[1] * rd + b2[2]
             weak = 6.0 if c == "eff_d" else -6.0  # unknown team: assume below average
@@ -259,6 +298,18 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     teams_by = {s: sorted(set(g.loc[g["season"] == s, "team_a"]) | set(g.loc[g["season"] == s, "team_b"]))
                 for s in seasons}
     final0 = _final_ratings(rows_by, teams_by)
+    coach = None
+    if COACHING:  # coach ratings are residuals from the prior without coach inputs; then the prior is refit with them
+        from . import coaching as CO
+        from .sources import coaches as COS
+        cs = COS.load(range(1950, max(seasons) + 1))
+        if len(cs):
+            cb = season_ahead_coefs(final0, roster0, seasons)
+            base = {s: make_prior(s, final0, roster0, cb[s], teams_by[s]) for s in seasons}
+            coach = CO.features(cs, final0, base, seasons)
+            roster0 = roster0.merge(coach.drop(columns="coach_id"), on=["season", "team"], how="left")
+            print(f"  coaches: {int(coach['coach_new'].sum())} new-coach team-seasons, "
+                  f"{(coach['coach_o'] != 0).mean():.0%} with a rating", flush=True)
     coefs_by = season_ahead_coefs(final0, roster0, seasons)
     coefs = coefs_by.get(current_season(), coefs_by[seasons[-1]])
     snaps = []
@@ -288,6 +339,9 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     snaps = pd.concat(snaps, ignore_index=True)
     snaps.attrs["snap_keys"] = snap_keys  # saved with snapshots.parquet, so the next run can reuse these seasons
 
+    if coach is not None and KAL.load_params().coach_var > 0:  # new-coach teams start the season less certain
+        cont = cont.merge(coach[["season", "team", "coach_new"]].rename(columns={"team": "team_id"}),
+                          on=["season", "team_id"], how="left")
     # --- second Kalman pass: start each season from the roster-based prior instead of the league average. The
     # prior needs de-leaked player values, which need the first pass, so the first pass stays for that step only.
     pri_tab = pd.concat([pr.assign(season=s) for s, pr in priors_used.items()], ignore_index=True)
@@ -315,7 +369,7 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     e = pd.concat([elo_g[["gid", "season", "elo_a"]].rename(columns={"elo_a": "elo"}).assign(side="a"),
                    elo_g[["gid", "season", "elo_b"]].rename(columns={"elo_b": "elo"}).assign(side="b")])
     long = long.merge(e, on=["season", "gid", "side"], how="left")
-    kl = pd.concat([kpre[["season", "gid"] + [f"{x}_k_{c}" for c in ("o", "d", "t", "sd")]]
+    kl = pd.concat([kpre[["season", "gid"] + [f"{x}_k_{c}" for c in ("o", "d", "t", "sd", "h")]]
                     .rename(columns=lambda c: c[2:] if c[:2] in ("a_", "b_") else c).assign(side=x)
                     for x in ("a", "b")], ignore_index=True)
     long = long.merge(kl, on=["season", "gid", "side"], how="left")
@@ -323,9 +377,10 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     todo = long["k_o"].isna()
     if todo.any():
         ks = KAL.state_for_unplayed(keng, sorted(long.loc[todo, "team"].unique()), today())
-        for c in ("k_o", "k_d", "k_t", "k_sd"):
+        for c in ("k_o", "k_d", "k_t", "k_sd", "k_h"):
             long.loc[todo, c] = long.loc[todo, "team"].map(ks[c]).to_numpy()
 
+    long["k_hx"] = np.where(long["loc"] > 0, long["k_h"].fillna(0.0), 0.0)
     # rest days
     long = long.sort_values(["team", "date"])
     long["rest"] = long.groupby(["season", "team"])["date"].diff().dt.days.clip(upper=10).fillna(10)
@@ -347,7 +402,8 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     team_form = lp.groupby(["season", "team"])["resid"].apply(lambda x: x.tail(5).mean())
     last_date = lp.groupby(["season", "team"])["date"].max()
 
-    keep = ["season", "gid", "side"] + TEAM_FEATS + ["team", "hca", "mu", "avail_delta_pre"]
+    keep = ["season", "gid", "side"] + TEAM_FEATS + ["team", "hca", "mu", "avail_delta_pre"] + \
+        (["k_h"] if "k_h" not in TEAM_FEATS else [])
     A = long[long["side"] == "a"][keep].drop(columns="side").add_prefix("a_")
     B = long[long["side"] == "b"][keep].drop(columns="side").add_prefix("b_")
     A = A.rename(columns={"a_season": "season", "a_gid": "gid"})

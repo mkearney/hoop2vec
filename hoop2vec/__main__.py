@@ -20,6 +20,8 @@ injuries  NBA only: backfill past seasons' official injury reports into history/
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
+coaches   men's only: refresh history/mens/coaches.parquet from every school's page (about 40 minutes)
+elevation refresh artifacts/<league>/elevation.csv (each team's home elevation, for the home-court prior)
 site      rewrite the static page shells (docs/index.html chooser + docs/<league>/index.html)
 """
 import os
@@ -48,6 +50,14 @@ if __name__ == "__main__":
     if mode == "upsets":
         from .upsets import build
         print(build())
+        raise SystemExit(0)
+    if mode == "coaches":
+        from .sources.coaches import build, save_history
+        save_history(build())
+        raise SystemExit(0)
+    if mode == "elevation":
+        from .homecourt import fetch_elevations
+        print(fetch_elevations().describe())
         raise SystemExit(0)
     if mode == "site":
         from .site import write

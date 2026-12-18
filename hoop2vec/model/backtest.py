@@ -113,10 +113,20 @@ class Net:
                              row_means=TR.season_means_asof(df))
 
 
+def k_margin(f: pd.DataFrame) -> pd.Series:
+    """The dynamic rating's margin for team A in points, without the league's home edge (the models fit that on loc)
+    but with the home team's own edge when the rating has one (k_h, per side)."""
+    em = (f["a_k_o"] - f["a_k_d"]) - (f["b_k_o"] - f["b_k_d"])
+    if "a_k_h" in f and "b_k_h" in f:
+        loc = f["loc"].to_numpy(float)
+        em = em + 2 * (np.where(loc > 0, f["a_k_h"].fillna(0), 0.0) - np.where(loc < 0, f["b_k_h"].fillna(0), 0.0))
+    return em * f["poss_exp"] / 100.0
+
+
 def add_derived(feat: pd.DataFrame) -> pd.DataFrame:
     f = feat.copy()
     f["poss_exp"] = (f["k_mut"] + f["a_k_t"] + f["b_k_t"]).clip(*POSS_RANGE)
-    f["k_margin"] = ((f["a_k_o"] - f["a_k_d"]) - (f["b_k_o"] - f["b_k_d"])) * f["poss_exp"] / 100.0
+    f["k_margin"] = k_margin(f)
     f["margin"] = f["pts_a"] - f["pts_b"]
     return f
 

@@ -1,0 +1,391 @@
+team,elev_m
+Duke,126.0
+North Carolina,139.0
+Kansas,296.0
+Kentucky,318.0
+Gonzaga,576.0
+Purdue,222.0
+Creighton,357.0
+Michigan St.,263.0
+Louisville,139.0
+Wisconsin,284.0
+Tennessee,286.0
+Florida,48.0
+BYU,1386.0
+Ohio St.,283.0
+Arizona,731.0
+West Virginia,372.0
+UCLA,47.0
+Villanova,146.0
+Connecticut,193.0
+Texas,229.0
+Virginia,135.0
+Iowa,213.0
+Texas Tech,979.0
+Houston,20.0
+Illinois,221.0
+Oregon,129.0
+UAB,233.0
+Baylor,143.0
+VCU,24.0
+Maryland,34.0
+Alabama,67.0
+Notre Dame,215.0
+Syracuse,125.0
+Memphis,98.0
+N.C. State,91.0
+San Diego St.,43.0
+Xavier,168.0
+Saint Mary's,181.0
+Michigan,291.0
+Miami FL,13.0
+Colorado,1591.0
+Texas A&M,88.0
+Iowa St.,280.0
+Cincinnati,168.0
+Arkansas,380.0
+Florida St.,61.0
+Vermont,64.0
+Marquette,182.0
+Pittsburgh,269.0
+TCU,190.0
+Virginia Tech,617.0
+Stanford,25.0
+Minnesota,258.0
+USC,47.0
+Oklahoma,361.0
+Morehead St.,341.0
+Oklahoma St.,271.0
+New Mexico,1514.0
+Mississippi St.,102.0
+Butler,229.0
+Kansas St.,333.0
+Nebraska,356.0
+Auburn,207.0
+Dayton,285.0
+Missouri,233.0
+Bradley,144.0
+Wichita St.,399.0
+Boise St.,820.0
+Old Dominion,11.0
+Norfolk St.,11.0
+Texas Southern,20.0
+Valparaiso,239.0
+Clemson,246.0
+LSU,30.0
+Belmont,152.0
+Western Kentucky,143.0
+Oakland,294.0
+Washington,77.0
+Colorado St.,1543.0
+Middle Tennessee,193.0
+Boston College,68.0
+Iona,20.0
+Charleston,7.0
+East Tennessee St.,495.0
+Utah St.,1400.0
+UNC Asheville,682.0
+California,60.0
+Georgia,228.0
+Mississippi,151.0
+Penn St.,358.0
+St. John's,15.0
+New Mexico St.,1253.0
+Akron,317.0
+Washington St.,755.0
+Seton Hall,18.0
+UTEP,1126.0
+Oral Roberts,211.0
+Robert Morris,344.0
+Arizona St.,356.0
+Davidson,252.0
+Illinois St.,245.0
+Louisiana,16.0
+Providence,26.0
+South Dakota St.,502.0
+Wake Forest,275.0
+Georgia Tech,308.0
+Winthrop,193.0
+Tulsa,211.0
+Western Michigan,240.0
+Toledo,187.0
+Richmond,24.0
+Hampton,7.0
+Loyola Chicago,189.0
+Murray St.,160.0
+Vanderbilt,152.0
+Nevada,1378.0
+Louisiana Tech,98.0
+Northwestern,183.0
+UNLV,572.0
+Monmouth,7.0
+Marshall,196.0
+Indiana,233.0
+George Mason,119.0
+Saint Joseph's,31.0
+Mercer,110.0
+Liberty,237.0
+Texas A&M Corpus Chris,13.0
+Evansville,118.0
+Delaware,11.0
+Austin Peay,157.0
+Purdue Fort Wayne,241.0
+DePaul,189.0
+Northern Iowa,274.0
+Georgetown,26.0
+Saint Louis,150.0
+Wofford,248.0
+Ohio,200.0
+Santa Clara,25.0
+Mississippi Valley St.,35.0
+Western Carolina,678.0
+Radford,553.0
+UT Arlington,197.0
+Eastern Kentucky,293.0
+Oregon St.,74.0
+South Florida,19.0
+VMI,338.0
+SMU,190.0
+Chattanooga,213.0
+Miami OH,268.0
+Fairfield,6.0
+Drake,265.0
+Rutgers,23.0
+Arkansas Pine Bluff,71.0
+Furman,264.0
+Southern Miss,60.0
+North Texas,207.0
+Hofstra,20.0
+Bowling Green,209.0
+Pepperdine,107.0
+Lipscomb,152.0
+Temple,31.0
+Alcorn St.,104.0
+Mount St. Mary's,130.0
+Central Michigan,237.0
+Portland,146.0
+Coppin St.,17.0
+La Salle,31.0
+Prairie View A&M,90.0
+Wright St.,285.0
+Eastern Washington,753.0
+The Citadel,7.0
+Florida Gulf Coast,8.0
+Colgate,344.0
+Massachusetts,94.0
+Campbell,63.0
+North Dakota St.,274.0
+Georgia Southern,77.0
+James Madison,407.0
+Kent St.,342.0
+Stony Brook,62.0
+Tennessee Martin,127.0
+Kennesaw St.,327.0
+FIU,11.0
+UNC Greensboro,250.0
+Buffalo,188.0
+Duquesne,269.0
+Jackson St.,91.0
+Troy,131.0
+Canisius,188.0
+Rice,20.0
+San Diego,43.0
+Tennessee Tech,349.0
+Boston University,25.0
+Utah,1296.0
+South Carolina,89.0
+Marist,55.0
+Towson,156.0
+Long Beach St.,15.0
+Southern Utah,1742.0
+UC Irvine,61.0
+North Carolina A&T,250.0
+George Washington,26.0
+UTSA,240.0
+Rider,51.0
+Cleveland St.,204.0
+Drexel,31.0
+Jacksonville,24.0
+Sacred Heart,6.0
+Coastal Carolina,7.0
+UC Santa Barbara,23.0
+Florida Atlantic,11.0
+Northwestern St.,48.0
+Grambling St.,97.0
+Weber St.,1302.0
+Longwood,93.0
+Rhode Island,81.0
+Fresno St.,106.0
+San Francisco,6.0
+North Florida,24.0
+Lamar,11.0
+Northeastern,25.0
+Denver,1591.0
+South Alabama,6.0
+Southeast Missouri St.,120.0
+Milwaukee,182.0
+Southern Illinois,125.0
+Texas St.,181.0
+Eastern Michigan,231.0
+UNC Wilmington,18.0
+Howard,26.0
+Northern Arizona,2106.0
+Arkansas St.,96.0
+San Jose St.,20.0
+Montana,969.0
+UMBC,17.0
+Green Bay,185.0
+Wyoming,2196.0
+Nicholls St.,5.0
+Stetson,38.0
+Appalachian St.,1013.0
+Tennessee St.,152.0
+Gardner Webb,261.0
+High Point,278.0
+Northern Illinois,261.0
+UCF,13.0
+Youngstown St.,263.0
+Cal St. Fullerton,71.0
+Southern,30.0
+William & Mary,29.0
+Bucknell,136.0
+Northern Colorado,1443.0
+Sam Houston St.,90.0
+Indiana St.,157.0
+USC Upstate,248.0
+Chicago St.,189.0
+Missouri St.,395.0
+Louisiana Monroe,31.0
+Charlotte,282.0
+Ball St.,297.0
+McNeese St.,7.0
+Detroit Mercy,189.0
+Loyola Marymount,47.0
+Pacific,10.0
+Morgan St.,17.0
+Samford,225.0
+NJIT,18.0
+Lehigh,74.0
+Siena,63.0
+Binghamton,272.0
+Georgia St.,308.0
+UMKC,221.0
+Alabama St.,67.0
+Montana St.,1494.0
+Tulane,3.0
+Central Arkansas,93.0
+Saint Peter's,7.0
+Niagara,178.0
+Navy,13.0
+Albany,63.0
+Little Rock,104.0
+South Carolina St.,82.0
+IU Indy,229.0
+St. Bonaventure,453.0
+Lafayette,125.0
+American,26.0
+Stephen F. Austin,105.0
+Army,98.0
+Cal St. Bakersfield,125.0
+Fairleigh Dickinson,9.0
+Presbyterian,212.0
+Air Force,1832.0
+Southeastern Louisiana,15.0
+Quinnipiac,27.0
+Idaho,805.0
+Cal Poly,78.0
+Holy Cross,151.0
+Elon,219.0
+Fordham,21.0
+Bethune Cookman,8.0
+Saint Francis,583.0
+Jacksonville St.,195.0
+Delaware St.,11.0
+Charleston Southern,7.0
+Central Connecticut,57.0
+Eastern Illinois,213.0
+Illinois Chicago,189.0
+Utah Valley,1462.0
+Florida A&M,61.0
+UT Rio Grande Valley,35.0
+Wagner,37.0
+UC Riverside,252.0
+Maryland Eastern Shore,4.0
+Western Illinois,215.0
+Cal St. Northridge,255.0
+Loyola MD,17.0
+Maine,23.0
+Manhattan,65.0
+New Hampshire,28.0
+North Carolina Central,126.0
+East Carolina,11.0
+Portland St.,146.0
+Bryant,77.0
+UC Davis,12.0
+Seattle,77.0
+Hawaii,25.0
+Houston Christian,20.0
+Idaho St.,1396.0
+LIU,19.0
+Alabama A&M,202.0
+Sacramento St.,20.0
+Cornell,170.0
+North Dakota,255.0
+South Dakota,376.0
+SIU Edwardsville,168.0
+Yale,19.0
+New Orleans,3.0
+Princeton,69.0
+Penn,31.0
+Brown,26.0
+Columbia,15.0
+Hartford,53.0
+Harvard,12.0
+Dartmouth,174.0
+Nebraska Omaha,357.0
+St. Francis NY,19.0
+Northern Kentucky,255.0
+Grand Canyon,338.0
+UMass Lowell,39.0
+Abilene Christian,516.0
+Incarnate Word,240.0
+Savannah St.,16.0
+Cal Baptist,252.0
+North Alabama,184.0
+Merrimack,67.0
+Utah Tech,818.0
+Tarleton St.,410.0
+UC San Diego,43.0
+Bellarmine,139.0
+St. Thomas,232.0
+Queens,282.0
+East Texas A&M,171.0
+Lindenwood,164.0
+Southern Indiana,118.0
+Stonehill,37.0
+Centenary,67.0
+Le Moyne,125.0
+Winston Salem St.,275.0
+Mercyhurst,205.0
+West Georgia,330.0
+New Haven,16.0
+Mid-Atlantic Christ.,4.0
+Chaminade,7.0
+Huston-Tillotson,229.0
+West Florida,22.0
+Webber International,33.0
+Misericordia,448.0
+Xavier (LA),3.0
+Trinity (TX),240.0
+Ave Maria,10.0
+Hawaii Pacific,25.0
+LSU-Alexandria,31.0
+Morehouse,308.0
+Westmont,23.0
+Aquinas,185.0
+Southwestern Texas,230.0
+Alaska-Anchorage,
+Immaculata,131.0
+Arizona Christian,350.0
+Birmingham-So.,233.0
+Rowan,44.0

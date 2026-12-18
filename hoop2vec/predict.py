@@ -11,7 +11,7 @@ from .model import linear as LIN
 from .model import train as TR
 from .ratings import kalman as KAL
 
-STATE_FEATS = [c for c in TEAM_FEATS if c not in ("rest", "dist")]
+STATE_FEATS = [c for c in TEAM_FEATS if c not in ("rest", "dist", "k_hx")]
 
 
 def team_state(snaps: pd.DataFrame, extras: dict, conf: pd.DataFrame, meta: pd.DataFrame,
@@ -26,8 +26,9 @@ def team_state(snaps: pd.DataFrame, extras: dict, conf: pd.DataFrame, meta: pd.D
     eng = extras.get("kalman")
     if eng is not None:  # dynamic ratings as of today (variance grown since each team's last game)
         ks = KAL.state_for_unplayed(eng, st.index, today())
-        for c in ("k_o", "k_d", "k_t", "k_sd"):
-            st[c] = ks[c].reindex(st.index)
+        for c in ("k_o", "k_d", "k_t", "k_sd", "k_h"):
+            if c in ks:
+                st[c] = ks[c].reindex(st.index)
         st["k_mu"], st["k_mut"] = float(eng.state["mu"]), float(eng.state["mu_t"])
     form = extras["team_form"]
     st["form"] = form.loc[season].reindex(st.index).fillna(0.0) if season in form.index.get_level_values(0) else 0.0
@@ -58,8 +59,11 @@ def pair_frame(state: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     p["season"] = season
     for side, col in (("a", "team_a"), ("b", "team_b")):
         sub = state.reindex(p[col])
-        for f in STATE_FEATS:
+        for f in STATE_FEATS + (["k_h"] if "k_h" in state else []):
             p[f"{side}_{f}"] = sub[f].to_numpy()
+        if "k_hx" in TEAM_FEATS:  # the team's own home edge, when it's the home team
+            sl = p["loc"].to_numpy(float) * (1 if side == "a" else -1)
+            p[f"{side}_k_hx"] = np.where(sl > 0, np.nan_to_num(sub["k_h"].to_numpy(float)), 0.0)
         p[f"{side}_rest"] = p.get(f"rest_{side}", pd.Series(4.0, index=p.index)).fillna(4.0).to_numpy()
         if "v_lat" in p:
             d = geo.haversine_km(sub["lat"].to_numpy(), sub["lon"].to_numpy(), p["v_lat"].to_numpy(),
@@ -79,7 +83,8 @@ def pair_frame(state: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
     if "k_mut" in state:
         p["k_mut"] = float(state["k_mut"].iloc[0])
         p["poss_exp"] = (p["k_mut"] + p["a_k_t"] + p["b_k_t"]).clip(*POSS_RANGE)
-        p["k_margin"] = ((p["a_k_o"] - p["a_k_d"]) - (p["b_k_o"] - p["b_k_d"])) * p["poss_exp"] / 100.0
+        from .model.backtest import k_margin
+        p["k_margin"] = k_margin(p)
     return p
 
 
