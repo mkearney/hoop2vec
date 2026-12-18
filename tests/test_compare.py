@@ -61,6 +61,28 @@ def test_build_keeps_a_top_n_site_and_marks_it():
     teams = pd.DataFrame({"espn_id": [str(i) for i in range(100)]}, index=[f"T{i}" for i in range(100)])
     top = {f"T{i}": 2000.0 - i for i in range(25)}
     d = compare.build(teams, {"cooper": {"by": "team", "vals": top}}, "2026-12-17 12:00 UTC", 2027)
-    assert d["sites"] == [{"key": "cooper", "name": "COOPER", "unit": "Elo-style rating", "top": 25}]
+    assert d["sites"] == [{"key": "cooper", "name": "COOPER", "abbr": "COOP", "unit": "Elo-style rating", "top": 25}]
     thin = {f"T{i}": 2000.0 - i for i in range(10)}   # a short list means the source changed: left out
     assert compare.build(teams, {"cooper": {"by": "team", "vals": thin}}, "x", 2027)["sites"] == []
+
+
+KENPOM = [{"TeamName": "Illinois", "AdjEM": 33.1, "RankAdjEM": 1}, {"TeamName": "Michigan State", "AdjEM": 25.0},
+          {"TeamName": "Nowhere U", "AdjEM": -30.0}, {"TeamName": "Broken"}]
+
+
+def test_parse_kenpom_matches_by_name_then_slug(capsys):
+    meta = pd.DataFrame({"team": ["Illinois", "Michigan St."], "location": ["Illinois", "Michigan State"]})
+    assert compare.parse_kenpom(KENPOM, meta) == {"Illinois": 33.1, "Michigan St.": 25.0}
+    assert compare.parse_kenpom({"data": KENPOM}, meta) == {"Illinois": 33.1, "Michigan St.": 25.0}
+    assert "Nowhere U" in capsys.readouterr().out
+
+
+def test_fetch_skips_kenpom_without_a_key(monkeypatch):
+    monkeypatch.delenv("KENPOM_API_KEY", raising=False)
+    called = []
+    monkeypatch.setattr(compare, "kenpom", lambda season: called.append(season) or {})
+    monkeypatch.setattr(compare, "trank", lambda season: {"Illinois": 30.0})
+    monkeypatch.setattr(compare, "cached_bytes", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("offline")))
+    monkeypatch.setattr(compare, "cooper_csv", lambda: (_ for _ in ()).throw(RuntimeError("offline")))
+    got = compare.fetch(2027)
+    assert called == [] and list(got) == ["trank"]
