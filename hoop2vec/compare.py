@@ -9,6 +9,9 @@ Each site publishes one team rating, each on its own scale:
   efficiency. Teams carry ESPN ids.
 * TeamRankings (teamrankings.com predictive ratings page): points per game against an average team. Its team menu
   gives each team's ESPN logo, which maps its own team ids to ESPN ids. Its robots.txt asks for a 10s crawl delay.
+* COOPER (Silver Bulletin): an Elo-style rating. Only the top 25 is free (the full table is for subscribers), so the
+  site carries ``top``: the page places its teams by rank among all D-I teams and leaves the rest blank. The data is
+  the CSV behind the free Top 25 chart; if its name changes, the chart's embed on the post gives the new one.
 
 KenPom and EvanMiya aren't here: KenPom sits behind a bot check and a subscription, and EvanMiya draws its tables in
 the browser. Massey's comparison page is behind the same bot check.
@@ -24,7 +27,7 @@ import xml.etree.ElementTree as ET
 
 import pandas as pd
 
-from .config import RAW, current_season
+from .config import ARTIFACTS, RAW, current_season
 from .http import cached_bytes
 
 OUT = RAW / "compare"
@@ -32,13 +35,16 @@ BPI_URL = ("https://site.web.api.espn.com/apis/fitt/v3/sports/basketball/mens-co
            "?region=us&lang=en&limit=400")
 HASLAM_URL = "https://haslametrics.com/ratings.xml"
 TR_URL = "https://www.teamrankings.com/ncaa-basketball/ranking/predictive-by-other"
+COOPER_URL = "https://cooper-b2f.pages.dev/top-25/data/cooper_25_men_1B.csv"
+COOPER_POST = "https://www.natesilver.net/p/cooper-college-basketball-rankings"
 
-# key, label, what the site's own number means (the page's tooltips)
+# key, label, what the site's own number means (the page's tooltips), and how many teams it rates (None: all)
 SITES = [
-    ("trank", "T-Rank", "points per 100 possessions"),
-    ("bpi", "BPI", "points per 70 possessions"),
-    ("haslam", "Haslametrics", "efficiency margin"),
-    ("tr", "TeamRankings", "points per game"),
+    ("trank", "T-Rank", "points per 100 possessions", None),
+    ("bpi", "BPI", "points per 70 possessions", None),
+    ("haslam", "Haslametrics", "efficiency margin", None),
+    ("tr", "TeamRankings", "points per game", None),
+    ("cooper", "COOPER", "Elo-style rating", 25),
 ]
 
 
@@ -93,6 +99,43 @@ def parse_tr(raw: bytes) -> dict[str, float]:
     return out
 
 
+def _slug(s: str) -> str:
+    s = re.sub(r"\bst\.?$", "state", str(s).lower().strip()).replace("&", "and")
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def parse_cooper(raw: bytes, meta: pd.DataFrame) -> dict[str, float]:
+    """Team name (ours) -> COOPER rating, from the Top 25 chart's CSV. Its team ids are school slugs ("michiganstate",
+    "brighamyoung"), matched to our names, ESPN locations, and full names; then its display name ("BYU")."""
+    d = pd.read_csv(io.BytesIO(raw))
+    keys = {}
+    for c in ("team", "location", "name", "short"):
+        if c in meta:
+            for t, v in zip(meta["team"], meta[c]):
+                if pd.notna(v):
+                    keys.setdefault(_slug(v), t)
+    out = {}
+    for r in d.itertuples():
+        t = keys.get(_slug(r.team_id)) or keys.get(_slug(r.team_name)) or keys.get(_slug(r.team_short))
+        if t is not None and pd.notna(r.rating):
+            out[t] = float(r.rating)
+    return out
+
+
+def cooper_csv() -> bytes:
+    """The Top 25 CSV, found again through the post's chart embed when its file name has changed."""
+    try:
+        return cached_bytes(COOPER_URL, OUT / "cooper.csv", refresh=True)
+    except Exception:
+        from .http import get
+        page = get(COOPER_POST).text
+        for emb in re.findall(r'https://[\w-]+\.substackcode\.com/api/v1/code-embeds/render/[^"&\\]+\?token=[\w.-]+', page):
+            m = re.search(r"https://[\w.-]+/top-25/data/cooper_25_men_\w+\.csv", get(emb).text)
+            if m:
+                return cached_bytes(m.group(0), OUT / "cooper.csv", refresh=True)
+        raise
+
+
 def fetch(season: int) -> dict[str, dict]:
     """Every site that answers: key -> {team name or ESPN id -> rating}, with "by" saying which."""
     import json
@@ -102,6 +145,7 @@ def fetch(season: int) -> dict[str, dict]:
         "bpi": lambda: ("espn", parse_bpi(json.loads(cached_bytes(BPI_URL, OUT / "bpi.json", refresh=True)))),
         "haslam": lambda: ("espn", parse_haslam(cached_bytes(HASLAM_URL, OUT / "haslam.xml", refresh=True))),
         "tr": lambda: ("espn", parse_tr(cached_bytes(TR_URL, OUT / "teamrankings.html", refresh=True))),
+        "cooper": lambda: ("team", parse_cooper(cooper_csv(), pd.read_csv(ARTIFACTS / "team_meta.csv"))),
     }
     for key, pull in pulls.items():
         try:
@@ -115,20 +159,22 @@ def fetch(season: int) -> dict[str, dict]:
 
 def build(teams: pd.DataFrame, got: dict[str, dict], updated: str, season: int | None = None) -> dict:
     """compare.json from the ratings table (index: team name, with espn_id) and the sites' ratings. A site that matches
-    fewer than 90 percent of the teams is left out: its season or its team ids have likely changed under us."""
+    fewer than 90 percent of the teams (of its own list, for a top-N site) is left out: its season or its team ids
+    have likely changed under us."""
     season = season or current_season()
     by_espn = {str(e): t for t, e in teams["espn_id"].items() if pd.notna(e)}
     sites, vals = [], {t: {} for t in teams.index}
-    for key, label, unit in SITES:
+    for key, label, unit, top in SITES:
         if key not in got:
             continue
         g = got[key]
         named = {(t if g["by"] == "team" else by_espn.get(str(t))): v for t, v in g["vals"].items()}
         hit = {t: v for t, v in named.items() if t in vals}
-        if len(hit) < 0.9 * len(teams):
-            print(f"  compare: {key} matched {len(hit)} of {len(teams)} teams; left out")
+        need = 0.9 * (min(top, len(teams)) if top else len(teams))
+        if len(hit) < need or (top and len(g["vals"]) < 0.9 * top):
+            print(f"  compare: {key} matched {len(hit)} of {top or len(teams)} teams; left out")
             continue
-        sites.append({"key": key, "name": label, "unit": unit})
+        sites.append({"key": key, "name": label, "unit": unit, **({"top": top} if top else {})})
         for t, v in hit.items():
             vals[t][key] = round(float(v), 2)
     return {"season": season, "updated": updated, "sites": sites,

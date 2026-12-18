@@ -6,6 +6,8 @@
 // and the axis reads in Power's points. (Matching each site's average and spread instead put Power below every other
 // site on most top-25 teams that all of them ranked the same, because Power bunches the top more than they do.) The
 // average across sites (Power included) sets the order. Spread is the widest gap between two sites on one team.
+// A site that publishes only its top N (COOPER's free top 25) is placed by rank among all D-I teams, so its 5th-best
+// team still sits at Power's 5th-best value, and teams outside its list get no dot.
 
 import { $, $$, esc, isNum, fmt, sgn, stamp, ord } from "./util.js";
 import { app, href, seasonLabel } from "./league.js";
@@ -26,10 +28,11 @@ function build(cmp) {
   const pw = all.map((t) => t.power).sort((a, b) => b - a);
   const atShare = (q) => { const i = q * (pw.length - 1), j = Math.floor(i); return pw[j] + (i - j) * ((pw[j + 1] ?? pw[j]) - pw[j]); };
   const place = {}, rank = {};
-  sites.forEach(({ key }) => {
+  sites.forEach(({ key, top }) => {
     const order = all.filter((t) => isNum(raw(t, key))).sort((a, b) => raw(b, key) - raw(a, key));
+    const n = top ? all.length : order.length;   // a top-N site's k-th team is k-th of every team
     rank[key] = Object.fromEntries(order.map((t, i) => [t.team, i + 1]));
-    place[key] = Object.fromEntries(order.map((t, i) => [t.team, key === "power" ? t.power : atShare(i / Math.max(1, order.length - 1))]));
+    place[key] = Object.fromEntries(order.map((t, i) => [t.team, key === "power" ? t.power : atShare(i / Math.max(1, n - 1))]));
   });
   const rows = all.map((t) => {
     const by = {};
@@ -104,7 +107,7 @@ function draw() {
   const th = (k, label, cls = "", title = "") => `<th data-k="${k}" class="${cls} ${key === k ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${key === k ? (d > 0 ? " ↑" : " ↓") : ""}</th>`;
   const head = `<thead><tr>${th("avg", "#", "rankcol", "Rank by the average of every site's rating.")}${th("team", "Team", "l")}
     <th class="cs-axis nosort" scope="col" title="Each site's rating on Power's scale: points per 100 possessions better than an average D-I team. The line spans the sites, and the tick marks their average."><div class="cs-ticks">${tk.filter((x) => X(x) > 4 && X(x) < 96).map((x) => `<span style="left:${X(x).toFixed(2)}%">${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}</span>`).join("")}</div></th>
-    ${D.sites.map((s) => th(s.key, esc(s.name), `cs-site ${C.hl === s.key ? "hl" : ""}`, `${s.name}'s rank. Shaded blue where it rates the team higher than the average of the sites, red where lower.`)).join("")}
+    ${D.sites.map((s) => th(s.key, esc(s.name), `cs-site ${C.hl === s.key ? "hl" : ""}`, `${s.name}'s rank${s.top ? ` (its top ${s.top} only)` : ""}. Shaded blue where it rates the team higher than the average of the sites, red where lower.`)).join("")}
     ${th("spread", "Spread", "", "The gap between the highest and lowest site's rating, in Power's points.")}</tr></thead>`;
 
   const body = rows.map((r) => {
