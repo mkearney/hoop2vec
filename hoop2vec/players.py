@@ -33,6 +33,16 @@ PRIOR_MINUTES = {"mens": 125.0, "womens": 125.0}.get(LEAGUE, 250.0)
 # WNBA +0.0001 on dev seasons), since team ratings learn from games within weeks.
 PRIOR_V2 = False
 REC_BINS = [0, 50, 70, 80, 90, 95, 98, 100.01]
+# Growth and shooting luck in returning players' priors (men's; the idea comes from SBPM's projections). Beyond the
+# class bump, taller players and high-usage players improve more from one season to the next (about 0.05 BPM per inch
+# and 0.04 per usage point, 2009-2026), and three-point shooting above what a player's free throws suggest mostly
+# doesn't repeat. The weights are refit each season on earlier seasons only (fit in player_priors).
+PRIOR_GROWTH = False
+# Returning players' last-season values from the lineup-fitted box model (lineup_values.py) instead of T-Rank's box
+# plus/minus, where play-by-play exists (men's, 2014-15 on).
+PRIOR_LINEUP = False
+LINEUP_KEEP_TEAM = True
+LINEUP_WEIGHT = 1.0
 
 
 def cls_num(s: pd.Series) -> pd.Series:
@@ -114,9 +124,14 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
         ps[c] = pd.to_numeric(ps[c], errors="coerce")
     ps["cls_n"] = cls_num(ps["cls"])
     prev = ps[["season", "pid", "team", "bpm", "obpm", "dbpm", "mins", "cls_n"]].copy()
+    if PRIOR_LINEUP:
+        prev = _with_lineup_values(prev, ps)
+    grow = _growth_inputs(ps) if PRIOR_GROWTH else None
+    if grow is not None:
+        prev = prev.merge(grow, on=["season", "pid"], how="left")
     prev["season"] += 1
     prev = prev.rename(columns={"team": "prev_team", "bpm": "p_bpm", "obpm": "p_obpm", "dbpm": "p_dbpm",
-                                "mins": "p_mins", "cls_n": "p_cls"})
+                                "mins": "p_mins", "cls_n": "p_cls"} | {c: f"p_{c}" for c in GROW})
     prev = prev.sort_values("p_mins").drop_duplicates(["season", "pid"], keep="last")
 
     # everyone who appears in a season (from game logs; covers players w/o season row yet)
@@ -150,6 +165,9 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
         or None for a piece without enough data yet."""
         b = both[both["season"] < upto]
         prog = b.groupby("p_cls")["d"].mean().to_dict() if len(b) > 200 else None
+        if prog is not None and grow is not None:
+            prog = dict(prog)
+            prog["growth"] = _fit_growth(b, prog)
         f = first[first["season"] < upto]
         rec = tuple(np.polyfit(f["rec_rank"], f["bpm"], 1, w=np.sqrt(f["mins"]))) if len(f) > 50 else None
         base = -4.5  # unranked newcomers (incl. low-major transfers w/o data)
@@ -186,6 +204,10 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     shrink = r["p_mins"].fillna(0) / (r["p_mins"].fillna(0) + PRIOR_MINUTES)
     bump = pd.Series([fits[s][0].get(c, 0.0) if pd.notna(c) else 0.0 for s, c in zip(r["season"], r["p_cls"])],
                      index=r.index, dtype=float)
+    if grow is not None:  # growth by height and usage, and three-point luck that won't repeat
+        G = _growth_design(r)
+        gb = np.array([fits[s][0].get("growth", np.zeros(G.shape[1])) for s in r["season"]], dtype=float)
+        bump = bump + np.where(r["p_bpm"].notna(), (G * gb).sum(1), 0.0)
     rec_v = b0 + b1 * r["rec_rank"].fillna(0).to_numpy(float)
     adj = np.zeros(len(r))
     if PRIOR_V2:
@@ -219,6 +241,83 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     r["experience"] = cls_num(r["cls"])
     return r[["season", "pid", "team", "prior_v", "prior_o", "prior_d", "returning", "experience",
               "inches", "p_mins", "rec_rank"]]
+
+
+GROW = ["inch", "usg", "tpm", "tpa", "ftm", "fta"]
+
+
+def _with_lineup_values(prev: pd.DataFrame, ps: pd.DataFrame) -> pd.DataFrame:
+    """Swap T-Rank's season values for the lineup-fitted ones where a player has them (men's, completed seasons)."""
+    from .config import LEAGUE
+    if LEAGUE != "mens":
+        return prev
+    from . import lineup_values as LV
+    from .features import conferences
+    seasons = sorted(s for s in ps["season"].unique() if s < current_season())
+    lv = LV.season_values(ps[ps["season"] < current_season()], conferences(seasons), seasons)
+    if lv.empty:
+        return prev
+    lv = lv[lv["l_poss"] >= 100].drop_duplicates(["season", "pid"])
+    m = prev.merge(lv[["season", "pid", "l_obpm", "l_dbpm"]], on=["season", "pid"], how="left")
+    has = m["l_obpm"].notna()
+    if LINEUP_KEEP_TEAM:  # each team's minute-weighted total stays T-Rank's; lineups only decide who gets the credit
+        w = m["mins"].where(has, 0.0).fillna(0.0)
+        for lc, tc in (("l_obpm", "obpm"), ("l_dbpm", "dbpm")):
+            gap = (w * (m[tc] - m[lc]).fillna(0.0)).groupby([m["season"], m["team"]]).transform("sum")
+            m[lc] = m[lc] + gap / w.groupby([m["season"], m["team"]]).transform("sum").replace(0, np.nan)
+    lw = LINEUP_WEIGHT
+    m.loc[has, "obpm"] = lw * m.loc[has, "l_obpm"] + (1 - lw) * m.loc[has, "obpm"]
+    m.loc[has, "dbpm"] = lw * m.loc[has, "l_dbpm"] + (1 - lw) * m.loc[has, "dbpm"]
+    m.loc[has, "bpm"] = m.loc[has, "obpm"] + m.loc[has, "dbpm"]
+    print(f"  player priors: lineup values for {has.mean():.0%} of player-seasons "
+          f"({has[m['season'] >= lv['season'].min()].mean():.0%} since {lv['season'].min()})", flush=True)
+    return m.drop(columns=["l_obpm", "l_dbpm"])
+
+
+def _growth_inputs(ps: pd.DataFrame) -> pd.DataFrame | None:
+    """Per (season, pid): height, usage, and shooting from the men's season stats (history/college_players)."""
+    from .config import LEAGUE
+    if LEAGUE != "mens" or not history.path("college_players").exists():
+        return None
+    c = pd.read_parquet(history.path("college_players"), columns=["season", "pid", "ht", "usg", "tpm", "tpa", "ftm",
+                                                                    "fta", "gp", "mpg"])
+    for k in ("usg", "tpm", "tpa", "ftm", "fta", "gp", "mpg"):
+        c[k] = pd.to_numeric(c[k], errors="coerce")
+
+    def inch(h):
+        try:
+            f, i = str(h).split("-")
+            return int(f) * 12 + int(i)
+        except ValueError:
+            return np.nan
+    c["inch"] = c["ht"].map(inch)
+    c["m"] = c["gp"] * c["mpg"]
+    c = c.sort_values("m").drop_duplicates(["season", "pid"], keep="last")
+    return c[["season", "pid"] + GROW]
+
+
+def _growth_design(d: pd.DataFrame) -> np.ndarray:
+    """Columns: height (inches from 6'6"), usage (from 20), three-point makes above a free-throw-based expectation per
+    40 minutes, all from last season ("p_" columns), 0 where unknown."""
+    inch = (d["p_inch"] - 78).clip(-12, 12)
+    usg = (d["p_usg"] - 20).clip(-15, 20)
+    ft = (d["p_ftm"] + 0.7 * 20) / (d["p_fta"] + 20)          # free throws, shrunk toward 70 percent
+    e3 = 0.34 + 0.5 * (ft - 0.70)                               # what a shooter like this makes from three
+    luck = (d["p_tpm"] - e3 * d["p_tpa"]) / d["p_mins"].clip(lower=40) * 40
+    return np.nan_to_num(np.column_stack([inch.to_numpy(float), usg.to_numpy(float), luck.to_numpy(float)]))
+
+
+def _fit_growth(b: pd.DataFrame, prog: dict) -> np.ndarray:
+    """Least squares of what the usual prior missed (this season minus shrunk last season and the class bump) on
+    _growth_design, for returning players with 200+ minutes in both seasons."""
+    sh = b["p_mins"] / (b["p_mins"] + PRIOR_MINUTES)
+    res = b["bpm"] - (sh * b["p_bpm"] + (1 - sh) * -3.0) - b["p_cls"].map(prog).fillna(0.0)
+    X = _growth_design(b)
+    w = np.sqrt(b["mins"].to_numpy(float))
+    ok = np.isfinite(res.to_numpy(float))
+    Xc = np.c_[X[ok], np.ones(ok.sum())]  # the intercept is the class bump's job; it's fit here only to stay unbiased
+    beta = np.linalg.lstsq(Xc * w[ok, None], res.to_numpy(float)[ok] * w[ok], rcond=None)[0]
+    return beta[:-1]
 
 
 def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataFrame,
