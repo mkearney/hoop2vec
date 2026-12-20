@@ -135,11 +135,26 @@ def stage_data(refresh=True, refit=False):
 def stage_features(games, meta, pg, ps, conf):
     season = current_season()
     cur = pg[pg["season"] == season][["team", "pid", "player"]].drop_duplicates("pid", keep="last")
+    rosters = None
+    from .config import PRO_LEAGUE
+    from .live import in_season
+    if PRO_LEAGUE and in_season():  # trades: players count for their new team from the day of the deal
+        from .espn_data import rosters as espn_rosters
+        rosters = espn_rosters(meta)
+        log(f"  rosters: {len(rosters)} players on {rosters['team'].nunique()} teams")
+        moved = cur.merge(rosters[["pid", "team"]], on="pid", suffixes=("", "_now"))
+        moved = moved[moved["team"] != moved["team_now"]]
+        for r in moved.itertuples():
+            log(f"  moved: {r.player} ({r.team} -> {r.team_now})")
+        # the injury feed lists a traded player under his new team
+        cur = cur.merge(rosters[["pid", "team"]].drop_duplicates("pid", keep=False).rename(columns={"team": "now"}),
+                        on="pid", how="left")
+        cur = cur.assign(team=cur["now"].fillna(cur["team"])).drop(columns="now")
     log("injury report")
     avail, inj_report = INJ.availability(meta, cur, INJ.status_rates(pg))
     log(f"  {len(inj_report)} injury rows, {len(avail)} matched to players")
     log("building point-in-time features")
-    feat, snaps, live, extras = F.build(games, pg, ps, conf, availability=avail)
+    feat, snaps, live, extras = F.build(games, pg, ps, conf, availability=avail, rosters=rosters)
     feat.to_parquet(PROC / "features.parquet")
     snaps.to_parquet(PROC / "snapshots.parquet")
     with open(PROC / "live_extras.pkl", "wb") as f:
@@ -656,6 +671,36 @@ def venue_list():
     return v
 
 
+BOX_COUNTS = ("g", "gs", "min", "pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "tpm", "tpa",
+              "ftm", "fta")
+BOX_RATES = ("usg", "ts", "efg", "ast_pct", "to_pct", "orb_pct", "drb_pct", "blk_pct", "stl_pct")
+
+
+def _season_box(box: pd.DataFrame, live: dict) -> pd.DataFrame:
+    """Pros: each player's _espn_box row under his team in ``live`` (today's roster). A player who played for more
+    than one team gets one row: counts add up, rates are minute-weighted across his teams. ESPN athlete ids are
+    the pids."""
+    team_now = {int(p): t for t, lp in live.items() for p in lp["pid"]}
+    aid = pd.to_numeric(box["athlete_id"], errors="coerce")
+    box = box.assign(team=[team_now.get(int(a), t) if pd.notna(a) else t for a, t in zip(aid, box["team"])])
+    multi = aid.map(aid.value_counts()) > 1
+    if not multi.any():
+        return box
+    rows = []
+    for _, x in box[multi].groupby(aid[multi]):
+        r = x.sort_values("min").iloc[-1].copy()
+        w = x["min"].clip(lower=1e-9)
+        for c in BOX_RATES:
+            if c in x:
+                ok = x[c].notna()
+                r[c] = float(np.average(x.loc[ok, c], weights=w[ok])) if ok.any() else np.nan
+        for c in BOX_COUNTS:
+            if c in x:
+                r[c] = x[c].sum()
+        rows.append(r)
+    return pd.concat([box[~multi], pd.DataFrame(rows)], ignore_index=True)
+
+
 def _espn_box(season, st) -> pd.DataFrame:
     """This season's ESPN box-score totals per player (play-by-play ingest), keyed by (team, normalized name)."""
     from .ingest import season_dir
@@ -709,6 +754,9 @@ def write_players(st, live, pg, inj_report, season):
     ps = ps.assign(pid=pd.to_numeric(ps["pid"], errors="coerce")).dropna(subset=["pid"])
     ps = ps.drop_duplicates("pid", keep="last").set_index("pid")
     box = _espn_box(season, st)
+    from .config import PRO_LEAGUE
+    if PRO_LEAGUE and len(box):  # a player traded mid-season shows his season across teams, under his team today
+        box = _season_box(box, live)
     bidx = {}
     if len(box):
         for r in box.itertuples():
