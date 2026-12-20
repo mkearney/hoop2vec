@@ -26,4 +26,4 @@ jobs:
           path: data/nba
           key: hoop2vec-data-nba-none
           restore-keys: hoop2vec-data-nba-
-      - run: python research/roster_check_tmp.py
+      - run: PYTHONPATH=. python research/roster_check_tmp.py
