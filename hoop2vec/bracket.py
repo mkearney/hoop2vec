@@ -306,6 +306,7 @@ def solve(tree: Node, bundle, state: pd.DataFrame, season: int):
         date = pd.Timestamp(ROUND_DATES_2027[node.round]).replace(year=season)
         from .config import season_start
         df["day"] = (date - pd.Timestamp(season_start(season))).days
+        df["date"] = date  # today's injuries fade by tip-off (predict.AVAIL_FADE_DAYS)
         df["rest_a"] = df["rest_b"] = REST[node.round]
         pr = predict_pairs(bundle, state, df)
         dist = {}

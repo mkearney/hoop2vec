@@ -192,3 +192,14 @@ def test_this_seasons_graded_forecasts_centre_with_the_means_known_that_day(monk
     rm = pd.DataFrame({"eff_o": [100.0, 101.0]})
     PR.blend_predict({"nets": (None, None, None), "w_net": 1.0}, df, row_means=rm)
     assert got["row_means"] is rm
+
+
+def test_todays_injuries_fade_for_games_further_out(monkeypatch):
+    from hoop2vec import predict as PR
+    monkeypatch.setattr(PR, "today", lambda: dt.date(2026, 12, 20))
+    monkeypatch.setattr(PR, "AVAIL_FADE_DAYS", 17.0)
+    f = PR.avail_fade(pd.to_datetime(["2026-12-19", "2026-12-20", "2027-01-06", "2027-03-19"]))
+    assert f[0] == f[1] == 1.0  # last night's late game and tonight's keep the whole list
+    assert abs(f[2] - np.exp(-1)) < 1e-9 and f[3] < 0.01
+    monkeypatch.setattr(PR, "AVAIL_FADE_DAYS", None)
+    assert PR.avail_fade(pd.to_datetime(["2027-03-19"])) == 1.0  # leagues without a measured fade

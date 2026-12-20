@@ -357,7 +357,8 @@ def avail_method(c: Ctx):
     last = "6 or more" if c.lg in COLLEGE else "3 or more"
     return ("Each injury status maps to a measured chance of playing. With no report, the streak of missed games sets "
             f"it: a regular plays {a1} percent of the time after 1 miss, {a2} after 2, and {a3} after {last}. Missing "
-            f"minutes go to a {by(c.lg, {'college': '−4', 'pro': '−2'})} replacement.")
+            f"minutes go to a {by(c.lg, {'college': '−4', 'pro': '−2'})} replacement."
+            + (" Today's absences count half as much 12 days out." if c.lg == "mens" else ""))
 
 
 def perf_bracket(c: Ctx):
@@ -917,7 +918,8 @@ CARDS = [
                  ("minor", "2026-11-28", ("womens",), "Measured odds after missed games."),
                  ("minor", "2026-11-28", ALL, "Archived injury reports set pre-game availability."),
                  ("patch", "2026-11-28", ("mens",), "Name matching fixes."),
-                 ("minor", "2026-12-09", ("nba",), "Official injury reports for past seasons from 2021–22 on.")]},
+                 ("minor", "2026-12-09", ("nba",), "Official injury reports for past seasons from 2021–22 on."),
+                 ("minor", "2026-12-20", ("mens",), "Today's absences fade for later games (were held all season).")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",
