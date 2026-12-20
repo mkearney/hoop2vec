@@ -121,6 +121,28 @@ def team_directory() -> pd.DataFrame:
     return t
 
 
+def rosters(meta: pd.DataFrame, workers: int = 6) -> pd.DataFrame:
+    """Today's rosters from ESPN's team roster endpoint: one row per player (team, pid, player), with pid the ESPN
+    athlete id. Game logs only show a trade once the player suits up for his new team, so the pros use these to
+    move players as soon as a deal goes through. Teams whose roster can't be fetched are left out."""
+    from .config import ESPN_BASE
+    ids = meta.dropna(subset=["espn_id"]).drop_duplicates("team")
+    ids = [(t, str(e)) for t, e in zip(ids["team"], ids["espn_id"]) if str(e).isdigit()]
+
+    def one(te):
+        t, e = te
+        try:
+            js = get(f"{ESPN_BASE}/teams/{e}/roster", timeout=30, retries=3).json()
+        except Exception as ex:
+            print(f"  roster {t}: {ex}", flush=True)
+            return []
+        return [(t, int(a["id"]), a.get("displayName")) for a in js.get("athletes", []) if str(a.get("id", "")).isdigit()]
+
+    with ThreadPoolExecutor(workers) as ex:
+        rows = [r for rs in ex.map(one, ids) for r in rs]
+    return pd.DataFrame(rows, columns=["team", "pid", "player"])
+
+
 def conferences(seasons) -> pd.DataFrame:
     """D-I conference membership per season from ESPN standings (cached per season)."""
     d = team_directory()

@@ -268,8 +268,9 @@ PRIOR_GAMES = 3.0 if LEAGUE == "womens" else 5.0
 
 
 def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.DataFrame,
-          availability: dict | None = None, prior_games: float | None = None):
-    """Returns (features per game, snapshots, live dict, extras)."""
+          availability: dict | None = None, prior_games: float | None = None, rosters: pd.DataFrame | None = None):
+    """Returns (features per game, snapshots, live dict, extras). ``rosters``: today's rosters (pros; see
+    players.apply_rosters)."""
     prior_games = PRIOR_GAMES if prior_games is None else prior_games
     g = games[(games["type"] != "nond1")].copy()
     g = g.sort_values(["date", "gid"]).reset_index(drop=True)
@@ -285,7 +286,7 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     pg = PL.deleak_bpm(pg, g, kpre, conf)
     pri = PL.player_priors(ps, pg)
     from .sources import injuries as INJ
-    pf, live_players = PL.team_player_features(g, pg, pri, availability, reports=INJ.load_archive(pg))
+    pf, live_players = PL.team_player_features(g, pg, pri, availability, reports=INJ.load_archive(pg), rosters=rosters)
     # roster strength at season start (for preseason priors)
     first_gid = (pd.concat([g[["season", "date", "gid", "team_a"]].rename(columns={"team_a": "team"}),
                             g[["season", "date", "gid", "team_b"]].rename(columns={"team_b": "team"})])

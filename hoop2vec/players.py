@@ -325,7 +325,8 @@ def _fit_growth(b: pd.DataFrame, prog: dict) -> np.ndarray:
 
 
 def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataFrame,
-                         availability: dict | None = None, reports: pd.DataFrame | None = None):
+                         availability: dict | None = None, reports: pd.DataFrame | None = None,
+                         rosters: pd.DataFrame | None = None):
     """Point-in-time player-based features for every team-game, plus a live state.
 
     Returns (per_game DataFrame keyed by season/gid/team, live dict team->player table).
@@ -333,6 +334,8 @@ def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataF
     ``reports``: archived injury reports (season, date, team, pid, avail; sources/injuries.load_archive). Where a
     player has a report dated the day of a game, it replaces the missed-games estimate in that game's pre-game
     availability, in training and backtests alike.
+    ``rosters``: today's rosters (team, pid), pros only. The live state and scheduled games follow them, so a traded
+    player counts for his new team before he plays for it (apply_rosters).
     """
     from . import memo
     g = games[games["type"] != "nond1"]
@@ -350,7 +353,7 @@ def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataF
             frames.append(memo.cached(f"player-feats-{season}", parts, lambda: pd.DataFrame(
                 _season_player_features(gs, ps_, pr, {}, cur, rp)[0], columns=_PF_COLS)))
         else:
-            rows, lv = _season_player_features(gs, ps_, pr, availability or {}, cur, rp)
+            rows, lv = _season_player_features(gs, ps_, pr, availability or {}, cur, rp, rosters)
             frames.append(pd.DataFrame(rows, columns=_PF_COLS))
             live.update(lv)
     return pd.concat(frames, ignore_index=True), live
@@ -371,8 +374,27 @@ _PF_COLS = ["season", "gid", "team", "roster", "roster_o", "roster_d", "avail_de
             "star", "bench", "continuity", "avail_delta_pre"]
 
 
+def _roster_feats(F, V, VO, VD, SP, inch, expn, ret):
+    """Roster features for each row of minute shares F (rows x players; shares sum to 5): roster value (total, offense,
+    defense), share-weighted height and experience, best regular's value, bench share, and continuity."""
+    WF = F / np.maximum(F.sum(1, keepdims=True), 1e-9)
+    R = (F * V).sum(1)
+    Ro = (F * VO).sum(1)
+    Rd = (F * VD).sum(1)
+    hm = ~np.isnan(inch)
+    height = (WF[:, hm] * inch[hm]).sum(1) / np.maximum(WF[:, hm].sum(1), 1e-9)
+    em = ~np.isnan(expn)
+    exper = (WF[:, em] * expn[em]).sum(1) / np.maximum(WF[:, em].sum(1), 1e-9)
+    reg = SP >= 0.25
+    star = np.where(reg.any(1), np.where(reg, V, -99).max(1), V.max(1))
+    Fs = -np.sort(-F, axis=1)
+    bench = Fs[:, 5:].sum(1) / np.maximum(Fs.sum(1), 1e-9)
+    cont = (WF * ret).sum(1)
+    return R, Ro, Rd, height, exper, star, bench, cont
+
+
 def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataFrame, availability: dict, cur: int,
-                            reports: pd.DataFrame | None = None):
+                            reports: pd.DataFrame | None = None, rosters: pd.DataFrame | None = None):
     """team_player_features for one season's games (D-I only), player games (min > 0) and priors: (rows, live)."""
     def num(col, fill=np.nan):  # nullable/NA-safe -> plain float64
         return pd.to_numeric(priors[col], errors="coerce").astype("float64").fillna(fill).to_numpy()
@@ -451,20 +473,8 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         VO = (po * K + cbo) / (K + cm)
         VD = (pdd * K + cbd) / (K + cm)
         F = np.where(cg[:, None] > 0, cm / np.maximum(cg[:, None], 1e-9), f_season[None, :])
-        WF = F / np.maximum(F.sum(1, keepdims=True), 1e-9)
         SP = np.where(cp > 0, cm / np.maximum(cp, 1) / GAME_MINUTES, 0.0)
-        R = (F * V).sum(1)
-        Ro = (F * VO).sum(1)
-        Rd = (F * VD).sum(1)
-        hm = ~np.isnan(inch)
-        height = (WF[:, hm] * inch[hm]).sum(1) / np.maximum(WF[:, hm].sum(1), 1e-9)
-        em = ~np.isnan(expn)
-        exper = (WF[:, em] * expn[em]).sum(1) / np.maximum(WF[:, em].sum(1), 1e-9)
-        reg = SP >= 0.25
-        star = np.where(reg.any(1), np.where(reg, V, -99).max(1), V.max(1))
-        Fs = -np.sort(-F, axis=1)
-        bench = Fs[:, 5:].sum(1) / np.maximum(Fs.sum(1), 1e-9)
-        cont = (WF * ret).sum(1)
+        R, Ro, Rd, height, exper, star, bench, cont = _roster_feats(F, V, VO, VD, SP, inch, expn, ret)
         A = np.vstack([P, np.zeros((1, len(pids)))])
         A[n] = [availability.get((team, int(p)), _default_avail(P, i)) for i, p in enumerate(pids)]
         delta = ((A - part) * SP * (V - V_REPL)).sum(1)
@@ -484,13 +494,20 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         delta_pre[n] = delta[n]
         feats_by_j = list(zip(R, Ro, Rd, delta, height, exper, star, bench, cont, delta_pre))
         if season >= cur:
+            first = np.array([int(np.nonzero(P[:, i])[0].min()) if P[:, i].any() else -1 for i in range(len(pids))])
+            last = np.array([int(np.nonzero(P[:, i])[0].max()) if P[:, i].any() else -1 for i in range(len(pids))])
+            on = first >= 0
             live[team] = pd.DataFrame({
                 "pid": pids, "value": V[n], "o_value": VO[n], "d_value": VD[n], "share": F[n],
                 "share_play": SP[n], "participation": part[n], "avail": A[n], "games": cp[n],
                 "minutes": cm[n], "prior": pv, "prior_o": po, "prior_d": pdd, "k": K,
-                "last_played_idx": [int(np.nonzero(P[:, i])[0].max()) if P[:, i].any() else -1
-                                    for i in range(len(pids))],
-                "team_games": n,
+                "last_played_idx": last, "team_games": n,
+                # for apply_rosters: box totals, traits, and the team games (and their slot minutes) from the
+                # player's first game here to his last one ("stint") and to today ("since")
+                "box": cb[n], "box_o": cbo[n], "box_d": cbd[n], "inches": inch, "experience": expn, "returning": ret,
+                "stint_games": np.where(on, last - first + 1, 0), "since_games": np.where(on, n - first, 0),
+                "stint_slot": np.where(on, cg[last + 1] - cg[np.maximum(first, 0)], 0.0),
+                "since_slot": np.where(on, cg[n] - cg[np.maximum(first, 0)], 0.0),
             })
         played_set = set(gids)
         for r in tg.itertuples():
@@ -501,7 +518,89 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
             out_rows.append((season, r.gid, team) + fj)
         if season >= cur:
             out_rows.append((season, "__live__", team) + feats_by_j[n])
+    if rosters is not None and len(rosters) and live:
+        out_rows = apply_rosters(out_rows, live, rosters, availability, set(g.loc[g["played"], "gid"]))
     return out_rows, live
+
+
+def fill_minutes(share: np.ndarray, total: float) -> np.ndarray:
+    """Minute shares after a trade, adjusted to add up to the team's minutes (``total``, 5 slots) again. Extra players
+    take their minutes from the end of the bench: the smallest shares go first, so the starters keep theirs. When a
+    team comes up short, everyone's share grows in proportion (at most a full game)."""
+    share = np.asarray(share, float).copy()
+    extra = float(share.sum()) - total
+    if extra > 1e-9:
+        for i in np.argsort(share, kind="stable"):
+            cut = min(share[i], extra)
+            share[i] -= cut
+            extra -= cut
+            if extra <= 1e-9:
+                break
+    elif extra < -1e-9 and share.sum() > 0:
+        share = np.minimum(share * (total / share.sum()), 1.0)
+    return share
+
+
+def apply_rosters(rows: list, live: dict, rosters: pd.DataFrame, availability: dict, played: set) -> list:
+    """Move traded players to their new teams in the live state (pros). Game logs only show a trade once the player
+    has played for his new team, and even then his old team kept counting his minutes. Here, with today's rosters:
+
+    * A player on another team's roster now leaves his old team's live state, and one on no roster (waived) leaves too.
+    * A player who joined a team mid-season counts for it at his season value (every team's games) and his usual
+      share of minutes: his minutes over the slot minutes of his teams' games while he was on them.
+    * The team's minutes then add up again (fill_minutes): newcomers push out the end of the bench, and a team that
+      lost players spreads their minutes over the rest.
+
+    ``live`` is updated in place: each team's table holds today's roster, with season totals for the players who
+    moved. Its "share" column stays each player's actual share (what the site shows). Returns ``rows`` with the live and scheduled-game features of the changed teams rebuilt. Teams that
+    ESPN didn't return a roster for, and players on more than one roster, are left as they are."""
+    n_team = rosters.groupby("pid")["team"].transform("nunique")
+    now = dict(zip(rosters.loc[n_team == 1, "pid"].astype(int), rosters.loc[n_team == 1, "team"]))
+    known = set(rosters["team"]) & set(live)
+    all_rows = pd.concat([lp.assign(team=t) for t, lp in live.items()], ignore_index=True)
+    all_rows["pid"] = all_rows["pid"].astype(int)
+    to = all_rows["pid"].map(now)
+    keep = np.where(to.notna(), to == all_rows["team"], ~all_rows["team"].isin(known))
+    moved_in = to.notna() & (to != all_rows["team"]) & to.isin(list(live))
+    movers = set(all_rows.loc[moved_in, "pid"])
+    changed = set(all_rows.loc[~keep, "team"]) | set(to[moved_in])
+    if not changed:
+        return rows
+    feats = {}
+    for t in sorted(changed):
+        lp = live[t]
+        old_total = float(lp["share"].sum())
+        stay = lp[keep[all_rows["team"].to_numpy() == t] & ~lp["pid"].astype(int).isin(movers)]
+        new = []
+        for pid in sorted(p for p in movers if now.get(p) == t):
+            h = all_rows[all_rows["pid"] == pid]
+            here = h[h["team"] == t]
+            k, prior = float(h["k"].iloc[0]), h[["prior", "prior_o", "prior_d"]].iloc[0].to_numpy(float)
+            mins = float(h["minutes"].sum())
+            slot = float(h.loc[h["team"] != t, "stint_slot"].sum() + here["since_slot"].sum())
+            tgames = float(h.loc[h["team"] != t, "stint_games"].sum() + here["since_games"].sum())
+            v = (prior * k + h[["box", "box_o", "box_d"]].sum().to_numpy(float)) / (k + mins)
+            row = h.iloc[-1].copy() if here.empty else here.iloc[0].copy()
+            row["value"], row["o_value"], row["d_value"] = v
+            row["share"] = mins / slot if slot > 0 else 0.0
+            row["share_play"] = mins / max(float(h["games"].sum()), 1.0) / GAME_MINUTES
+            row["participation"] = float(h["games"].sum()) / tgames if tgames > 0 else 0.0
+            row["avail"] = float(here["avail"].iloc[0]) if len(here) else availability.get((t, pid), 1.0)
+            row["games"], row["minutes"] = float(h["games"].sum()), mins
+            for c in ("box", "box_o", "box_d"):
+                row[c] = float(h[c].sum())
+            row["returning"] = 0.0
+            new.append(row)
+        lp = pd.concat([stay, pd.DataFrame(new)], ignore_index=True).drop(columns="team", errors="ignore")
+        live[t] = lp = lp.reset_index(drop=True)
+        a = lambda c: lp[c].to_numpy(float)[None, :]  # noqa: E731
+        F = fill_minutes(lp["share"].to_numpy(float), old_total)[None, :]
+        R, Ro, Rd, height, exper, star, bench, cont = _roster_feats(
+            F, a("value"), a("o_value"), a("d_value"), a("share_play"), a("inches")[0], a("experience")[0],
+            a("returning"))
+        delta = float(((a("avail") - a("participation")) * a("share_play") * (a("value") - V_REPL)).sum())
+        feats[t] = (R[0], Ro[0], Rd[0], delta, height[0], exper[0], star[0], bench[0], cont[0], delta)
+    return [r[:3] + feats[r[2]] if r[2] in feats and (r[1] == "__live__" or r[1] not in played) else r for r in rows]
 
 
 # average sorted minute share of a D-I rotation (shares sum to 5); fit on 2009-2026 team-seasons

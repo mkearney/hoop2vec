@@ -900,10 +900,10 @@ CARDS = [
      "inputs": {"mens": "Injury reports, box scores, and hand edits: report status, games missed, minutes share, and "
                         "player value.",
                 "womens": "Box scores and hand edits: games missed, minutes share, and player value.",
-                "nba": "Official injury reports from 2021–22 on, box scores, and hand edits: report status, games missed, "
-                       "first playoff game, minutes share, and player value.",
-                "wnba": "Injury reports, box scores, and hand edits: report status, games missed, first playoff game, "
-                        "minutes share, and player value."},
+                "nba": "Official injury reports from 2021–22 on, box scores, today's rosters, and hand edits: report "
+                       "status, games missed, first playoff game, minutes share, and player value.",
+                "wnba": "Injury reports, box scores, today's rosters, and hand edits: report status, games missed, first "
+                        "playoff game, minutes share, and player value."},
      "perf": perf_none(),
      "eval": None,
      "limits": {"womens": "No injury feed, so it learns of an absence only from missed games.",
@@ -919,7 +919,9 @@ CARDS = [
                  ("minor", "2026-11-28", ALL, "Archived injury reports set pre-game availability."),
                  ("patch", "2026-11-28", ("mens",), "Name matching fixes."),
                  ("minor", "2026-12-09", ("nba",), "Official injury reports for past seasons from 2021–22 on."),
-                 ("minor", "2026-12-20", ("mens",), "Today's absences fade for later games (were held all season).")]},
+                 ("minor", "2026-12-20", ("mens",), "Today's absences fade for later games (were held all season)."),
+                 ("patch", "2026-12-20", PRO, "Follows today's rosters, so a traded player counts for his new team "
+                  "right away. His old team stops counting him as injured.")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",
