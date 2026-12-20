@@ -5,13 +5,20 @@ import numpy as np
 import pandas as pd
 
 from . import geo
-from .config import POSS_RANGE, current_season, season_start, today
+from .config import LEAGUE, POSS_RANGE, current_season, season_start, today
 from .features import TEAM_FEATS
 from .model import linear as LIN
 from .model import train as TR
 from .ratings import kalman as KAL
 
 STATE_FEATS = [c for c in TEAM_FEATS if c not in ("rest", "dist", "k_hx")]
+
+# Today's injury list fades for games further out: availability x exp(-days ahead / AVAIL_FADE_DAYS). Players who are
+# out today mostly come back. In men's college, an absence the pre-game estimate expects for the next game carries 61
+# percent as much into a game a week later, 41 percent two weeks later, and 17 percent a month later (team games since
+# 2008-09; a 17-day time constant fits all of it, research/avail_fade.py). Before this, a player out today counted as
+# out for every game left on the schedule, March included. Other leagues are untested and keep today's list throughout.
+AVAIL_FADE_DAYS = {"mens": 17.0}.get(LEAGUE)
 
 
 def team_state(snaps: pd.DataFrame, extras: dict, conf: pd.DataFrame, meta: pd.DataFrame,
@@ -53,14 +60,18 @@ def team_state(snaps: pd.DataFrame, extras: dict, conf: pd.DataFrame, meta: pd.D
 
 
 def pair_frame(state: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
-    """pairs: team_a, team_b, loc (+ optional v_lat, v_lon, is_ncaa, is_conftourney, is_post, day, rest_a, rest_b)."""
+    """pairs: team_a, team_b, loc (+ optional v_lat, v_lon, is_ncaa, is_conftourney, is_post, day, rest_a, rest_b,
+    date). With a game date, today's availability fades for games further out (AVAIL_FADE_DAYS)."""
     p = pairs.copy().reset_index(drop=True)
     season = int(state["season"].iloc[0])
     p["season"] = season
+    fade = avail_fade(p["date"]) if "date" in p else 1.0
     for side, col in (("a", "team_a"), ("b", "team_b")):
         sub = state.reindex(p[col])
         for f in STATE_FEATS + (["k_h"] if "k_h" in state else []):
             p[f"{side}_{f}"] = sub[f].to_numpy()
+        if f"{side}_avail_delta" in p:
+            p[f"{side}_avail_delta"] = p[f"{side}_avail_delta"].to_numpy(float) * fade
         if "k_hx" in TEAM_FEATS:  # the team's own home edge, when it's the home team
             sl = p["loc"].to_numpy(float) * (1 if side == "a" else -1)
             p[f"{side}_k_hx"] = np.where(sl > 0, np.nan_to_num(sub["k_h"].to_numpy(float)), 0.0)
@@ -86,6 +97,14 @@ def pair_frame(state: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
         from .model.backtest import k_margin
         p["k_margin"] = k_margin(p)
     return p
+
+
+def avail_fade(dates) -> np.ndarray | float:
+    """How much of today's availability still applies on each game date (1 today and earlier)."""
+    if not AVAIL_FADE_DAYS:
+        return 1.0
+    days = (pd.to_datetime(pd.Series(dates)) - pd.Timestamp(today())).dt.days.clip(lower=0).to_numpy(float)
+    return np.exp(-days / AVAIL_FADE_DAYS)
 
 
 # Margin correction for lopsided games (women's college; pipeline.MARGIN_CAL_LEAGUES). Big favorites beat the blend by
