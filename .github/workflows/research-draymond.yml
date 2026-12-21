@@ -36,7 +36,7 @@ jobs:
           restore-keys: hoop2vec-data-nba-
       - name: Run
         run: |
-          python research/draymond/stint_check.py out | tee out.log
+          python research/draymond/value_gap.py out | tee out.log
 
       - name: Summary
         if: always()

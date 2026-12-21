@@ -35,7 +35,7 @@ from hoop2vec.ratings import kalman as KAL  # noqa: E402
 
 DRAYMOND = "6589"
 H = 1.5
-LAMS = (1500.0, 3000.0, 6000.0)
+LAMS = (3000.0, 6000.0, 12000.0, 25000.0)
 
 
 def stints(season, kpre, id2team, games):
@@ -95,17 +95,31 @@ def box_values(A, coef):
 
 
 def score(L, vals, fill, X=None):
-    """Possession-weighted MSE of stint offense and defense given each player's (o, d); unknown players get fill."""
+    """Possession-weighted MSE of stint offense and defense given each player's (o, d); unknown players get fill.
+
+    Three versions: raw; season-centered (y and prediction each minus their weighted mean, so a level shift in a
+    season's lineup data doesn't count); and within team-game (each team-game's weighted mean removed from both,
+    which is all that moves credit between teammates, since game values force each team's total to its result)."""
     X = design_matrix(L, vals.index) if X is None else X
     n_known = np.asarray(X.sum(axis=1)).ravel()
+    tg = pd.factorize(L["game_id"].astype(str) + "|" + L["team"].astype(str))[0]
     out = {}
     for k, wcol in (("o", "off_poss"), ("d", "def_poss")):
         w = L[wcol].to_numpy(float)
         y = L[f"y_{k}"].to_numpy(float)
         p = X @ vals[k].to_numpy() + (5 - n_known) * fill[k]
         ok = (w > 0) & np.isfinite(y)
-        out[k] = float(np.average((y[ok] - p[ok]) ** 2, weights=w[ok]))
+        w, y, p, g = w[ok], y[ok], p[ok], tg[ok]
+        out[k] = float(np.average((y - p) ** 2, weights=w))
+        yc, pc = y - np.average(y, weights=w), p - np.average(p, weights=w)
+        out[f"{k}_c"] = float(np.average((yc - pc) ** 2, weights=w))
+        sw = np.bincount(g, weights=w)
+        ym = np.bincount(g, weights=w * y) / np.maximum(sw, 1e-9)
+        pm = np.bincount(g, weights=w * p) / np.maximum(sw, 1e-9)
+        out[f"{k}_tg"] = float(np.average(((y - ym[g]) - (p - pm[g])) ** 2, weights=w))
     out["sum"] = out["o"] + out["d"]
+    out["sum_c"] = out["o_c"] + out["d_c"]
+    out["sum_tg"] = out["o_tg"] + out["d_tg"]
     return out
 
 
@@ -208,10 +222,11 @@ def main(out_dir: Path):
         for name, v in cand.items():
             fill = {k: float(v.loc[low, k].mean()) for k in ("o", "d")}
             sc = score(st[s], v, fill, X=Xs)
-            res[name] = sc["sum"]
-            res[f"{name}_o"], res[f"{name}_d"] = sc["o"], sc["d"]
+            for v_ in ("", "_c", "_tg"):
+                res[f"{name}{v_}"] = sc[f"sum{v_}"]
+                res[f"{name}{v_}_o"], res[f"{name}{v_}_d"] = sc[f"o{v_}"], sc[f"d{v_}"]
         oos.append(res)
-        print({k: (round(v, 2) if isinstance(v, float) else v) for k, v in res.items() if "_o" not in k and "_d" not in k}, flush=True)
+        print({k: (round(v, 2) if isinstance(v, float) else v) for k, v in res.items() if k.endswith("_tg") or k == "season"}, flush=True)
     O = pd.DataFrame(oos)
     O.to_csv(out_dir / "oos.csv", index=False)
 
@@ -220,16 +235,23 @@ def main(out_dir: Path):
     lines.append("## Draymond by window (published box weights, lambda 3000)")
     lines.append(dg.to_markdown(index=False))
     lines.append("")
-    lines.append("## Out of sample, next-season stint MSE (lower is better), change vs box")
-    names = [c for c in O.columns if c != "season" and not c.endswith("_o") and not c.endswith("_d")]
-    summ = []
+    names = [c for c in O.columns if c != "season" and not c.endswith(("_o", "_d", "_c", "_tg"))]
+    for v_, title in (("", "raw"), ("_c", "season-centered"), ("_tg", "within team-game")):
+        lines.append(f"## Out of sample, next-season stint MSE ({title}; lower is better), change vs box")
+        summ = []
+        for n in names:
+            diff = O[f"{n}{v_}"] - O[f"box{v_}"]
+            summ.append({"values": n, "mean_mse": round(O[f"{n}{v_}"].mean(), 2), "vs_box": round(diff.mean(), 3),
+                         "se": round(diff.std(ddof=1) / np.sqrt(len(diff)), 3), "seasons_better": int((diff < 0).sum()),
+                         "o_vs_box": round((O[f"{n}{v_}_o"] - O[f"box{v_}_o"]).mean(), 3),
+                         "d_vs_box": round((O[f"{n}{v_}_d"] - O[f"box{v_}_d"]).mean(), 3)})
+        lines.append(pd.DataFrame(summ).to_markdown(index=False))
+        lines.append("")
+    per = O[["season"] + [f"{n}_tg" for n in names]].copy()
     for n in names:
-        diff = O[n] - O["box"]
-        summ.append({"values": n, "mean_mse": round(O[n].mean(), 3), "vs_box": round(diff.mean(), 3),
-                     "se": round(diff.std(ddof=1) / np.sqrt(len(diff)), 3), "seasons_better": int((diff < 0).sum()),
-                     "o_vs_box": round((O[f"{n}_o"] - O["box_o"]).mean(), 3),
-                     "d_vs_box": round((O[f"{n}_d"] - O["box_d"]).mean(), 3)})
-    lines.append(pd.DataFrame(summ).to_markdown(index=False))
+        per[f"{n}_tg"] = (per[f"{n}_tg"] - O["box_tg"]).round(2)
+    lines.append("## Within team-game, change vs box by season")
+    lines.append(per.drop(columns=["box_tg"]).to_markdown(index=False))
     lines.append("")
     last = T[T["end"] == T["end"].max()].sort_values("gap")
     lines.append(f"## Latest window (ending {int(T['end'].max())}): biggest gaps, hybrid minus box")
