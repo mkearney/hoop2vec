@@ -64,16 +64,17 @@ def stints(season, kpre, id2team, games):
 
 
 def design_matrix(L, players):
-    idx = [players.get_indexer(x) for x in L["lineup"].str.split("|")]
-    r = np.repeat(np.arange(len(L)), [len(x) for x in idx])
-    c = np.concatenate(idx)
+    """Stint x player indicator matrix (vectorized: one get_indexer call over every slot)."""
+    slots = L["lineup"].str.split("|", expand=True)
+    r = np.repeat(np.arange(len(L)), slots.shape[1])
+    c = players.get_indexer(slots.to_numpy().ravel())
     ok = c >= 0
     return sparse.csr_matrix((np.ones(ok.sum()), (r[ok], c[ok])), shape=(len(L), len(players)))
 
 
-def ridge(L, players, lam, prior=None):
+def ridge(L, players, lam, prior=None, X=None):
     """Possession-weighted ridge on the five players; prior: DataFrame (o, d) the ridge pulls toward (default 0)."""
-    X = design_matrix(L, players)
+    X = design_matrix(L, players) if X is None else X
     out = {}
     for k, wcol in (("o", "off_poss"), ("d", "def_poss")):
         w = L[wcol].to_numpy(float)
@@ -93,10 +94,9 @@ def box_values(A, coef):
     return v
 
 
-def score(L, vals, fill):
+def score(L, vals, fill, X=None):
     """Possession-weighted MSE of stint offense and defense given each player's (o, d); unknown players get fill."""
-    players = vals.index
-    X = design_matrix(L, players)
+    X = design_matrix(L, vals.index) if X is None else X
     n_known = np.asarray(X.sum(axis=1)).ravel()
     out = {}
     for k, wcol in (("o", "off_poss"), ("d", "def_poss")):
@@ -135,10 +135,11 @@ def main(out_dir: Path):
         L = pd.concat([st[s] for s in span], ignore_index=True)
         A = RP._box_rates(pb[pb["season"].isin(span)])
         players = pd.Index(sorted({p for x in L["lineup"] for p in x.split("|")}))
-        raw = ridge(L, players, lam)
+        X = design_matrix(L, players)
+        raw = ridge(L, players, lam, X=X)
         bx = box_values(A, coef).reindex(players)
         bx = bx.fillna(bx.mean())
-        hyb = ridge(L, players, lam, prior=bx)
+        hyb = ridge(L, players, lam, prior=bx, X=X)
         return L, A, raw, bx, hyb
 
     # ---- 1. Draymond by season (single season and three-season windows), published box weights
@@ -185,31 +186,28 @@ def main(out_dir: Path):
         if len(span) < 3:
             continue
         L = pd.concat([st[s] for s in span], ignore_index=True)
-        windows[end] = (L, RP._box_rates(pb[pb["season"].isin(span)]))
+        players = pd.Index(sorted({p for x in L["lineup"] for p in x.split("|")}))
+        X = design_matrix(L, players)
+        windows[end] = (L, RP._box_rates(pb[pb["season"].isin(span)]), players, X, ridge(L, players, RP.LAMBDA, X=X))
     oos = []
     for s in sorted(st):
         prev = [e for e in windows if e < s - 1]       # box weights from windows that end before s-1's window
         if s - 1 not in windows or not prev:
             continue
-        fit_w = []
-        for e in prev:
-            L, A = windows[e]
-            players = pd.Index(sorted({p for x in L["lineup"] for p in x.split("|")}))
-            fit_w.append((ridge(L, players, RP.LAMBDA), A))
-        coef = RP.fit_box(fit_w)
-        L, A = windows[s - 1]
-        players = pd.Index(sorted({p for x in L["lineup"] for p in x.split("|")}))
+        coef = RP.fit_box([(windows[e][4], windows[e][1]) for e in prev])
+        L, A, players, X, _ = windows[s - 1]
         bx = box_values(A, coef).reindex(players)
         bx = bx.fillna(bx.mean())
         low = A["poss"].reindex(players).fillna(0) < 1000
         cand = {"box": bx}
         for lam in LAMS:
-            cand[f"rapm_{int(lam)}"] = ridge(L, players, lam)[["o", "d"]]
-            cand[f"hybrid_{int(lam)}"] = ridge(L, players, lam, prior=bx)[["o", "d"]]
+            cand[f"rapm_{int(lam)}"] = ridge(L, players, lam, X=X)[["o", "d"]]
+            cand[f"hybrid_{int(lam)}"] = ridge(L, players, lam, prior=bx, X=X)[["o", "d"]]
+        Xs = design_matrix(st[s], players)
         res = {"season": s}
         for name, v in cand.items():
             fill = {k: float(v.loc[low, k].mean()) for k in ("o", "d")}
-            sc = score(st[s], v, fill)
+            sc = score(st[s], v, fill, X=Xs)
             res[name] = sc["sum"]
             res[f"{name}_o"], res[f"{name}_d"] = sc["o"], sc["d"]
         oos.append(res)
