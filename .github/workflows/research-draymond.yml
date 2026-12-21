@@ -6,7 +6,7 @@ name: research-draymond
 on:
   push:
     branches: [claude/project-thread-534g4f]
-    paths: ["research/draymond/**", ".github/workflows/research-draymond.yml"]
+    paths: ["research/draymond/**", "hoop2vec/rapm.py", "hoop2vec/espn_data.py", ".github/workflows/research-draymond.yml"]
   workflow_dispatch:
 
 permissions:
@@ -36,11 +36,11 @@ jobs:
           restore-keys: hoop2vec-data-nba-
       - name: Run
         run: |
-          python research/draymond/value_gap.py out | tee out.log
+          python research/draymond/blend_check.py out | tee out.log
 
       - name: Summary
         if: always()
-        run: cat out/report.md out.log >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat out/blend_report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

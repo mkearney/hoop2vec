@@ -11,8 +11,14 @@ bias. The NBA and WNBA play-by-play has every five-player lineup, so impact can 
    possessions on the floor (scoring volume and efficiency, threes, free throws, assists, turnovers, rebounds,
    steals, blocks, fouls) plus height, weighted by possessions. That gives weights that reward creation and spacing
    the way lineup data says they matter, the way Basketball-Reference's BPM is built.
-3. Game values (espn_data.player_games) apply the box model to each player's game line, then add a team adjustment
-   so the team's minute-weighted total equals its opponent-adjusted result in that game.
+3. Lineup blend (LINEUP_BLEND). The box model misses most of what a player does on defense and off the ball (it
+   explains 14 percent of defensive RAPM). So each player also gets a lineup residual: RAPM refit with the ridge
+   pulling toward the player's box value instead of zero, minus that box value. The pull is strong (BLEND_LAMBDA
+   possessions), so only players whose lineups beat or trail their box score over thousands of possessions move.
+   Each game uses a fit on stints before its date (refit every BLEND_STEP_DAYS days, the current season and the
+   BLEND_SEASONS before it), so no game value learns from later games.
+4. Game values (espn_data.player_games) apply the box model to each player's game line, add the lineup residual,
+   then add a team adjustment so the team's minute-weighted total equals its opponent-adjusted result in that game.
 
 The box weights are global constants fitted on all completed seasons (like any BPM); no team's or player's own
 future results enter a game value.
@@ -31,6 +37,14 @@ LAMBDA = 3000.0       # ridge penalty, in possessions
 WINDOW = 3            # seasons per RAPM fit
 BOX = ["pts", "fga", "tpa", "fta", "ast", "tov", "orb", "drb", "stl", "blk", "pf"]
 COEF_PATH = ARTIFACTS / "box_rapm.json"
+# Lineup blend (step 3 above). research/draymond/value_gap.py: values from three seasons predicting the next season's
+# lineups, scored within each team-game (the only thing the blend changes, since game values keep each team's total).
+# Against the box model alone, the blend with a 25,000-possession pull was better in 14 of 16 seasons (2012-2027),
+# 12,000 in 12 of 16; plain RAPM (pulled toward zero) was worse at every penalty.
+LINEUP_BLEND = True
+BLEND_LAMBDA = 25000.0
+BLEND_SEASONS = 2      # completed seasons before the current one in each fit
+BLEND_STEP_DAYS = 14
 
 
 def _stints(season: int, kpre: pd.DataFrame, id2team: dict, games: pd.DataFrame) -> pd.DataFrame:
@@ -47,6 +61,8 @@ def _stints(season: int, kpre: pd.DataFrame, id2team: dict, games: pd.DataFrame)
     for me, op in (("a", "b"), ("b", "a")):
         rows.append(pd.DataFrame({"game_id": g["event_id"].astype(str), "team": g[f"team_{me}"],
                                   "opp_d": g[f"{op}_k_d"], "opp_o": g[f"{op}_k_o"], "mu": g["k_mu"],
+                                  "mo": g["k_mo"] if "k_mo" in g else 0.0, "md": g["k_md"] if "k_md" in g else 0.0,
+                                  "date": g["date"],
                                   "home": np.where(g["loc"] == 0, 0.0, np.where(me == "b", 1.0, -1.0))}))
     side = pd.concat(rows)
     L = L.merge(side, on=["game_id", "team"], how="inner")
@@ -135,6 +151,97 @@ def predict_box(rates: pd.DataFrame, coef: dict) -> pd.DataFrame:
     Z = (X - pd.Series(coef["mean"])) / pd.Series(coef["sd"])
     return pd.DataFrame({k: Z.to_numpy() @ np.array([coef[k]["coef"][f] for f in FEATS]) + coef[k]["intercept"]
                          for k in ("o", "d")}, index=rates.index)
+
+
+def _stint_matrix(L: pd.DataFrame, players: pd.Index):
+    """Stint x player indicators (1 for each of the five on the floor)."""
+    slots = L["lineup"].str.split("|", expand=True)
+    r = np.repeat(np.arange(len(L)), slots.shape[1])
+    c = players.get_indexer(slots.to_numpy().ravel())
+    ok = c >= 0
+    return sparse.csr_matrix((np.ones(ok.sum()), (r[ok], c[ok])), shape=(len(L), len(players)))
+
+
+def fit_blend(L: pd.DataFrame, prior: pd.DataFrame, lam: float = BLEND_LAMBDA, h: float = 1.5) -> pd.DataFrame:
+    """Lineup RAPM with the ridge pulling toward ``prior`` (each player's box o and d; 0 where missing) and an
+    unpenalized intercept per side, so a level shift in a window's lineup data doesn't land on the players.
+    Stint targets are measured against the league-average team vs this opponent (the game values' zero)."""
+    players = pd.Index(sorted({p for s in L["lineup"] for p in s.split("|")}))
+    X = _stint_matrix(L, players)
+    n = len(players)
+    mo = L["mo"].to_numpy(float) if "mo" in L else 0.0
+    md = L["md"].to_numpy(float) if "md" in L else 0.0
+    out = {}
+    for kind in ("o", "d"):
+        if kind == "o":
+            w = L["off_poss"].to_numpy(float)
+            y = 100 * L["pts_for"].fillna(0).to_numpy(float) / np.maximum(w, 1) - L["mu"] - mo - L["opp_d"] - h * L["home"]
+        else:
+            w = L["def_poss"].to_numpy(float)
+            y = L["mu"] + md + L["opp_o"] - 100 * L["pts_against"].fillna(0).to_numpy(float) / np.maximum(w, 1) + h * L["home"]
+        y = np.asarray(y, float)
+        ok = (w > 0) & np.isfinite(y)
+        Xa = sparse.hstack([X[ok], sparse.csr_matrix(np.ones((ok.sum(), 1)))]).tocsr()
+        Xw = Xa.multiply(w[ok][:, None]).tocsr()
+        pen = np.r_[np.full(n, lam), 0.0]
+        b0 = np.r_[prior[kind].reindex(players).fillna(0).to_numpy(float), 0.0]
+        A = (Xa.T @ Xw).toarray() + np.diag(pen)
+        b = np.linalg.solve(A, np.asarray(Xw.T @ y[ok]).ravel() + pen * b0)
+        out[kind] = pd.Series(b[:n], index=players)
+    return pd.DataFrame(out)
+
+
+def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFrame:
+    """Per player-game lineup residual (r_o, r_d, pts/100): blended RAPM minus box value, from stints before the game's
+    date in its season and the BLEND_SEASONS before it. Indexed like ``pb``; 0 where a player has no lineups yet.
+    ``pb`` needs season, date, athlete_id, inches, on_poss, and the BOX columns."""
+    from . import memo
+    id2team = dict(zip(d["espn_id"].astype(str), d["team"]))
+    seasons = sorted(pb["season"].unique())
+    st = {s: _stints(s, kpre, id2team, games) for s in seasons}
+    st = {s: x.assign(date=pd.to_datetime(x["date"])) for s, x in st.items() if len(x)}
+    pdate = pd.to_datetime(pb["date"])
+    res = np.zeros((len(pb), 2))
+    cur = current_season()
+
+    def season_fits(s):
+        """[(checkpoint date, residual frame)] for season s."""
+        days = st[s]["date"].sort_values()
+        pts = pd.date_range(days.iloc[0].normalize(), days.iloc[-1].normalize() + pd.Timedelta(days=1),
+                            freq=f"{BLEND_STEP_DAYS}D")
+        span = [x for x in range(s - BLEND_SEASONS, s + 1) if x in st]
+        Lall = pd.concat([st[x] for x in span], ignore_index=True)
+        pball = pb[pb["season"].isin(span)]
+        pbd = pdate[pball.index]
+        fits = []
+        for c in pts:
+            L = Lall[Lall["date"] < c]
+            if not len(L):
+                continue
+            A = _box_rates(pball[pbd < c])
+            A["inches"] = A["inches"].astype(float)
+            box = predict_box(A, coef)
+            hyb = fit_blend(L, box)
+            fits.append((c, (hyb - box.reindex(hyb.index)).dropna()))
+        return fits
+
+    for s in st:
+        if s < cur:
+            span = [x for x in range(s - BLEND_SEASONS, s + 1) if x in st]
+            fits = memo.cached(f"lineup-blend-{s}", ([st[x] for x in span], pb.loc[pb["season"].isin(span),
+                               ["season", "date", "athlete_id", "inches", "on_poss"] + BOX], coef, BLEND_LAMBDA,
+                               BLEND_SEASONS, BLEND_STEP_DAYS), lambda s=s: season_fits(s))
+        else:
+            fits = season_fits(s)
+        m_season = (pb["season"] == s).to_numpy()
+        for i, (c, r) in enumerate(fits):
+            nxt = fits[i + 1][0] if i + 1 < len(fits) else pd.Timestamp.max
+            m = m_season & (pdate >= c).to_numpy() & (pdate < nxt).to_numpy()
+            if m.any():
+                ids = pb.loc[m, "athlete_id"].astype(str)
+                res[m, 0] = ids.map(r["o"]).fillna(0).to_numpy()
+                res[m, 1] = ids.map(r["d"]).fillna(0).to_numpy()
+    return pd.DataFrame(res, index=pb.index, columns=["r_o", "r_d"])
 
 
 def build(games, kpre, pb, d) -> dict:
