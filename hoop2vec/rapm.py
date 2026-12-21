@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from .config import ARTIFACTS, current_season
+from .config import ARTIFACTS, LEAGUE, current_season
 
 LAMBDA = 3000.0       # ridge penalty, in possessions
 WINDOW = 3            # seasons per RAPM fit
@@ -41,7 +41,7 @@ COEF_PATH = ARTIFACTS / "box_rapm.json"
 # lineups, scored within each team-game (the only thing the blend changes, since game values keep each team's total).
 # Against the box model alone, the blend with a 25,000-possession pull was better in 14 of 16 seasons (2012-2027),
 # 12,000 in 12 of 16; plain RAPM (pulled toward zero) was worse at every penalty.
-LINEUP_BLEND = True
+LINEUP_BLEND = LEAGUE == "nba"   # the WNBA hasn't been tested
 BLEND_LAMBDA = 25000.0
 BLEND_SEASONS = 2      # completed seasons before the current one in each fit
 BLEND_STEP_DAYS = 14

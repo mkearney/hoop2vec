@@ -12,7 +12,7 @@ only what was known before tip-off, and the models are graded on seasons they ne
 
 Each team gets an adjusted efficiency rating, an Elo rating, and a dynamic (Kalman) rating that starts each season
 from its roster. Each player gets a point-in-time value: box plus/minus in college, and a box model fitted to lineup
-RAPM in the pros. Roster strength is the minute-weighted sum, minus whoever is likely to sit.
+RAPM in the pros. NBA values also get credit for lineup results the box score misses, pulled hard toward the box value. Roster strength is the minute-weighted sum, minus whoever is likely to sit.
 
 A linear model and a matchup neural network turn all of that into a predicted margin and a win probability. Power is
 a team's average predicted margin against strong opposition on a neutral floor. Bracket odds are exact, round by

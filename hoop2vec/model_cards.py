@@ -862,7 +862,9 @@ CARDS = [
      "purpose": lambda c: f"Each player's points per 100 possessions above an average {by(c.lg, D1)} player.",
      "method": {"mens": "A box-score model with shot types, fit to lineup RAPM, shrunk toward a prior.",
                 "womens": "Box plus/minus fit to the women's game, plus a team residual, shrunk toward a prior.",
-                "pro": "A box-score model fit to lineup RAPM, plus a team residual, shrunk toward a prior."},
+                "pro": lambda c: "A box-score model fit to lineup RAPM, plus "
+                       + ("lineup credit the box score misses and " if c.lg == "nba" else "")
+                       + "a team residual, shrunk toward a prior."},
      "inputs": lambda c: {"mens": "Play-by-play lineups and box scores since 2014–15: box-score rates, shot types, "
                                   "height, minutes, last season, class, and recruiting rank.",
                           "womens": "Box scores since 2018–19: box-score rates, minutes, last season, class, and height.",
@@ -881,6 +883,8 @@ CARDS = [
                  ("patch", "2026-11-28", ("mens",), "Names match across the two box-score feeds."),
                  ("patch", "2026-12-12", ("womens",), "Box weights fit on earlier seasons only."),
                  ("minor", "2026-12-16", PRO, "0 is the league average again (values had drifted about 0.8 low)."),
+                 ("minor", "2026-12-21", ("nba",), "Adds credit from lineup results the box score misses, such as help "
+                  "defense. Each game uses lineups from before it."),
                  ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
                   "plus/minus. It predicts next-season lineups better.")]},
 
