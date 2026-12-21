@@ -523,6 +523,9 @@ def _rapm_values(pb: pd.DataFrame, games, kpre, d, refit: bool):
     rates.columns = [f"r_{c}" for c in RP.BOX]
     rates["inches"] = pb["inches"]
     v = RP.predict_box(rates, coef)
+    if RP.LINEUP_BLEND:  # credit the box score misses, from each player's lineups before this game (rapm.py, step 3)
+        r = RP.lineup_residuals(pb, games, kpre, d, coef)
+        v["o"], v["d"] = v["o"] + r["r_o"], v["d"] + r["r_d"]
     key = [pb["season"], pb["muid"], pb["team"]]
     for k, y, col in (("o", "y_o", "obpm"), ("d", "y_d", "dbpm")):
         adj = pb[y] / 5.0 - (v[k] * pb["w"]).groupby(key).transform("sum")

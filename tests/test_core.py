@@ -345,3 +345,26 @@ def test_display_values_swap_box_for_lineup_values(monkeypatch):
     assert a.at[1, "o_value"] == (1.0 * 300 + 300 * 4.0) / 600
     assert a.at[2, "value"] == -1.0
     assert live["A"].at[0, "value"] == 1.0
+
+
+def test_lineup_blend_moves_off_the_box_prior_only_with_lineup_evidence():
+    from hoop2vec import rapm as RP
+    rng = np.random.default_rng(0)
+    pool = [str(i) for i in range(20)]
+    true_d = {p: 0.0 for p in pool}
+    true_d["0"] = 4.0                    # a defender the box score doesn't see
+    rows = []
+    for _ in range(20000):
+        five = rng.choice(pool, 5, replace=False)
+        d = sum(true_d[p] for p in five)
+        rows.append({"lineup": "|".join(sorted(five)), "off_poss": 5.0, "def_poss": 5.0,
+                     "pts_for": 5.5, "pts_against": 5.0 * (1.10 - d / 100) + rng.normal(0, 0.5)})
+    L = pd.DataFrame(rows).assign(mu=100.0, mo=0.0, md=0.0, opp_o=0.0, opp_d=0.0, home=0.0)
+    prior = pd.DataFrame({"o": 0.0, "d": 0.0}, index=pool)
+    strong = RP.fit_blend(L, prior, lam=1e9)
+    assert np.allclose(strong["d"], 0.0, atol=1e-3)               # an endless pull leaves the box value
+    fit = RP.fit_blend(L, prior, lam=2000.0)
+    assert fit.loc["0", "d"] > 2.0                                # lineups lift the hidden defender
+    assert abs(fit["d"].drop("0")).max() < 1.0
+    shifted = RP.fit_blend(L.assign(pts_against=L["pts_against"] + 0.5), prior, lam=2000.0)
+    assert np.allclose(shifted["d"], fit["d"], atol=1e-6)         # a level shift goes to the intercept
