@@ -2,10 +2,10 @@
 
 import { $, $$, esc, isNum, fmt, pct, slugify, art, timeFmt, dayKey, gameDay, boardDay,
   onLeave } from "./util.js";
-import { app, LEAGUE, IS_PRO, href } from "./league.js";
+import { app, LEAGUE, IS_PRO, seasonLabel, href } from "./league.js";
 import { logo, tcPair } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
-import { get, teams, LAB_ICON, labHref } from "./data.js";
+import { get, teams, RATINGS, teamLink, LAB_ICON, labHref } from "./data.js";
 import { LIVE_ON, isOT, liveModel, aIsHome } from "./live.js";
 import { qName, qOf, BALL } from "./game.js";
 import { SB, boardWP, boardFor, sbTick } from "./scoreboard.js";
@@ -66,12 +66,13 @@ async function viewGames() {
     const row = (t, team, isA) => {
       const won = fin && (isA ? wonA : !wonA);
       const cls = fin ? (won ? "won" : "lost") : (isA === favA ? "fav" : "");
-      return `<div class="g-team ${cls}">${logo(team)}<a href="${href("team", slugify(t))}">${!isA && x.loc !== 0 ? AT : ""}${esc(t)}</a><span class="faint small">${won ? `<span class="win-check" title="Winner">✓</span> ` : ""}#${team ? team.rank : "–"}</span><b class="num">${fin ? (isA ? x.pts_a : x.pts_b) : fmt(isA ? x.pts_a : x.pts_b, 0)}</b></div>`;
+      return `<div class="g-team ${cls}">${logo(team)}<a href="${href("team", slugify(t))}">${!isA && x.loc !== 0 ? AT : ""}${esc(t)}</a><span class="faint small">${won ? `<span class="win-check" title="Winner">✓</span> ` : ""}#${team ? team.rank : "–"}</span><b class="num">${fin ? (isA ? x.pts_a : x.pts_b) : pct(isA ? x.p_a : 1 - x.p_a)}</b></div>`;
     };
     const pill = fin ? `<span class="pill final-pill">Final</span>` : feat ? `<span class="pill acc" title="Both teams are in the top ${topN} by Power">Top ${topN} matchup</span>` : "";
+    // the model's spread the betting way (the favorite gets a minus) and its projected score, away team first
     const foot = fin
-      ? `<span>Pre-game <b>${esc(favA ? x.team_a : x.team_b)}</b> ${pct(Math.max(x.p_a, 1 - x.p_a))} <span class="${ok ? "pos" : "neg"}" title="${ok ? "Called it" : "Missed"}">${ok ? "✓" : "✗"}</span></span>`
-      : `<span><b>${esc(favA ? x.team_a : x.team_b)} ${Math.abs(x.margin) < 0.05 ? "Even" : `−${fmt(Math.abs(x.margin))}`}</b> · ${pct(Math.max(x.p_a, 1 - x.p_a))}</span>`;
+      ? `<span class="muted">Pre-game ${esc(favA ? x.team_a : x.team_b)} ${pct(Math.max(x.p_a, 1 - x.p_a))} <span class="${ok ? "pos" : "neg"}" title="${ok ? "Called it" : "Missed"}">${ok ? "✓" : "✗"}</span></span>`
+      : `<span class="muted">Model <b>${Math.abs(x.margin) < 0.05 ? "Even" : `${esc(favA ? x.team_a : x.team_b)} −${fmt(Math.abs(x.margin))}`}</b>${isNum(x.pts_a) && isNum(x.pts_b) ? ` · ${Math.round(x.pts_a)}–${Math.round(x.pts_b)}` : ""}</span>`;
     return `<div class="game${feat ? " featured" : ""}${fin ? " final" : ""}"><div class="g-meta small faint"><span class="ellip">${[when ? `<span class="g-time">${esc(when)}</span>` : "", site].filter(Boolean).join(" · ")}</span>${pill}</div>
         ${row(x.team_a, ta, true)}${row(x.team_b, tb, false)}
         <div class="prob" role="img" aria-label="${fin ? "Pre-game: " : ""}${esc(x.team_a)} ${pct(x.p_a)}" data-tc="${esc(tcPair(ta, tb, x.loc > 0 ? "1" : x.loc < 0 ? "2" : ""))}"><i style="width:${x.p_a * 100}%"></i><i style="width:${(1 - x.p_a) * 100}%"></i></div>
@@ -79,12 +80,15 @@ async function viewGames() {
           ${fin && gid ? `<a class="lab-a stretch" href="${href("game", esc(gid))}">Recap →</a>` : `<a class="lab-a" href="${labHref(x.team_a, x.team_b, x.loc)}">${LAB_ICON}Matchup →</a>`}</div></div>`;
   };
   const recent = g.recent.slice(-200).reverse();
+  // a final, the way both sites list them: logos, the score with an en dash, the loser faded, and the favorite's
+  // chance before tip-off with a check when it won. team_b is the home team (an @ before it, none at a neutral site).
   const resRow = (x) => {
-    const favA = x.p_a >= 0.5, wonA = x.pts_a > x.pts_b, ok = favA === wonA;
-    return `<div class="res-row"><span class="faint">${x.date.slice(5)}</span><span class="ellip ${wonA ? "" : "faint"}">${wonA ? "<b>" : ""}${esc(x.team_a)}${wonA ? "</b>" : ""}</span>
-        ${LIVE_ON && x.id ? `<a class="sc num" href="${href("game", esc(x.id))}" title="Open the game: win probability and every play">${x.pts_a}-${x.pts_b}</a>` : `<span class="sc num">${x.pts_a}-${x.pts_b}</span>`}<span class="ellip r ${wonA ? "faint" : ""}">${!wonA ? "<b>" : ""}${x.loc === 0 ? "" : x.loc < 0 ? "@ " : "vs "}${esc(x.team_b)}${!wonA ? "</b>" : ""}</span>
-        <span class="r pre small ${ok ? "pos" : "neg"}">${ok ? "✓" : "✗"} pre ${pct(Math.max(x.p_a, 1 - x.p_a))}</span></div>`;
+    const favA = x.p_a >= 0.5, wonA = x.pts_a > x.pts_b, ok = favA === wonA, sc = `${x.pts_a}–${x.pts_b}`;
+    return `<div class="res-row nod"><span class="ellip${wonA ? "" : " lost"}">${teamLink(x.team_a)}</span>
+        ${LIVE_ON && x.id ? `<a class="sc num" href="${href("game", esc(x.id))}" title="Open the game: win probability and every play">${sc}</a>` : `<span class="sc num">${sc}</span>`}<span class="ellip at-row${wonA ? " lost" : ""}">${x.loc === 0 ? "" : AT}${teamLink(x.team_b)}</span>
+        <span class="r pre small ${ok ? "pos" : "neg"}" title="${esc(favA ? x.team_a : x.team_b)}'s chance before tip-off">${ok ? "✓" : "✗"} ${pct(Math.max(x.p_a, 1 - x.p_a))}</span></div>`;
   };
+  const resDays = (rs) => { const m = new Map(); rs.forEach((x) => { const d = gameDay(x); if (!m.has(d)) m.set(d, []); m.get(d).push(x); }); return [...m.entries()]; };
   // The schedule shows one day at a time, picked from a strip. College has a few hundred games a week, so it also
   // narrows to games with a top-25 team (and tournament games, which have their own pages) or to a conference.
   // A team search looks at every day.
@@ -110,17 +114,16 @@ async function viewGames() {
   app.innerHTML = `
       <div class="page-head"><div><h1>Games</h1></div>${art("arc")}</div>
       ${acc ? `<div class="tiles">
-        <div class="tile"><span class="k">Games this season</span><span class="v num">${acc.n.toLocaleString()}</span></div>
-        <div class="tile"><span class="k">Winners called</span><span class="v num">${pct(acc.accuracy, 1)}</span></div>
-        <div class="tile"><span class="k">Avg margin error</span><span class="v num">${fmt(acc.mae)}</span><span class="r">points</span></div>
-        <div class="tile"${isNum(acc.market_log_loss) ? ` title="On the ${acc.market_n} games with a betting line: model ${fmt(acc.model_log_loss_on_market_games, 3)}, line ${fmt(acc.market_log_loss, 3)}. Lower is better."` : ""}><span class="k">Log loss</span><span class="v num">${fmt(acc.log_loss, 3)}</span>${isNum(acc.market_log_loss) ? `<span class="r">line ${fmt(acc.market_log_loss, 3)}</span>` : ""}</div></div>` : ""}
+        <div class="tile"><span class="k">Games graded</span><span class="v num">${acc.n.toLocaleString()}</span><span class="r">${seasonLabel(RATINGS.season)} season</span></div>
+        <div class="tile"><span class="k">Picked the winner</span><span class="v num">${pct(acc.accuracy)}</span><span class="r"></span></div>
+        <div class="tile"><span class="k">Average miss</span><span class="v num">${fmt(acc.mae)}</span><span class="r">points</span></div>
+        <div class="tile" title="${isNum(acc.market_log_loss) ? `On the ${acc.market_n} games with a betting line: model ${fmt(acc.model_log_loss_on_market_games, 3)}, line ${fmt(acc.market_log_loss, 3)}. ` : ""}Lower is better."><span class="k">Log loss</span><span class="v num">${fmt(acc.log_loss, 3)}</span><span class="r">${isNum(acc.market_log_loss) ? `line ${fmt(acc.market_log_loss, 3)}` : "coin flip 0.693"}</span></div></div>` : ""}
       <div class="section-head" style="margin-top:20px"><h2 style="margin:0">Schedule</h2><input type="search" id="gq" placeholder="Find a team…" aria-label="Find a team" value="${esc(GV.q)}"></div>
       ${PICK ? `<div class="controls">${seg("gtop", [["1", `Top ${topN}`, `Games with a top ${topN} team by Power, plus tournament games`], ["0", "All games"]], GV.top ? "1" : "0")}
         <select id="gconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === GV.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>` : ""}
       <div id="gdays" class="days" role="group" aria-label="Day"></div>
       <div id="up"></div>
-      <h2 class="day" style="margin-top:28px">Recent results</h2>
-      <div id="res"></div>`;
+      <div class="section"><div class="section-head"><h2 style="margin:0">Results</h2></div><div id="res"></div></div>`;
   const draw = () => {
     const q = query();
     $("#gdays").innerHTML = q ? "" : days.map((d) => {
@@ -141,7 +144,7 @@ async function viewGames() {
   const drawRes = () => {
     const q = query();
     const rs = recent.filter((x) => (q ? hit(x, q) : keep(x)));
-    $("#res").innerHTML = `<div class="card flush">${rs.slice(0, GV.nres).map(resRow).join("") || `<p class="faint" style="padding:16px">No games yet${rs.length === recent.length ? "" : " for these filters"}.</p>`}</div>
+    $("#res").innerHTML = `${resDays(rs.slice(0, GV.nres)).map(([d, xs]) => `<h2 class="day">${dayLong(d)}</h2><div class="card flush">${xs.map(resRow).join("")}</div>`).join("") || `<p class="faint">No games yet${rs.length === recent.length ? "" : " for these filters"}.</p>`}
         ${rs.length > GV.nres ? `<div style="margin-top:10px"><span class="small muted">Showing ${GV.nres} of ${rs.length} results.</span> <button class="chip" id="resmore">Show 50 more</button></div>` : ""}`;
     const m = $("#resmore");
     if (m) m.addEventListener("click", () => { GV.nres += 50; drawRes(); });
