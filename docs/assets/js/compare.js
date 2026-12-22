@@ -22,9 +22,7 @@ let D = null;   // { sites, rows } built once per data load
 
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 
-// the logo's ball without the brackets (the page template from hoop2vec/brand.py), seams in black (style.css)
-let BALL_SVG = "";
-const ball = () => BALL_SVG || (BALL_SVG = art("ball").replace(/class="art [^"]*"/, 'class="art cs-ball"'));
+const BALL = art("dot", "cs-ball");   // the logo's ball at its smallest (hoop2vec/brand.py)
 
 function build(cmp) {
   const all = RATINGS.teams.filter((t) => isNum(t.power));
@@ -69,7 +67,7 @@ async function viewCompare() {
         ${seg("top", [["25", "Top 25"], ["100", "Top 100"], ["all", "All"]], C.top)}
       </div>
       <div class="cs-key" id="key" role="group" aria-label="Highlight a site">${D.sites.map((s) =>
-        `<button class="cs-chip ${s.key === "power" ? "ours" : ""} ${C.hl === s.key ? "on" : ""}" data-k="${s.key}" aria-pressed="${C.hl === s.key}">${s.key === "power" ? ball() : "<i></i>"}${esc(s.name)}</button>`).join("")}</div>
+        `<button class="cs-chip ${s.key === "power" ? "ours" : ""} ${C.hl === s.key ? "on" : ""}" data-k="${s.key}" aria-pressed="${C.hl === s.key}">${s.key === "power" ? BALL : "<i></i>"}${esc(s.name)}</button>`).join("")}</div>
       <div class="card flush tbl-wrap"><table id="tbl" class="cs-table stick2"></table></div>`;
   $("#q").addEventListener("input", (e) => { C.q = e.target.value; draw(); });
   $("#conf").addEventListener("change", (e) => { C.conf = e.target.value; draw(); });
@@ -121,7 +119,7 @@ function draw() {
       const b = r.by[s.key];
       if (!b) return "";
       const left = `left:${X(b.v).toFixed(2)}%`;
-      return s.key === "power" ? `<span class="cs-dot ours" style="${left}">${ball()}</span>` : `<i class="cs-dot ${C.hl === s.key ? "hl" : ""}" style="${left}"></i>`;
+      return s.key === "power" ? `<span class="cs-dot ours" style="${left}">${BALL}</span>` : `<i class="cs-dot ${C.hl === s.key ? "hl" : ""}" style="${left}"></i>`;
     };
     const strip = `<div class="cs-strip" data-team="${esc(r.t.team)}">${grid}<span class="cs-range" style="left:${X(r.lo).toFixed(2)}%;width:${(X(r.hi) - X(r.lo)).toFixed(2)}%"></span>
       <span class="cs-avg" style="left:${X(r.avg).toFixed(2)}%"></span>${others.filter((s) => s.key !== C.hl).map(dot).join("")}${C.hl ? dot(others.find((s) => s.key === C.hl)) : ""}${dot(D.sites[0])}</div>`;
@@ -155,7 +153,7 @@ function tip(team, e) {
   const line = (s) => {
     const b = r.by[s.key];
     if (!b) return "";
-    return `<div class="cs-tip-row ${s.key === "power" ? "ours" : ""}">${s.key === "power" ? ball() : "<i></i>"}<b>${esc(s.name)}</b><span>${sgn(b.v)}</span><span class="faint">${ord(b.rank)}</span></div>`;
+    return `<div class="cs-tip-row ${s.key === "power" ? "ours" : ""}">${s.key === "power" ? BALL : "<i></i>"}<b>${esc(s.name)}</b><span>${sgn(b.v)}</span><span class="faint">${ord(b.rank)}</span></div>`;
   };
   showTip(`<div class="cs-tip"><b>${esc(team)}</b>${D.sites.map(line).join("")}<div class="cs-tip-row avg"><i></i><b>Average</b><span>${sgn(r.avg)}</span><span class="faint">${ord(r.rank)}</span></div></div>`, e);
 }

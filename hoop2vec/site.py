@@ -20,7 +20,7 @@ from . import brand
 from .share import et_time
 from .logos import site_logo
 
-LOGO = brand.logo()          # the official logo, ⟨●⟩ hoop2vec, as one SVG (it also holds the ball's gradient)
+LOGO = brand.logo()          # the official logo, ⟨●⟩ hoop2vec, as one SVG (it also holds the page's copy of the ball)
 ICON = brand.favicon()
 FONTS_CSS = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500"
              "&display=swap")
@@ -159,8 +159,8 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <meta name="twitter:title" content="{e(title)}">
   <meta name="twitter:description" content="{e(desc)}">{og_img}
   <link rel="icon" href="{ICON}" type="image/svg+xml">
-  <link rel="icon" href="{root}assets/icon-32.png" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="{root}assets/apple-touch-icon.png">
+  <link rel="icon" href="{root}assets/icon-32.png?v={asset_v("icon-32.png")}" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="{root}assets/apple-touch-icon.png?v={asset_v("apple-touch-icon.png")}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{FONTS_CSS}" rel="stylesheet">
@@ -442,7 +442,7 @@ def chooser_page(summaries: dict | None = None) -> str:
     <div class="top-right" style="margin-left:auto">{THEME_BTN}</div></div></header>
   <main class="wrap">
     <section class="choose-hero">
-      {brand.mark("hero-mark")}
+      {brand.hero()}
       <h1>Basketball ratings and forecasts</h1>
     </section>
     <section class="choices">{cards}

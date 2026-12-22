@@ -17,9 +17,8 @@
   --accent-ink: #1c5cab;
   --hot: #eb6834;         /* series 2: brand */
   --hot-soft: #fde3d7;
-  --brand: #f26a1b;       /* the logo's 2 and the ball in the spot art */
-  --ball-hi: #ff8a22;     /* the logo's ball: a gradient, top to bottom */
-  --ball-lo: #e8480a;
+  --brand: #f26a1b;       /* the logo's 2, and the rims in the spot art */
+  --trail: #e6540a;       /* the ball's trail on a court strip */
   --good: #0c7a0c;        /* status text */
   --bad: #c03434;
   --heat-pos: #2a78d6;    /* diverging poles */
@@ -39,7 +38,7 @@
     --bg: #000000; --surface: #0d1015; --surface-2: #161b22; --surface-3: #1f2630; --border: #1c222b;
     --text: #eef1f5; --text-2: #b4bdc9; --text-3: #808b9a;
     --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-    --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ff9330; --ball-lo: #ef5a17;
+    --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --trail: #ee6416;
     --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #39424f;
     --shadow: none; --edge-shade: rgba(0, 0, 0, .7);
     --ctl-bg: var(--surface-2); --ctl-border: transparent; --ctl-on: var(--surface-3);
@@ -50,7 +49,7 @@
   --bg: #000000; --surface: #0d1015; --surface-2: #161b22; --surface-3: #1f2630; --border: #1c222b;
   --text: #eef1f5; --text-2: #b4bdc9; --text-3: #808b9a;
   --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-  --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ff9330; --ball-lo: #ef5a17;
+  --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --trail: #ee6416;
   --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #39424f;
   --shadow: none; --edge-shade: rgba(0, 0, 0, .7);
   --ctl-bg: var(--surface-2); --ctl-border: transparent; --ctl-on: var(--surface-3);
@@ -90,20 +89,20 @@ p { margin: 0 0 .8em; }
 .brand { display: flex; align-items: center; flex: none; border-radius: 6px; }
 .brand:hover { text-decoration: none; }
 .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.brand-logo { height: 26px; width: auto; }
+.brand-logo { height: 30px; width: auto; }
 
 /* ------------------------------------------------------------------ logo + spot art (hoop2vec/brand.py)
-   The SVGs carry classes, not colors, so they follow the theme. --art-cut is whatever sits behind the art. */
+   The SVGs carry classes, not colors, so they follow the theme. --art-cut is whatever sits behind the art. The ball
+   is a picture, the same in both themes. */
 .art { --art-cut: var(--bg); display: block; }
 .art .s-ink { stroke: var(--text); } .art .f-ink { fill: var(--text); }
-.art .f-ball { fill: var(--brand); } .art .s-ball { stroke: var(--brand); } .art .f-brand { fill: var(--brand); }
-.art .ball-hi { stop-color: var(--ball-hi); } .art .ball-lo { stop-color: var(--ball-lo); }
+.art .f-brand { fill: var(--brand); } .art .s-brand { stroke: var(--brand); }
 .art .s-cut { stroke: var(--art-cut); } .art .f-cut { fill: var(--art-cut); }
 .art .f-blue { fill: var(--accent); } .art .f-soft { fill: var(--hot-soft); }
 .card .art { --art-cut: var(--surface); }
 .page-head:has(> .spot) { flex-wrap: nowrap; align-items: center; }
 .page-head:has(> .spot) > div { min-width: 0; }
-.page-head .spot { width: 52px; height: 52px; flex: none; margin-left: auto; opacity: .9; }
+.page-head .spot { width: 52px; height: 52px; flex: none; margin-left: auto; }
 .prose .page-head .spot { width: 48px; height: 36px; }
 @media (max-width: 720px) { .page-head .spot { display: none; } }
 .loading { display: flex; flex-direction: column; align-items: center; gap: 14px; }
@@ -478,7 +477,7 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .leagues a.on { background: var(--ctl-on); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
 .chooser main { min-height: calc(100vh - 140px); }
 .choose-hero { text-align: center; max-width: 760px; margin: 56px auto 32px; }
-.hero-mark { height: 48px; width: auto; margin: 0 auto 20px; }
+.hero-mark { height: 72px; width: auto; margin: 0 auto 20px; }
 .choose-hero h1 { font-size: clamp(28px, 5vw, 42px); letter-spacing: -.02em; margin: 0; }
 .choices { display: grid; grid-template-columns: 1fr; gap: 28px; max-width: 1180px; margin: 0 auto 56px; }
 .group-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -969,11 +968,10 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .fc-paint { fill: var(--w-paint); }
 .fc-lines { fill: none; stroke: var(--w-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 /* the trail: about a fifth more opaque along its length than the first version (.12 to .95, straight) */
-.fc-floor .t0 { stop-color: var(--ball-lo); stop-opacity: .14; } .fc-floor .tm { stop-color: var(--ball-lo); stop-opacity: .7; } .fc-floor .t1 { stop-color: var(--ball-lo); stop-opacity: 1; }
+.fc-floor .t0 { stop-color: var(--trail); stop-opacity: .14; } .fc-floor .tm { stop-color: var(--trail); stop-opacity: .7; } .fc-floor .t1 { stop-color: var(--trail); stop-opacity: 1; }
 .fc-floor :is(.t0, .tm, .t1).a { stop-color: var(--ta, var(--accent)); } .fc-floor :is(.t0, .tm, .t1).b { stop-color: var(--tb, var(--hot)); }
 .fc-ball { position: absolute; width: clamp(15.6px, 4.68cqw, 31.2px); aspect-ratio: 1; transform: translate(-50%, -64%); z-index: 1; }
 .fc-ball svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
-.fc-ball .art { --art-cut: #111; }   /* black seams on the court; the logo itself keeps its cut-out seams */
 .fc-shadow { position: absolute; width: clamp(14.4px, 4.32cqw, 28.8px); height: clamp(4.8px, 1.2cqw, 8.4px); transform: translate(-46%, 30%); border-radius: 50%; background: rgba(40, 20, 0, .3); filter: blur(1.5px); }
 
 /* Matchups: edges. Each row is a court; the ball rolls from half court toward the team the edge favors */
@@ -1082,7 +1080,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .t25 { display: flex; flex-direction: column; max-width: 460px; min-height: 100vh; min-height: 100svh; margin: 0 auto;
   padding: 10px 12px 6px; font-size: clamp(11.5px, 2svh, 15px); line-height: 1.25; }
 .t25-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.t25-top .brand-logo { height: 25px; }
+.t25-top .brand-logo { height: 29px; }
 .t25-top .stamp { border: 0; padding: 0; text-align: right; font-size: 11.5px; line-height: 1.35; }
 .t25-head, .t25-row { display: grid; grid-template-columns: 1.6em 1.45em minmax(0, 1fr) 3.3em 3.5em; align-items: center;
   column-gap: .6em; padding: 0 .5em; }
@@ -1197,7 +1195,6 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .cs-chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--cs-other); flex: none; }
 .cs-chip.ours { cursor: default; color: var(--text); font-weight: 600; }
 .cs-chip.ours:hover { border-color: var(--ctl-border); }
-.art.cs-ball, .card .art.cs-ball { --art-cut: #111; }   /* black seams, as on the court strip */
 .cs-chip svg.cs-ball { width: 12px; height: 12px; flex: none; }
 .cs-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .cs-chip.on i { background: var(--accent); }
