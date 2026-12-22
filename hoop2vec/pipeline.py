@@ -451,12 +451,18 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     log("team pages")
     write_team_pages(st, snaps, season, shown, pg, inj_report, gcur, feat, bundle, up, events, hist)
 
+    from . import wpa as WPA
+    won = None
+    try:
+        won = WPA.season_values(season)
+    except Exception as e:  # optional: the players tab does without the column
+        log(f"  win probability added skipped: {e!r}")
     log("players")
-    pdf = write_players(st, shown, pg, inj_report, season)
+    pdf = write_players(st, shown, pg, inj_report, season, won)
     log("player pages (careers, shot zones, shot locations)")
     try:
         from . import careers
-        log(f"  {careers.publish(pdf, season)} players")
+        log(f"  {careers.publish(pdf, season, won)} players")
     except Exception as e:  # player pages are optional for the rest of the site
         log(f"  player pages skipped: {e!r}")
 
@@ -743,11 +749,12 @@ def _espn_box(season, st) -> pd.DataFrame:
     return agg
 
 
-def write_players(st, live, pg, inj_report, season):
+def write_players(st, live, pg, inj_report, season, won=None):
     """players.json: every D-I player this season. Model value/impact/availability + ESPN per-game box stats +
     Torvik's advanced rates. Value is the point-in-time, prior-shrunk box plus/minus (pts per 100 vs an average D-I
     player); impact = minutes share x (value - replacement), i.e. what the player adds to the team's rating per 100. The share is
-    the player's minutes over every minute of every team game, missed games included (1 = never sat); min_pct is it in percent."""
+    the player's minutes over every minute of every team game, missed games included (1 = never sat); min_pct is it in percent.
+    ``won``: win probability added this season (wpa.season_values), as wpa (wins) and wpa_g (points of win chance per game)."""
     from .sources.injuries import norm_name
     names = pg[pg["season"] == season].drop_duplicates("pid", keep="last").set_index("pid")
     ps = PL.load_player_seasons([season], refresh_current=False)
@@ -766,6 +773,7 @@ def write_players(st, live, pg, inj_report, season):
         by_last = {(t, ln): r for t, ln, c, r in zip(last["team"], last["ln"], cnt, last.itertuples()) if c == 1}
     inj = injury_labels(inj_report)
     num = lambda v: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v  # noqa: E731
+    added = {} if won is None else {str(int(a)): (w, g) for a, w, g in zip(won[0].index, won[0]["wpa"], won[0]["rate"])}
     rows = []
     for team, lp in live.items():
         if team not in st.index:
@@ -795,6 +803,9 @@ def write_players(st, live, pg, inj_report, season):
                           "fg_pct": 100 * b.fgm / b.fga if b.fga else None, "tp_pct": 100 * b.tpm / b.tpa if b.tpa else None,
                           "ft_pct": 100 * b.ftm / b.fta if b.fta else None,
                           "ts_box": 100 * b.pts / (2 * (b.fga + 0.44 * b.fta)) if (b.fga + b.fta) else None})
+                w = added.get(str(b.athlete_id))
+                if w is not None:
+                    r["wpa"], r["wpa_g"] = w
                 for c in ("usg", "ts", "efg", "ast_pct", "to_pct", "orb_pct", "drb_pct", "blk_pct", "stl_pct"):
                     if r.get(c) is None:  # ESPN-only leagues: rates from the box scores
                         r[c] = num(float(getattr(b, c))) if pd.notna(getattr(b, c)) else None

@@ -65,6 +65,9 @@ def test_match_espn_names_to_torvik_ids():
 def test_publish_writes_team_files(tmp_path, monkeypatch):
     from hoop2vec import careers, ingest
     from hoop2vec import players as PL
+    from hoop2vec import wpa as WPA
+    monkeypatch.setattr(WPA, "HISTORY", tmp_path / "wpa.parquet")
+    pd.DataFrame({"season": [2026], "athlete_id": [101], "team_id": [1], "wpa": [3.456]}).to_parquet(WPA.HISTORY)
     pbp = tmp_path / "pbp"
     for s, scale in ((2026, 1), (2027, 2)):
         d = pbp / str(s)
@@ -98,13 +101,16 @@ def test_publish_writes_team_files(tmp_path, monkeypatch):
     (site / "players").mkdir()
     (site / "players" / "old-team.json").write_text("{}")
 
-    n = careers.publish(pd.DataFrame({"pid": [101, 102], "team": ["Aces", "Aces"]}), 2027)
+    won = (None, pd.DataFrame({"pid": [101], "team_id": ["1"], "wpa": [-0.5]}))
+    n = careers.publish(pd.DataFrame({"pid": [101, 102], "team": ["Aces", "Aces"]}), 2027, won)
     assert n == 2
     assert not (site / "players" / "old-team.json").exists()      # stale team files are removed
     d = json.loads((site / "players" / "aces.json").read_text())
     a = d["players"]["101"]
     assert [r["season"] for r in a["career"]] == [2026, 2027]
     assert a["career"][1]["ppg"] == 15.0 and a["career"][1]["fg"] == 45.8
+    assert [r["wpa"] for r in a["career"]] == [3.46, -0.5]
+    assert "wpa" not in d["players"]["102"]["career"][0]
     assert a["zones"]["2027"]["rim"] == [20, 12]
     assert a["shots"]["2027"] == [[25, 1, 0, 2, 1]]
     assert "2026" not in a["shots"]

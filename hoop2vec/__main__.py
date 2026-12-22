@@ -16,6 +16,9 @@ shots     one-time backfill of shot locations for seasons ingested before they w
           (player shot charts; the daily job does the current season by itself). Then `publish` to re-export.
 states    one-time backfill of game states (score, clock, possession) for in-game win probability, e.g.
           `states 2012-2026 --nba` or `states 2015-2026` (men's). Then `train` refits the model.
+floor     one-time backfill of who was on the floor for every play, for win probability added in past seasons, e.g.
+          `floor 2012-2026 --nba`, then `wpa`
+wpa       refresh history/<league>/wpa.parquet: completed seasons' win probability added, for the site's career lines
 injuries  NBA only: backfill past seasons' official injury reports into history/nba, e.g. `injuries 2022-2026 --nba`
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
@@ -74,7 +77,11 @@ if __name__ == "__main__":
         a, _, b = (sys.argv[2] if len(sys.argv) > 2 else "").partition("-")
         injuries_run(int(a), int(b or a))
         raise SystemExit(0)
-    if mode in ("ingest", "shots", "states"):
+    if mode == "wpa":
+        from .wpa import save_history
+        save_history()
+        raise SystemExit(0)
+    if mode in ("ingest", "shots", "states", "floor"):
         from .ingest import ingest_season
         arg = sys.argv[2] if len(sys.argv) > 2 else ""
         a, _, b = arg.partition("-")
@@ -83,6 +90,8 @@ if __name__ == "__main__":
                 ingest_season(s, shots=True)
             elif mode == "states":
                 ingest_season(s, states=True)
+            elif mode == "floor":
+                ingest_season(s, floor=True)
             else:
                 ingest_season(s)
         raise SystemExit(0)

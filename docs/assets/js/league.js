@@ -19,6 +19,8 @@ const RATE_SRC = ESPN_ONLY ? "box scores" : "season stats";
 const PDEF = {
   value: `How well a player plays while on the floor. It's points per 100 possessions compared with an average ${LG} player, so 0 is average.`,
   impact: `How much a player has added to the team. It's how far the player's Value is above a typical backup's, times the share of the minutes played. Missed games count as zero.`,
+  wpa: `Win probability added: how much the player moved the team's chance to win, added up over the season. +1.00 is one win more than an average ${LG} player would have added in the same minutes. It counts the plays the player makes and how the team does with the player on the floor, adjusted for teammates and opponents. Close games count most.`,
+  wpa_g: `Win probability added in a full game: +10 lifts an even matchup from a 50 to a 60 percent chance to win. It's pulled toward average until a player has a lot of minutes.`,
   o: "The offense part of Value.", d: "The defense part of Value.",
   mpg: "Minutes per game, in games played.", ppg: "Points per game.", rpg: "Rebounds per game.", apg: "Assists per game.",
   spg: "Steals per game.", bpg: "Blocks per game.", tpg: "Turnovers per game.", tpm: "Threes made per game.", tpa: "Threes attempted per game.",

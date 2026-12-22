@@ -10,9 +10,16 @@ shots: automatically for the current season, and with ``python -m hoop2vec shots
 
 ``states`` (leagues with live game pages: score, clock, and possession through each game, for in-game win probability)
 works the same way, with ``state_games``: ``python -m hoop2vec states 2012-2026 --nba`` fetches past seasons once.
+So does ``floor`` (every league: the players on the floor for every play, for win probability added), with
+``floor_games`` and ``python -m hoop2vec floor 2012-2026 --nba``.
+
+A game whose summary is on disk (data/<league>/raw/espn/summary/<season>/<game>.json.gz, pulled from S3 with
+scripts/s3_data.sh) is read from there instead of from ESPN.
 """
 from __future__ import annotations
 
+import gzip
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
@@ -22,12 +29,13 @@ import pandas as pd
 from .config import PROC, RAW, current_season, today
 from .sources.pbp import BASE, get_json, parse_summary, scoreboard, season_dates
 
-TABLES = ("games", "team_games", "player_games", "lineups", "shots", "shot_games", "states", "state_games")
+TABLES = ("games", "team_games", "player_games", "lineups", "shots", "shot_games", "states", "state_games", "floor",
+          "floor_games")
 SHOT_TABLES = ("shots", "shot_games")
 PBP = PROC / "pbp"
 # tables added after the first ingest: (rows, games parsed with it). Games ingested before one was kept get fetched
 # again once, for that table alone.
-LATER = {"shots": "shot_games", "states": "state_games"}
+LATER = {"shots": "shot_games", "states": "state_games", "floor": "floor_games"}
 
 
 def season_dir(season: int):
@@ -59,7 +67,12 @@ def load_schedule(season: int, refresh_recent: bool) -> pd.DataFrame:
 
 
 def _fetch(gid: str, season: int):
-    js = get_json(f"{BASE}/summary?event={gid}")
+    f = RAW / "espn" / "summary" / str(season) / f"{gid}.json.gz"
+    if f.exists():
+        with gzip.open(f, "rt") as fh:
+            js = json.load(fh)
+    else:
+        js = get_json(f"{BASE}/summary?event={gid}")
     if not js:
         return None
     try:
@@ -70,14 +83,15 @@ def _fetch(gid: str, season: int):
 
 
 def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = None, shots: bool | None = None,
-                  states: bool | None = None):
+                  states: bool | None = None, floor: bool | None = None):
     """Fetch this season's new completed games. ``shots`` (default: current season only) also fetches, once, the
     games ingested before shot locations were kept, and stores only their shots. ``states`` does the same for game
-    states (leagues with live game pages)."""
+    states (leagues with live game pages), and ``floor`` for who was on the floor for each play."""
     from .config import LIVE_GAMES
     refresh_recent = season >= current_season() if refresh_recent is None else refresh_recent
     shots = season >= current_season() if shots is None else shots
     states = LIVE_GAMES and (season >= current_season() if states is None else states)
+    floor = season >= current_season() if floor is None else floor
     t0 = time.time()
     sched = load_schedule(season, refresh_recent)
     sched = sched[sched["completed"].astype(bool)]
@@ -92,7 +106,7 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
     done = set(existing["games"]["game_id"].astype(str)) if existing["games"] is not None else set()
     todo = [g for g in sched["game_id"] if g not in done]
     missing = {}   # game -> the later tables it lacks
-    for t, on in (("shots", shots), ("states", states)):
+    for t, on in (("shots", shots), ("states", states), ("floor", floor)):
         if on and done:
             have = set(existing[LATER[t]]["game_id"].astype(str)) if existing[LATER[t]] is not None else set()
             for g in done - have:
@@ -108,7 +122,7 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
         for t in TABLES:
             if not acc[t]:
                 continue
-            df = pd.DataFrame(acc[t])
+            df = pd.concat(acc[t], ignore_index=True) if t == "floor" else pd.DataFrame(acc[t])
             if existing[t] is not None:
                 df = pd.concat([existing[t], df], ignore_index=True)
             df.to_parquet(out / f"{t}.parquet", index=False)
@@ -123,7 +137,7 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
             r = fu.result()
             if r is None:
                 continue
-            g, tg, pg, lu, sh, st = r
+            g, tg, pg, lu, sh, st, fl = r
             if only is None:
                 acc["games"].append(g)
                 acc["team_games"] += tg
@@ -135,6 +149,10 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
             if LIVE_GAMES and (only is None or "states" in only):
                 acc["states"] += st
                 acc["state_games"].append({"game_id": str(g["game_id"])})
+            if only is None or "floor" in only:
+                if fl is not None:
+                    acc["floor"].append(fl)
+                acc["floor_games"].append({"game_id": str(g["game_id"])})
             n += 1
             if n % 1000 == 0:
                 flush()

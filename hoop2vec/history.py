@@ -108,6 +108,8 @@ def export(seasons=None):
     if LEAGUE == "mens":  # the site's career lines (careers.py) read completed seasons' lineup-fitted values
         from .lineup_values import save_history
         save_history()
+    from .wpa import save_history as save_wpa  # career lines' win probability added (seasons with a floor table)
+    save_wpa()
 
 
 # ---------------------------------------------------------------- current-season snapshot

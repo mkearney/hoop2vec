@@ -8,6 +8,8 @@ Each game summary is parsed on the fly into compact rows (we never keep the raw 
   - shots:        one row per field-goal attempt with an ESPN court location (x, y in feet; player shot charts)
   - states:       leagues with live game pages: the score, the clock, and who has the ball after each moment of the game
                   (the in-game win probability model's training rows; see ``game_states``)
+  - floor:        one row per play with the players it names and all ten on the floor (win
+                  probability added; see ``hoop2vec/floor.py``)
 """
 from __future__ import annotations
 
@@ -243,6 +245,11 @@ def parse_summary(js: dict, season: int):
     plays = js.get("plays") or []
     from ..config import LIVE_GAMES
     states = game_states(plays, hid, aid, game["game_id"]) if LIVE_GAMES and len(plays) > 150 else []
+    floor = None
+    if len(plays) > 150:
+        from .. import floor as FL
+        floor = FL.table(FL.plays(plays, hid, aid, starters, {k: (v["team_id"], v["min"]) for k, v in players.items()}),
+                         game["game_id"])
     pbp_ok = len(plays) > 150
     pf = _parse_pbp(plays, hid, aid, opp, starters, pinfo, game) if pbp_ok else None
     game["pbp"] = pbp_ok
@@ -255,7 +262,7 @@ def parse_summary(js: dict, season: int):
         for pid, d in pcounts.items():
             if pid in players:
                 players[pid].update({f"p_{k}": v for k, v in d.items()})
-    return game, list(tg.values()), list(players.values()), lineups, shots, states
+    return game, list(tg.values()), list(players.values()), lineups, shots, states, floor
 
 
 # --------------------------------------------------------------------------- game states (in-game win probability)

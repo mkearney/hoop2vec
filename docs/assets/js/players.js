@@ -11,7 +11,7 @@ import { injShort, playerHref } from "./player.js";
 // [field, label, digits (null = text), lower is better]; the definition comes from PDEF
 const pc = (k, label, dg, inv) => [k, label, dg, PDEF[k] || "", inv];
 const PCOLS = {
-  overview: [pc("impact", "Impact", 1), pc("value", "Value", 1), pc("o", "Off", 1), pc("d", "Def", 1), pc("mpg", "MPG", 1),
+  overview: [pc("impact", "Impact", 1), pc("wpa", "WPA", 2), pc("value", "Value", 1), pc("o", "Off", 1), pc("d", "Def", 1), pc("mpg", "MPG", 1),
     pc("ppg", "PPG", 1), pc("rpg", "RPG", 1), pc("apg", "APG", 1), pc("usg", "Usg%", 1), pc("ts", "TS%", 1), pc("avail", "Avail", 0)],
   scoring: [pc("ppg", "PPG", 1), pc("fg_pct", "FG%", 1), pc("tpm", "3PM", 1), pc("tp_pct", "3P%", 1), pc("ft_pct", "FT%", 1),
     pc("ts", "TS%", 1), pc("efg", "eFG%", 1), pc("usg", "Usg%", 1)].concat(ESPN_ONLY ? [] : [pc("ortg", "ORtg", 1)]),
@@ -101,7 +101,7 @@ async function viewPlayers(_, params) {
 }
 
 function drawPlayers(P) {
-  const cols = PCOLS[PF.view];
+  const cols = PCOLS[PF.view].filter(([c]) => c !== "wpa" || P.some((p) => isNum(p.wpa)));   // none before a season's first games
   const q = PF.q.toLowerCase();
   let rows = P.filter((p) => inPool(p) && (p.g || 0) >= PF.gmin && (!PF.conf || p.conf === PF.conf) && (!PF.team || p.team === PF.team)
     && (!PF.pos || posGrp(p) === PF.pos) && inCls(p) && (!q || p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q)));
@@ -128,7 +128,7 @@ function drawPlayers(P) {
       if (c === "team") return `<td class="l faint">${esc(v)}</td>`;
       if (dg === null) return `<td class="faint">${esc(v ?? "")}</td>`;
       if (c === "avail") return `<td class="num ${isNum(v) && v < 0.5 ? "neg" : "faint"}">${isNum(v) ? pct(v) : ""}</td>`;
-      const txt = ["impact", "value", "o", "d"].includes(c) ? sgn(v, dg) : fmt(v, dg);
+      const txt = ["impact", "wpa", "value", "o", "d"].includes(c) ? sgn(v, dg) : fmt(v, dg);
       return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${isNum(v) ? txt : "–"}</span></td>`;
     }).join("");
     return `<tr><td class="rownum">${i + 1}</td><td class="l"><span class="pcell">${playerCell(p)}${p.status ? `<span class="pill bad" title="${esc(injShort(p))}">✚</span>` : ""}</span></td>

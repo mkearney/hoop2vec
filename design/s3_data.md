@@ -13,6 +13,12 @@ at `data/nba/raw/espn/summary/2024/401585601.json` lives at `hoop2vec/nba/raw/es
 We don't mirror `data/<league>/processed/` or anything else built from the raw files. The pipeline rebuilds those in
 a few minutes, and they change whenever the code does.
 
+Game summaries come in two forms. `espn/summary/<season>/<game>.json` is the full file. `<game>.json.gz` is trimmed
+to the play-by-play, box score, and header, about 16 KB instead of 200 KB. The ingest reads the trimmed one when it's on
+disk, so a backfill like `python -m hoop2vec floor 2012-2026 --nba` doesn't ask the source again.
+`research/wpa/fetch.py` saves them. S3 has every NBA game since 2007-08, every WNBA game since 2008, and college
+games since 2022-23.
+
 ## How to use it
 
 `scripts/s3_data.sh` does the copying. It needs the AWS CLI and four environment variables: `AWS_ACCESS_KEY_ID`,

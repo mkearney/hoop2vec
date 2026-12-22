@@ -1,7 +1,7 @@
 // A player's own page: shot chart, profile, and career table.
 
 import { $, esc, isNum, fmt, sgn, ord, slugify, dayKey, pctRank } from "./util.js";
-import { app, LEAGUE, IS_W, IS_PRO, ESPN_ONLY, LG, PDEF, seasonLabel, href } from "./league.js";
+import { app, LEAGUE, IS_W, IS_PRO, ESPN_ONLY, LG, GAME_MIN, PDEF, seasonLabel, href } from "./league.js";
 import { logo, tcOf } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
 import { floorRow } from "./court.js";
@@ -139,20 +139,22 @@ function careerTable(rows) {
     ["ft", "FT%", 1, PDEF.ft_pct], ["ts", "TS%", 1, PDEF.ts]]
     .concat(ESPN_ONLY ? [] : [["usg", "Usg%", 1, PDEF.usg]])
     .concat([["val", valLab, 1, ESPN_ONLY ? `The season's Value before it's pulled toward the prior: points per 100 possessions compared with an average ${LG} player.`
-      : "The season's Value: points per 100 possessions compared with an average D-I player. Box plus/minus before 2014–15."]]);
+      : "The season's Value: points per 100 possessions compared with an average D-I player. Box plus/minus before 2014–15."]])
+    .concat(rows.some((r) => isNum(r.wpa)) ? [["wpa", "WPA", 2, PDEF.wpa]] : []);
   const body = rows.slice().reverse().map((r) => `<tr><td class="l">${seasonLabel(r.season)}</td>
       <td class="l">${TEAMS[r.team] ? teamLink(r.team) : esc(r.team || "")}</td>${IS_PRO ? "" : `<td class="faint">${esc(r.cls || "")}</td>`}
-      ${cols.map(([k, , d]) => `<td class="num">${k === "val" ? sgn(r[k], d) : fmt(r[k], d)}</td>`).join("")}</tr>`).join("");
+      ${cols.map(([k, , d]) => `<td class="num">${k === "val" || k === "wpa" ? sgn(r[k], d) : fmt(r[k], d)}</td>`).join("")}</tr>`).join("");
   // career per-game averages, weighted by games (minutes for MPG-weighted rates)
   const G = rows.reduce((s, r) => s + (r.g || 0), 0);
   const wavg = (k, w = (r) => r.g || 0) => { let n = 0, d = 0; rows.forEach((r) => { if (isNum(r[k])) { n += w(r) * r[k]; d += w(r); } }); return d ? n / d : null; };
+  const sum = (k) => rows.reduce((s, r) => s + (isNum(r[k]) ? r[k] : 0), 0);
   const totals = rows.length > 1 ? `<tr class="total"><td class="l"><b>Career</b></td><td class="l faint small">${rows.length} seasons</td>${IS_PRO ? "" : "<td></td>"}
-      ${cols.map(([k, , d]) => `<td class="num">${k === "g" ? G : ["fg", "tp", "ft", "ts", "usg"].includes(k) ? "" : k === "val" ? sgn(wavg(k, (r) => (r.g || 0) * (r.mpg || 0)), d) : fmt(wavg(k), d)}</td>`).join("")}</tr>` : "";
+      ${cols.map(([k, , d]) => `<td class="num">${k === "g" ? G : ["fg", "tp", "ft", "ts", "usg"].includes(k) ? "" : k === "wpa" ? sgn(sum(k), d) : k === "val" ? sgn(wavg(k, (r) => (r.g || 0) * (r.mpg || 0)), d) : fmt(wavg(k), d)}</td>`).join("")}</tr>` : "";
   return `<div class="tbl-wrap"><table class="career"><thead><tr><th class="l nosort">Season</th><th class="l nosort">Team</th>${IS_PRO ? "" : `<th class="nosort">Yr</th>`}${cols.map(([, l, , t]) => `<th class="nosort" title="${esc(t || "")}">${l}</th>`).join("")}</tr></thead><tbody>${body}${totals}</tbody></table></div>`;
 }
 // The profile: where the player ranks among the league's rotation players (15+ minutes a game), one floor row each.
 // [field, label, digits, signed]
-const PROFILE = [["value", "Value", 1, true], ["impact", "Impact", 1, true], ["ppg", "Points", 1], ["ts", "True shooting", 1], ["usg", "Usage", 1],
+const PROFILE = [["value", "Value", 1, true], ["impact", "Impact", 1, true], ["wpa", "WPA", 2, true], ["wpa_g", `WPA per ${GAME_MIN}`, 1, true], ["ppg", "Points", 1], ["ts", "True shooting", 1], ["usg", "Usage", 1],
   ["ast_pct", "Assist rate", 1], ["orb_pct", "Off. rebounds", 1], ["drb_pct", "Def. rebounds", 1], ["stl_pct", "Steals", 1], ["blk_pct", "Blocks", 1]];
 function profile(p, all) {
   const pool = all.filter((x) => x.mpg >= 15);
