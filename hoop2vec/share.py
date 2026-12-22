@@ -171,6 +171,7 @@ def build_summaries() -> dict:
 # edges, since some apps crop the card a little or show only its middle.
 M = 64
 BAND = 10
+LOGO_Y, LOGO_H = 49, 48     # the logo sits at (M, LOGO_Y), its brackets LOGO_H tall
 LOGO_CACHE = ROOT / "data" / "logos"
 
 
@@ -295,7 +296,7 @@ def _brand_layer(height: int):
     from PIL import Image
     from .brand import LOGO_W, MARK_EM, draw_logo
     layer = Image.new("RGBA", (round(height * LOGO_W / MARK_EM) + 8, height + 8), (0, 0, 0, 0))
-    draw_logo(layer, 0, 0, height, ink=C["text"], cut=C["bg"])
+    draw_logo(layer, 0, 0, height, ink=C["text"])
     return layer
 
 
@@ -304,7 +305,7 @@ def _canvas(at: str | None, url_path: str):
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (W, H), C["bg"])
     d = ImageDraw.Draw(img)
-    img.alpha_composite(_brand_layer(42), (M, 52))
+    img.alpha_composite(_brand_layer(LOGO_H), (M, LOGO_Y))
     if at:
         f = _font("Medium", 24)
         text = f"Updated {at}"
@@ -319,10 +320,16 @@ def _canvas(at: str | None, url_path: str):
 
 def _encode(img) -> bytes:
     """The card as PNG bytes. 256 colors, no dithering: it looks the same here and the file is about a third the
-    size."""
+    size. The logo's ball is small but has a lot of shades, so six more copies of it sit below the card while the
+    colors are picked. Without them it comes out blotchy."""
     from PIL import Image
+    tall = Image.new("RGB", (W, H + LOGO_H), C["bg"])
+    tall.paste(img.convert("RGB"), (0, 0))
+    ball = tall.crop((M + LOGO_H // 4, LOGO_Y, M + LOGO_H // 4 + LOGO_H, LOGO_Y + LOGO_H))   # between the brackets
+    for i in range(6):
+        tall.paste(ball, (i * LOGO_H, H))
     buf = io.BytesIO()
-    img.convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(
+    tall.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).crop((0, 0, W, H)).save(
         buf, "PNG", compress_level=9)
     return buf.getvalue()
 

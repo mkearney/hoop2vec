@@ -1,30 +1,35 @@
-"""The hoop2vec identity: the logo, the bracket mark, and four spot illustrations.
+"""The hoop2vec identity: the logo, the bracket mark, the ball, and four spot illustrations.
 
 The logo is the bracket mark (a basketball between vector brackets, ⟨●⟩) followed by the wordmark "hoop2vec" set
-in JetBrains Mono ExtraBold, with an orange 2. Both halves are SVG paths (the letters are the font's own outlines),
-so the logo is identical everywhere, needs no web font, and never shifts while fonts load. The mark also stands alone
-(favicon, app icons, loading state, home hero). The spot illustrations sit on the pages they describe: Vector Seam
-(ratings), Neural Net (the matchup network), Shot Arc (game forecasts) and Latent Space (team identities).
+in JetBrains Mono ExtraBold, with an orange 2. The brackets and the letters are SVG paths (the letters are the font's
+own outlines), so they're sharp at any size, need no web font, and never shift while fonts load. The ball is a real
+one: pebbled leather, black seams, lit from the upper left. It comes from the logo artwork (scripts/logo_ball.py).
+The mark also stands alone (favicon, app icons, loading state, home hero), and so does the ball (the court strips, who
+has the ball in a live game, our dot on Ratings Compared). The spot illustrations sit on the pages they describe:
+Vector Seam (ratings), Neural Net (the matchup network), Shot Arc (game forecasts) and Latent Space (team identities).
 
 Inline SVGs carry no colors of their own: classes map to theme tokens in style.css (``.art .f-ink`` etc.), so every
-mark follows the light/dark theme. The ball's gradient is defined once per page, inside the logo, and every mark on
-the page points at it. The favicon and the PNG icons, which can't read the page's CSS, carry their own colors.
+mark follows the light/dark theme. The ball looks the same in both. It's written into the page once, inside the logo,
+and every other ball on the page points at it. The favicon and the PNG icons, which can't read the page's CSS, carry
+their own colors.
 """
 from __future__ import annotations
 
+import base64
 import math
 import re
 from pathlib import Path
 
-# Light-theme brand colors. style.css holds the same values as tokens (--text, --brand, --ball-hi, --ball-lo) along
-# with their dark-theme versions; these are for the favicon, icons and share images, which can't read it.
-INK, BG, BRAND, BALL_HI, BALL_LO = "#0b0b0b", "#f6f6f4", "#f26a1b", "#ff8a22", "#e8480a"
+# Light-theme brand colors. style.css holds the same values as tokens (--text, --bg, --brand) along with their
+# dark-theme versions; these are for the favicon, icons and share images, which can't read it.
+INK, BG, BRAND = "#0b0b0b", "#f6f6f4", "#f26a1b"
+IMAGES = Path(__file__).resolve().parent / "images"    # the ball, cut from the logo artwork (scripts/logo_ball.py)
 FONT = Path(__file__).resolve().parent / "fonts" / "JetBrainsMono-ExtraBold.ttf"    # the wordmark, for share images
 
 # Default (light theme) colors written onto each shape, so the art renders correctly even before or without
 # style.css. The theme classes in style.css override these attributes.
-DEFAULTS = {"f-ink": ("fill", INK), "s-ink": ("stroke", INK), "f-ball": ("fill", BRAND), "s-ball": ("stroke", BRAND),
-            "f-brand": ("fill", BRAND), "f-cut": ("fill", BG), "s-cut": ("stroke", BG),
+DEFAULTS = {"f-ink": ("fill", INK), "s-ink": ("stroke", INK), "f-brand": ("fill", BRAND), "s-brand": ("stroke", BRAND),
+            "f-cut": ("fill", BG), "s-cut": ("stroke", BG),
             "f-blue": ("fill", "#2a78d6"), "f-soft": ("fill", "#fde3d7")}
 
 
@@ -51,12 +56,12 @@ def _xy(p) -> str:
 
 
 # ------------------------------------------------------------------ the mark: ⟨●⟩
-# Drawn on a grid 100 units tall, centred on (0, 0). Each bracket is a solid chevron with flat, level ends. Its arms
-# run 0.732 across for every unit down and are 18.6 units thick measured across. Corners are rounded by how much they
-# turn: the outer corners of the ends generously, the outer point a little, the inner corners barely.
-SLOPE, ARM = 0.732, 18.6
-OUTER = 87.7                                   # centre to the outer point, before rounding
-RADII = (5.0, 0.8, 1.2, 0.8, 5.0, 2.0)          # end (outer, inner), inner point, end (inner, outer), outer point
+# Drawn on a grid 100 units tall, centred on (0, 0), and measured from the artwork. Each bracket is a solid chevron
+# with flat, level ends. Its arms run 0.65 across for every unit down and are 12.45 units thick measured across. The
+# outer corners are rounded more than the inner ones.
+SLOPE, ARM = 0.65, 12.45
+OUTER = 75.9                                   # centre to the outer point, before rounding
+RADII = (5.0, 1.8, 2.2, 1.8, 5.0, 4.8)          # end (outer, inner), inner point, end (inner, outer), outer point
 
 
 def _corners(pts, radii):
@@ -102,72 +107,73 @@ BRACKETS = _round_path(_LEFT) + _round_path(_RIGHT)
 HALF_W = RADII[5] - _LEFT[5][2][0]              # the rounded outer point: the mark is 2 x HALF_W wide, 100 tall
 MARK_VIEWBOX = f"{_n(-HALF_W)} -50 {_n(2 * HALF_W)} 100"
 
-# The ball. Its seams are cut in the background color and run a little past the edge, so every cut is clean. The
-# vertical seam is straight. The horizontal seam is the top of a wide, flat ellipse, so it rises toward the middle.
-# The side seams are the inner halves of two tall ellipses, bending hardest near the edge.
-BALL_R, SEAM_W = 42.8, 4.4
-_HSEAM = (8.2, 46.0, 13.5, 44.5)               # ellipse centre y, semi-axes; drawn from x = -44.5 to 44.5
-_SSEAM = (32.0, 16.4, 26.3, math.radians(104))  # ellipse centres (±32, 0), semi-axes; drawn ±104° round the inside
+BALL_R = 45.5                                  # the ball between the brackets
 
 
-def _seams():
-    """The seams as SVG path data and as point lists (for Pillow)."""
-    r = BALL_R
-    cy, a, b, x = _HSEAM
-    t = math.acos(x / a)
-    y = cy - b * math.sin(t)
-    sc, sa, sb, th = _SSEAM
-    sx, sy = sc - sa * math.cos(th), sb * math.sin(th)
-    d = (f"M0 {_n(-r - 1.6)}V{_n(r + 1.6)}"
-         f"M{_xy((-x, y))}A{_n(a)} {_n(b)} 0 0 1 {_xy((x, y))}"
-         f"M{_xy((-sx, -sy))}A{_n(sa)} {_n(sb)} 0 1 1 {_xy((-sx, sy))}"
-         f"M{_xy((sx, -sy))}A{_n(sa)} {_n(sb)} 0 1 0 {_xy((sx, sy))}")
-    n = 64
-    arc = [math.pi - t - (math.pi - 2 * t) * k / n for k in range(n + 1)]       # left to right, over the top
-    lines = [[(0, -r - 1.6), (0, r + 1.6)], [(a * math.cos(u), cy - b * math.sin(u)) for u in arc]]
-    for s in (-1, 1):
-        lines.append([(s * (sc - sa * math.cos(-th + 2 * th * k / n)), sb * math.sin(-th + 2 * th * k / n))
-                      for k in range(n + 1)])
-    return d, lines
+# ------------------------------------------------------------------ the ball
+# One ball, prepared for the size it's shown at (scripts/logo_ball.py). images/ball.webp is for the icons and
+# ball-home.webp for the home page. ball-site.webp has wider seams, for the logo, the court strips and the spot art: 17
+# to 48 pixels across. Any smaller and the leather turns to mud, so "the dot" is a drawing of the same ball: its light
+# as a gradient, and its four seams, traced from the artwork and twice as wide. All of them sit on a circle of radius
+# 100 centred on (0, 0).
+SEAMS = "M-101 -29C-47 6 34 32 98 37M-51 -94C-63 -41 -65 -1 -97 48M29 -100C-15 -60 -50 37 -42 95M95 -45C31 -36 -25 53 42 98"
+SEAM, DOT_SEAM_W = "#14110f", 12
+LEATHER = (("0", "#ff8a35"), (".33", "#f57a28"), (".5", "#e2661b"), (".66", "#c65212"), (".82", "#96400f"), ("1", "#7a3110"))
 
 
-SEAMS, _SEAM_LINES = _seams()
-BALL_GRADIENT = ('<linearGradient id="h2v-ball" x1="0" y1="0" x2="0" y2="1">'
-                 f'<stop class="ball-hi" offset="0" stop-color="{BALL_HI}"/>'
-                 f'<stop class="ball-lo" offset="1" stop-color="{BALL_LO}"/></linearGradient>')
+def _dot() -> str:
+    """The ball as a drawing, with the gradient and the clip path it needs."""
+    stops = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in LEATHER)
+    return (f'<radialGradient id="h2v-lit" gradientUnits="userSpaceOnUse" cx="-40" cy="-80" r="190">{stops}'
+            '</radialGradient><clipPath id="h2v-rim"><circle r="100"/></clipPath>'
+            f'<g id="h2v-dot"><circle r="100" fill="url(#h2v-lit)"/><path d="{SEAMS}" clip-path="url(#h2v-rim)" '
+            f'fill="none" stroke="{SEAM}" stroke-width="{DOT_SEAM_W}"/></g>')
 
 
-def _mark_shapes() -> str:
-    return (f'<path class="f-ink" d="{BRACKETS}"/>'
-            f'<circle class="f-orb" r="{_n(BALL_R)}" fill="url(#h2v-ball) {BRAND}"/>'
-            f'<path class="s-cut" d="{SEAMS}" fill="none" stroke-width="{_n(SEAM_W)}"/>')
+def _picture(name: str, attrs: str) -> str:
+    """One of the pictures of the ball, written into the page so it's there at first paint."""
+    src = base64.b64encode((IMAGES / name).read_bytes()).decode()
+    return f'<image {attrs} x="-100" y="-100" width="200" height="200" href="data:image/webp;base64,{src}"/>'
 
 
-def _ball(cx: float, cy: float, r: float) -> str:
-    """The logo's ball without the brackets, r units in radius and centred at (cx, cy): the same gradient, with the
-    seams cut in the background color. Every ball on the site is this one."""
-    return (f'<g transform="translate({_r(cx)} {_r(cy)}) scale({_n(r / BALL_R)})">'
-            f'<circle class="f-orb" r="{_n(BALL_R)}" fill="url(#h2v-ball) {BRAND}"/>'
-            f'<path class="s-cut" d="{SEAMS}" fill="none" stroke-width="{_n(SEAM_W)}"/></g>')
+def _defs() -> str:
+    """The page's one copy of the ball (as a picture and as the dot). It goes in the logo, which every page shows."""
+    picture = _picture("ball-site.webp", 'id="h2v-ball"')
+    return f"<defs>{picture}{_dot()}</defs>"
 
 
-def ball(cls: str = "poss") -> str:
-    """The logo's ball alone, for inline use (who has the ball in a live game)."""
-    return _paint(f'<svg class="art {cls}" viewBox="-45 -45 90 90" width="12" height="12" aria-hidden="true">'
-                  f'{_ball(0, 0, BALL_R)}</svg>')
+def _ball(cx: float = 0, cy: float = 0, r: float = BALL_R, which: str = "ball") -> str:
+    """The ball inside another drawing, r units in radius and centred on (cx, cy). ``which`` is "ball" or "dot"."""
+    move = f"translate({_r(cx)} {_r(cy)}) " if cx or cy else ""
+    return f'<use href="#h2v-{which}" transform="{move}scale({r / 100:g})"/>'
 
 
-def mark(cls: str = "brand-mark") -> str:
-    """The bracket mark alone, for inline use. Its ball uses the gradient defined in the page's logo."""
+def ball(which: str = "ball") -> str:
+    """The ball alone, for inline use: "ball", or "dot" at 16 pixels or less."""
+    return (f'<svg class="art {which}" viewBox="-100 -100 200 200" width="16" height="16" aria-hidden="true">'
+            f'<use href="#h2v-{which}"/></svg>')
+
+
+def _mark_shapes(ball: str | None = None) -> str:
+    return f'<path class="f-ink" d="{BRACKETS}"/>{ball or _ball()}'
+
+
+def mark(cls: str = "brand-mark", ball: str | None = None) -> str:
+    """The bracket mark alone, for inline use. Its ball is the one defined in the page's logo, unless it brings one."""
     return _paint(f'<svg class="art {cls}" viewBox="{MARK_VIEWBOX}" width="{_n(0.24 * 2 * HALF_W)}" height="24" '
-                  f'aria-hidden="true">{_mark_shapes()}</svg>')
+                  f'aria-hidden="true">{_mark_shapes(ball)}</svg>')
+
+
+def hero() -> str:
+    """The mark at the top of the home page, big enough to show the leather."""
+    return mark("hero-mark", _picture("ball-home.webp", f'transform="scale({BALL_R / 100:g})"'))
 
 
 # ------------------------------------------------------------------ the logo: ⟨●⟩ hoop2vec
-# Laid out in font units (1,000 to the em). The mark is 1.13 em tall and centred on the cap height (730), 0.24 em
+# Laid out in font units (1,000 to the em). The mark is 1.3 em tall and centred on the cap height (730), 0.24 em
 # before the first letter. Letters advance 0.6 em less 0.028 em of tracking.
 WORD = "hoop2vec"
-EM, MARK_EM, CAP_MID, GAP, ADVANCE, LAST_INK = 1000, 1130, 365, 240, 572, 552
+EM, MARK_EM, CAP_MID, GAP, ADVANCE, LAST_INK = 1000, 1300, 365, 240, 572, 552
 # JetBrains Mono ExtraBold 2.304 (SIL OFL, fonts/OFL.txt): outlines in font units, y down, origin on the baseline.
 GLYPHS = {
     "h": "M66 0V-730H216V-550L211-451Q224-501 263.5-530.5Q303-560 359-560Q439-560 487.5-504Q536-448 536-355V0H386V-340Q386-383 363.5-406.5Q341-430 301-430Q261-430 238.5-406.5Q216-383 216-340V0Z",
@@ -204,30 +210,25 @@ _INK_WORD = "".join(_shift(GLYPHS[c], TEXT_X + i * ADVANCE) for i, c in enumerat
 _TWO = _shift(GLYPHS["2"], TEXT_X + WORD.index("2") * ADVANCE)
 
 
-def logo(height: int = 26) -> str:
+def logo(height: int = 30) -> str:
     """The logo for the top bar: mark and wordmark in one SVG, sized by its height. It also carries the page's one
-    copy of the ball gradient."""
+    copy of the ball."""
     top = -CAP_MID - MARK_EM / 2
     return _paint(f'<svg class="art brand-logo" viewBox="0 {_n(top)} {_n(LOGO_W)} {MARK_EM}" '
                   f'width="{_n(height * LOGO_W / MARK_EM)}" height="{height}" aria-hidden="true">'
-                  f'<defs>{BALL_GRADIENT}</defs>'
-                  f'<g transform="translate({_n(HALF_W * MARK_SCALE)} {-CAP_MID}) scale({_n(MARK_SCALE)})">'
+                  f'{_defs()}<g transform="translate({_n(HALF_W * MARK_SCALE)} {-CAP_MID}) scale({_n(MARK_SCALE)})">'
                   f'{_mark_shapes()}</g>'
                   f'<path class="f-ink" d="{_INK_WORD}"/><path class="f-brand" d="{_TWO}"/></svg>')
 
 
 def favicon() -> str:
-    """SVG favicon as a data URI: the mark on a square canvas, seams cut out with a mask so any tab color shows
-    through, brackets dark on light browsers and light on dark ones."""
+    """SVG favicon as a data URI: the mark on a square canvas, its ball the dot, brackets dark on light browsers and
+    light on dark ones."""
     s = HALF_W + 1
-    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{_n(-s)} {_n(-s)} {_n(2 * s)} {_n(2 * s)}'>"
-           f"<style>.k{{fill:{INK}}}@media (prefers-color-scheme:dark){{.k{{fill:#eef1f5}}}}</style>"
-           f"<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop stop-color='{BALL_HI}'/>"
-           f"<stop offset='1' stop-color='{BALL_LO}'/></linearGradient>"
-           f"<mask id='m'><circle r='{_n(BALL_R)}' fill='#fff'/>"
-           f"<path d='{SEAMS}' stroke='#000' stroke-width='{_n(SEAM_W + 1)}' fill='none'/></mask></defs>"
-           f"<path class='k' d='{BRACKETS}'/><circle r='{_n(BALL_R)}' fill='url(#g)' mask='url(#m)'/></svg>")
-    return "data:image/svg+xml," + svg.replace("#", "%23")
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{_n(-s)} {_n(-s)} {_n(2 * s)} {_n(2 * s)}">'
+           f'<style>.k{{fill:{INK}}}@media (prefers-color-scheme:dark){{.k{{fill:#eef1f5}}}}</style>'
+           f'<defs>{_dot()}</defs><path class="k" d="{BRACKETS}"/>{_ball(which="dot")}</svg>')
+    return "data:image/svg+xml," + svg.replace('"', "'").replace("#", "%23")
 
 
 # ------------------------------------------------------------------ spot illustrations (120 x 120)
@@ -241,7 +242,7 @@ def _neural() -> str:
     layers = [[(27, 24), (47, 24), (73, 24), (93, 24)], [(38, 62), (60, 62), (82, 62)], [(49, 98), (71, 98)]]
     edges = "".join(f"M{p[0]} {p[1]}L{q[0]} {q[1]}" for A, B in zip(layers, layers[1:]) for p in A for q in B)
     out = f'<path class="s-ink" d="{edges}" fill="none" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>'
-    out += '<path class="s-ball" d="M15 24H105" stroke-width="12" stroke-linecap="round"/>'
+    out += '<path class="s-brand" d="M15 24H105" stroke-width="12" stroke-linecap="round"/>'
     out += "".join(f'<circle class="f-cut" cx="{x}" cy="{y}" r="4"/>' for x, y in layers[0])
     out += "".join(f'<circle class="f-ink s-cut" cx="{x}" cy="{y}" r="6" stroke-width="2.5"/>' for x, y in layers[1])
     out += "".join(f'<circle class="f-blue s-cut" cx="{x}" cy="{y}" r="6.5" stroke-width="2.5"/>' for x, y in layers[2])
@@ -265,15 +266,14 @@ def _arc() -> str:
     return (dots + '<path class="s-ink" d="M112 26V66" stroke-width="5" stroke-linecap="round"/>'
             '<path class="s-ink" d="M72 62L80 92M106 62L98 92M72 62L98 92M106 62L80 92M89 62L76 78M89 62L102 78" '
             'stroke-width="2.6" stroke-linecap="round" fill="none"/>'
-            + _ball(89, 42, 13) +
-            '<path class="s-ball" d="M70 62H108" stroke-width="6" stroke-linecap="round"/>')
+            + _ball(89, 42, 13, "dot") +
+            '<path class="s-brand" d="M70 62H108" stroke-width="6" stroke-linecap="round"/>')
 
 
 def _latent() -> str:
-    """Team styles: teams scattered across the ball, as points in a style space."""
-    pts = [(44, 40, 4.2), (77, 44, 3.4), (80, 77, 4.2), (40, 80, 3.4), (66, 54, 3), (51, 68, 3)]
-    return (_ball(60, 60, 44)
-            + "".join(f'<circle class="f-ink s-cut" cx="{x}" cy="{y}" r="{r}" stroke-width="2"/>' for x, y, r in pts))
+    """Team styles: teams scattered across the ball, as points in a style space. They sit clear of the seams."""
+    pts = [(46, 31, 4.6), (73, 32, 3.8), (62, 56, 4.6), (91, 59, 4), (33, 77, 4), (56, 86, 4.6), (80, 85, 3.8)]
+    return _ball(60, 60, 44) + "".join(f'<circle fill="#fff" cx="{x}" cy="{y}" r="{r}"/>' for x, y, r in pts)
 
 
 ART = {"vector": _vector, "neural": _neural, "arc": _arc, "latent": _latent}
@@ -286,23 +286,15 @@ def art(name: str, cls: str = "spot") -> str:
 def templates() -> str:
     """<template> elements holding the mark and the spot art, read by app.js (one source for the SVGs)."""
     return ("".join(f'<template id="art-{k}">{art(k)}</template>' for k in ART)
-            + f'<template id="art-mark">{mark("spot")}</template><template id="art-ball">{ball()}</template>')
+            + f'<template id="art-mark">{mark("spot")}</template><template id="art-ball">{ball()}</template>'
+            + f'<template id="art-dot">{ball("dot")}</template>')
 
 
 # ------------------------------------------------------------------ raster (share images, PNG icons)
-def _gradient(size, y0: float, y1: float, hi: str, lo: str):
-    """An RGBA image the size of the layer, fading from hi at y0 to lo at y1 (like the SVG's linearGradient)."""
-    from PIL import Image
-    col = Image.new("L", (1, size[1]))
-    col.putdata([max(0, min(255, round(255 * (y + 0.5 - y0) / (y1 - y0)))) for y in range(size[1])])
-    return Image.composite(Image.new("RGBA", size, lo), Image.new("RGBA", size, hi), col.resize(size))
-
-
-def draw_mark(img, x: float, y: float, height: float, ink: str = INK, hi: str = BALL_HI, lo: str = BALL_LO,
-              cut: str | None = None) -> int:
+def draw_mark(img, x: float, y: float, height: float, ink: str = INK) -> int:
     """Draw the mark with Pillow, its top-left at (x, y), ``height`` pixels tall (width = height x 2 x HALF_W / 100).
-    Drawn at 4x and scaled down. ``cut`` is the seam color (default: transparent cutouts). Returns the width."""
-    from PIL import Image, ImageChops, ImageDraw
+    Drawn at 4x and scaled down. Returns the width."""
+    from PIL import Image, ImageDraw
     k = 4 * height / 100
     W, H = math.ceil(2 * HALF_W * k), math.ceil(100 * k)
     tx = lambda p: ((p[0] + HALF_W) * k, (p[1] + 50) * k)  # noqa: E731  grid -> layer pixels
@@ -310,28 +302,20 @@ def draw_mark(img, x: float, y: float, height: float, ink: str = INK, hi: str = 
     d = ImageDraw.Draw(layer)
     for cs in (_LEFT, _RIGHT):
         d.polygon([tx(p) for p in _round_points(cs)], fill=ink)
+    size = round(2 * BALL_R * k)
+    art = Image.open(IMAGES / ("ball.webp" if size > 4 * 48 else "ball-site.webp")).convert("RGBA")
     cx, cy = tx((0, 0))
-    r = BALL_R * k
-    ball = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(ball).ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
-    seams = Image.new("L", (W, H), 0)
-    sd = ImageDraw.Draw(seams)
-    for line in _SEAM_LINES:
-        sd.line([tx(p) for p in line], fill=255, width=round(SEAM_W * k), joint="curve")
-    layer.paste(_gradient((W, H), cy - r, cy + r, hi, lo), (0, 0), ImageChops.subtract(ball, seams))
-    if cut:
-        layer.paste(Image.new("RGBA", (W, H), cut), (0, 0), ImageChops.multiply(ball, seams))
+    layer.alpha_composite(art.resize((size, size), Image.LANCZOS), (round(cx - size / 2), round(cy - size / 2)))
     layer = layer.resize((max(1, round(W / 4)), max(1, round(H / 4))), Image.LANCZOS)
     img.alpha_composite(layer, (round(x), round(y)))
     return layer.width
 
 
-def draw_logo(img, x: float, y: float, height: float, ink: str = INK, two: str = BRAND,
-              cut: str | None = None) -> float:
+def draw_logo(img, x: float, y: float, height: float, ink: str = INK, two: str = BRAND) -> float:
     """Draw the whole logo with Pillow: the mark ``height`` pixels tall with its top-left at (x, y), then the wordmark
     in the bundled JetBrains Mono, laid out as in logo(). Returns the logo's width."""
     from PIL import ImageDraw, ImageFont
-    draw_mark(img, x, y, height, ink=ink, cut=cut)
+    draw_mark(img, x, y, height, ink=ink)
     px = height / MARK_EM                                    # pixels per font unit
     font = ImageFont.truetype(str(FONT), EM * px)
     d = ImageDraw.Draw(img)
@@ -345,13 +329,13 @@ ICONS = {"icon-32.png": 32, "apple-touch-icon.png": 180, "icon-512.png": 512}
 
 
 def icons(out_dir):
-    """icon-32.png and icon-512.png: the mark alone on a transparent background, seams cut out, like the SVG favicon.
+    """icon-32.png and icon-512.png: the mark alone on a transparent background, like the SVG favicon.
     apple-touch-icon.png (180): the mark on the page background, since iOS fills transparent pixels with black."""
     from PIL import Image
     for name, size in ICONS.items():
         solid = name.startswith("apple")
         img = Image.new("RGBA", (size, size), BG if solid else (0, 0, 0, 0))
-        w = size * (0.76 if solid else 0.96)
+        w = size * (0.84 if solid else 0.98)
         h = w * 100 / (2 * HALF_W)
-        draw_mark(img, (size - w) / 2, (size - h) / 2, h, cut=BG if solid else None)
+        draw_mark(img, (size - w) / 2, (size - h) / 2, h)
         img.save(out_dir / name, optimize=True)

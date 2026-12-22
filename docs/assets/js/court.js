@@ -42,9 +42,8 @@ function courtLines() {
   return LINES;
 }
 
-// the logo's ball, from the page's own template (hoop2vec/brand.py): the same shape and gradient, with black seams
-let BALL_SVG = "";
-const ball = () => BALL_SVG || (BALL_SVG = art("ball").replace(/class="art [^"]*"/, 'class="art"'));
+// the logo's ball, from the page's own template (hoop2vec/brand.py)
+const BALL = art("ball");
 
 // A strip of court with the ball rolled from x0 to x1 (feet along the court). cls colors the trail: "" is the ball's
 // orange, "a" and "b" are the two Matchups teams.
@@ -61,7 +60,7 @@ function strip(x0, x1, cls = "") {
       <path class="fc-front" d="${C.front}"/><path class="fc-top" d="${C.top}" fill="url(#fc-wood)"/>
       <path class="fc-grain" d="${C.seams}${C.joints}"/><path class="fc-paint" d="${C.pa}${C.pb}"/>
       <path class="fc-lines" d="${C.lines}"/>${trail}</svg>
-    <span class="fc-shadow" style="left:${b.left.toFixed(1)}%;top:${b.top.toFixed(1)}%"></span><span class="fc-ball" style="left:${b.left.toFixed(1)}%;top:${b.top.toFixed(1)}%">${ball()}</span></div>`;
+    <span class="fc-shadow" style="left:${b.left.toFixed(1)}%;top:${b.top.toFixed(1)}%"></span><span class="fc-ball" style="left:${b.left.toFixed(1)}%;top:${b.top.toFixed(1)}%">${BALL}</span></div>`;
 }
 
 // One percentile: the ball rolls from the left baseline, all the way to the right one at 100. right is the text at
