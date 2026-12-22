@@ -331,6 +331,34 @@ def eval_wp(c: Ctx):
             "n": f"{num(b['states'])} moments in {num(b['games'])} games", "run": c.run("wp_backtest")}
 
 
+H_LINEUP = ("Share of the variation in lineups' scoring margins it explains, in games it didn't see. A lineup plays about a "
+            "minute at a time, so even a perfect number would explain little.")
+
+
+def perf_wpa(c: Ctx):
+    b = c.A("wpa_backtest.json")
+    if not b:
+        return {"kind": "none"}
+    r2 = lambda m: f"{b['half'][m]:.2f}%"  # noqa: E731
+    s, v = b.get("stay"), b.get("move")
+    groups = [G("Regression", T("Lineup R²", r2("wpa"), H_LINEUP))]
+    if s and v:
+        groups.append(G("Year to year", T("Same team", f"{s['wpa']:.2f}", "Correlation with the next season's rate, for players who stayed."),
+                        T("New team", f"{v['wpa']:.2f}", f"The same for the {num(v['n'])} players who changed teams.")))
+    row = lambda k, m: B(k, f"R² {r2(m)}" + (f", same team {s[m]:.2f}, new team {v[m]:.2f}" if s and v else ""))  # noqa: E731
+    return {"kind": "oos", "groups": groups, "bench": bench(None, [
+        row("Team's change with the player on the floor, split five ways", "raw"),
+        row("On the floor minus off it", "onoff"), row("Named plays alone", "plays")])}
+
+
+def eval_wpa(c: Ctx):
+    b = c.A("wpa_backtest.json")
+    if not b:
+        return None
+    return {"method": "Half of each season's games predict the other half", "period": seasons(c.lg, *b["seasons"]),
+            "n": f"{num(b['games'])} games", "run": c.run("wpa_backtest")}
+
+
 def perf_player_pro(c: Ctx):
     b = c.A("box_rapm.json")
     if not b:
@@ -897,6 +925,21 @@ CARDS = [
      "limits": "Noisy for low minutes and for players who almost always share the floor.",
      "trained": ("run", "rapm", "refit monthly"),
      "changes": [("new", "2026-11-25", PRO, "First release.")]},
+
+    {"id": "wpa", "group": "players", "leagues": ALL, "name": "Win probability added (WPA)",
+     "purpose": lambda c: f"How much each player moved the team's chance to win, in wins above an average {by(c.lg, D1)} player.",
+     "method": lambda c: ("Every play is scored as if the teams were even at tip-off, so a favorite's plays count as much "
+                          "as an underdog's"
+                          + (", with the women's college win probability model. " if c.lg == "wnba" else ". ")
+                          + "Players split the credit for the plays that name them (half for a shot, all of a steal), "
+                          "adjusted for opponents. A ridge regression on lineups adds what the plays miss."),
+     "inputs": "This season's play-by-play: the score, the clock, who made each play, and all ten players on the floor.",
+     "perf": perf_wpa,
+     "eval": eval_wpa,
+     "limits": "Players who almost always share the floor are hard to tell apart, and a few close games can move it a lot.",
+     "deps": ["wp"],
+     "trained": ("data", "recomputed with every update"),
+     "changes": [("new", "2026-12-21", ALL, "First release.")]},
 
     {"id": "availability", "group": "players", "leagues": ALL, "name": "Availability",
      "purpose": "Each player's chance of playing, and what an absence costs.",

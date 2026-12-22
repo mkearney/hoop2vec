@@ -174,7 +174,7 @@ def _career_espn(pids: set, seasons) -> pd.DataFrame:
 
 
 CAREER_KEYS = ("season", "team", "cls", "g", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg", "tp", "ft", "tpa", "ts",
-               "usg", "val")
+               "usg", "val", "wpa")
 
 
 def career_rows(df: pd.DataFrame) -> dict:
@@ -188,7 +188,7 @@ def career_rows(df: pd.DataFrame) -> dict:
             if v is None or (isinstance(v, float) and not np.isfinite(v)) or v is pd.NA:
                 continue
             if isinstance(v, (float, np.floating)):
-                v = round(float(v), 1)
+                v = round(float(v), 2 if k == "wpa" else 1)
             elif isinstance(v, np.integer):
                 v = int(v)
             row[k] = v
@@ -237,9 +237,21 @@ def team_shot_cells(season: int) -> dict:
 
 
 # ------------------------------------------------------------------ publish
-def publish(players: pd.DataFrame, season: int) -> int:
+def _wpa(rows: pd.DataFrame, won: pd.DataFrame, id2team: dict, to_pid) -> pd.Series:
+    """Win probability added for each career line (season, pid, team), from wpa.by_season's athlete and team ids. A
+    team ESPN files under another name still counts when the player had one team that season."""
+    w = won.assign(pid=[to_pid(a) for a in won["athlete_id"]], team=won["team_id"].astype(str).map(id2team))
+    w = w[w["pid"].isin(set(rows["pid"]))].groupby(["season", "pid", "team"], dropna=False)["wpa"].sum()
+    exact = {(s, int(p), t): v for (s, p, t), v in w.items()}
+    alone = {(s, int(p)): v.iloc[0] for (s, p), v in w.groupby(level=[0, 1]) if len(v) == 1}
+    lines = rows.groupby(["season", "pid"])["team"].transform("size")
+    return pd.Series([exact.get((s, p, t), alone.get((s, p)) if n == 1 else None)
+                      for s, p, t, n in zip(rows["season"], rows["pid"], rows["team"], lines)], index=rows.index, dtype=float)
+
+
+def publish(players: pd.DataFrame, season: int, won=None) -> int:
     """Write the per-team player files and shots_league.json for this season's players.json rows (pid, team).
-    Returns the number of players written."""
+    ``won``: this season's win probability added (wpa.season_values). Returns the number of players written."""
     from .ingest import season_dir
     players = players[["pid", "team"]].dropna().drop_duplicates()
     players = players.assign(pid=players["pid"].astype(int))
@@ -300,7 +312,10 @@ def publish(players: pd.DataFrame, season: int) -> int:
         if str(s) in league:
             league[str(s)]["located"] = True
 
-    career = career_rows(_career_espn(pids, seasons) if ESPN_DATA else _career_mens(pids))
+    from . import wpa as WPA
+    lines = (_career_espn(pids, seasons) if ESPN_DATA else _career_mens(pids)).reset_index(drop=True)
+    lines["wpa"] = _wpa(lines, WPA.by_season(season, won), id2team, to_pid)
+    career = career_rows(lines)
 
     out_dir = SITE_DATA / "players"
     out_dir.mkdir(parents=True, exist_ok=True)
