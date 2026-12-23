@@ -20,8 +20,9 @@ while he's on the floor, and three adjustments keep good teams from inflating or
    the lineup results, after accounting for the other nine. A strong penalty (``PULL``) keeps lineup luck out. This is
    the third adjustment: a player isn't credited for his teammates, because their own numbers already explain them.
 
-A total adds up the parts: +1.00 is one win more than an average player would have added in the same minutes, so a
-pro team's players add up to about 80 percent of its wins above .500 (in college, after adjusting for its schedule).
+A total adds up the parts: +1.00 is one win more than an average player would have added in the same minutes. With
+the playoffs, an NBA team's players add up to about 80 percent of its wins above .500, and a WNBA team's to about 70
+percent. (In college, the wins need adjusting for schedule first.)
 The rate is per full game (48 minutes in the NBA, 40 elsewhere), in percentage points of one game, steadied the same
 way. Time on the floor is weighted by how much a point mattered at that moment (leverage), scaled so the league's
 average second counts as one second.

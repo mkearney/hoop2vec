@@ -45,8 +45,11 @@ moves him toward what his lineups did, after accounting for the other nine. The 
 minutes, so it takes a lot of evidence to move someone. This is what keeps a player from getting credit for his
 teammates.
 
-The total is in wins. +1.00 is one win more than an average player would have added in the same minutes. A pro team's
-players add up to about 80 percent of its wins above .500, with a correlation of 0.98.
+The total is in wins. +1.00 is one win more than an average player would have added in the same minutes. Counting the
+playoffs, an NBA team's players add up to about 80 percent of its wins above .500, with a correlation of 0.97 over 19
+seasons. In the WNBA, it's about 70 percent with a correlation of 0.93. The penalty in the fourth step holds the rest
+back. For the NBA's regular season alone, it's also about 70 percent. The playoffs raise it because the schedule step
+adds credit for tougher opponents.
 
 ## How it tests
 
