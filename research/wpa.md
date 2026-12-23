@@ -37,7 +37,7 @@ shooter and the passer get a third each. Each total is compared with an average 
 
 The third is schedule. A basket against a weak team is easier, so each player's plays move by 1.5 times a fifth of the
 opponents' strength. This barely matters in the NBA. In college it raises the variation we explain in held-out games by
-more than a third.
+25 to 38 percent.
 
 The fourth is the floor. A ridge regression (ordinary least squares with a penalty that shrinks every coefficient)
 looks at every stretch of a game with the same ten players. It starts each player at the rate his plays earned, then
@@ -56,12 +56,12 @@ method, because a stretch lasts about a minute and mostly comes down to whose sh
 
 | | NBA, 2011-12 on | WNBA, 2013 on | Men's, 2025-26 on | Women's, 2025-26 on |
 |---|---|---|---|---|
-| Games | 19,252 | 3,267 | 7,775 | 7,685 |
-| Raw, split five ways | 0.42 | 0.57 | 0.70 | 1.77 |
-| On the floor minus off it | 0.16 | 0.45 | 0.21 | 0.57 |
-| Named plays alone | 0.50 | 0.69 | 0.60 | 1.67 |
-| Ours without the schedule step | 0.59 | 0.80 | 0.75 | 2.00 |
-| Ours | 0.60 | 0.84 | 1.04 | 2.66 |
+| Games | 19,256 | 3,267 | 7,775 | 7,713 |
+| Raw, split five ways | 0.42 | 0.58 | 0.70 | 1.93 |
+| On the floor minus off it | 0.16 | 0.46 | 0.21 | 0.64 |
+| Named plays alone | 0.50 | 0.70 | 0.60 | 1.79 |
+| Ours without the schedule step | 0.59 | 0.80 | 0.75 | 2.15 |
+| Ours | 0.60 | 0.84 | 1.04 | 2.68 |
 
 Predicting the next season's lineups gives the same order. In the NBA, ours explains 0.44 percent, plays alone 0.39, and
 the raw number 0.25. Women's college games are the most lopsided, so every method explains more there.
@@ -73,8 +73,8 @@ minutes in both.
 |---|---|---|---|---|
 | Players | 2,283 | 664 | 406 | 87 |
 | Raw, split five ways | 0.59 | 0.19 | 0.48 | 0.24 |
-| On the floor minus off it | 0.29 | 0.12 | 0.21 | 0.09 |
-| Named plays alone | 0.83 | 0.72 | 0.72 | 0.65 |
+| On the floor minus off it | 0.29 | 0.11 | 0.21 | 0.10 |
+| Named plays alone | 0.83 | 0.72 | 0.72 | 0.66 |
 | Ours without the schedule step | 0.77 | 0.63 | 0.69 | 0.71 |
 | Ours | 0.77 | 0.64 | 0.68 | 0.70 |
 

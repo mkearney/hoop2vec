@@ -917,12 +917,12 @@ CARDS = [
                  ("minor", "2026-12-16", PRO, "0 is the league average again (values had drifted about 0.8 low)."),
                  ("minor", "2026-12-21", ("nba",), "Adds credit from lineup results the box score misses, such as help "
                   "defense. Each game uses lineups from before it."),
-                 ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
-                  "plus/minus. It predicts next-season lineups better."),
                  ("minor", "2026-12-22", PRO, "Adds play credit, what a player's plays were worth in points, garbage time "
                   "aside. Game forecasts are better with it."),
                  ("minor", "2026-12-22", ("womens",), "Adds play credit, what a player's plays were worth in points, and "
-                  "counts box plus/minus half as much. Game forecasts are better with it.")]},
+                  "counts box plus/minus half as much. Game forecasts are better with it."),
+                 ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
+                  "plus/minus. It predicts next-season lineups better.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",

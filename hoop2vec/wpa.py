@@ -376,31 +376,27 @@ def season_values(season: int) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     return memo.cached(f"wpa-{season}", (P, S, G, PULL, PAD, SCHEDULE, TEAM_GAMES), lambda: values(P, S, G))
 
 
-def _save(d: pd.DataFrame, f, types: dict) -> pd.DataFrame:
-    """Write these seasons' rows to a history file, keep its other seasons, and return them all. ``types`` has the
-    columns and their types."""
-    if f.exists():
-        old = pd.read_parquet(f)
-        d = pd.concat([old[~old["season"].isin(d["season"])], d])
-    d = d[list(types)].astype(types).sort_values(list(types)[:3])
-    f.parent.mkdir(parents=True, exist_ok=True)
-    d.to_parquet(f, index=False, compression="zstd", compression_level=19)
-    return d
-
-
 def save_credit():
     """Completed seasons' play credit (``play_points``) -> history/<league>/play_credit.parquet, for the pros' player
-    values. Covers every season whose floor table is on disk. Kept in hundredths of a point."""
+    values. Covers every season whose floor table is on disk, and keeps the file's other seasons as they are. Kept in
+    hundredths of a point."""
     from .ingest import season_dir
     out = []
     for s in range(FIRST_SEASON, current_season()):
         if ready() and (season_dir(s) / "floor.parquet").exists():
             P = scored(s)[0].rename(columns={"pid": "athlete_id"})
             out.append(P.assign(season=s, **{c: (100 * P[c]).round() for c in ("off", "def")}))
-    if out:
-        d = _save(pd.concat(out), CREDIT, {"season": "int16", "game_id": "int32", "athlete_id": "int32", "off": "int16",
-                                           "def": "int16"})
-        print(f"play credit: {len(d):,} player-games, {d['season'].min()}-{d['season'].max()} -> {CREDIT}")
+    if not out:
+        return
+    d = pd.concat(out)
+    if CREDIT.exists():
+        old = pd.read_parquet(CREDIT)
+        d = pd.concat([old[~old["season"].isin(d["season"])], d])
+    types = {"season": "int16", "game_id": "int32", "athlete_id": "int32", "off": "int16", "def": "int16"}
+    d = d[list(types)].astype(types).sort_values(["season", "game_id", "athlete_id"])
+    CREDIT.parent.mkdir(parents=True, exist_ok=True)
+    d.to_parquet(CREDIT, index=False, compression="zstd", compression_level=19)
+    print(f"play credit: {len(d):,} player-games, {d['season'].min()}-{d['season'].max()} -> {CREDIT}")
 
 
 def play_credit(seasons) -> pd.DataFrame:
@@ -436,8 +432,14 @@ def save_history():
     if not out:
         print("wpa: no completed season has a floor table (python -m hoop2vec floor SEASONS)")
         return
-    d = _save(pd.concat(out).rename(columns={"pid": "athlete_id"}), HISTORY, {
-        "season": "int16", "athlete_id": "int32", "team_id": "int32", "games": "int16", "min": "float32", "wpa": "float32"})
+    d = pd.concat(out).rename(columns={"pid": "athlete_id"})
+    if HISTORY.exists():
+        old = pd.read_parquet(HISTORY)
+        d = pd.concat([old[~old["season"].isin(d["season"])], d])
+    d = d.astype({"season": "int16", "athlete_id": "int32", "team_id": "int32", "games": "int16", "min": "float32",
+                  "wpa": "float32"}).sort_values(["season", "athlete_id", "team_id"])
+    HISTORY.parent.mkdir(parents=True, exist_ok=True)
+    d[["season", "athlete_id", "team_id", "games", "min", "wpa"]].to_parquet(HISTORY, index=False, compression="zstd")
     print(f"wpa: {len(d):,} player-seasons, {d['season'].min()}-{d['season'].max()} -> {HISTORY}")
 
 
