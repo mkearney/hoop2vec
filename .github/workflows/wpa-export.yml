@@ -1,0 +1,48 @@
+name: wpa-export
+
+# Temporary research export (removed before the pull request): copies each league's processed tables, game states
+# included, from the data cache into an artifact, for the WPA forecast tests. Reads the cache only; commits and
+# publishes nothing.
+
+on:
+  push:
+    branches: ["claude/project-thread-e0zdnp"]
+    paths: [".github/workflows/wpa-export.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        league: [mens, womens, nba, wnba]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/${{ matrix.league }}
+          key: hoop2vec-data-${{ matrix.league }}-none
+          restore-keys: hoop2vec-data-${{ matrix.league }}-
+      - name: List
+        run: |
+          du -sh data/${{ matrix.league }}/* data/${{ matrix.league }}/processed/* 2>/dev/null | sort -h | tail -40
+          ls data/${{ matrix.league }}/processed/pbp
+          ls -la data/${{ matrix.league }}/processed/pbp/2024 data/${{ matrix.league }}/processed/pbp/2016 2>/dev/null || true
+      - name: Pack
+        run: |
+          mkdir -p out
+          cd data/${{ matrix.league }}
+          tar --zstd -cf ../../out/${{ matrix.league }}.tar.zst --exclude='shots.parquet' --exclude='shot_games.parquet' \
+            --exclude='summary' --exclude='odds' --exclude='props' processed raw
+          ls -la ../../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wpa-export-${{ matrix.league }}
+          path: out/
+          compression-level: 0
+          retention-days: 5
