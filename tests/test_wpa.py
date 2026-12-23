@@ -153,6 +153,27 @@ def test_play_points_split_by_end_of_the_floor_and_skip_garbage_time():
         assert (W.play_points(X.assign(**wrong))[["off", "def"]] == 0).all(axis=None)
 
 
+def test_box_credit_agrees_with_the_plays():
+    away3 = play(1, "10:20", "Jump Shot", "C makes three (E assists)", AWAY, ("21", "22"), (2, 3), True, True)
+    raw = NBA[:3] + NBA[4:6] + [
+        away3, play(1, "10:00", "Jump Shot", "L makes jumper", HOME, ("15",), (4, 3), True, True),
+        play(1, "9:40", "Jump Shot", "I misses jumper", AWAY, ("24",), (4, 3), True),
+        play(1, "9:38", "Offensive Rebound", "J offensive rebound", AWAY, ("25",), (4, 3)),
+        play(1, "9:30", "Bad Pass Turnover", "J bad pass (D steals)", AWAY, ("25", "13"), (4, 3)),
+        play(1, "9:10", "Jump Shot", "K misses jumper", HOME, ("14",), (4, 3), True)]
+    F = FL.table(FL.plays(raw, HOME, AWAY, STARTERS, BOX, "nba"), 7)
+    G = pd.DataFrame({"game_id": [7], "home_score": [4], "away_score": [3]})
+    plays = W.play_points(W.score_plays(F, G, *W._model())).set_index("pid")
+    counts = {15: {"fgm": 1, "fga": 1, "p_smid_unast": 1}, 13: {"stl": 2}, 16: {"fga": 1}, 23: {"drb": 1}, 24: {"fga": 1},
+              21: {"fgm": 1, "fga": 1, "tpm": 1, "tpa": 1, "p_ab3_ast": 1, "tov": 1}, 25: {"orb": 1, "tov": 1},
+              22: {"blk": 1, "ast": 1, "p_ast_given_ab3": 1}}
+    box = pd.DataFrame(counts).T.reindex(columns=[*set().union(*counts.values()), "ftm", "fta", "pf", "p_fga"])
+    box = box.assign(game_id="7", p_fga=box["fga"])
+    c = W.box_credit(box)
+    assert c.loc[:, ["off", "def"]].to_numpy() == pytest.approx(plays.loc[c.index, ["off", "def"]].to_numpy())
+    assert W.box_credit(box.assign(p_fga=np.nan)).isna().all(axis=None)              # no play-by-play that night
+
+
 def test_play_credit_history_round_trip(tmp_path, monkeypatch):
     from hoop2vec import ingest
     monkeypatch.setattr(W, "CREDIT", tmp_path / "play_credit.parquet")

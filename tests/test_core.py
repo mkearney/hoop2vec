@@ -379,10 +379,32 @@ def test_play_credit_moves_value_between_teammates(monkeypatch):
                            "def": [1.0, 0.0, 1.0]})
     monkeypatch.setattr(W, "play_credit", lambda seasons: credit)
     monkeypatch.setattr(RP, "PLAY_CREDIT", 1.0)
-    RP.add_credit(pb)
-    assert pb["c_o"].tolist() == [6.0, 1.0, 2.0, 0.0, 0.0, 0.0]        # nothing for player 4, who made no plays
-    assert pb["c_poss"].tolist() == [100.0, 50.0, 100.0, 50.0, 0.0, 0.0]   # game 8 has no play-by-play
+    c = RP.play_credit(pb)
+    assert c["c_o"].tolist() == [6.0, 1.0, 2.0, 0.0, 0.0, 0.0]        # nothing for player 4, who made no plays
+    assert c["c_poss"].tolist() == [100.0, 50.0, 100.0, 50.0, 0.0, 0.0]   # game 8 has no play-by-play
+    pb = pb.join(c)
     r = RP.credit_rates(pb)
     assert np.allclose(r["o"], [6 - 3, 2 - 3, 2 - 3, 0 - 3])           # per 100, above the average player's 9 in 300
     w = pb.groupby("athlete_id")["c_poss"].sum()
     assert np.allclose([(r[k] * w).sum() for k in ("o", "d")], 0)
+
+
+def test_college_play_credit_keeps_team_totals(monkeypatch):
+    from hoop2vec import espn_data as E
+    from hoop2vec import wpa as W
+    pb = pd.DataFrame({"season": 2026, "muid": ["E1"] * 3 + ["E2"] * 2, "team": "A", "game_id": ["1"] * 3 + ["2"] * 2,
+                       "min": [40.0, 20.0, 20.0, 30.0, 10.0], "obpm": [8.0, 2.0, -4.0, 1.0, 3.0], "dbpm": 1.0})
+    pb["w"] = pb["min"] / pb.groupby("muid")["min"].transform("sum")
+    credit = pd.DataFrame({"off": [0.0, 3.0, 0.0, np.nan, np.nan], "def": [0.0] * 3 + [np.nan] * 2})
+    monkeypatch.setattr(W, "box_credit", lambda p: credit)
+    monkeypatch.setattr(E, "BOX_SHARE", 0.5)
+    was = pb.copy()
+    E._add_play_credit(pb, pd.DataFrame({"gid": ["E1", "E2"], "poss": 80.0}))
+    total = lambda d, c: (d[c] * d["w"]).groupby(d["muid"]).sum()  # noqa: E731
+    assert np.allclose(total(pb, "obpm"), total(was, "obpm")) and np.allclose(pb["dbpm"], 1.0)
+    # half the box value, 3 points in 40 possessions for the second player, and 2 back for each to keep the total
+    per100 = 100 * 3 / (20 / E.GAME_MINUTES * 80)
+    back = 0.5 * 3.5 - per100 * 0.25
+    assert np.allclose(pb["obpm"][:3], [4 + back, 1 + per100 + back, -2 + back])
+    assert pb["obpm"][3:].tolist() == [1.0, 3.0]                       # no play-by-play, no change
+    assert np.allclose(pb["bpm"], pb["obpm"] + pb["dbpm"])

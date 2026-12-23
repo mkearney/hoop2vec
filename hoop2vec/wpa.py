@@ -30,7 +30,8 @@ The win probability model is the live game page's (winprob.py). It doesn't say h
 possession is added here: ``BALL`` points for having the ball, and after a miss, its chance of being kept.
 
 The game forecasts use part of this. The pros' player values (rapm.py) add each player's credit for his plays, measured
-in points instead of win probability and without garbage time (``play_credit``).
+in points instead of win probability and without garbage time (``play_credit``). Women's college values add the same
+credit worked out from box scores (``box_credit``).
 
 Shares and penalties were chosen on the 2013 to 2018 NBA seasons and checked on 2019 to 2025, by how well one half of
 a season's games predicts lineups in the other half, and how well a season predicts the next. The schedule term was
@@ -72,6 +73,7 @@ MIN_LEV = 1e-4
 OFFENSE = {"make", "assisted", "assist", "miss", "ft", "tov", "oreb"}      # the other plays count as defense
 GARBAGE = 0.002    # play_points skips a play when a point is worth less than this much of a win
 MAX_PLAY = 3 + 2 * BALL + 1e-6   # the most points a play can be worth (a three, and the ball); more is a scoring typo
+FOUL = 0.1         # box_credit: points a foul costs on average, at the share above of the free throws it leads to
 CREDIT = HIST / "play_credit.parquet"         # completed seasons' play_credit, committed
 
 
@@ -159,6 +161,29 @@ def play_points(F: pd.DataFrame) -> pd.DataFrame:
     c = named(F.assign(dw=F["pts"].where(counts, 0.0)))
     c = c.assign(off=c["credit"].where(c["off"], 0.0), **{"def": c["credit"].mask(c["off"], 0.0)})
     return c.groupby(["game_id", "pid"], as_index=False)[["off", "def"]].sum()
+
+
+def box_credit(p: pd.DataFrame) -> pd.DataFrame:
+    """``play_points`` for college, where past seasons' play-by-play isn't kept, only each player-game's counts
+    (sources.pbp's player_games, with rebounds as ``orb`` and ``drb``). The shares and ball values are the same, and the
+    play-by-play counts say which baskets were assisted. Garbage time stays in, a trip to the line is two shots, and
+    every foul costs ``FOUL``. Indexed like ``p``: off and def, in points; missing in a game with no play-by-play."""
+    n = lambda *cols: sum(p[c].fillna(0.0).to_numpy(float) if c in p else 0.0 for c in cols)  # noqa: E731
+    made3, made2 = n("tpm"), n("fgm") - n("tpm")
+    fed3 = np.minimum(n("p_ab3_ast", "p_c3_ast"), made3)                              # baskets a teammate set up
+    fed2 = np.minimum(n("p_rim_ast", "p_smid_ast", "p_lmid_ast"), made2)
+    gave3 = np.minimum(n("p_ast_given_ab3", "p_ast_given_c3"), n("ast"))              # and the ones he set up
+    two, three = 2 - 2 * BALL, 3 - 2 * BALL                                           # the other team gets the ball
+    board = 2 * BALL * (1 - KEEP[FL.MISS])                                            # what getting a miss back is worth
+    baskets = lambda n2, n3: two * n2 + three * n3  # noqa: E731
+    line = n("ftm") - BALL * (n("ftm") + (1 - KEEP[FL.FT_MISS]) * (n("fta") - n("ftm")))
+    off = (SHARES["make"] * baskets(made2 - fed2, made3 - fed3) + SHARES["assisted"] * baskets(fed2, fed3)
+           + SHARES["assist"] * baskets(n("ast") - gave3, gave3) - SHARES["miss"] * board * (n("fga") - n("fgm"))
+           + SHARES["ft"] * line + SHARES["oreb"] * board * n("orb") - SHARES["tov"] * 2 * BALL * n("tov"))
+    de = (SHARES["stl"] * 2 * BALL * n("stl") + SHARES["blk"] * board * n("blk")
+          + SHARES["dreb"] * 2 * BALL * KEEP[FL.MISS] * n("drb") - FOUL * n("pf"))
+    known = p["p_fga"].notna().groupby(p["game_id"]).transform("any")
+    return pd.DataFrame({"off": off, "def": de}, index=p.index).where(known)
 
 
 def _fouler(kind, p1, clock, gid, side, with_ball) -> np.ndarray:

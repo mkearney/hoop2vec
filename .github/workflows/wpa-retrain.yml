@@ -1,6 +1,6 @@
 name: wpa-retrain
 
-# Temporary (removed before the pull request): retrains the pro leagues on this branch, the same way retrain.yml does on
+# Temporary (removed before the pull request): retrains women's college on this branch, the same way retrain.yml does on
 # main, and keeps the results as a run artifact. It reads the data cache only, and commits and publishes nothing.
 
 on:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        league: [nba, wnba]
+        league: [womens]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5

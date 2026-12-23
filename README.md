@@ -12,12 +12,14 @@ only what was known before tip-off, and the models are graded on seasons they ne
 
 Each team gets an adjusted efficiency rating, an Elo rating, and a dynamic (Kalman) rating that starts each season
 from its roster. Each player gets a point-in-time value: box plus/minus in college, and a box model fitted to lineup
-RAPM in the pros. NBA values also get credit for lineup results the box score misses, pulled hard toward the box value. Roster strength is the minute-weighted sum, minus whoever is likely to sit.
+RAPM in the pros. The NBA, the WNBA, and women's college add play credit, which is what a player's plays were worth in
+points. NBA values also get credit for what a player's lineups did beyond that, pulled hard toward zero. Roster strength
+is the minute-weighted sum, minus whoever is likely to sit.
 
 Win probability added (WPA) is a second player number, in wins. It adds up how much each player moved the team's
 chance to win, from the plays he made and from what happened while he was on the floor. Every game is scored as if it
 started even, and a ridge regression on lineups takes out teammates, so playing for a good team doesn't raise it.
-`research/wpa.md` has the tests.
+The play credit in player values is its credit for plays, counted in points. `research/wpa.md` has the tests.
 
 A linear model and a matchup neural network turn all of that into a predicted margin and a win probability. Power is
 a team's average predicted margin against strong opposition on a neutral floor. Bracket odds are exact, round by

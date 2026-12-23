@@ -889,15 +889,19 @@ CARDS = [
     {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",
      "purpose": lambda c: f"Each player's points per 100 possessions above an average {by(c.lg, D1)} player.",
      "method": {"mens": "A box-score model with shot types, fit to lineup RAPM, shrunk toward a prior.",
-                "womens": "Box plus/minus fit to the women's game, plus a team residual, shrunk toward a prior.",
-                "pro": lambda c: "A box-score model fit to lineup RAPM, plus "
-                       + ("lineup credit the box score misses and " if c.lg == "nba" else "")
-                       + "a team residual, shrunk toward a prior."},
+                "womens": "Half of a box plus/minus fit to the women's game, plus play credit and a team residual, shrunk "
+                          "toward a prior. Play credit is what a player's plays were worth in points.",
+                "pro": lambda c: "A box-score model fit to lineup RAPM, plus play credit"
+                       + (", lineup credit," if c.lg == "nba" else "")
+                       + " and a team residual, shrunk toward a prior. Play credit is what a player's plays were worth "
+                       "in points, garbage time aside."
+                       + (" Lineup credit is what the player's lineups did beyond that." if c.lg == "nba" else "")},
      "inputs": lambda c: {"mens": "Play-by-play lineups and box scores since 2014–15: box-score rates, shot types, "
                                   "height, minutes, last season, class, and recruiting rank.",
-                          "womens": "Box scores since 2018–19: box-score rates, minutes, last season, class, and height.",
-                          }.get(c.lg) or (f"Box scores and lineup RAPM {PRO_SINCE[c.lg]}: box-score rates, height, "
-                                          "minutes, last season, and years in the league."),
+                          "womens": "Box scores and play-by-play since 2018–19: box-score rates, assisted baskets, minutes, "
+                                    "last season, class, and height.",
+                          }.get(c.lg) or (f"Box scores, play-by-play, and lineup RAPM {PRO_SINCE[c.lg]}: box-score rates, "
+                                          "plays, height, minutes, last season, and years in the league."),
      "perf": lambda c: perf_player_pro(c) if c.lg in PRO else {"kind": "none"},
      "eval": lambda c: eval_player_pro(c) if c.lg in PRO else None,
      "limits": {"mens": "Game forecasts use game box plus/minus instead, which predicted games better.",
@@ -914,7 +918,11 @@ CARDS = [
                  ("minor", "2026-12-21", ("nba",), "Adds credit from lineup results the box score misses, such as help "
                   "defense. Each game uses lineups from before it."),
                  ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
-                  "plus/minus. It predicts next-season lineups better.")]},
+                  "plus/minus. It predicts next-season lineups better."),
+                 ("minor", "2026-12-22", PRO, "Adds play credit, what a player's plays were worth in points, garbage time "
+                  "aside. Game forecasts are better with it."),
+                 ("minor", "2026-12-22", ("womens",), "Adds play credit, what a player's plays were worth in points, and "
+                  "counts box plus/minus half as much. Game forecasts are better with it.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",
