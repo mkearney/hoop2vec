@@ -368,3 +368,21 @@ def test_lineup_blend_moves_off_the_box_prior_only_with_lineup_evidence():
     assert abs(fit["d"].drop("0")).max() < 1.0
     shifted = RP.fit_blend(L.assign(pts_against=L["pts_against"] + 0.5), prior, lam=2000.0)
     assert np.allclose(shifted["d"], fit["d"], atol=1e-6)         # a level shift goes to the intercept
+
+
+def test_play_credit_moves_value_between_teammates(monkeypatch):
+    from hoop2vec import rapm as RP
+    from hoop2vec import wpa as W
+    pb = pd.DataFrame({"season": 2026, "game_id": ["7"] * 4 + ["8"] * 2, "athlete_id": ["1", "2", "3", "4", "1", "3"],
+                       "on_poss": [100.0, 50.0, 100.0, 50.0, 100.0, 100.0]})
+    credit = pd.DataFrame({"season": 2026, "game_id": 7, "athlete_id": [1, 2, 3], "off": [6.0, 1.0, 2.0],
+                           "def": [1.0, 0.0, 1.0]})
+    monkeypatch.setattr(W, "play_credit", lambda seasons: credit)
+    monkeypatch.setattr(RP, "PLAY_CREDIT", 1.0)
+    RP.add_credit(pb)
+    assert pb["c_o"].tolist() == [6.0, 1.0, 2.0, 0.0, 0.0, 0.0]        # nothing for player 4, who made no plays
+    assert pb["c_poss"].tolist() == [100.0, 50.0, 100.0, 50.0, 0.0, 0.0]   # game 8 has no play-by-play
+    r = RP.credit_rates(pb)
+    assert np.allclose(r["o"], [6 - 3, 2 - 3, 2 - 3, 0 - 3])           # per 100, above the average player's 9 in 300
+    w = pb.groupby("athlete_id")["c_poss"].sum()
+    assert np.allclose([(r[k] * w).sum() for k in ("o", "d")], 0)
