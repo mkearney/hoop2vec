@@ -423,6 +423,26 @@ def _height_neutralize(pb: pd.DataFrame) -> dict:
     return by_season[max(by_season)] if by_season else {}  # the newest season's shifts (published in the artifacts)
 
 
+# Women's college: a player's value is this much of the box value plus all of the play credit. The box weights are fit to
+# team totals, which can't say who on the team earned them, and play credit can (research/wpa.md). Season-ahead backtest
+# 2022 to 2026, blend: log loss -0.0004 (95 percent interval -0.0006 to -0.0002), better in 4 of 5 seasons. Half the box
+# value without the credit was worse, and so was the credit alone.
+BOX_SHARE = {"womens": 0.5}.get(LEAGUE, 1.0)
+
+
+def _add_play_credit(pb: pd.DataFrame, games: pd.DataFrame):
+    """BOX_SHARE of the box value plus each player's play credit (wpa.box_credit) per 100 possessions, with each team's
+    minute-weighted total unchanged. A game with no play-by-play keeps its box values. In place."""
+    from .wpa import box_credit
+    c = box_credit(pb)
+    poss = pb["min"] / GAME_MINUTES * pb["muid"].map(games.drop_duplicates("gid").set_index("gid")["poss"])
+    key = [pb["season"], pb["muid"], pb["team"]]
+    for side, col in (("off", "obpm"), ("def", "dbpm")):
+        v = pb[col].where(c[side].isna(), BOX_SHARE * pb[col] + 100 * c[side] / poss.clip(lower=1))
+        pb[col] = v + ((pb[col] - v) * pb["w"]).groupby(key).transform("sum")
+    pb["bpm"] = pb["obpm"] + pb["dbpm"]
+
+
 def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit_box: bool = False) -> pd.DataFrame:
     """Per player-game box plus/minus (obpm/dbpm/bpm), Torvik's units: a team's 5 x minute-weighted mean = its
     opponent-adjusted game margin per 100 possessions."""
@@ -485,6 +505,8 @@ def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit
         gam = None
     else:
         gam = _height_neutralize(pb)
+        if BOX_SHARE < 1:
+            _add_play_credit(pb, games)
     cj = json.loads((ARTIFACTS / "box_value_coef.json").read_text())
     cj["height_shift_per_inch"] = gam
     (ARTIFACTS / "box_value_coef.json").write_text(json.dumps(cj, indent=1))
@@ -523,8 +545,11 @@ def _rapm_values(pb: pd.DataFrame, games, kpre, d, refit: bool):
     rates.columns = [f"r_{c}" for c in RP.BOX]
     rates["inches"] = pb["inches"]
     v = RP.predict_box(rates, coef)
-    if RP.LINEUP_BLEND:  # credit the box score misses, from each player's lineups before this game (rapm.py, step 3)
-        r = RP.lineup_residuals(pb, games, kpre, d, coef)
+    c = RP.play_credit(pb)   # what each player's plays were worth (rapm.py, step 3)
+    for k in ("o", "d"):
+        v[k] = v[k] + 100 * c[f"c_{k}"] / pb["on_poss"].clip(lower=1)
+    if RP.LINEUP_BLEND:  # credit the box score misses, from each player's lineups before this game (rapm.py, step 4)
+        r = RP.lineup_residuals(pd.concat([pb, c], axis=1), games, kpre, d, coef)
         v["o"], v["d"] = v["o"] + r["r_o"], v["d"] + r["r_d"]
     key = [pb["season"], pb["muid"], pb["team"]]
     for k, y, col in (("o", "y_o", "obpm"), ("d", "y_d", "dbpm")):

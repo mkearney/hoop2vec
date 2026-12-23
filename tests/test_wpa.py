@@ -132,6 +132,66 @@ def test_shares():
     assert c[12] == pytest.approx(make / 3 + X.iloc[-1].dw / 2)
 
 
+def test_points_follow_the_score_and_the_ball():
+    X, _ = scored()
+    first = lambda k: X[X.kind == k].iloc[0].pts  # noqa: E731
+    assert first(FL.MAKE) == pytest.approx(2 - W.BALL)         # two points, and the other team gets the ball
+    assert first(FL.TOV) == pytest.approx(2 * W.BALL)          # the ball changes hands
+    missed = 3 + W.BALL * (2 * W.KEEP[FL.FT_MISS] - 1)         # up 3, and a missed free throw usually gives up the ball
+    assert X["pts"].iloc[-1] == pytest.approx(5 - missed)      # the last play ends on the score
+    assert (X.loc[X.kind == FL.START, "pts"] == 0).all()
+
+
+def test_play_points_split_by_end_of_the_floor_and_skip_garbage_time():
+    X, _ = scored()
+    c = W.play_points(X).set_index("pid")
+    ft = X[X.kind.isin((FL.FT_MAKE, FL.FT_MISS))].pts.sum()
+    assert c.loc[13].tolist() == pytest.approx([7, 0, 2 * W.BALL])                   # a steal is all defense
+    assert c.loc[11, ["off", "def"]].tolist() == pytest.approx([(2 - W.BALL) / 3 + ft, 0])
+    assert c.at[24, "def"] == pytest.approx(-ft / 2) and c.at[24, "off"] == 0        # so is a foul
+    for wrong in ({"lev": W.GARBAGE / 2}, {"pts": 20.0}):                            # or a typo in the running score
+        assert (W.play_points(X.assign(**wrong))[["off", "def"]] == 0).all(axis=None)
+
+
+def test_box_credit_agrees_with_the_plays():
+    away3 = play(1, "10:20", "Jump Shot", "C makes three (E assists)", AWAY, ("21", "22"), (2, 3), True, True)
+    raw = NBA[:3] + NBA[4:6] + [
+        away3, play(1, "10:00", "Jump Shot", "L makes jumper", HOME, ("15",), (4, 3), True, True),
+        play(1, "9:40", "Jump Shot", "I misses jumper", AWAY, ("24",), (4, 3), True),
+        play(1, "9:38", "Offensive Rebound", "J offensive rebound", AWAY, ("25",), (4, 3)),
+        play(1, "9:30", "Bad Pass Turnover", "J bad pass (D steals)", AWAY, ("25", "13"), (4, 3)),
+        play(1, "9:10", "Jump Shot", "K misses jumper", HOME, ("14",), (4, 3), True)]
+    F = FL.table(FL.plays(raw, HOME, AWAY, STARTERS, BOX, "nba"), 7)
+    G = pd.DataFrame({"game_id": [7], "home_score": [4], "away_score": [3]})
+    plays = W.play_points(W.score_plays(F, G, *W._model())).set_index("pid")
+    counts = {15: {"fgm": 1, "fga": 1, "p_smid_unast": 1}, 13: {"stl": 2}, 16: {"fga": 1}, 23: {"drb": 1}, 24: {"fga": 1},
+              21: {"fgm": 1, "fga": 1, "tpm": 1, "tpa": 1, "p_ab3_ast": 1, "tov": 1}, 25: {"orb": 1, "tov": 1},
+              22: {"blk": 1, "ast": 1, "p_ast_given_ab3": 1}}
+    box = pd.DataFrame(counts).T.reindex(columns=[*set().union(*counts.values()), "ftm", "fta", "pf", "p_fga"])
+    box = box.assign(game_id="7", p_fga=box["fga"])
+    c = W.box_credit(box)
+    assert c.loc[:, ["off", "def"]].to_numpy() == pytest.approx(plays.loc[c.index, ["off", "def"]].to_numpy())
+    assert W.box_credit(box.assign(p_fga=np.nan)).isna().all(axis=None)              # no play-by-play that night
+
+
+def test_play_credit_history_round_trip(tmp_path, monkeypatch):
+    from hoop2vec import ingest
+    monkeypatch.setattr(W, "CREDIT", tmp_path / "play_credit.parquet")
+    monkeypatch.setattr(W, "current_season", lambda: 2027)
+    monkeypatch.setattr(W, "FIRST_SEASON", 2025)
+    monkeypatch.setattr(ingest, "season_dir", lambda s: tmp_path / str(s))
+    P = pd.DataFrame({"game_id": [7, 7], "pid": [11, 21], "off": [1.234, -0.5], "def": [0.0, 2.0]})
+    monkeypatch.setattr(W, "scored", lambda s: (P.assign(off=P["off"] + s - 2025), None, None))
+    for s in (2025, 2026, 2027):
+        (tmp_path / str(s)).mkdir()
+        (tmp_path / str(s) / "floor.parquet").touch()
+    W.save_credit()
+    assert sorted(set(pd.read_parquet(W.CREDIT)["season"])) == [2025, 2026]          # completed seasons only
+    c = W.play_credit([2025, 2026, 2027])                                            # this one comes from its plays
+    assert c.loc[c.athlete_id == 11, "off"].tolist() == pytest.approx([1.23, 2.23, 3.234])
+    assert W.play_credit([]).empty
+
+
 # ---------------------------------------------------------------- a season
 def league(seed=0, n_teams=6, games=120, lift=0.0):
     """A made-up season. Player 0 of team 0 helps his team every second but no play ever names him; player 0 of team 1

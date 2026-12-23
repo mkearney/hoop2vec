@@ -18,7 +18,8 @@ states    one-time backfill of game states (score, clock, possession) for in-gam
           `states 2012-2026 --nba` or `states 2015-2026` (men's). Then `train` refits the model.
 floor     one-time backfill of who was on the floor for every play, for win probability added in past seasons, e.g.
           `floor 2012-2026 --nba`, then `wpa`
-wpa       refresh history/<league>/wpa.parquet: completed seasons' win probability added, for the site's career lines
+wpa       refresh history/<league>/wpa.parquet: completed seasons' win probability added, for the site's career lines.
+          Pros: play_credit.parquet too, which their player values need for completed seasons
 injuries  NBA only: backfill past seasons' official injury reports into history/nba, e.g. `injuries 2022-2026 --nba`
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)

@@ -147,9 +147,11 @@ def test_track_record_note_reads_track_json(tmp_path):
     assert live.startswith("Since Dec 7, locked 12 hours before tip-off:") and "51%" in live and "(600 games)" in live
 
 
-def test_stale_flag_names_the_nearest_change_on_a_tie(tmp_path):
+def test_stale_flag_names_the_nearest_change_on_a_tie(tmp_path, monkeypatch):
     """The in-game model's results predate a day when the game forecast and its inputs all changed: name the forecast."""
     when = max(h["date"] for h in MC.history(next(x for x in MC.CARDS if x["id"] == "blend"), "womens"))
+    logs = [[c for c in k["changes"] if c[0] == "new" or c[1] <= when] for k in MC.CARDS]     # nothing after that day
+    monkeypatch.setattr(MC, "CARDS", [{**k, "changes": c} for k, c in zip(MC.CARDS, logs)])
     up = MC.upstream("wp")
     assert up[:2] == ["wp", "blend"]
     root = tmp_path

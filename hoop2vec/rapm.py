@@ -11,14 +11,18 @@ bias. The NBA and WNBA play-by-play has every five-player lineup, so impact can 
    possessions on the floor (scoring volume and efficiency, threes, free throws, assists, turnovers, rebounds,
    steals, blocks, fouls) plus height, weighted by possessions. That gives weights that reward creation and spacing
    the way lineup data says they matter, the way Basketball-Reference's BPM is built.
-3. Lineup blend (LINEUP_BLEND). The box model misses most of what a player does on defense and off the ball (it
+3. Play credit (PLAY_CREDIT). A box score doesn't say which baskets were assisted, who fouled a shooter, or which plays
+   came after the game was decided. Win probability added does (wpa.py). So each player also gets what those plays were
+   worth, in points per 100 possessions (wpa.play_credit).
+4. Lineup blend (LINEUP_BLEND). The box model misses most of what a player does on defense and off the ball (it
    explains 14 percent of defensive RAPM). So each player also gets a lineup residual: RAPM refit with the ridge
-   pulling toward the player's box value instead of zero, minus that box value. The pull is strong (BLEND_LAMBDA
-   possessions), so only players whose lineups beat or trail their box score over thousands of possessions move.
-   Each game uses a fit on stints before its date (refit every BLEND_STEP_DAYS days, the current season and the
-   BLEND_SEASONS before it), so no game value learns from later games.
-4. Game values (espn_data.player_games) apply the box model to each player's game line, add the lineup residual,
-   then add a team adjustment so the team's minute-weighted total equals its opponent-adjusted result in that game.
+   pulling toward the player's box value and play credit instead of zero, minus those. The pull is strong
+   (BLEND_LAMBDA possessions), so only players whose lineups beat or trail their own numbers over thousands of
+   possessions move. Each game uses a fit on stints before its date (refit every BLEND_STEP_DAYS days, the current
+   season and the BLEND_SEASONS before it), so no game value learns from later games.
+5. Game values (espn_data.player_games) apply the box model to each player's game line, add the play credit and the
+   lineup residual, then add a team adjustment so the team's minute-weighted total equals its opponent-adjusted
+   result in that game.
 
 The box weights are global constants fitted on all completed seasons (like any BPM); no team's or player's own
 future results enter a game value.
@@ -36,8 +40,13 @@ from .config import ARTIFACTS, LEAGUE, current_season
 LAMBDA = 3000.0       # ridge penalty, in possessions
 WINDOW = 3            # seasons per RAPM fit
 BOX = ["pts", "fga", "tpa", "fta", "ast", "tov", "orb", "drb", "stl", "blk", "pf"]
+CREDIT = ["c_o", "c_d", "c_poss"]     # play_credit's columns
 COEF_PATH = ARTIFACTS / "box_rapm.json"
-# Lineup blend (step 3 above). research/draymond/value_gap.py: values from three seasons predicting the next season's
+# Play credit (step 3 above): 1 counts it in full, 0 leaves it out. research/wpa.md: with it, one season's values explain
+# 16 percent more of the next season's lineup margins, better in all 19 seasons in the NBA and 17 of 18 in the WNBA, and
+# game forecasts improve in both. Women's college has its own version (espn_data.BOX_SHARE).
+PLAY_CREDIT = 1.0 if LEAGUE in ("nba", "wnba") else 0.0
+# Lineup blend (step 4 above). research/draymond/value_gap.py: values from three seasons predicting the next season's
 # lineups, scored within each team-game (the only thing the blend changes, since game values keep each team's total).
 # Against the box model alone, the blend with a 25,000-possession pull was better in 14 of 16 seasons (2012-2027),
 # 12,000 in 12 of 16; plain RAPM (pulled toward zero) was worse at every penalty.
@@ -153,6 +162,25 @@ def predict_box(rates: pd.DataFrame, coef: dict) -> pd.DataFrame:
                          for k in ("o", "d")}, index=rates.index)
 
 
+def play_credit(pb: pd.DataFrame) -> pd.DataFrame:
+    """Each player-game's play credit (wpa.play_credit), indexed like ``pb``: points on offense and defense (``c_o``,
+    ``c_d``) and the possessions they came from (``c_poss``). All 0 for a game with no play credit."""
+    from . import wpa
+    c = wpa.play_credit(sorted(pb["season"].unique()) if PLAY_CREDIT else [])
+    k = pd.DataFrame({x: pd.to_numeric(pb[x], errors="coerce") for x in ("game_id", "athlete_id")})
+    j = k.merge(c.drop_duplicates(["game_id", "athlete_id"]), how="left", on=["game_id", "athlete_id"])
+    out = {f"c_{side}": PLAY_CREDIT * j[x].fillna(0.0).to_numpy(float) for side, x in (("o", "off"), ("d", "def"))}
+    return pd.DataFrame({**out, "c_poss": np.where(k["game_id"].isin(c["game_id"]), pb["on_poss"], 0.0)}, index=pb.index)
+
+
+def credit_rates(pb: pd.DataFrame) -> pd.DataFrame:
+    """Per player over a span: play credit per 100 possessions above the average player's (o, d), 0 with no credit."""
+    t = pb.groupby("athlete_id")[["c_o", "c_d", "c_poss"]].sum()
+    avg = t[["c_o", "c_d"]].sum() / max(t["c_poss"].sum(), 1.0)
+    p = t["c_poss"].clip(lower=1.0)
+    return pd.DataFrame({k: 100 * (t[f"c_{k}"] - avg[f"c_{k}"] * t["c_poss"]) / p for k in ("o", "d")})
+
+
 def _stint_matrix(L: pd.DataFrame, players: pd.Index):
     """Stint x player indicators (1 for each of the five on the floor)."""
     slots = L["lineup"].str.split("|", expand=True)
@@ -163,7 +191,7 @@ def _stint_matrix(L: pd.DataFrame, players: pd.Index):
 
 
 def fit_blend(L: pd.DataFrame, prior: pd.DataFrame, lam: float = BLEND_LAMBDA, h: float = 1.5) -> pd.DataFrame:
-    """Lineup RAPM with the ridge pulling toward ``prior`` (each player's box o and d; 0 where missing) and an
+    """Lineup RAPM with the ridge pulling toward ``prior`` (each player's own o and d; 0 where missing) and an
     unpenalized intercept per side, so a level shift in a window's lineup data doesn't land on the players.
     Stint targets are measured against the league-average team vs this opponent (the game values' zero)."""
     players = pd.Index(sorted({p for s in L["lineup"] for p in s.split("|")}))
@@ -192,9 +220,10 @@ def fit_blend(L: pd.DataFrame, prior: pd.DataFrame, lam: float = BLEND_LAMBDA, h
 
 
 def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFrame:
-    """Per player-game lineup residual (r_o, r_d, pts/100): blended RAPM minus box value, from stints before the game's
-    date in its season and the BLEND_SEASONS before it. Indexed like ``pb``; 0 where a player has no lineups yet.
-    ``pb`` needs season, date, athlete_id, inches, on_poss, and the BOX columns."""
+    """Per player-game lineup residual (r_o, r_d, pts/100): blended RAPM minus the box value and play credit it starts
+    from, using stints before the game's date in its season and the BLEND_SEASONS before it. Indexed like ``pb``; 0
+    where a player has no lineups yet. ``pb`` needs season, date, athlete_id, inches, on_poss, the BOX columns, and the
+    CREDIT columns."""
     from . import memo
     id2team = dict(zip(d["espn_id"].astype(str), d["team"]))
     seasons = sorted(pb["season"].unique())
@@ -218,18 +247,19 @@ def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFra
             L = Lall[Lall["date"] < c]
             if not len(L):
                 continue
-            A = _box_rates(pball[pbd < c])
+            before = pball[pbd < c]
+            A = _box_rates(before)
             A["inches"] = A["inches"].astype(float)
-            box = predict_box(A, coef)
-            hyb = fit_blend(L, box)
-            fits.append((c, (hyb - box.reindex(hyb.index)).dropna()))
+            own = predict_box(A, coef) + credit_rates(before)
+            hyb = fit_blend(L, own)
+            fits.append((c, (hyb - own.reindex(hyb.index)).dropna()))
         return fits
 
     for s in st:
         if s < cur:
             span = [x for x in range(s - BLEND_SEASONS, s + 1) if x in st]
             fits = memo.cached(f"lineup-blend-{s}", ([st[x] for x in span], pb.loc[pb["season"].isin(span),
-                               ["season", "date", "athlete_id", "inches", "on_poss"] + BOX], coef, BLEND_LAMBDA,
+                               ["season", "date", "athlete_id", "inches", "on_poss"] + BOX + CREDIT], coef, BLEND_LAMBDA,
                                BLEND_SEASONS, BLEND_STEP_DAYS), lambda s=s: season_fits(s))
         else:
             fits = season_fits(s)

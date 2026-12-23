@@ -29,6 +29,10 @@ average second counts as one second.
 The win probability model is the live game page's (winprob.py). It doesn't say how much a loose ball is worth, so
 possession is added here: ``BALL`` points for having the ball, and after a miss, its chance of being kept.
 
+The game forecasts use part of this. The pros' player values (rapm.py) add each player's credit for his plays, measured
+in points instead of win probability and without garbage time (``play_credit``). Women's college values add the same
+credit worked out from box scores (``box_credit``).
+
 Shares and penalties were chosen on the 2013 to 2018 NBA seasons and checked on 2019 to 2025, by how well one half of
 a season's games predicts lineups in the other half, and how well a season predicts the next. The schedule term was
 chosen the same way on the 2025-26 college seasons (research/wpa.md).
@@ -67,6 +71,11 @@ WP_FILES = WP_DIR / WP.WP_PATH.name, WP_DIR / WP.WP_BACKTEST.name
 FIRST = {"wnba": 2013, "nba": FIRST_SEASON}.get(LEAGUE, 2026)
 MAX_OFF = 2.0      # drop a game when its lineups miss the box score's minutes by more than this, on average
 MIN_LEV = 1e-4
+OFFENSE = {"make", "assisted", "assist", "miss", "ft", "tov", "oreb"}      # the other plays count as defense
+GARBAGE = 0.002    # play_points skips a play when a point is worth less than this much of a win
+MAX_PLAY = 3 + 2 * BALL + 1e-6   # the most points a play can be worth (a three, and the ball); more is a scoring typo
+FOUL = 0.1         # box_credit: points a foul costs on average, at the share above of the free throws it leads to
+CREDIT = HIST / "play_credit.parquet"         # completed seasons' play_credit, committed
 
 
 # ------------------------------------------------------------------ win probability on an even scale
@@ -91,9 +100,10 @@ def _free_throw_next(kind, side, gid, clock) -> np.ndarray:
 
 
 def score_plays(F: pd.DataFrame, G: pd.DataFrame, model, temp: float) -> pd.DataFrame:
-    """Each play's change in the home team's chance to win (``dw``), what a point was worth just before it (``lev``),
-    and the seconds since the play before (``dt``). ``F`` is the floor table (floor.plays) for whole games, in order;
-    ``G`` has game_id, home_score, away_score."""
+    """Each play's change in the home team's chance to win (``dw``), the same change in points (``pts``: the score plus
+    what having the ball is worth), what a point was worth just before it (``lev``), and the seconds since the play
+    before (``dt``). ``F`` is the floor table (floor.plays) for whole games, in order; ``G`` has game_id, home_score,
+    away_score."""
     F = F.reset_index(drop=True)
     gid = F["game_id"].to_numpy()
     first = np.r_[True, gid[1:] != gid[:-1]]
@@ -108,20 +118,24 @@ def score_plays(F: pd.DataFrame, G: pd.DataFrame, model, temp: float) -> pd.Data
     ball[k] = side[k] * (2 * KEEP[FL.FT_MISS] - 1)
     w, up, down = (even(model, temp, diff + x, q, clock) for x in (0, 1, -1))
     lev = (up - down) / 2
-    w = np.clip(w + lev * BALL * np.minimum(1, clock / BALL_SECONDS) * ball, 0, 1)
+    held = BALL * np.minimum(1, clock / BALL_SECONDS) * ball
+    w = np.clip(w + lev * held, 0, 1)
     won = F["game_id"].map(pd.Series((G["home_score"] > G["away_score"]).astype(float).to_numpy(), index=G["game_id"]))
     after = np.where(last, won, w)
     dw = after - np.r_[0, after[:-1]]
-    start = kind == FL.START
-    dw[first | start] = 0                                   # tip-off and the break between periods are nobody's play
+    after = np.where(last, diff, diff + held)
+    pts = after - np.r_[0, after[:-1]]
+    start = first | (kind == FL.START)
+    dw[start] = pts[start] = 0                              # tip-off and the break between periods are nobody's play
     same = ~first & (q == np.r_[0, q[:-1]])
     dt = np.where(same, np.r_[0, clock[:-1]] - clock, 0.0)
-    return F.assign(dw=dw, lev=np.where(first, lev, np.r_[0, lev[:-1]]), dt=np.maximum(dt, 0))
+    return F.assign(dw=dw, pts=pts, lev=np.where(first, lev, np.r_[0, lev[:-1]]), dt=np.maximum(dt, 0))
 
 
 # ------------------------------------------------------------------ credit for the plays a player makes
 def named(F: pd.DataFrame) -> pd.DataFrame:
-    """Credit for each play to the players it names, from ``score_plays`` rows: game_id, pid, credit."""
+    """Credit for each play to the players it names, from ``score_plays`` rows: game_id, pid, credit, and whether it
+    counts as offense (``off``)."""
     kind, side, dw = F["kind"].to_numpy(), F["side"].to_numpy(float), F["dw"].to_numpy(float)
     p1, p2, gid, clock = (F[c].to_numpy() for c in ("p1", "p2", "game_id", "clock"))
     before = np.r_[0, F["poss"].to_numpy(float)[:-1]]
@@ -135,9 +149,42 @@ def named(F: pd.DataFrame) -> pd.DataFrame:
              ("foul", ft & (fouler > 0), fouler, -1), ("tov", (kind == FL.TOV) | with_ball, p1, 1),
              ("stl", (kind == FL.TOV) & (p2 > 0), p2, -1), ("oreb", kind == FL.OREB, p1, 1),
              ("dreb", kind == FL.DREB, p1, 1)]
-    out = [pd.DataFrame({"game_id": gid[m & (who > 0)], "pid": who[m & (who > 0)],
+    out = [pd.DataFrame({"game_id": gid[m & (who > 0)], "pid": who[m & (who > 0)], "off": k in OFFENSE,
                          "credit": SHARES[k] * sign * own[m & (who > 0)]}) for k, m, who, sign in parts]
     return pd.concat(out, ignore_index=True)
+
+
+def play_points(F: pd.DataFrame) -> pd.DataFrame:
+    """The credit ``named`` gives, in points and without garbage time, by player-game: game_id, pid, off, def. Win
+    probability weighs a play by the moment it came in, and that says little about who's good, so points predict the
+    next season's lineups better (research/wpa.md)."""
+    counts = (F["lev"] >= GARBAGE) & (F["pts"].abs() <= MAX_PLAY)
+    c = named(F.assign(dw=F["pts"].where(counts, 0.0)))
+    c = c.assign(off=c["credit"].where(c["off"], 0.0), **{"def": c["credit"].mask(c["off"], 0.0)})
+    return c.groupby(["game_id", "pid"], as_index=False)[["off", "def"]].sum()
+
+
+def box_credit(p: pd.DataFrame) -> pd.DataFrame:
+    """``play_points`` for college, where past seasons' play-by-play isn't kept, only each player-game's counts
+    (sources.pbp's player_games, with rebounds as ``orb`` and ``drb``). The shares and ball values are the same, and the
+    play-by-play counts say which baskets were assisted. Garbage time stays in, a trip to the line is two shots, and
+    every foul costs ``FOUL``. Indexed like ``p``: off and def, in points; missing in a game with no play-by-play."""
+    n = lambda *cols: sum(p[c].fillna(0.0).to_numpy(float) if c in p else 0.0 for c in cols)  # noqa: E731
+    made3, made2 = n("tpm"), n("fgm") - n("tpm")
+    fed3 = np.minimum(n("p_ab3_ast", "p_c3_ast"), made3)                              # baskets a teammate set up
+    fed2 = np.minimum(n("p_rim_ast", "p_smid_ast", "p_lmid_ast"), made2)
+    gave3 = np.minimum(n("p_ast_given_ab3", "p_ast_given_c3"), n("ast"))              # and the ones he set up
+    two, three = 2 - 2 * BALL, 3 - 2 * BALL                                           # the other team gets the ball
+    board = 2 * BALL * (1 - KEEP[FL.MISS])                                            # what getting a miss back is worth
+    baskets = lambda n2, n3: two * n2 + three * n3  # noqa: E731
+    line = n("ftm") - BALL * (n("ftm") + (1 - KEEP[FL.FT_MISS]) * (n("fta") - n("ftm")))
+    off = (SHARES["make"] * baskets(made2 - fed2, made3 - fed3) + SHARES["assisted"] * baskets(fed2, fed3)
+           + SHARES["assist"] * baskets(n("ast") - gave3, gave3) - SHARES["miss"] * board * (n("fga") - n("fgm"))
+           + SHARES["ft"] * line + SHARES["oreb"] * board * n("orb") - SHARES["tov"] * 2 * BALL * n("tov"))
+    de = (SHARES["stl"] * 2 * BALL * n("stl") + SHARES["blk"] * board * n("blk")
+          + SHARES["dreb"] * 2 * BALL * KEEP[FL.MISS] * n("drb") - FOUL * n("pf"))
+    known = p["p_fga"].notna().groupby(p["game_id"]).transform("any")
+    return pd.DataFrame({"off": off, "def": de}, index=p.index).where(known)
 
 
 def _fouler(kind, p1, clock, gid, side, with_ball) -> np.ndarray:
@@ -308,14 +355,15 @@ def scored(season: int) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     from .config import PROC
     F, G = _games(season)
     model, temp = _model()
-    key = memo.key(WP_FILES[0].read_bytes(), temp, SHARES, BALL, BALL_SECONDS, KEEP, FL.COLUMNS)
+    key = memo.key(WP_FILES[0].read_bytes(), temp, SHARES, BALL, BALL_SECONDS, KEEP, FL.COLUMNS, GARBAGE, MAX_PLAY)
     f = PROC / "wpa" / f"{season}.{key}.pkl"
     P, S = pd.read_pickle(f) if f.exists() else (None, None)
     new = F if P is None else F[~F["game_id"].isin(P["game_id"])]
     if len(new):
         X = score_plays(new, G, model, temp)
         p = on_floor(X).merge(named(X).groupby(["game_id", "pid"], as_index=False)["credit"].sum(), how="left",
-                              on=["game_id", "pid"]).fillna({"credit": 0.0})
+                              on=["game_id", "pid"])
+        p = p.merge(play_points(X), how="left", on=["game_id", "pid"]).fillna({"credit": 0.0, "off": 0.0, "def": 0.0})
         s = stints(X)
         P, S = (p, s) if P is None else (pd.concat([P, p], ignore_index=True), pd.concat([S, s], ignore_index=True))
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -340,10 +388,54 @@ def season_values(season: int) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     return memo.cached(f"wpa-{season}", (P, S, G, PULL, PAD, SCHEDULE, TEAM_GAMES), lambda: values(P, S, G))
 
 
+def save_credit():
+    """Completed seasons' play credit (``play_points``) -> history/<league>/play_credit.parquet, for the pros' player
+    values. Covers every season whose floor table is on disk, and keeps the file's other seasons as they are. Kept in
+    hundredths of a point."""
+    from .ingest import season_dir
+    out = []
+    for s in range(FIRST_SEASON, current_season()):
+        if ready() and (season_dir(s) / "floor.parquet").exists():
+            P = scored(s)[0].rename(columns={"pid": "athlete_id"})
+            out.append(P.assign(season=s, **{c: (100 * P[c]).round() for c in ("off", "def")}))
+    if not out:
+        return
+    d = pd.concat(out)
+    if CREDIT.exists():
+        old = pd.read_parquet(CREDIT)
+        d = pd.concat([old[~old["season"].isin(d["season"])], d])
+    types = {"season": "int16", "game_id": "int32", "athlete_id": "int32", "off": "int16", "def": "int16"}
+    d = d[list(types)].astype(types).sort_values(["season", "game_id", "athlete_id"])
+    CREDIT.parent.mkdir(parents=True, exist_ok=True)
+    d.to_parquet(CREDIT, index=False, compression="zstd", compression_level=19)
+    print(f"play credit: {len(d):,} player-games, {d['season'].min()}-{d['season'].max()} -> {CREDIT}")
+
+
+def play_credit(seasons) -> pd.DataFrame:
+    """Every player-game's play credit in points (season, game_id, athlete_id, off, def): the committed history, and
+    this season's play-by-play. A game is missing when its play-by-play doesn't add up."""
+    from .ingest import season_dir
+    out, done = [], set()
+    if CREDIT.exists():
+        h = pd.read_parquet(CREDIT)
+        h = h[h["season"].isin([s for s in seasons if s < current_season()])]
+        out.append(h.assign(**{c: h[c] / 100 for c in ("off", "def")}))
+        done = set(h["season"])
+    for s in seasons:
+        if s not in done and ready() and (season_dir(s) / "floor.parquet").exists():
+            out.append(scored(s)[0].rename(columns={"pid": "athlete_id"}).assign(season=s))
+    types = {"season": int, "game_id": "int64", "athlete_id": "int64", "off": float, "def": float}
+    return pd.concat([x[list(types)] for x in out] or [pd.DataFrame(columns=list(types))],
+                     ignore_index=True).astype(types)
+
+
 def save_history():
     """Completed seasons' WPA -> history/<league>/wpa.parquet, for the career lines on player pages. Covers every
     season whose floor table is on disk, and keeps the file's other seasons as they are."""
+    from .config import PRO_LEAGUE
     from .ingest import season_dir
+    if PRO_LEAGUE:
+        save_credit()
     out = []
     for s in range(FIRST, current_season()):
         if (season_dir(s) / "floor.parquet").exists() and (v := season_values(s)) is not None:
