@@ -1,6 +1,7 @@
 # Which players change their team's chance to win?
 
-Written 2026-12-22. Code: `hoop2vec/floor.py`, `hoop2vec/wpa.py`, and `research/wpa/`.
+Written 2026-12-22. Code: `hoop2vec/floor.py`, `hoop2vec/wpa.py`, and `research/wpa/`. Play credit reaches the forecasts
+through `hoop2vec/rapm.py` (pros) and `hoop2vec/espn_data.py` (women's college).
 
 hike2vec credits quarterbacks and receivers with the change in win probability on their plays. Basketball gives a
 player two ways to move it. He makes plays, and he's on the floor while other things happen. A screen, a closeout, or
@@ -105,6 +106,59 @@ the points mattered.
 In 2025-26, Champagnie goes from third to 45th and Duncan Robinson from 12th to 482nd. James Harden goes from 78th to
 seventh. OG Anunoby stays 12th, mostly on what his lineups did (+2.7 of his +4.7 wins). In 2015-16, Draymond Green ranks
 third at +11.5 wins. Nearly half of that comes from the floor, not from plays with his name on them.
+
+## In the game forecasts
+
+Added 2026-12-22. WPA could help predict games in two ways. It could say which points to ignore when rating a team, and
+it could say more about a player than the box score does. Both were tested season-ahead, so every season was forecast by
+models that saw only earlier ones. The score is log loss, where lower is better.
+
+The first idea didn't pay. In college, a basket says as much about a team after the game is decided as before, so
+counting it less only throws out information. In the NBA, points scored once a team is past 99.5 percent to win say
+about 40 percent as much. Counting them less cut log loss by 0.0002, and by 0.0001 on top of the change below. That's
+too little to be worth another moving part.
+
+The second idea works in three leagues. The site's Value drives roster strength and the cost of a missing player. It
+started from box-score weights, and a box score doesn't say which baskets were assisted or which plays came in garbage
+time. Now Value also gets play credit: what a player's plays were worth, per 100 possessions, by the shares above.
+
+Play credit is counted in points. Win probability weighs a play by the moment it came in, which says little about who's
+good, and it predicted the next season's lineups a little worse. In the pros, a play doesn't count when a point is worth
+less than 0.2 percent of a win. That leaves out garbage time, and it helped a little too. In women's college we keep only
+box scores and who assisted whom for past seasons, so every play counts there. The pros add the credit in full. Women's
+college values are half the old value plus the credit, since box weights fit to team results say less about who earned
+what.
+
+| | NBA | WNBA | Women's |
+|---|---|---|---|
+| Test seasons | 2011-12 to 2025-26 | 2012 to 2025 | 2021-22 to 2025-26 |
+| Games | 19,186 | 3,203 | 26,762 |
+| Log loss before | 0.6066 | 0.6140 | 0.4577 |
+| Log loss after | 0.6061 | 0.6126 | 0.4573 |
+| Change | -0.0006 | -0.0014 | -0.0004 |
+| Its 95 percent interval | -0.0009 to -0.0002 | -0.0022 to -0.0006 | -0.0006 to -0.0002 |
+| Change in the last two seasons | -0.0006 | -0.0033 | -0.0002 |
+| Seasons that got better | 12 of 15 | 12 of 14 | 4 of 5 |
+| Winners picked before | 66.5 percent | 65.8 percent | 77.3 percent |
+| Winners picked after | 66.6 percent | 65.4 percent | 77.3 percent |
+
+Nothing above was chosen by forecasting each league's newest season, so those games are a second check. Over the first
+435 games of the 2026-27 NBA season, log loss fell from 0.6205 to 0.6149 (interval -0.0092 to -0.0022). The WNBA's 2026
+season went from 0.5933 to 0.5944, and the first 2,206 women's college games of 2026-27 went from 0.3763 to 0.3766. Both
+are within the noise.
+
+The new values also say more about lineups. One NBA season's values explain 0.52 percent of the variation in the next
+season's lineup margins, up from 0.45, and they were better in all 19 seasons. In the WNBA it's 0.69, up from 0.59, and
+better in 17 of 18 (`research/wpa/values.py`). The old values were also too close together. An NBA lineup one point
+better on paper was 1.4 points better the next season, and now it's 1.1. So the gaps between players grew. Shai
+Gilgeous-Alexander's 2025-26 season went from +8.2 to +13.0. Among players with 1,200 minutes, James Harden went from
+50th to 15th, and Duncan Robinson from 96th to 192nd.
+
+Three other versions weren't as good. Adding a player's full WPA, lineups included, gained about half as much in the
+lineup test, probably because Value already learns from lineups. Fitting a weight for each kind of play barely beat the
+shares above. And in men's college, adding half the credit to T-Rank's box plus/minus cut log loss by 0.0002 (0.5153 to
+0.5151, interval -0.0003 to -0.0001), while adding all of it did worse. The half version would need another set of
+player files for 12 seasons and another name match every day, so it's left out for now.
 
 ## Who's on the floor
 
