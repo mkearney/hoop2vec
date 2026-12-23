@@ -175,9 +175,11 @@ async function viewPlayer(slug, params, pidArg) {
   document.title = [name, team, "hoop2vec"].filter(Boolean).join(" · ");
   const t = TEAMS[team];
   const line = p ? [["PTS", p.ppg], ["REB", p.rpg], ["AST", p.apg], ["MIN", p.mpg]].map(([k, v]) => `<div><b class="num">${fmt(v)}</b><span>${k}</span></div>`).join("") : "";
-  const seasons = [...new Set([...Object.keys(rec.zones || {}), ...Object.keys(rec.shots || {})])].map(Number).sort((a, b) => b - a);
-  let season = Number(params.get("season")) || seasons[0];
-  if (!seasons.includes(season)) season = seasons[0];
+  // pros: the postseason's own career lines and shots, for a player who's been in one
+  const post = rec.post || { career: [], zones: {}, shots: {} };
+  const seasonsOf = (r) => [...new Set([...Object.keys(r.zones || {}), ...Object.keys(r.shots || {})])].map(Number);
+  const charts = [...seasonsOf(rec).map((s) => [s, rec]), ...seasonsOf(post).map((s) => [s, post])].sort((a, b) => b[0] - a[0]);   // a season, then its playoffs
+  let chart = charts.find(([s, r]) => s === Number(params.get("season")) && r === rec) || charts.find(([, r]) => r === rec) || charts[0];
   let mode = params.get("view") === "zones" ? "zones" : "loc";
   const bio = p ? [p.pos, htFmt(p.ht), IS_PRO ? (p.cls ? (p.cls === "R" ? "Rookie" : `Year ${p.cls}`) : "") : p.cls, p.role, p.conf].filter(Boolean) : [];
   const prof = p ? profile(p, d.players) : "";
@@ -189,27 +191,29 @@ async function viewPlayer(slug, params, pidArg) {
       </div>
       <div class="section grid g2 top">
         <div class="card"><div class="chart-head"><h2>Shot chart</h2><div class="controls">
-          ${seasons.length ? `<select id="shseason" aria-label="Season">${seasons.map((s) => `<option value="${s}" ${s === season ? "selected" : ""}>${seasonLabel(s)}</option>`).join("")}</select>` : ""}
+          ${charts.length ? `<select id="shseason" aria-label="Season">${charts.map((c, i) => `<option value="${i}" ${c === chart ? "selected" : ""}>${seasonLabel(c[0])}${c[1] === post ? " postseason" : ""}</option>`).join("")}</select>` : ""}
           <span id="shmode"></span></div></div>
           <div id="shchart"></div><p class="note" id="shnote"></p></div>
         ${prof ? `<div class="card"><h2>Profile</h2><div class="fr-list">${prof}</div></div>` : ""}
       </div>
-      <div class="section card flush"><div style="padding:16px 20px 6px"><h2>Career</h2></div>
-        ${careerTable(rec.career)}</div></div>`;
+      <div class="section card flush"><div class="chart-head" style="padding:16px 20px 6px"><h2>Career</h2>${post.career.length ? seg("cphase", [["reg", "Regular season"], ["post", "Postseason"]], "reg") : ""}</div>
+        <div id="career">${careerTable(rec.career)}</div></div></div>`;
+  if (post.career.length) onSeg("cphase", (v) => { $("#career").innerHTML = careerTable((v === "post" ? post : rec).career); });
   const draw = () => {
-    const has = rec.shots && rec.shots[season];
+    const [season, from] = chart || [];
+    const has = from && from.shots && from.shots[season];
     if (!has && mode === "loc") mode = "zones";
     $("#shmode").innerHTML = has ? seg("shm", [["loc", "Shots"], ["zones", "Zones"]], mode) : "";
     if (has) onSeg("shm", (v) => { mode = v; draw(); });
-    $("#shchart").innerHTML = seasons.length ? shotChart(String(season), mode, rec, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
+    $("#shchart").innerHTML = chart ? shotChart(String(season), mode, from, lg) : `<p class="muted">No play-by-play shots yet.</p>`;
     const L = lg && lg.seasons[String(season)];
-    $("#shnote").innerHTML = !seasons.length ? "" : `<span class="shot-key" title="FG% from each zone against the ${LG} average there. Full color is 10 points."><span><i style="background:var(--heat-pos)"></i>Above ${LG} avg</span><span><i style="background:var(--heat-neg)"></i>Below</span></span>`
+    $("#shnote").innerHTML = !chart ? "" : `<span class="shot-key" title="FG% from each zone against the ${LG} average there. Full color is 10 points."><span><i style="background:var(--heat-pos)"></i>Above ${LG} avg</span><span><i style="background:var(--heat-neg)"></i>Below</span></span>`
       + (L && L.scheme !== "full" ? ` The play-by-play didn't record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so zones are broader.` : "")
       + (!has && L && L.scheme === "full" ? " Exact spots weren't kept for this season, so the chart shows zones." : "");
   };
   draw();
   const sel = $("#shseason");
-  if (sel) sel.addEventListener("change", () => { season = Number(sel.value); mode = "loc"; draw(); });
+  if (sel) sel.addEventListener("change", () => { chart = charts[Number(sel.value)]; mode = "loc"; draw(); });
 }
 
 export { playerHref, injShort, injPill, injNote, playerLink, viewPlayer, teamShotChart };

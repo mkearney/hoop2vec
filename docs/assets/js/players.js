@@ -22,7 +22,16 @@ const PCOLS = {
 };
 // Filters: the defaults show regular rotation players league-wide. A team link shows its whole roster instead.
 const PF_DEF = { conf: "", team: "", q: "", pool: "rotation", gmin: 3, pos: "", cls: "" };
-const PF = { sort: "impact", dir: -1, view: "overview", limit: 100, ...PF_DEF };
+const PF = { sort: "impact", dir: -1, view: "overview", limit: 100, phase: "reg", ...PF_DEF };
+// Pros: the regular season, or the playoffs once somebody has been in them ("post", the same stats). A few playoff
+// games are all anyone gets, so there the games cutoff starts at none.
+const PHASES = [["reg", "Regular season"], ["post", "Postseason"]];
+const defaults = () => ({ ...PF_DEF, gmin: PF.phase === "post" ? 0 : PF_DEF.gmin });
+const WHO = ["pid", "name", "team", "conf", "cls", "ht", "pos", "role", "rec", "avail", "status"];
+const inPhase = (P) => (PF.phase === "post" ? P.filter((p) => p.post).map((p) => ({ ...Object.fromEntries(WHO.map((k) => [k, p[k]])), ...p.post }))
+  : P.filter((p) => p.g > 0 || !p.post));
+const POST_DEF = { value: `${PDEF.value} It starts from the player's regular-season Value, so a few games only move it so far.`,
+  wpa: PDEF.wpa.replace("over the season", "over the playoffs") };
 const POOLS = [["stars", "25+ min/game"], ["rotation", "15+ min/game"], ["regulars", "8+ min/game"], ["all", "Any minutes"]];
 const inPool = (p) => PF.pool === "all" || p.mpg >= ({ stars: 25, rotation: 15, regulars: 8 }[PF.pool]);
 // Positions come as G, F, and C, plus a few PG, SF, and the like; those fold into the three.
@@ -48,9 +57,13 @@ const playerCell = (p) => {
 async function viewPlayers(_, params) {
   const [d] = await Promise.all([get("players.json"), teams()]);
   if (params.has("team")) { PF.team = params.get("team"); if (PF.team) { PF.pool = "all"; PF.gmin = 0; PF.conf = ""; } }  // "?team=" clears it
-  const P = d.players;
+  const P = d.players, hasPost = P.some((p) => p.post);
+  if (!hasPost && PF.phase === "post") Object.assign(PF, { phase: "reg", gmin: PF.team ? 0 : PF_DEF.gmin });
   const confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
-  const gmax = Math.max(0, ...P.map((p) => p.g || 0));
+  const gameOpts = () => {
+    const gmax = Math.max(0, ...inPhase(P).map((p) => p.g || 0));
+    return gameSteps(Math.max(gmax, PF.gmin)).map((g) => `<option value="${g}" ${g === PF.gmin ? "selected" : ""}>${g ? `${g}+ games` : "Any games"}</option>`).join("");
+  };
   // A team link (/mens/players/?team=X) opens that team's list under its own heading.
   const tv = params.get("team");
   app.innerHTML = `${tv ? `
@@ -65,9 +78,9 @@ async function viewPlayers(_, params) {
         <select id="ppos" aria-label="Position"><option value="">All positions</option>${["G", "F", "C"].map((v) => `<option ${v === PF.pos ? "selected" : ""}>${v}</option>`).join("")}</select>
         <select id="pcls" aria-label="${IS_PRO ? "Experience" : "Class"}"><option value="">${IS_PRO ? "Any experience" : "All classes"}</option>${CLS.map(([v, l]) => `<option value="${v}" ${v === PF.cls ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="ppool" aria-label="Minimum minutes per game">${POOLS.map(([v, l]) => `<option value="${v}" ${v === PF.pool ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="pgmin" aria-label="Minimum games played">${gameSteps(Math.max(gmax, PF.gmin)).map((g) => `<option value="${g}" ${g === PF.gmin ? "selected" : ""}>${g ? `${g}+ games` : "Any games"}</option>`).join("")}</select></div>
+        <select id="pgmin" aria-label="Minimum games played">${gameOpts()}</select></div>
       </div>
-      <div class="controls">${seg("pview", [["overview", "Overview"], ["scoring", "Scoring"], ["playmaking", "Playmaking & D"], ["profile", "Profile"]], PF.view)}
+      <div class="controls">${seg("pview", [["overview", "Overview"], ["scoring", "Scoring"], ["playmaking", "Playmaking & D"], ["profile", "Profile"]], PF.view)}${hasPost ? seg("pphase", PHASES, PF.phase) : ""}
         <span class="fsum"><button type="button" class="chip" id="preset" hidden>Reset filters</button><span id="pcount" class="small muted"></span></span></div>
       <div class="card flush tbl-wrap"><table id="ptbl" class="ratings-table players-table stick2"></table></div>
       <div id="pmore" style="margin-top:10px"></div>`;
@@ -78,7 +91,7 @@ async function viewPlayers(_, params) {
     $("#pteam").innerHTML = `<option value="">All teams</option>${ts.map((t) => `<option ${t === PF.team ? "selected" : ""}>${esc(t)}</option>`).join("")}`;
   };
   teamOpts();
-  const redraw = () => { PF.limit = 100; drawPlayers(P); };
+  const redraw = () => { PF.limit = 100; drawPlayers(inPhase(P)); };
   const pick = (id, key, num = false) => $(id).addEventListener("change", (e) => { PF[key] = num ? Number(e.target.value) : e.target.value; redraw(); });
   $("#pq").addEventListener("input", (e) => { PF.q = e.target.value; redraw(); });
   $("#pconf").addEventListener("change", (e) => { PF.conf = e.target.value; teamOpts(); redraw(); });
@@ -90,14 +103,15 @@ async function viewPlayers(_, params) {
   });
   pick("#ppos", "pos"); pick("#pcls", "cls"); pick("#ppool", "pool"); pick("#pgmin", "gmin", true);
   $("#preset").addEventListener("click", () => {
-    Object.assign(PF, PF_DEF);
+    Object.assign(PF, defaults());
     $("#pq").value = ""; [["#pconf", "conf"], ["#ppos", "pos"], ["#pcls", "cls"], ["#ppool", "pool"], ["#pgmin", "gmin"]].forEach(([id, k]) => { $(id).value = String(PF[k]); });
     // a team's own list goes back to the league-wide page
     if (new URLSearchParams(location.search).get("team")) { go(href("players")); return; }
     teamOpts(); redraw();
   });
   onSeg("pview", (v) => { PF.view = v; redraw(); });
-  drawPlayers(P);
+  if (hasPost) onSeg("pphase", (v) => { PF.phase = v; PF.gmin = PF.team ? 0 : defaults().gmin; $("#pgmin").innerHTML = gameOpts(); redraw(); });
+  drawPlayers(inPhase(P));
 }
 
 function drawPlayers(P) {
@@ -106,7 +120,7 @@ function drawPlayers(P) {
   let rows = P.filter((p) => inPool(p) && (p.g || 0) >= PF.gmin && (!PF.conf || p.conf === PF.conf) && (!PF.team || p.team === PF.team)
     && (!PF.pos || posGrp(p) === PF.pos) && inCls(p) && (!q || p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q)));
   // A menu set away from its default is tinted, and Reset shows, so a filter that hides players is never invisible.
-  const off = Object.keys(PF_DEF).filter((k) => PF[k] !== PF_DEF[k]);
+  const def = defaults(), off = Object.keys(def).filter((k) => PF[k] !== def[k]);
   [["#pconf", "conf"], ["#pteam", "team"], ["#ppos", "pos"], ["#pcls", "cls"], ["#ppool", "pool"], ["#pgmin", "gmin"]].forEach(([id, k]) => $(id).classList.toggle("set", off.includes(k)));
   $("#preset").hidden = !off.length;
   const dist = {};
@@ -120,7 +134,7 @@ function drawPlayers(P) {
   const n = rows.length;
   const shown = rows.slice(0, PF.limit);
   const th = (key, label, cls = "", title = "") => `<th data-k="${key}" class="${cls} ${k === key ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${k === key ? (dr > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const head = `<thead><tr><th class="rownum nosort">#</th>${th("name", "Player", "l")}${th("pos", "Pos", "l")}${cols.map(([c, l, , t, inv]) => th(c, l, "", t || "")).join("")}</tr></thead>`;
+  const head = `<thead><tr><th class="rownum nosort">#</th>${th("name", "Player", "l")}${th("pos", "Pos", "l")}${cols.map(([c, l, , t]) => th(c, l, "", (PF.phase === "post" && POST_DEF[c]) || t || "")).join("")}</tr></thead>`;
   const body = shown.map((p, i) => {
     const cells = cols.map(([c, , dg, , inv]) => {
       const v = p[c];

@@ -16,6 +16,7 @@ from . import bracket as BR
 from . import features as F
 from . import games as D
 from . import model_cards as MC
+from . import phase as PH
 from . import players as PL
 from . import predict as PR
 from . import upsets as UP
@@ -458,7 +459,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     except Exception as e:  # optional: the players tab does without the column
         log(f"  win probability added skipped: {e!r}")
     log("players")
-    pdf = write_players(st, shown, pg, inj_report, season, won)
+    pdf = write_players(st, shown, pg, inj_report, season, gcur, won)
     log("player pages (careers, shot zones, shot locations)")
     try:
         from . import careers
@@ -707,15 +708,16 @@ def _season_box(box: pd.DataFrame, live: dict) -> pd.DataFrame:
     return pd.concat([box[~multi], pd.DataFrame(rows)], ignore_index=True)
 
 
-def _espn_box(season, st) -> pd.DataFrame:
-    """This season's ESPN box-score totals per player (play-by-play ingest), keyed by (team, normalized name)."""
+def _espn_box(season, st, phase=PH.REG) -> pd.DataFrame:
+    """This season's ESPN box-score totals per player (play-by-play ingest), keyed by (team, normalized name). Pros:
+    from the regular season's games or the postseason's (phase.py); college counts every game."""
     from .ingest import season_dir
     from .sources.injuries import norm_name
     f = season_dir(season) / "player_games.parquet"
     if not f.exists():
         return pd.DataFrame()
     b = pd.read_parquet(f)
-    b = b[(b["min"] > 0) & ~b["dnp"].fillna(False).astype(bool)].copy()
+    b = b[(b["min"] > 0) & ~b["dnp"].fillna(False).astype(bool) & (PH.tag(b["game_id"], season) == phase)].copy()
     id2team = {str(e): t for t, e in st["espn_id"].items() if isinstance(e, str)}
     b["team"] = b["team_id"].astype(str).map(id2team)
     b = b[b["team"].notna()]
@@ -749,31 +751,54 @@ def _espn_box(season, st) -> pd.DataFrame:
     return agg
 
 
-def write_players(st, live, pg, inj_report, season, won=None):
+def write_players(st, live, pg, inj_report, season, games, won=None):
     """players.json: every D-I player this season. Model value/impact/availability + ESPN per-game box stats +
     Torvik's advanced rates. Value is the point-in-time, prior-shrunk box plus/minus (pts per 100 vs an average D-I
     player); impact = minutes share x (value - replacement), i.e. what the player adds to the team's rating per 100. The share is
     the player's minutes over every minute of every team game, missed games included (1 = never sat); min_pct is it in percent.
-    ``won``: win probability added this season (wpa.season_values), as wpa (wins) and wpa_g (points of win chance per game)."""
+    ``won``: win probability added this season (wpa.season_values), as wpa (wins) and wpa_g (points of win chance per game).
+
+    In the pros these are regular-season numbers, and a player who's been in the playoffs has the same stats for them
+    under "post" (phase.py). ``games``: this season's."""
+    from .config import PRO_LEAGUE
     from .sources.injuries import norm_name
     names = pg[pg["season"] == season].drop_duplicates("pid", keep="last").set_index("pid")
     ps = PL.load_player_seasons([season], refresh_current=False)
     ps = ps.assign(pid=pd.to_numeric(ps["pid"], errors="coerce")).dropna(subset=["pid"])
     ps = ps.drop_duplicates("pid", keep="last").set_index("pid")
-    box = _espn_box(season, st)
-    from .config import PRO_LEAGUE
-    if PRO_LEAGUE and len(box):  # a player traded mid-season shows his season across teams, under his team today
-        box = _season_box(box, live)
-    bidx = {}
-    if len(box):
-        for r in box.itertuples():
-            bidx[(r.team, r.nk)] = r
-        last = box.assign(ln=box["nk"].str.split().str[-1])
-        cnt = last.groupby(["team", "ln"])["nk"].transform("size")
-        by_last = {(t, ln): r for t, ln, c, r in zip(last["team"], last["ln"], cnt, last.itertuples()) if c == 1}
+    box = {k: _espn_box(season, st, k) for k in ((PH.REG, PH.POST) if PRO_LEAGUE else (PH.REG,))}
+    split = {}
+    if PRO_LEAGUE:  # a player traded mid-season shows his season across teams, under his team today
+        live = PL.one_team(live, pg[pg["season"] == season])
+        box = {k: _season_box(b, live) if len(b) else b for k, b in box.items()}
+        split = PL.by_phase(live, pg[pg["season"] == season], games, PH.of_games(season).rename(lambda g: f"E{g}"))
+    find = {k: _box_finder(b) for k, b in box.items()}
     inj = injury_labels(inj_report)
     num = lambda v: None if v is None or (isinstance(v, float) and not np.isfinite(v)) else v  # noqa: E731
-    added = {} if won is None else {str(int(a)): (w, g) for a, w, g in zip(won[0].index, won[0]["wpa"], won[0]["rate"])}
+    added = {} if won is None else {str(int(r.Index)): r for r in won[0].itertuples()}
+
+    def line(p, b, t, k) -> dict:
+        """One phase's stats: ``p`` the values, ``b`` the box-score totals, ``t`` the Torvik season (men's)."""
+        tv = (lambda c: num(pd.to_numeric(t.get(c), errors="coerce")) if t is not None else None)
+        r = {"g": int(p.games), "mpg": p.minutes / max(p.games, 1), "min_pct": 100 * p.share, "value": p.value,
+             "o": p.o_value, "d": p.d_value, "impact": p.share * (p.value - PL.V_REPL), "usg": tv("usg"),
+             "ortg": tv("ortg"), "ts": tv("ts"), "efg": tv("efg"), "ast_pct": tv("ast_pct"), "to_pct": tv("to_pct"),
+             "orb_pct": tv("orb_pct"), "drb_pct": tv("drb_pct"), "blk_pct": tv("blk_pct"), "stl_pct": tv("stl_pct")}
+        if b is not None and b.g > 0:
+            g = b.g
+            r.update({"gs": int(b.gs), "ppg": b.pts / g, "rpg": b.reb / g, "apg": b.ast / g, "spg": b.stl / g,
+                      "bpg": b.blk / g, "tpg": b.tov / g, "tpm": b.tpm / g,
+                      "fg_pct": 100 * b.fgm / b.fga if b.fga else None, "tp_pct": 100 * b.tpm / b.tpa if b.tpa else None,
+                      "ft_pct": 100 * b.ftm / b.fta if b.fta else None,
+                      "ts_box": 100 * b.pts / (2 * (b.fga + 0.44 * b.fta)) if (b.fga + b.fta) else None})
+            w = added.get(str(b.athlete_id))
+            if w is not None:
+                r.update({"wpa": w.reg_wpa, "wpa_g": w.reg_rate} if k == PH.REG else {"wpa": w.post_wpa})
+            for c in BOX_RATES:
+                if r.get(c) is None:  # ESPN-only leagues: rates from the box scores
+                    r[c] = num(float(getattr(b, c))) if pd.notna(getattr(b, c)) else None
+        return r
+
     rows = []
     for team, lp in live.items():
         if team not in st.index:
@@ -784,31 +809,19 @@ def write_players(st, live, pg, inj_report, season, won=None):
             pid = int(p.pid)
             nm = names["player"].get(pid, str(pid))
             nk = norm_name(nm)
-            b = bidx.get((team, nk)) or (by_last.get((team, nk.split()[-1])) if len(box) and nk else None)
+            b = {k: f(team, nk) for k, f in find.items()}
             t = ps.loc[pid] if pid in ps.index else None
-            tv = (lambda c: num(pd.to_numeric(t.get(c), errors="coerce")) if t is not None else None)
             r = {"pid": pid, "name": nm, "team": team, "conf": st.at[team, "conf"], "cls": _clean(names["cls"].get(pid)),
-                 "ht": _clean(names["inches"].get(pid)), "pos": b.pos if b is not None else None,
+                 "ht": _clean(names["inches"].get(pid)), "pos": next((x.pos for x in b.values() if x is not None), None),
                  "role": (str(t.get("role")) if t is not None and isinstance(t.get("role"), str) else None),
-                 "rec": tv("rec_rank"), "g": int(p.games), "mpg": p.minutes / max(p.games, 1),
-                 "min_pct": 100 * p.share, "value": p.value, "o": p.o_value, "d": p.d_value,
-                 "impact": p.share * (p.value - PL.V_REPL), "avail": p.avail, "status": inj.get((team, pid)),
-                 "usg": tv("usg"), "ortg": tv("ortg"), "ts": tv("ts"), "efg": tv("efg"), "ast_pct": tv("ast_pct"),
-                 "to_pct": tv("to_pct"), "orb_pct": tv("orb_pct"), "drb_pct": tv("drb_pct"), "blk_pct": tv("blk_pct"),
-                 "stl_pct": tv("stl_pct")}
-            if b is not None and b.g > 0:
-                g = b.g
-                r.update({"gs": int(b.gs), "ppg": b.pts / g, "rpg": b.reb / g, "apg": b.ast / g, "spg": b.stl / g,
-                          "bpg": b.blk / g, "tpg": b.tov / g, "tpm": b.tpm / g,
-                          "fg_pct": 100 * b.fgm / b.fga if b.fga else None, "tp_pct": 100 * b.tpm / b.tpa if b.tpa else None,
-                          "ft_pct": 100 * b.ftm / b.fta if b.fta else None,
-                          "ts_box": 100 * b.pts / (2 * (b.fga + 0.44 * b.fta)) if (b.fga + b.fta) else None})
-                w = added.get(str(b.athlete_id))
-                if w is not None:
-                    r["wpa"], r["wpa_g"] = w
-                for c in ("usg", "ts", "efg", "ast_pct", "to_pct", "orb_pct", "drb_pct", "blk_pct", "stl_pct"):
-                    if r.get(c) is None:  # ESPN-only leagues: rates from the box scores
-                        r[c] = num(float(getattr(b, c))) if pd.notna(getattr(b, c)) else None
+                 "rec": num(pd.to_numeric(t.get("rec_rank"), errors="coerce")) if t is not None else None,
+                 "avail": p.avail, "status": inj.get((team, pid))}
+            reg = split[PH.REG].loc[(team, pid)] if split else p
+            r.update(line(reg, b[PH.REG], t, PH.REG) if reg.games > 0 else {"g": 0})
+            if split and (team, pid) in split[PH.POST].index:
+                post = line(split[PH.POST].loc[(team, pid)], b[PH.POST], t, PH.POST)
+                r["post"] = {k: round(v, 2) if isinstance(v, float) else v for k, v in
+                             ((k, _clean(v)) for k, v in post.items()) if v is not None}
             rows.append(r)
     df = pd.DataFrame(rows)
     for c in ("value", "impact"):
@@ -821,6 +834,17 @@ def write_players(st, live, pg, inj_report, season, won=None):
                                             for rec in df.to_dict(orient="records")]})
     log(f"  {len(df)} players")
     return df
+
+
+def _box_finder(box: pd.DataFrame):
+    """A lookup of a player's _espn_box row by team and normalized name, or by a last name only he has on the team."""
+    if not len(box):
+        return lambda team, nk: None
+    full = {(r.team, r.nk): r for r in box.itertuples()}
+    last = box.assign(ln=box["nk"].str.split().str[-1])
+    cnt = last.groupby(["team", "ln"])["nk"].transform("size")
+    by_last = {(t, ln): r for t, ln, c, r in zip(last["team"], last["ln"], cnt, last.itertuples()) if c == 1}
+    return lambda team, nk: full.get((team, nk)) or (by_last.get((team, nk.split()[-1])) if nk else None)
 
 
 def injury_labels(inj_report) -> dict:

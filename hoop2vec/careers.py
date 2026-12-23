@@ -3,7 +3,8 @@
 docs/<league>/data/players/<team-slug>.json   one file per team, loaded when one of its player pages opens:
     {"team", "season", "players": {pid: {"career": [season line, ...],
                                           "zones": {season: {zone: [fga, fgm]}},
-                                          "shots": {season: [[x, y, zone index, fga, fgm], ...]}}}}
+                                          "shots": {season: [[x, y, zone index, fga, fgm], ...]},
+                                          "post": {the same three for the postseason}}}}
 docs/<league>/data/shots_league.json          league attempts and makes by zone, per season (the comparison)
 
 Career lines: men's college from barttorvik.com's player-season tables (every D-I season since 2008), everyone else
@@ -12,6 +13,9 @@ since 2015, women's since 2020, pros since 2008). How precisely ESPN located sho
 gets the finest zone split its data supports (``scheme``). Shot locations (ESPN's court x, y in feet, basket at
 x = 25, y = 0) exist from when the ingest started keeping them: the current season, plus any past season backfilled
 with ``python -m hoop2vec shots <seasons>``.
+
+In the pros the three are regular season, and "post" has the playoffs for anyone who's been in them (phase.py). A
+college season is one line, tournaments included, so college files have no "post".
 """
 from __future__ import annotations
 
@@ -21,7 +25,8 @@ import re
 import numpy as np
 import pandas as pd
 
-from .config import ARTIFACTS, ESPN_DATA, FIRST_PBP_SEASON, FIRST_SEASON, PROC, SITE_DATA
+from .config import ARTIFACTS, ESPN_DATA, FIRST_PBP_SEASON, FIRST_SEASON, PRO_LEAGUE, PROC, SITE_DATA
+from .phase import POST, REG, of_games, tag
 
 ZONES = ("rim", "smid", "lmid", "c3", "ab3")
 SHOT_SEASONS = 5          # most recent seasons of shot locations kept per player (zones cover every season)
@@ -66,11 +71,13 @@ def collapse(z: dict, sch: str) -> dict:
 
 
 def zone_counts(pg: pd.DataFrame) -> pd.DataFrame:
-    """Per player (athlete_id, team_id): field-goal attempts and makes by zone from the play-by-play columns."""
-    d = pd.DataFrame({"athlete_id": pg["athlete_id"].astype(str), "team_id": pg["team_id"].astype(str)})
+    """Per player (athlete_id, team_id, and phase, when the rows have one): field-goal attempts and makes by zone from
+    the play-by-play columns."""
+    d = pd.DataFrame({"athlete_id": pg["athlete_id"].astype(str), "team_id": pg["team_id"].astype(str),
+                      "phase": pg["phase"] if "phase" in pg else REG})
     for c in ZCOLS:
         d[c] = pd.to_numeric(pg[f"p_{c}"], errors="coerce").fillna(0) if f"p_{c}" in pg else 0.0
-    d = d.groupby(["athlete_id", "team_id"], as_index=False)[ZCOLS].sum()
+    d = d.groupby(["athlete_id", "team_id", "phase"], as_index=False)[ZCOLS].sum()
     return d[d[[f"{z}_a" for z in ZONES]].sum(axis=1) > 0]
 
 
@@ -84,9 +91,11 @@ def _season_zones(season: int, cur: int):
     cache.mkdir(parents=True, exist_ok=True)
     fz, fn = cache / f"zones_{season}.parquet", cache / f"names_{season}.parquet"
     if season < cur and fz.exists() and fn.exists() and fz.stat().st_mtime >= src.stat().st_mtime:
-        return pd.read_parquet(fz), pd.read_parquet(fn)
+        z = pd.read_parquet(fz)
+        if "phase" in z:
+            return z, pd.read_parquet(fn)
     pg = pd.read_parquet(src)
-    z = zone_counts(pg)
+    z = zone_counts(pg.assign(phase=tag(pg["game_id"], season)) if PRO_LEAGUE else pg)
     names = pg[["athlete_id", "team_id", "name"]].astype(str).drop_duplicates(["athlete_id", "team_id"])
     if season < cur:
         z.to_parquet(fz, index=False)
@@ -158,10 +167,24 @@ def _career_mens(pids: set) -> pd.DataFrame:
         "val": c["bpm"]})
 
 
-def _career_espn(pids: set, seasons) -> pd.DataFrame:
+def _phase_seasons(pids: set, seasons, phase: str) -> pd.DataFrame:
+    """Pros: season totals per player and team (espn_data.player_seasons) over one phase's games."""
     from . import players as PL
-    ps = PL.load_player_seasons(seasons, refresh_current=False)
-    ps = ps[pd.to_numeric(ps["pid"], errors="coerce").isin(pids)].copy()
+    from .espn_data import player_seasons
+    pg = PL.load_player_games(seasons, refresh_current=False)
+    pg = pg[pd.to_numeric(pg["pid"], errors="coerce").isin(pids)]
+    games = pd.concat([of_games(s) for s in seasons])
+    pg = pg[pg["muid"].str.removeprefix("E").map(games[~games.index.duplicated()]).fillna(REG) == phase]
+    return player_seasons(pg, pd.DataFrame(columns=["season", "team", "conf"]))
+
+
+def _career_espn(pids: set, seasons, phase: str = REG) -> pd.DataFrame:
+    from . import players as PL
+    if PRO_LEAGUE:
+        ps = _phase_seasons(pids, seasons, phase)
+    else:
+        ps = PL.load_player_seasons(seasons, refresh_current=False)
+        ps = ps[pd.to_numeric(ps["pid"], errors="coerce").isin(pids)].copy()
     g = ps["gp"].where(ps["gp"] > 0)
     tsa = 2 * (ps["fga"] + 0.44 * ps["fta"])
     return pd.DataFrame({
@@ -282,19 +305,20 @@ def publish(players: pd.DataFrame, season: int, won=None) -> int:
         synth = {str(p - SYNTH_PID): p for p in pids if p >= SYNTH_PID}
         to_pid = lambda a: a2p.get(str(a)) or synth.get(str(a))  # noqa: E731
 
-    league, zones = {}, {}
+    phases = (REG, POST) if PRO_LEAGUE else (REG,)
+    league, zones = {}, {k: {} for k in phases}
     for s, z in per_season.items():
         tot = {k: [float(z[f"{k}_a"].sum()), float(z[f"{k}_m"].sum())] for k in ZONES}
         sch = scheme(tot)
         league[str(s)] = {"scheme": sch, "zones": collapse(tot, sch)}
         z = z.assign(pid=z["athlete_id"].map(to_pid))
-        z = z[z["pid"].isin(pids)].groupby("pid")[ZCOLS].sum()
-        for pid, r in z.iterrows():
+        z = z[z["pid"].isin(pids) & z["phase"].isin(phases)].groupby(["phase", "pid"])[ZCOLS].sum()
+        for (ph, pid), r in z.iterrows():
             zz = collapse({k: (r[f"{k}_a"], r[f"{k}_m"]) for k in ZONES}, sch)
             if zz:
-                zones.setdefault(int(pid), {})[str(s)] = zz
+                zones[ph].setdefault(int(pid), {})[str(s)] = zz
 
-    shots, located = {}, []
+    shots, located = {k: {} for k in phases}, []
     for s in range(season, max(FIRST_PBP_SEASON, season - SHOT_SEASONS + 1) - 1, -1):
         f = season_dir(s) / "shots.parquet"
         if not f.exists():
@@ -303,19 +327,23 @@ def publish(players: pd.DataFrame, season: int, won=None) -> int:
         if not len(sh):
             continue
         located.append(s)
-        for a, cells in shot_bins(sh).items():
-            p = to_pid(a)
-            if p in pids:
-                prev = shots.setdefault(p, {}).get(str(s))
-                shots[p][str(s)] = cells if prev is None else _merge_cells(prev, cells)
+        part = tag(sh["game_id"], s)
+        for ph in phases:
+            for a, cells in shot_bins(sh[part == ph]).items():
+                p = to_pid(a)
+                if p in pids:
+                    prev = shots[ph].setdefault(p, {}).get(str(s))
+                    shots[ph][p][str(s)] = cells if prev is None else _merge_cells(prev, cells)
     for s in located:
         if str(s) in league:
             league[str(s)]["located"] = True
 
     from . import wpa as WPA
-    lines = (_career_espn(pids, seasons) if ESPN_DATA else _career_mens(pids)).reset_index(drop=True)
-    lines["wpa"] = _wpa(lines, WPA.by_season(season, won), id2team, to_pid)
-    career = career_rows(lines)
+    added, career = WPA.by_season(season, won), {}
+    for ph in phases:
+        lines = (_career_espn(pids, seasons, ph) if ESPN_DATA else _career_mens(pids)).reset_index(drop=True)
+        lines["wpa"] = _wpa(lines, added[added["phase"] == ph], id2team, to_pid)
+        career[ph] = career_rows(lines)
 
     out_dir = SITE_DATA / "players"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -324,7 +352,10 @@ def publish(players: pd.DataFrame, season: int, won=None) -> int:
     for team, grp in players.groupby("team"):
         body = {}
         for pid in sorted(set(grp["pid"])):
-            rec = {"career": career.get(pid, []), "zones": zones.get(pid, {}), "shots": shots.get(pid, {})}
+            rec, post = ({"career": career[ph].get(pid, []), "zones": zones[ph].get(pid, {}),
+                          "shots": shots[ph].get(pid, {})} if ph in phases else {} for ph in (REG, POST))
+            if any(post.values()):
+                rec["post"] = post
             if any(rec.values()):
                 body[str(pid)] = rec
         name = f"{_slug(team)}.json"
