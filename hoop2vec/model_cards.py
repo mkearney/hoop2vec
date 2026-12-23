@@ -914,7 +914,9 @@ CARDS = [
                  ("minor", "2026-12-21", ("nba",), "Adds credit from lineup results the box score misses, such as help "
                   "defense. Each game uses lineups from before it."),
                  ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
-                  "plus/minus. It predicts next-season lineups better.")]},
+                  "plus/minus. It predicts next-season lineups better."),
+                 ("minor", "2026-12-23", PRO, "Player pages show the regular season and postseason separately. A "
+                  "postseason Value starts from the regular-season one. Forecasts still use every game.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",
@@ -939,7 +941,8 @@ CARDS = [
      "limits": "Players who almost always share the floor are hard to tell apart, and a few close games can move it a lot.",
      "deps": ["wp"],
      "trained": ("data", "recomputed with every update"),
-     "changes": [("new", "2026-12-21", ALL, "First release.")]},
+     "changes": [("new", "2026-12-21", ALL, "First release."),
+                 ("patch", "2026-12-23", PRO, "The regular season and postseason are separate.")]},
 
     {"id": "availability", "group": "players", "leagues": ALL, "name": "Availability",
      "purpose": "Each player's chance of playing, and what an absence costs.",

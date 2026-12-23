@@ -45,6 +45,7 @@ from scipy import sparse
 from . import floor as FL
 from . import winprob as WP
 from .config import ARTIFACTS, COLLEGE, FIRST_SEASON, GAME_MINUTES, HIST, LEAGUE, current_season
+from .phase import POST, REG, tag
 
 SHARES = {"make": 1 / 2, "assisted": 1 / 3, "assist": 1 / 3, "miss": 1 / 2, "ft": 1.0, "tov": 1 / 2, "oreb": 1 / 2,
           "dreb": 1 / 2, "foul": 1 / 2, "stl": 1.0, "blk": 1.0}
@@ -210,7 +211,9 @@ def values(PG: pd.DataFrame, S: pd.DataFrame, G: pd.DataFrame, pull: float = PUL
     """A season's WPA by player, from player-game rows (pid, side, sec, lsec, credit), stints, and games (game_id,
     home_id, away_id, neutral). Columns: ``wpa`` (wins above an average player), its parts ``plays``, ``sched``, and
     ``floor``, ``rate`` (percentage points per full game, steadied), ``min`` and ``lmin`` (minutes, and minutes
-    weighted by leverage). The second table splits games, min, and wpa by the teams (team_id) he played for."""
+    weighted by leverage). ``reg_wpa``, ``reg_rate``, and ``post_wpa`` cover the regular season and the postseason
+    (phase.py; all of it is regular season when ``G`` has no phase). The second table splits games, min, and wpa by the
+    teams (team_id) he played for and the phase."""
     a = PG.groupby("pid").agg(games=("game_id", "nunique"), sec=("sec", "sum"), lsec=("lsec", "sum"),
                               credit=("credit", "sum"))
     a = a[a["lsec"] > 0]
@@ -226,18 +229,26 @@ def values(PG: pd.DataFrame, S: pd.DataFrame, G: pd.DataFrame, pull: float = PUL
     even = sched.sum() / L.sum()
     sched = sched - even * L
     start = (plays + sched) / (L + pad * 60 * avg)
-    start = start - np.average(start, weights=L)
+    level = np.average(start, weights=L)
+    start = start - level
     beta = ridge(S, a.index, start, pull * 60 * avg, 1.0 - S["game_id"].map(g["neutral"]).astype(float).to_numpy())
     floor = beta - start
     floor -= np.average(floor, weights=L)
     out = pd.DataFrame({"games": a["games"], "min": a["sec"] / 60, "lmin": L / avg / 60, "plays": plays,
                         "sched": sched, "floor": floor * L, "wpa": plays + sched + floor * L,
                         "rate": 100 * (start + floor) * avg * 60 * GAME_MINUTES}, index=a.index)
-    # the same total a game at a time, so a traded player's season splits by team
-    per_lsec = PG["pid"].map(pd.Series(floor, index=a.index)) - a["credit"].sum() / L.sum() - even
-    split = pd.DataFrame({"pid": PG["pid"], "team_id": own.astype(str), "games": 1, "min": PG["sec"] / 60,
-                          "wpa": PG["credit"] + faced + per_lsec * PG["lsec"]})
-    split = split[PG["pid"].isin(a.index)].groupby(["pid", "team_id"], as_index=False).sum()
+    # the same total a game at a time, so a season splits by team (for a traded player) and by phase
+    base = a["credit"].sum() / L.sum() + even
+    phase = PG["game_id"].map(g["phase"]) if "phase" in g else pd.Series(REG, index=PG.index)
+    split = pd.DataFrame({"pid": PG["pid"], "team_id": own.astype(str), "phase": phase, "games": 1, "min": PG["sec"] / 60,
+                          "wpa": PG["credit"] + faced + (PG["pid"].map(pd.Series(floor, index=a.index)) - base) * PG["lsec"]})
+    split = split[PG["pid"].isin(a.index)].groupby(["pid", "team_id", "phase"], as_index=False).sum()
+    for k in (REG, POST):
+        out[f"{k}_wpa"] = split[split["phase"] == k].groupby("pid")["wpa"].sum().reindex(a.index)
+    # the regular season's rate: its own plays, steadied the same way, and the season's floor term
+    r = PG[phase == REG].assign(faced=faced).groupby("pid")[["credit", "faced", "lsec"]].sum().reindex(a.index)
+    mine = (r["credit"] + r["faced"] - base * r["lsec"]).to_numpy(float) / (r["lsec"].to_numpy(float) + pad * 60 * avg)
+    out["reg_rate"] = 100 * (mine - level + floor) * avg * 60 * GAME_MINUTES
     return out.sort_values("wpa", ascending=False), split
 
 
@@ -271,6 +282,7 @@ def _games(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     F = pd.read_parquet(d / "floor.parquet")
     G = pd.read_parquet(d / "games.parquet", columns=["game_id", "home_id", "away_id", "home_score", "away_score",
                                                       "neutral"])
+    G["phase"] = tag(G["game_id"], season)
     G = G.astype({"game_id": "int64"}).drop_duplicates("game_id")
     if COLLEGE:
         from .features import conferences
@@ -342,29 +354,35 @@ def save_history():
         return
     d = pd.concat(out).rename(columns={"pid": "athlete_id"})
     if HISTORY.exists():
-        old = pd.read_parquet(HISTORY)
+        old = _phased(pd.read_parquet(HISTORY))
         d = pd.concat([old[~old["season"].isin(d["season"])], d])
     d = d.astype({"season": "int16", "athlete_id": "int32", "team_id": "int32", "games": "int16", "min": "float32",
-                  "wpa": "float32"}).sort_values(["season", "athlete_id", "team_id"])
+                  "wpa": "float32"}).sort_values(["season", "athlete_id", "team_id", "phase"], ascending=[True] * 3 + [False])
     HISTORY.parent.mkdir(parents=True, exist_ok=True)
-    d[["season", "athlete_id", "team_id", "games", "min", "wpa"]].to_parquet(HISTORY, index=False, compression="zstd")
+    d[["season", "athlete_id", "team_id", "phase", "games", "min", "wpa"]].to_parquet(HISTORY, index=False,
+                                                                                     compression="zstd")
     print(f"wpa: {len(d):,} player-seasons, {d['season'].min()}-{d['season'].max()} -> {HISTORY}")
 
 
+def _phased(d: pd.DataFrame) -> pd.DataFrame:
+    """Rows from before the regular season and postseason were told apart (college's still are) all count as regular."""
+    return d if "phase" in d else d.assign(phase=REG)
+
+
 def by_season(season: int, now: tuple[pd.DataFrame, pd.DataFrame] | None = None) -> pd.DataFrame:
-    """Every season's WPA by athlete and team (season, athlete_id, team_id, wpa) for the career lines: the committed
-    history, any later completed season still on disk (until `history` commits it), and this season's ``season_values``
-    (``now``)."""
+    """Every season's WPA by athlete, team, and phase (season, athlete_id, team_id, phase, wpa) for the career lines:
+    the committed history, any later completed season still on disk (until `history` commits it), and this season's
+    ``season_values`` (``now``)."""
     out, last = [], season - 1
     if HISTORY.exists():
-        h = pd.read_parquet(HISTORY)
+        h = _phased(pd.read_parquet(HISTORY))
         out.append(h[h["season"] < season])
         last = int(h["season"].max())
     later = {s: season_values(s) for s in range(last + 1, season)}
     for s, v in {**later, season: now}.items():
         if v is not None:
-            out.append(v[1].rename(columns={"pid": "athlete_id"}).assign(season=s))
-    cols = ["season", "athlete_id", "team_id", "wpa"]
+            out.append(_phased(v[1]).rename(columns={"pid": "athlete_id"}).assign(season=s))
+    cols = ["season", "athlete_id", "team_id", "phase", "wpa"]
     if not out:
         return pd.DataFrame(columns=cols)
     return pd.concat(out)[cols].astype({"season": int, "athlete_id": int, "team_id": int, "wpa": float})

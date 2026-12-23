@@ -12,6 +12,7 @@ import pandas as pd
 from . import espn_fallback as espn_season
 from . import history
 from .config import GAME_MINUTES, LEAGUE, PROC, current_season
+from .phase import OTHER, POST, REG
 from .sources import torvik
 
 K_MIN = 300.0          # prior strength in minutes for in-season player values
@@ -601,6 +602,73 @@ def apply_rosters(rows: list, live: dict, rosters: pd.DataFrame, availability: d
         delta = float(((a("avail") - a("participation")) * a("share_play") * (a("value") - V_REPL)).sum())
         feats[t] = (R[0], Ro[0], Rd[0], delta, height[0], exper[0], star[0], bench[0], cont[0], delta)
     return [r[:3] + feats[r[2]] if r[2] in feats and (r[1] == "__live__" or r[1] not in played) else r for r in rows]
+
+
+PHASE_COLS = ["games", "minutes", "share", "value", "o_value", "d_value"]
+
+
+def one_team(live: dict, pg: pd.DataFrame) -> dict:
+    """Pros: ``live`` with every player under one team, for the players table. During the season today's rosters see to
+    it (apply_rosters). In the offseason a traded player is still under every team he played for, so his season goes to
+    the one he finished with. ``pg``: this season's game logs."""
+    at = pd.concat([pd.DataFrame({"team": t, "pid": lp["pid"].astype(int)}) for t, lp in live.items()], ignore_index=True)
+    twice = at["pid"].duplicated(keep=False)
+    if not twice.any():
+        return live
+    last = pg.dropna(subset=["pid"]).sort_values("date").drop_duplicates("pid", keep="last")
+    at.loc[twice, "team"] = at.loc[twice, "pid"].map(dict(zip(last["pid"].astype(int), last["team"])))
+    live = dict(live)
+    apply_rosters([], live, at.drop_duplicates(), {}, set())
+    return live
+
+
+def by_phase(live: dict, pg: pd.DataFrame, games: pd.DataFrame, phase: pd.Series) -> dict:
+    """Pros: ``live`` (team -> players, every game so far) split for the site into {"reg": ..., "post": ...}, each a
+    table of PHASE_COLS by (team, pid) with only that part of the season's games (phase.py). Every player is on one
+    team (one_team). ``pg`` and ``games`` are this season's; ``phase`` maps game id (gid) -> phase, regular season
+    when missing.
+
+    The regular season's Value starts from the preseason prior, like the live one. The postseason's starts from the
+    regular season's, with the same weight, so a few playoff games move it only so far. A share of minutes is over the
+    team's games in that part of the season; for a player who changed teams, over the games since he joined."""
+    L = pd.concat([lp.assign(team=t) for t, lp in live.items()], ignore_index=True)
+    L["pid"] = L["pid"].astype(int)
+    L["slot"] = L["minutes"] / L["share"].where(L["share"] > 0)      # the team minutes his share is out of
+    part = lambda ids: ids.map(phase).fillna(REG).to_numpy()  # noqa: E731
+    g = games[games["played"]]
+    slots = pd.concat([pd.DataFrame({"team": g[f"team_{x}"], "date": g["date"], "phase": part(g["gid"]),
+                                     "slot": g["minutes"].to_numpy(float) / 5}) for x in ("a", "b")])
+    slots = slots[slots["phase"] != REG]
+    q = pg.dropna(subset=["pid"])
+    q = q[q["muid"].isin(set(g["gid"]))]
+    q = q.assign(pid=q["pid"].astype(int), phase=part(q["muid"]), games=1,
+                 **{b: q["min"] * q[c].fillna(0) for b, c in (("box", "bpm"), ("box_o", "obpm"), ("box_d", "dbpm"))})
+    spells = q.groupby(["pid", "team"])["date"].agg(["min", "max"])
+    teams = spells.reset_index().groupby("pid")["team"].agg(list)
+    sums = q[q["phase"] != REG].rename(columns={"min": "minutes"}).groupby(["pid", "phase"])[
+        ["games", "minutes", "box", "box_o", "box_d"]].sum()
+    away = {p: x.droplevel(0) for p, x in sums.groupby(level=0)}     # what he did outside the regular season
+    out = {REG: [], POST: []}
+    for r in L.itertuples(index=False):
+        x = away.get(r.pid)
+        of = lambda c, k: float(x.at[k, c]) if x is not None and k in x.index else 0.0  # noqa: E731
+        mine = {r.team, *teams.get(r.pid, [])}
+        team = slots[slots["team"].isin(mine)]
+        if len(mine) > 1:
+            first, last = (team["team"].map(spells[k].xs(r.pid)) for k in ("min", "max"))
+            team = team[(team["date"] >= first) & ((team["date"] <= last) | (team["team"] == r.team))]
+        slot = team.groupby("phase")["slot"].sum()
+        kinds = (POST, OTHER)
+        mins = r.minutes - sum(of("minutes", k) for k in kinds)
+        val = [(p * r.k + b - sum(of(c, k) for k in kinds)) / (r.k + mins) for p, b, c in
+               ((r.prior, r.box, "box"), (r.prior_o, r.box_o, "box_o"), (r.prior_d, r.box_d, "box_d"))]
+        out[REG].append((r.team, r.pid, r.games - sum(of("games", k) for k in kinds), mins,
+                         mins / max(r.slot - slot.sum(), 1e-9) if r.slot > 0 else 0.0, *val))
+        m = of("minutes", POST)
+        if m > 0:
+            out[POST].append((r.team, r.pid, of("games", POST), m, m / slot[POST],
+                              *((v * r.k + of(c, POST)) / (r.k + m) for v, c in zip(val, ("box", "box_o", "box_d")))))
+    return {k: pd.DataFrame(v, columns=["team", "pid", *PHASE_COLS]).set_index(["team", "pid"]) for k, v in out.items()}
 
 
 # average sorted minute share of a D-I rotation (shares sum to 5); fit on 2009-2026 team-seasons

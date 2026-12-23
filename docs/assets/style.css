@@ -1141,6 +1141,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
   select, input[type=search], input[type=text] { font-size: 13px; padding: 6px 9px; border-radius: 8px; }
   .controls > input[type=search] { flex: 1 1 140px; width: auto; }
   .controls > select { flex: 0 1 auto; max-width: 48%; }
+  .controls > #shseason { max-width: none; }
   .seg { border-radius: 9px; }
   .seg button { font-size: 12.5px; padding: 4px 9px; border-radius: 7px; }
   .filters { flex-wrap: wrap; }
