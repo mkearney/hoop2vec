@@ -1,11 +1,11 @@
 {
- "edge": "2026-12-22",
- "game_backtest": "2026-12-22",
- "game_models": "2026-12-22",
- "playoffs_backtest": "2026-12-22",
- "rapm": "2026-12-22",
+ "edge": "2026-12-24",
+ "game_backtest": "2026-12-24",
+ "game_models": "2026-12-24",
+ "playoffs_backtest": "2026-12-24",
+ "rapm": "2026-12-24",
  "style": "2026-11-25",
- "wp": "2026-12-22",
- "wp_backtest": "2026-12-22",
+ "wp": "2026-12-24",
+ "wp_backtest": "2026-12-24",
  "wpa_backtest": "2026-12-24"
 }

@@ -8,10 +8,10 @@ better. The same games are scored both times, and the ranges are 95 percent.
 
 | | Games | Before | After | Change |
 |---|---|---|---|---|
-| Men's, 2012 to 2026 | 81,758 | 0.5153 | 0.5151 | -0.0002 ± 0.0002 |
-| Women's, 2022 to 2026 | 26,722 | 0.4571 | 0.4567 | -0.0004 ± 0.0007 |
+| Men's, 2012 to 2026 | 81,758 | 0.5153 | 0.5150 | -0.0003 ± 0.0002 |
+| Women's, 2022 to 2026 | 26,722 | 0.4571 | 0.4566 | -0.0005 ± 0.0007 |
 | NBA, 2012 to 2026 | 19,186 | 0.6058 | 0.6045 | -0.0013 ± 0.0010 |
-| WNBA, 2012 to 2025 | 3,202 | 0.6124 | 0.6103 | -0.0022 ± 0.0018 |
+| WNBA, 2012 to 2025 | 3,202 | 0.6124 | 0.6100 | -0.0024 ± 0.0018 |
 
 The women's change is within the noise. Nearly all of the NBA's gain comes from filling in its missing box scores. Its
 other fixes came out even, since some of them took away inputs that knew too much.
@@ -30,8 +30,8 @@ skipped. Dayton was missing from the 2023-24 standings altogether, so `espn_data
 
 The ratings were blank on opening day. The efficiency rating waits for 10 games before it says anything, which left out
 1,498 men's games, 493 women's, 199 in the NBA, and 82 in the WNBA. Now it starts from the preseason prior, set around
-last season's league averages. In the season's first week, the men's forecasts improved by 0.0022 and the NBA's by
-0.0075.
+last season's league averages. In the season's first week, all the fixes together improved the men's forecasts by
+0.0021 ± 0.0022 and the NBA's by 0.0075 ± 0.0065.
 
 A game with no box score used to get today's rating in place of the one from that day, which was off by 6 to 12 points
 per 100 possessions. It also counted every player as absent. Now it's rated on its final score and the number of
@@ -72,6 +72,12 @@ counted players who joined a team later, such as one traded for in February. Tha
 0.0005 better than it was. The third was a team whose opener was called off. Its preseason rating came from its
 end-of-season roster.
 
+Fixing the preseason inputs had a side effect. A season's start now goes by who played in a team's first game, so a good
+player who missed the opener didn't count, and some college teams sat a couple of points too low for weeks. In men's and
+women's college, a player who shows up later now counts from the next day on. The forecasts moved the right way when
+that happened. For each point one moved, the final margin moved 0.7 ± 0.3 points in the men's game and 1.6 ± 0.8 in the
+women's. The NBA's moved the wrong way, and the WNBA's made no difference, so the pros go by the first game alone.
+
 The new code passes. The cut was January 20, 2026, for the men's game, the women's, and the NBA, and July 10 for the
 WNBA. Every input matched exactly for the 38,679 women's games and 4,314 WNBA games played by then. Across 100,551 men's
 games and 23,767 NBA games, a few inputs moved, by 0.04 standard deviations at most. Men's player values arrive with
@@ -91,8 +97,8 @@ older seasons and checked on the last two. The trouble is that we've now checked
 aren't a clean test anymore. The season in progress is, and it scores in line with the others.
 
 The network's log loss is 0.004 to 0.010 better on games it trained on than on new ones, and the linear model's is about
-0.001 better. Teams we gave a 75 to 80 percent chance won 78.4 percent of the time in the men's game, 76.0 in the
-women's, 77.9 in the NBA, and 77.3 in the WNBA.
+0.001 better. Teams we gave a 75 to 80 percent chance won 78.6 percent of the time in the men's game, 76.5 in the
+women's, 78.0 in the NBA, and 79.7 in the WNBA.
 
 ## What didn't make it
 
