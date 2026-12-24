@@ -60,7 +60,7 @@ def that_morning(games, pg, ps, conf):
         s.loc[s["season"] == SEASON, [c for c in s.select_dtypes("number") if c not in known]] = np.nan
     else:                       # elsewhere they're added up from the game logs
         now = espn_data.player_seasons(q[q["season"] == SEASON], conf[conf["season"] == SEASON])
-        s = pd.concat([ps[ps["season"] < SEASON], now], ignore_index=True)
+        s = espn_data.recruiting(pd.concat([ps[ps["season"] < SEASON], now], ignore_index=True))
     return g, q, s, conf
 
 

@@ -24,8 +24,8 @@ bias. The NBA and WNBA play-by-play has every five-player lineup, so impact can 
    lineup residual, then add a team adjustment so the team's minute-weighted total equals its opponent-adjusted
    result in that game.
 
-The box weights are global constants fitted on all completed seasons (like any BPM); no team's or player's own
-future results enter a game value.
+Each season's values use box weights fit to lineups from earlier seasons only, so a backtest never learns from later
+ones. (Until December 2026 one set of weights, fit to every completed season, went into all of them.)
 """
 from __future__ import annotations
 
@@ -162,6 +162,25 @@ def predict_box(rates: pd.DataFrame, coef: dict) -> pd.DataFrame:
                          for k in ("o", "d")}, index=rates.index)
 
 
+def fit_weights(windows: list[tuple[int, pd.DataFrame, pd.DataFrame]], seasons) -> dict:
+    """Box weights from RAPM windows (last season, RAPM, box rates). The main set is fit on every window, for the season
+    in progress. ``past`` has one set for each of the completed ``seasons``, fit on the windows that ended before it. The
+    first few seasons share the first window's weights: they're training data only, never a backtest season."""
+    past = {str(s): fit_box([(R, A) for end, R, A in windows if end < s] or [windows[0][1:]]) for s in seasons}
+    return {**fit_box([(R, A) for _, R, A in windows]), "past": past}
+
+
+def weights(coef: dict, season: int) -> dict:
+    """The box weights a season's games use."""
+    return coef.get("past", {}).get(str(season), coef)
+
+
+def box_values(rates: pd.DataFrame, seasons: pd.Series, coef: dict) -> pd.DataFrame:
+    """predict_box with each row's own season's weights."""
+    parts = [predict_box(x, weights(coef, s)) for s, x in rates.groupby(seasons.to_numpy())]
+    return pd.concat(parts).reindex(rates.index)
+
+
 def play_credit(pb: pd.DataFrame) -> pd.DataFrame:
     """Each player-game's play credit (wpa.play_credit), indexed like ``pb``: points on offense and defense (``c_o``,
     ``c_d``) and the possessions they came from (``c_poss``). All 0 for a game with no play credit."""
@@ -222,8 +241,8 @@ def fit_blend(L: pd.DataFrame, prior: pd.DataFrame, lam: float = BLEND_LAMBDA, h
 def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFrame:
     """Per player-game lineup residual (r_o, r_d, pts/100): blended RAPM minus the box value and play credit it starts
     from, using stints before the game's date in its season and the BLEND_SEASONS before it. Indexed like ``pb``; 0
-    where a player has no lineups yet. ``pb`` needs season, date, athlete_id, inches, on_poss, the BOX columns, and the
-    CREDIT columns."""
+    where a player has no lineups yet. ``coef``: what fit_weights returns. ``pb`` needs season, date, athlete_id, inches,
+    on_poss, the BOX columns, and the CREDIT columns."""
     from . import memo
     id2team = dict(zip(d["espn_id"].astype(str), d["team"]))
     seasons = sorted(pb["season"].unique())
@@ -250,7 +269,7 @@ def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFra
             before = pball[pbd < c]
             A = _box_rates(before)
             A["inches"] = A["inches"].astype(float)
-            own = predict_box(A, coef) + credit_rates(before)
+            own = predict_box(A, weights(coef, s)) + credit_rates(before)
             hyb = fit_blend(L, own)
             fits.append((c, (hyb - own.reindex(hyb.index)).dropna()))
         return fits
@@ -259,8 +278,8 @@ def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFra
         if s < cur:
             span = [x for x in range(s - BLEND_SEASONS, s + 1) if x in st]
             fits = memo.cached(f"lineup-blend-{s}", ([st[x] for x in span], pb.loc[pb["season"].isin(span),
-                               ["season", "date", "athlete_id", "inches", "on_poss"] + BOX + CREDIT], coef, BLEND_LAMBDA,
-                               BLEND_SEASONS, BLEND_STEP_DAYS), lambda s=s: season_fits(s))
+                               ["season", "date", "athlete_id", "inches", "on_poss"] + BOX + CREDIT], weights(coef, s),
+                               BLEND_LAMBDA, BLEND_SEASONS, BLEND_STEP_DAYS), lambda s=s: season_fits(s))
         else:
             fits = season_fits(s)
         m_season = (pb["season"] == s).to_numpy()
@@ -274,22 +293,19 @@ def lineup_residuals(pb: pd.DataFrame, games, kpre, d, coef: dict) -> pd.DataFra
     return pd.DataFrame(res, index=pb.index, columns=["r_o", "r_d"])
 
 
-def build(games, kpre, pb, d) -> dict:
-    """Fit RAPM windows on completed seasons and the box model on top; write artifacts/<league>/box_rapm.json."""
+def build(games, kpre, pb, d):
+    """Fit RAPM windows on completed seasons and the box weights on top; write artifacts/<league>/box_rapm.json."""
     id2team = dict(zip(d["espn_id"].astype(str), d["team"]))
     seasons = sorted(s for s in games["season"].unique() if s < current_season())
     st = {s: _stints(s, kpre, id2team, games) for s in seasons}
-    windows, tops = [], {}
+    windows = []
     for end in seasons[WINDOW - 1:]:
         span = [s for s in range(end - WINDOW + 1, end + 1) if s in st and len(st[s])]
         if len(span) < WINDOW:
             continue
         R = fit_rapm(pd.concat([st[s] for s in span], ignore_index=True))
         A = _box_rates(pb[pb["season"].isin(span)])
-        windows.append((R, A))
-        tops[end] = R
-    coef = fit_box(windows)
-    COEF_PATH.write_text(json.dumps(coef, indent=1))
+        windows.append((end, R, A))
+    COEF_PATH.write_text(json.dumps(fit_weights(windows, seasons), indent=1))
     from .model_cards import stamp
     stamp("rapm")
-    return coef, tops

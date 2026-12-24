@@ -162,3 +162,25 @@ def test_live_inputs_match_the_ones_the_models_train_on(tables):
     # the league's average score and pace move a hair with each game, so a day's later games see its earlier ones
     assert differences(nxt, then, skip=("k_mu", "k_mut")) == {}
     assert (nxt["k_mut"] - then.loc[nxt.index, "k_mut"]).abs().max() < 0.1
+
+
+def test_box_weights_never_use_later_lineups():
+    """The pros' game values start from box weights fit to lineups. One set, fit to every season, used to go into them
+    all."""
+    from hoop2vec import rapm as RP
+    rng = np.random.default_rng(0)
+
+    def window(end):
+        box = pd.DataFrame(rng.uniform(0, 20, (60, len(RP.BOX))), columns=[f"r_{c}" for c in RP.BOX])
+        return end, pd.DataFrame(rng.normal(0, 2, (60, 2)), columns=["o", "d"]), box.assign(inches=rng.normal(78, 3, 60), poss=4000.0)
+
+    windows = [window(end) for end in range(2017, 2024)]
+    now = RP.fit_weights(windows, range(2015, 2024))
+    then = RP.fit_weights([w for w in windows if w[0] < 2021], range(2015, 2021))     # what we'd have had in 2020-21
+    assert now["past"].items() >= then["past"].items()
+    assert RP.weights(now, 2021) == {k: v for k, v in then.items() if k != "past"} != RP.weights(now, 2022)
+    assert RP.weights(now, 2024) is now             # the season in progress uses them all
+    box = windows[0][2].iloc[:4]
+    v = RP.box_values(box, pd.Series([2024, 2019, 2024, 2019]), now)
+    for s, i in ((2024, [0, 2]), (2019, [1, 3])):
+        pd.testing.assert_frame_equal(v.iloc[i], RP.predict_box(box.iloc[i], RP.weights(now, s)))

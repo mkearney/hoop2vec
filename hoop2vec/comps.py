@@ -40,7 +40,7 @@ import numpy as np
 import pandas as pd
 
 from .config import WOMENS
-from .prospects import FEATURES, OFFSET, WINDOW
+from .prospects import FEATURES, OFFSET, OUTCOME_LAG, WINDOW, linear
 
 # WNBA pages on basketball-reference have no DRB%/BPM: total rebound rate and Win Shares per 40 stand in
 NBA_DIMS = ["usg_pct", "ts_pct", "tpar", "ftr", "orb_pct", "drb_pct", "ast_pct", "stl_pct", "blk_pct", "tov_pct", "bpm"]
@@ -74,14 +74,14 @@ def _pos_num(pos) -> float:
     return float(np.mean(v)) if v else np.nan
 
 
-def _wavg(df: pd.DataFrame, cols, w="mp") -> pd.DataFrame:
-    ww = df[w].clip(lower=0)
-    out = {}
-    for c in cols:
-        v = df[c]
-        m = v.notna() & (ww > 0)
-        out[c] = float(np.average(v[m], weights=ww[m])) if m.any() else np.nan
-    return pd.Series(out)
+def _by_player(n: pd.DataFrame, key: str, cols) -> pd.DataFrame:
+    """One row per player: the minutes-weighted average of every column, total minutes and Win Shares, seasons, and the
+    position of the season with the most minutes."""
+    w, k = n["mp"].clip(lower=0), n[key]
+    num, den = n[cols].mul(w, axis=0).groupby(k).sum(), n[cols].notna().mul(w, axis=0).groupby(k).sum()
+    g = n.groupby(k)
+    out = (num / den.where(den > 0)).join(g.agg(mp=("mp", "sum"), ws=("ws", "sum"), seasons=("season", "nunique")))
+    return out.join(n.sort_values("mp").groupby(key)["pos"].last())
 
 
 def league_avg(nba: pd.DataFrame) -> pd.DataFrame:
@@ -128,20 +128,13 @@ def nba_profiles(nba: pd.DataFrame, link: pd.DataFrame, last: pd.Series):
     # (a) early-career profile of college players
     o = link.merge(last.rename("last").reset_index(), on="pid").merge(n, on="bbref_id")
     o = o[(o["season"] >= o["last"] + OFFSET) & (o["season"] < o["last"] + OFFSET + WINDOW) & (o["mp"] > 0)]
-    early = o.groupby("pid").apply(lambda d: pd.concat([_wavg(d, cols),
-                                                        pd.Series({"nba_mp": d["mp"].sum(), "nba_ws": d["ws"].sum(),
-                                                                   "nba_seasons": d["season"].nunique(),
-                                                                   "pos": d.sort_values("mp")["pos"].iloc[-1]})]),
-                                   include_groups=False)
+    early = _by_player(o, "pid", cols).rename(columns={"mp": "nba_mp", "ws": "nba_ws", "seasons": "nba_seasons"})
     early = early[early["nba_mp"] >= MIN_NBA_MP]
     # (b) every NBA player's profile across all seasons in the data
-    g = n[n["mp"] > 0].groupby("bbref_id")
-    car = g.apply(lambda d: pd.concat([_wavg(d, cols),
-                                       pd.Series({"name": d["name"].iloc[-1], "mp": d["mp"].sum(), "ws": d["ws"].sum(),
-                                                  "from": int(d["season"].min()), "to": int(d["season"].max()),
-                                                  "pos": d.sort_values("mp")["pos"].iloc[-1]})]), include_groups=False)
-    car = car[car["mp"] >= POOL_MP]
-    return early, car
+    n = n[n["mp"] > 0]
+    car = _by_player(n, "bbref_id", cols).drop(columns="seasons")
+    car = car.join(n.groupby("bbref_id").agg(name=("name", "last"), **{"from": ("season", "min"), "to": ("season", "max")}))
+    return early, car[car["mp"] >= POOL_MP]
 
 
 class Translator:
@@ -155,13 +148,10 @@ class Translator:
         return X[FEATURES] if self.means is None else era_center(X, self.means)
 
     def fit(self, X: pd.DataFrame, Y: pd.DataFrame):
-        from sklearn.impute import SimpleImputer
         from sklearn.linear_model import Ridge
-        from sklearn.pipeline import make_pipeline
-        from sklearn.preprocessing import StandardScaler
         self.ymu, self.ysd = Y.mean(), Y.std().replace(0, 1)
         Z = ((Y - self.ymu) / self.ysd).fillna(0.0)
-        self.m = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), Ridge(alpha=self.alpha)).fit(self._x(X), Z)
+        self.m = linear(Ridge(alpha=self.alpha)).fit(self._x(X), Z)
         return self
 
     def predict_z(self, X: pd.DataFrame) -> np.ndarray:
@@ -216,18 +206,21 @@ class StyleSpace:
         return d
 
 
-def validate(T, early, car=None, first=VALIDATE_FIRST, weights: np.ndarray | None = None,
+def validate(T, nba, link, last, first=VALIDATE_FIRST, weights: np.ndarray | None = None,
              ht_sd: float | None = None) -> dict:
-    """Forward-chained by class: translation R^2 per NBA dimension, comps quality (learned vs raw metric), and,
-    with ``car``, how "plays like" ranks each held-out player's own NBA career among the style pool.
+    """Forward-chained by class: translation R^2 per NBA dimension, comps quality (learned vs raw metric), and how
+    "plays like" ranks each held-out player's own NBA career among the style pool. A class of year Y is projected from
+    earlier classes and the pro seasons they had played by draft Y, and scored on its own full early career.
     ``weights``: per-dimension weights for the learned comp distance (the live R^2 weights); 1 if None."""
     means = season_means(T)
+    early, car = nba_profiles(nba, link, last)
     F = _final_rows(T, early)
     Ycols = [f"y_{d}" for d in NBA_DIMS]
-    pool = car[car["mp"] >= STYLE_MP] if car is not None else None
+    pool = car[car["mp"] >= STYLE_MP]
     preds, rows, ranks = [], [], []
     for Y in range(first, int(F["season"].max()) + 1):
-        tr, te = F[F["season"] < Y], F[F["season"] == Y]
+        tr = _final_rows(T[T["season"] < Y], nba_profiles(nba[nba["season"] + OUTCOME_LAG <= Y], link, last)[0])
+        te = F[F["season"] == Y]
         if len(te) < 5 or len(tr) < (40 if WOMENS else 100):
             continue
         tm = Translator(means=means).fit(tr, tr[Ycols].set_axis(NBA_DIMS, axis=1))
@@ -246,7 +239,7 @@ def validate(T, early, car=None, first=VALIDATE_FIRST, weights: np.ndarray | Non
                 nn = np.argsort(d)[:5]
                 rows.append({"metric": name, "idx": te.index[i], **{f"c_{k}": tr[f"y_{k}"].iloc[nn].mean() for k in NBA_DIMS}})
         # plays like: rank of the player's own career among the pool (pool players only)
-        if pool is not None and "bbref_id" in te:
+        if len(pool) and "bbref_id" in te:
             sp = StyleSpace(tm, tr, pool)
             q = sp.query(pz)
             for i in np.flatnonzero(te["bbref_id"].isin(pool.index).to_numpy()):

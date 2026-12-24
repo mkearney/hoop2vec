@@ -1,11 +1,12 @@
-"""Basketball-Reference season tables (NBA outcomes for the prospect models).
+"""Basketball-Reference tables for the prospect models: pro seasons, drafts, and the NBA player index.
 
-One page per NBA season (``/leagues/NBA_<year>_advanced.html``, allowed by robots.txt), requested at most every
-6 seconds (robots.txt asks for 3) and cached on disk; completed seasons are committed in ``history/nba_seasons.parquet``,
-so a normal run fetches only the season in progress.
+Pages are allowed by robots.txt, requested at most every 6 seconds (robots.txt asks for 3), and cached on disk. Completed
+seasons and drafts are committed in ``history/`` (nba_seasons, nba_drafts, nba_players, wnba_drafts), so a normal run
+fetches nothing.
 """
 from __future__ import annotations
 
+import string
 import time
 
 import pandas as pd
@@ -88,6 +89,46 @@ def season_table(season: int, refresh: bool = False) -> pd.DataFrame:
     return advanced(season, refresh).merge(per_game(season, refresh), on=["season", "bbref_id"], how="left")
 
 
+def _draft_rows(table, year: int, college: str) -> list[dict]:
+    """Picks on a draft page: overall pick, name, player id (blank for a pick who never played), and college."""
+    rows = []
+    for tr in table.find("tbody").find_all("tr"):
+        pk = tr.find(attrs={"data-stat": "pick_overall"})
+        pl = tr.find(attrs={"data-stat": "player"})
+        if pk is None or pl is None or not pk.get_text(strip=True).isdigit():
+            continue
+        col = tr.find(attrs={"data-stat": college})
+        rows.append({"year": year, "pick": int(pk.get_text(strip=True)), "name": pl.get_text(strip=True),
+                     "bbref_id": pl.a["href"].split("/")[-1].split(".")[0] if pl.a else None,
+                     "college": col.get_text(strip=True) if col else None})
+    return rows
+
+
+def nba_draft(year: int, refresh: bool = False) -> pd.DataFrame:
+    raw = cached_bytes(f"{BASE}/draft/NBA_{year}.html", OUT / f"NBA_draft_{year}.html", refresh=refresh)
+    return pd.DataFrame(_draft_rows(BeautifulSoup(raw, "lxml").find("table", id="stats"), year, "college_name"))
+
+
+def nba_players(since: int, refresh: bool = False) -> pd.DataFrame:
+    """Every NBA player whose first season was ``since`` or later, from the 26 index pages: first season, birthday,
+    and colleges (joined with "|")."""
+    rows = []
+    for letter in string.ascii_lowercase:
+        raw = cached_bytes(f"{BASE}/players/{letter}/", OUT / f"NBA_players_{letter}.html", refresh=refresh)
+        t = BeautifulSoup(raw, "lxml").find("table", id="players")
+        for tr in t.find("tbody").find_all("tr") if t else ():
+            th = tr.find("th", attrs={"data-stat": "player"})
+            if th is None or th.a is None:
+                continue
+            td = {x.get("data-stat"): x for x in tr.find_all("td")}
+            rows.append({"bbref_id": th.get("data-append-csv") or th.a["href"].split("/")[-1].split(".")[0],
+                         "name": th.get_text(strip=True).rstrip("*"), "first": int(td["year_min"].get_text(strip=True)),
+                         "born": pd.to_datetime(td["birth_date"].get("csk"), format="%Y%m%d", errors="coerce"),
+                         "colleges": "|".join(a.get_text(strip=True) for a in td["colleges"].find_all("a"))})
+    d = pd.DataFrame(rows)
+    return d[d["first"] >= since].reset_index(drop=True)
+
+
 # ------------------------------------------------------------------ WNBA (women's prospect models)
 WNBA_NUM = ["g", "mp", "per", "ts_pct", "efg_pct", "tpar", "ftr", "orb_pct", "trb_pct", "ast_pct", "stl_pct", "blk_pct",
             "tov_pct", "usg_pct", "off_rtg", "def_rtg", "ows", "dws", "ws", "ws_per_40"]
@@ -129,17 +170,5 @@ def wnba_season(season: int, refresh: bool = False) -> pd.DataFrame:
 
 
 def wnba_draft(year: int, refresh: bool = False) -> pd.DataFrame:
-    url = f"{BASE}/wnba/draft/{year}.html"
-    raw = cached_bytes(url, OUT / f"WNBA_draft_{year}.html", refresh=refresh)
-    t = BeautifulSoup(raw, "lxml").find("table", id="stats")
-    rows = []
-    for tr in t.find("tbody").find_all("tr"):
-        pk = tr.find(attrs={"data-stat": "pick_overall"})
-        pl = tr.find(attrs={"data-stat": "player"})
-        if pk is None or pl is None or not pk.get_text(strip=True).isdigit():
-            continue
-        col = tr.find(attrs={"data-stat": "college"})
-        rows.append({"year": year, "pick": int(pk.get_text(strip=True)), "name": pl.get_text(strip=True),
-                     "bbref_id": pl.a["href"].split("/")[-1].split(".")[0] if pl.a else None,
-                     "college": col.get_text(strip=True) if col else None})
-    return pd.DataFrame(rows)
+    raw = cached_bytes(f"{BASE}/wnba/draft/{year}.html", OUT / f"WNBA_draft_{year}.html", refresh=refresh)
+    return pd.DataFrame(_draft_rows(BeautifulSoup(raw, "lxml").find("table", id="stats"), year, "college"))

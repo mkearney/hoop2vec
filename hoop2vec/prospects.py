@@ -2,13 +2,13 @@
 
 Data (free, public):
 * barttorvik.com player-season tables, 2008 onward: box-score rates, Torvik BPM/PORPAG, shot locations,
-  recruiting score, height, role, date of birth, and the player's NBA draft pick (the draft label).
-* basketball-reference.com advanced tables, one page per NBA season: minutes, Win Shares, BPM and VORP
-  (the NBA-success label), matched to college players by name, timing and age.
+  recruiting score, height, role, and date of birth.
+* basketball-reference.com: draft results (the draft label), and advanced tables, one page per NBA season, with minutes,
+  Win Shares, BPM and VORP (the NBA-success label), matched to college players by draft pick, name, timing, and birthday.
 
 Labels
-* drafted / pick: the pick a player went at in the draft right after a season, counted only on the player's final college
-  season ("drafted this June"). Earlier seasons of a future pick are "not drafted this year".
+* drafted / pick: the pick a player went at in the draft right after a season ("drafted this June"). Every other season
+  of a future pick is "not drafted this year".
 * NBA outcome: the player's first four NBA seasons after leaving college: minutes, Win Shares, VORP, BPM. A player
   counts as an **NBA success** if the player averaged rotation-level production: 4-year Win Shares >= SUCCESS_WS.
   A player who never reaches the NBA has an outcome of zero.
@@ -35,8 +35,8 @@ if WOMENS:
     WINDOW, OFFSET = 3, 0           # outcome = WNBA seasons S..S+2 after a final college season S
     OUTCOME_LAG = 1                 # the WNBA season of year Y starts after the April draft of year Y
     SUCCESS_WS, STAR_WS = 2.5, 5.0  # 3-year WNBA Win Shares: a rotation player (~top 15% of picks) / a star-level start
-    THRESHOLDS = (4, 12, 24, 36)    # top 4, first round, top 24, drafted (three rounds)
-    FIRST_ROUND = 12
+    THRESHOLDS = (4, 15, 30, 45)    # top 4, then one, two, and three rounds of a 15-team league (12 teams through 2024)
+    FIRST_ROUND = 15
 else:
     FIRST, PRO_FIRST = 2008, 2009
     WINDOW, OFFSET = 4, 1           # outcome = NBA seasons S+1..S+4 after a final college season S
@@ -45,10 +45,13 @@ else:
     STAR_WS = 20.0                  # 4-year Win Shares: a starter-plus / star-level start
     THRESHOLDS = (5, 14, 30, 60)
     FIRST_ROUND = 30
+HT_RANGE = (60, 84) if WOMENS else (66, 91)  # believable heights, in inches
 MIN_TRAIN_SUCCESS = 10  # backtest: a class is scored only when its training classes hold at least this many successes
 K_TOP, K_LOT, K_3, K_ALL = (f"p{k}" for k in THRESHOLDS)  # column names of the cumulative draft probabilities
 K_FR = f"p{FIRST_ROUND}"
 ROLES = ["Pure PG", "Scoring PG", "Combo G", "Wing G", "Wing F", "Stretch 4", "PF/C", "C"]
+GUARDS, CENTERS = ROLES[:4], ROLES[6:]
+USUAL_AGE = {1: 19.8, 2: 20.9, 3: 22.0, 4: 23.1}  # on draft day, by class (2011-21, when most birthdays were known)
 CLS_N = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 PRIOR_PREV_MIN = 400.0    # last season's weight (minutes) in this season's shrunk rates
 PRIOR_POP_MIN = 150.0     # population mean's weight (minutes)
@@ -58,9 +61,12 @@ RATES = ["ortg", "usg", "efg", "ts", "orb_pct", "drb_pct", "ast_pct", "to_pct", 
          "rim_pct", "mid_rate", "dunk40", "ast_tov"]
 FEATURES = (["age", "ht", "cls_n", "rec", "has_rec", "n_seasons", "min_pct", "mpg", "team_em", "conf_em"]
             + [f"r_{c}" for c in RATES] + ["prev_bpm", "d_bpm"] + [f"role_{r}" for r in ROLES])
-if WOMENS:  # no free birth dates or recruiting ranks for women's college players
+if WOMENS:  # no free birth dates for women's college players, and recruiting ranks didn't help (research/player_review.md)
     FEATURES = [c for c in FEATURES if c not in ("age", "rec", "has_rec", "r_ortg", "r_drtg", "r_gbpm", "r_porpag",
                                                  "r_dporpag", "r_dunk40")]  # nor Torvik-only ratings
+    # ESPN lists nearly everyone as a guard, a forward, or a center. As eight roles, the few odd listings ("Wing G" was
+    # one player) sat 100+ standard deviations out and threw the pro projections off.
+    FEATURES = [c for c in FEATURES if not c.startswith("role_")] + ["guard", "center"]
 
 
 # ------------------------------------------------------------------ data
@@ -80,19 +86,17 @@ def draft_value(df):
         out += (c - prev) * np.mean([val(k) for k in range(lo + 1, t + 1)])
         lo, prev = t, c
     return out
+
+
 def college(seasons=None, refresh_current: bool = False) -> pd.DataFrame:
     """Torvik player-season tables: committed history for completed seasons + live file for the current one.
-    Women's: the same columns built from ESPN box scores, with WNBA draft picks attached."""
+    Women's: the same columns built from ESPN box scores. Draft picks come from the real draft results."""
     from .sources import torvik
     cur = current_season()
     seasons = seasons or list(range(FIRST, cur + 1))
     if WOMENS:
         from .espn_data import college_players
-        c = college_players(seasons)
-        dr = wnba_drafts()
-        if len(dr):
-            c = attach_wnba_picks(c, dr)
-        return c
+        return attach_picks(join_split_ids(college_players(seasons)), drafts())
     frames = []
     hist = pd.read_parquet(history.path("college_players")) if history.path("college_players").exists() else None
     for s in seasons:
@@ -118,7 +122,27 @@ def college(seasons=None, refresh_current: bool = False) -> pd.DataFrame:
     for col in c.columns:
         if col not in ("player", "team", "conf", "cls", "ht", "role", "dob"):
             c[col] = pd.to_numeric(c[col], errors="coerce")
-    return c
+    # a few seasons come without per-game stats: a player's share of the team's minutes is out of 40 a game
+    c["mpg"] = c["mpg"].fillna(0.4 * c["min_pct"])
+    return attach_picks(join_split_ids(c), drafts())
+
+
+def join_split_ids(c: pd.DataFrame) -> pd.DataFrame:
+    """Put a returning player's seasons back under one id (the newer one). Now and then the source starts a new id for a
+    player it already has, which cut the player off from earlier seasons. Same name, back within two seasons, at the
+    same team or with the same birthday, and in a class that fits: that's one player."""
+    s = c.assign(nk=c["player"].map(_nk), born=birthdays(c), n=c["cls"].map(CLS_N)).sort_values("season")
+    s = s[["pid", "season", "team", "nk", "born", "n"]]
+    m = s.drop_duplicates("pid", keep="last").merge(s.drop_duplicates("pid"), on="nk", suffixes=("", "_2"))
+    gap = m["season_2"] - m["season"]
+    m = m[(m["pid"] != m["pid_2"]) & gap.between(1, 2) & (m["n_2"] - m["n"]).between(0, gap)
+          & ((m["team"] == m["team_2"]) | (m["born"] == m["born_2"]))]
+    m = m.sort_values("season_2").drop_duplicates("pid").drop_duplicates("pid_2")
+    newer = dict(zip(m["pid"], m["pid_2"]))
+    for a in list(newer):  # three ids in a row: follow them to the last one
+        while newer[a] in newer:
+            newer[a] = newer[newer[a]]
+    return c.assign(pid=c["pid"].replace(newer))
 
 
 def nba_seasons() -> pd.DataFrame:
@@ -136,29 +160,70 @@ def nba_seasons() -> pd.DataFrame:
     return n
 
 
-def wnba_drafts() -> pd.DataFrame:
-    p = history.path("wnba_drafts")
-    if p.exists():
-        return pd.read_parquet(p)
+def drafts() -> pd.DataFrame:
+    """Real draft results (year, pick, name, bbref_id, college): the committed file, plus any draft since."""
     from .sources import bbref
-    return pd.concat([bbref.wnba_draft(y) for y in range(FIRST, current_season())], ignore_index=True)
+    p = history.path("wnba_drafts" if WOMENS else "nba_drafts")
+    out = [pd.read_parquet(p)] if p.exists() else []
+    have = set(out[0]["year"]) if out else set()
+    for y in range(FIRST, current_season()):
+        if y not in have:
+            try:
+                out.append((bbref.wnba_draft if WOMENS else bbref.nba_draft)(y))
+            except Exception as e:  # attach_picks falls back on the source's own picks
+                print("draft", y, e)
+    return pd.concat(out, ignore_index=True)
 
 
-def attach_wnba_picks(c: pd.DataFrame, dr: pd.DataFrame) -> pd.DataFrame:
-    """Draft pick per college player: same normalized name, drafted the April after the player's last college season
-    (college name checked when it disambiguates). Stored like Torvik's pick column (on every season)."""
+def pro_players() -> pd.DataFrame | None:
+    """The NBA player index: every player's real first season, birthday, and colleges (men's only)."""
+    p = history.path("nba_players")
+    return pd.read_parquet(p) if p.exists() else None
+
+
+COLLEGE_ALIAS = {"unc": "north carolina", "uconn": "connecticut", "pitt": "pittsburgh", "ole miss": "mississippi",
+                 "iupui": "iu indianapolis", "umass": "massachusetts", "central florida": "ucf"}
+
+
+def _college_key(name) -> str:
+    """One word to match a school on across sources ("Ohio State" and "Ohio St." are both "ohio")."""
+    k = norm_name(str(name))
+    k = COLLEGE_ALIAS.get(k, k)
+    return k.removeprefix("university of ").removeprefix("the ").split(" ")[0]
+
+
+def attach_picks(c: pd.DataFrame, dr: pd.DataFrame) -> pd.DataFrame:
+    """Each college player's real draft pick and draft year (on every season of the player), and the drafted players' pro
+    ids (attrs["link"]). Players match on name and college, then on last name and college ("Zee" for "Lazaria"), then
+    on name alone. The source's own pick can stand in for the college. A draft can come up to two years after the last
+    college season."""
     c = c.copy()
-    last = c.groupby("pid")["season"].max()
-    team_last = c.sort_values("season").groupby("pid")["team"].last()
-    car = pd.DataFrame({"last": last, "team": team_last, "nk": c.sort_values("season").groupby("pid")["player"].last().map(_nk)})
-    dr = dr.assign(nk=dr["name"].map(_nk))
-    m = car.reset_index().merge(dr, on="nk")
-    m = m[(m["year"] - m["last"]).between(0, 1)]
-    tk = lambda x: norm_name(str(x)).replace("state", "st").split(" ")[0]  # noqa: E731
-    m["college_ok"] = [tk(a) == tk(b) for a, b in zip(m["team"], m["college"])]
-    m = m.sort_values(["college_ok", "pick"], ascending=[False, True]).drop_duplicates("pid").drop_duplicates(["year", "pick"])
-    c["pick"] = c["pid"].map(m.set_index("pid")["pick"])
-    c.attrs["wnba_link"] = m[["pid", "bbref_id"]].dropna()
+    src = pd.to_numeric(c["pick"], errors="coerce").groupby(c["pid"]).transform("max")
+    s = pd.DataFrame({"pid": c["pid"], "season": c["season"], "ck": c["team"].map(_college_key), "src": src,
+                      "nk": c["player"].map(_nk)})
+    s["ln"] = s["nk"].str.split().str[-1]
+    d = dr.assign(nk=dr["name"].map(_nk), dk=dr["college"].fillna("").map(_college_key))
+    d["ln"] = d["nk"].str.split().str[-1]
+
+    def pairs(on):
+        m = s.merge(d, on=on, suffixes=("", "_d"))
+        m["gap"] = m["year"] - m["season"]
+        m = m.assign(ok=(m["ck"] == m["dk"]) | (m["src"] == m["pick"]))[m["gap"].between(0, 2)]
+        return m.sort_values(["season", "ok"]).drop_duplicates(["pid", "year"], keep="last")
+
+    name, last = pairs("nk"), pairs("ln")
+    last = last[last["ok"] & (last["gap"] == 0)]
+    last = last[(last["src"] == last["pick"]) | ~last.duplicated(["year", "pick"], keep=False)]
+    now = name["gap"] == 0
+    m = pd.concat([name[now & name["ok"]], last, name[now], name[~now & (name["ok"] | (name["dk"] == ""))]])
+    m = m.drop_duplicates(["year", "pick"]).drop_duplicates("pid")
+    by = m.set_index("pid")
+    year, pick = c["pid"].map(by["year"]), c["pid"].map(by["pick"]).astype(float)
+    # a draft we couldn't fetch: the source's pick, in the draft after the player's last season
+    end = c.groupby("pid")["season"].transform("max")
+    gone = src.notna() & year.isna() & (end < current_season()) & ~end.isin(set(dr["year"]))
+    c["pick"], c["draft_year"] = pick.where(~gone, src), year.where(~gone, end).astype(float)
+    c.attrs["link"] = m[["pid", "bbref_id"]].dropna()
     return c
 
 
@@ -185,13 +250,23 @@ def _inches(s):
     try:
         a, b = str(s).split("-")
         v = int(a) * 12 + int(b)
-        return float(v) if 66 <= v <= 91 else np.nan
+        return float(v) if HT_RANGE[0] <= v <= HT_RANGE[1] else np.nan
     except ValueError:
         return np.nan
 
 
-def draft_day(season: int) -> pd.Timestamp:
-    return pd.Timestamp(dt.date(season, 6, 25))
+def draft_age(season: pd.Series, born: pd.Series) -> pd.Series:
+    """Age on draft day (June 25)."""
+    return (pd.to_datetime(season.astype(str) + "-06-25") - born).dt.days / 365.25
+
+
+def birthdays(c: pd.DataFrame) -> pd.Series:
+    """Each row's date of birth, blank where the source doesn't have a real one. It fills in October 15 when it doesn't
+    know (70 percent of players in 2026-27), and has a few that can't be right, like a senior who's 19 on draft day."""
+    born = pd.to_datetime(c["dob"], errors="coerce")
+    age = draft_age(c["season"], born)
+    n = c["cls"].map(CLS_N).astype(float).fillna(1)
+    return born.mask((born.dt.month.eq(10) & born.dt.day.eq(15)) | (age < 16.75 + n) | (age > 35))
 
 
 # ------------------------------------------------------------------ NBA matching + outcomes
@@ -199,56 +274,61 @@ def _nk(s) -> str:
     return norm_name(str(s).replace(",", " "))
 
 
-def match_nba(col: pd.DataFrame, nba: pd.DataFrame) -> pd.DataFrame:
-    """Torvik pid -> basketball-reference id, one-to-one.
+def match_nba(col: pd.DataFrame, nba: pd.DataFrame, who: pd.DataFrame | None = None) -> pd.DataFrame:
+    """College pid -> basketball-reference id, one-to-one.
 
-    Pass 1 (everyone): same normalized name, NBA debut 1-5 seasons after the last college season, and age on Feb 1 of
-    the debut season within a year of Basketball-Reference's. Pass 2 (drafted players only, names often differ:
-    "Bam" Adebayo, "Bub" Carrington): same last name, unique candidate with matching debut window and age.
-    NBA players already in the league in the first season of our NBA data can't be told apart from debuts, so
-    they are never matched."""
+    Drafted players link through the draft page (attach_picks). Everyone else: the same name, or the same last name and
+    first initial at the same college ("Ish" for "Ishmael" Smith), an NBA debut 1-5 seasons after the last college
+    season, and matching ages. ``who`` (pro_players) has every NBA player's real first season, birthday, and colleges.
+    Without it, NBA players already in the first season of our NBA data can't be told apart from debuts, so they're
+    never matched."""
     if "dob" not in col:
         col = col.assign(dob=None)
-    car = col.sort_values("season").groupby("pid").agg(name=("player", "last"), last=("season", "max"),
-                                                       dob=("dob", "last"), pick=("pick", "max"))
+    s = col.assign(born=birthdays(col)).sort_values("season")
+    car = s.groupby("pid").agg(name=("player", "last"), last=("season", "max"), born=("born", "last"), cls=("cls", "last"),
+                               team=("team", "last"))
     car["nk"] = car["name"].map(_nk)
-    car["ln"] = car["nk"].str.split().str[-1]
-    car["dob"] = pd.to_datetime(car["dob"], errors="coerce")
     deb = nba.sort_values("season").groupby("bbref_id").agg(name=("name", "first"), debut=("season", "min"),
                                                             age=("age", "first"))
-    deb = deb[deb["debut"] > nba["season"].min()]
+    who = who if who is not None else pd.DataFrame(columns=["bbref_id", "first", "born", "colleges"])
+    deb = deb.join(who.drop_duplicates("bbref_id").set_index("bbref_id")[["first", "born", "colleges"]], rsuffix="_n")
+    deb = deb[(deb["debut"] > nba["season"].min()) | (deb["first"] == deb["debut"])]
     deb["nk"] = deb["name"].map(_nk)
-    deb["ln"] = deb["nk"].str.split().str[-1]
+    for d in (car, deb):
+        d["key"] = d["nk"].str.split().str[-1] + "|" + d["nk"].str[:1]
+    deb["schools"] = deb["colleges"].fillna("").map(lambda x: {_college_key(t) for t in x.split("|") if t})
+
+    used_p, used_b, out = set(), set(), []
+
+    def take(rows):
+        for r in rows.itertuples():
+            if r.pid not in used_p and r.bbref_id not in used_b:
+                used_p.add(r.pid); used_b.add(r.bbref_id)
+                out.append((r.pid, r.bbref_id))
+
+    take(getattr(col, "attrs", {}).get("link", pd.DataFrame(columns=["pid", "bbref_id"])))
 
     def candidates(key):
         pr = car.reset_index().merge(deb.reset_index(), on=key, suffixes=("", "_n"))
-        gap = pr["debut"] - pr["last"]
-        pr = pr[(gap >= OFFSET) & (gap <= OFFSET + WINDOW)]
-        feb1 = pd.to_datetime(pr["debut"].astype(str) + "-02-01")
-        age = ((feb1 - pr["dob"]).dt.days / 365.25).apply(np.floor)
-        pr = pr[(age.isna()) | ((age - pr["age"]).abs() <= 1)]
-        return pr.assign(gap=(pr["debut"] - pr["last"]), drafted=pr["pick"].notna())
+        pr["gap"] = pr["debut"] - pr["last"]
+        pr = pr[(pr["gap"] >= OFFSET) & (pr["gap"] <= OFFSET + WINDOW)]
+        # ages: birthdays within a year (the source has a few typos), or the league's listed age on February 1
+        feb1 = np.floor(draft_age(pr["debut"], pr["born"]) - 0.4)
+        off = ((pr["born"] - pd.to_datetime(pr["born_n"])).dt.days.abs() / 365.25).fillna((feb1 - pr["age"]).abs())
+        # no real birthday in the college data: the age the player would have been is within three years of the class's usual
+        usual = pr["cls"].map(CLS_N).astype(float).map(USUAL_AGE)
+        off = off.fillna(((draft_age(pr["last"], pd.to_datetime(pr["born_n"])) - usual).abs() - 2).clip(lower=0))
+        pr = pr[off.fillna(0) <= 1]
+        return pr.assign(school=[_college_key(t) in c for t, c in zip(pr["team"], pr["schools"])])
 
-    used_p, used_b, out = set(), set(), []
-    for r in getattr(col, "attrs", {}).get("wnba_link", pd.DataFrame(columns=["pid", "bbref_id"])).itertuples():
-        if r.pid not in used_p and r.bbref_id not in used_b:  # women's: drafted players link directly via the draft page
-            used_p.add(r.pid); used_b.add(r.bbref_id)
-            out.append((r.pid, r.bbref_id))
-    p1 = candidates("nk").sort_values(["gap", "drafted"], ascending=[True, False])
-    for r in p1.itertuples():
-        if r.pid in used_p or r.bbref_id in used_b:
-            continue
-        used_p.add(r.pid); used_b.add(r.bbref_id)
-        out.append((r.pid, r.bbref_id))
-    p2 = candidates("ln")
-    p2 = p2[p2["drafted"] & ~p2["pid"].isin(used_p) & ~p2["bbref_id"].isin(used_b)]
-    uniq = p2.groupby("pid")["bbref_id"].transform("nunique").eq(1) & p2.groupby("bbref_id")["pid"].transform("nunique").eq(1)
-    for r in p2[uniq].drop_duplicates("pid").itertuples():
-        out.append((r.pid, r.bbref_id))
+    take(candidates("nk").sort_values(["school", "gap"], ascending=[False, True]))
+    p2 = candidates("key")
+    p2 = p2[p2["school"] & ~p2["pid"].isin(used_p) & ~p2["bbref_id"].isin(used_b)]
+    take(p2[~p2["pid"].duplicated(keep=False) & ~p2["bbref_id"].duplicated(keep=False)])
     return pd.DataFrame(out, columns=["pid", "bbref_id"])
 
 
-def outcomes(col: pd.DataFrame, nba: pd.DataFrame, link: pd.DataFrame) -> pd.DataFrame:
+def outcomes(col: pd.DataFrame, nba: pd.DataFrame, link: pd.DataFrame, who: pd.DataFrame | None = None) -> pd.DataFrame:
     """First WINDOW NBA seasons after leaving college, per pid (zeros if the player never played)."""
     last = col.groupby("pid")["season"].max().rename("last")
     o = link.merge(last, left_on="pid", right_index=True).merge(nba, on="bbref_id")
@@ -262,8 +342,9 @@ def outcomes(col: pd.DataFrame, nba: pd.DataFrame, link: pd.DataFrame) -> pd.Dat
     for c in ("nba_seasons", "nba_mp", "nba_ws", "nba_vorp", "nba_g"):
         out[c] = out[c].fillna(0.0)
     out["last"] = last
-    # complete outcome window, and an exit after the first season of NBA data (see match_nba)
-    out["mature"] = (out["last"] + OFFSET + WINDOW - 1 <= nba["season"].max()) & (out["last"] >= nba["season"].min() + 1 - OFFSET)
+    # complete outcome window, and a class whose debuts we can tell apart from veterans (see match_nba)
+    start = nba["season"].min() - OFFSET + (who is None)
+    out["mature"] = (out["last"] + OFFSET + WINDOW - 1 <= nba["season"].max()) & (out["last"] >= start)
     out["success"] = out["nba_ws"] >= SUCCESS_WS
     out["star"] = out["nba_ws"] >= STAR_WS
     return out
@@ -303,7 +384,7 @@ def _raw_rates(c: pd.DataFrame) -> pd.DataFrame:
 
 
 def features(col: pd.DataFrame) -> pd.DataFrame:
-    """One row per player-season with leak-free features (rates shrunk toward last season + population)."""
+    """One row per player-season with leak-free features (rates shrunk toward the last season played + population)."""
     c = col.sort_values(["pid", "season"]).reset_index(drop=True)
     c = c[c["gp"].fillna(0) > 0].reset_index(drop=True)
     raw = _raw_rates(c)
@@ -313,8 +394,7 @@ def features(col: pd.DataFrame) -> pd.DataFrame:
     have = (raw[RATES].notna() & raw[RATES].ne(0)).groupby(c["season"]).transform("any")
     raw[RATES] = raw[RATES].where(have)
     m = raw["minutes"].to_numpy()
-    prev_idx = c.groupby("pid").cumcount()
-    has_prev = (prev_idx > 0) & (c["pid"].shift(1) == c["pid"]) & (c["season"].shift(1) == c["season"] - 1)
+    has_prev = c["pid"].shift(1) == c["pid"]  # the last season they played, even if they sat one out since
     pop = raw.groupby(c["season"])[RATES].transform("mean")  # this season's population average (prior)
     X = pd.DataFrame(index=c.index)
     w_prev = np.where(has_prev, np.minimum(raw["minutes"].shift(1).fillna(0), PRIOR_PREV_MIN), 0.0)
@@ -327,67 +407,84 @@ def features(col: pd.DataFrame) -> pd.DataFrame:
             + np.nan_to_num(pv) * w_pop
         den = np.where(np.isnan(cur), 0, m) + np.where(np.isnan(prv), 0, w_prev) + w_pop
         X[f"r_{k}"] = np.where(den > 0, num / np.where(den > 0, den, 1.0), np.nan)  # no data at all: missing
-    dob = pd.to_datetime(c["dob"], errors="coerce")
-    X["age"] = (pd.to_datetime(c["season"].astype(str) + "-06-25") - dob).dt.days / 365.25
     X["ht"] = c["ht"].map(_inches)
     X["cls_n"] = c["cls"].map(CLS_N)
+    age = draft_age(c["season"], birthdays(c))
+    X["age"] = age.fillna(X["cls_n"].map(USUAL_AGE))  # an unknown age is the usual one for the class
     X["rec"] = c["rec_rank"].fillna(0.0)
     X["has_rec"] = c["rec_rank"].notna().astype(float)
     X["n_seasons"] = c.groupby("pid").cumcount() + 1
+    # players already in school when the data starts have the seasons their class says they do
+    opening = c.groupby("pid")["season"].transform("min") == c["season"].min()
+    X["n_seasons"] += (X["cls_n"].groupby(c["pid"]).transform("first") - 1).where(opening, 0).fillna(0)
     X["min_pct"], X["mpg"] = c["min_pct"], c["mpg"]
-    X["prev_bpm"] = np.where(has_prev, raw["bpm"].shift(1), np.nan)
-    X["d_bpm"] = raw["bpm"] - X["prev_bpm"]
+    X["prev_bpm"] = np.where(has_prev, X["r_bpm"].shift(1), np.nan)  # shrunk too: raw, two minutes of play could say 200
+    X["d_bpm"] = X["r_bpm"] - X["prev_bpm"]
+    listed = c["role"].notna().groupby(c["season"]).transform("any")  # no roles at all before 2010
     for r in ROLES:
-        X[f"role_{r}"] = (c["role"] == r).astype(float)
+        X[f"role_{r}"] = (c["role"] == r).astype(float).where(listed)
+    X["guard"], X["center"] = c["role"].isin(GUARDS).astype(float), c["role"].isin(CENTERS).astype(float)
     ctx = team_context(sorted(c["season"].unique()))
     X = X.join(c[["season", "team"]].merge(ctx, on=["season", "team"], how="left")[["team_em", "conf_em"]])
-    meta = c[["season", "pid", "player", "team", "conf", "cls", "ht", "role", "dob", "pick", "gp",
+    meta = c[["season", "pid", "player", "team", "conf", "cls", "ht", "role", "dob", "pick", "draft_year", "gp",
               "pts_pg", "trb_pg", "ast_pg", "stl_pg", "blk_pg", "bpm", "obpm", "dbpm", "usg", "ts", "ortg", "ast_pct",
               "to_pct", "blk_pct", "stl_pct", "orb_pct", "drb_pct", "rec_rank", "tpm", "tpa"]].rename(
-        columns={"ht": "ht_str", "usg": "usg_raw", "ts": "ts_raw", "bpm": "bpm_raw"})
+        columns={"ht": "ht_str", "usg": "usg_raw", "ts": "ts_raw", "bpm": "bpm_raw"}).assign(age_known=age.notna())
     return pd.concat([meta, X[FEATURES]], axis=1)
 
 
 def build_table(refresh_current: bool = False):
     """Features + labels for every player-season 2008..now."""
     col = college(refresh_current=refresh_current)
-    nba = nba_seasons()
+    nba, who = nba_seasons(), pro_players()
     done = col[col["season"] < current_season()]
     done.attrs = col.attrs
-    link = match_nba(done, nba)
-    out = outcomes(col[col["season"] < current_season()], nba, link)
+    link = match_nba(done, nba, who)
+    out = outcomes(col, nba, link, who)  # this season too: someone back in college after years away isn't done
     T = features(col)
     last = col.groupby("pid")["season"].max()
     T["final"] = (T["season"] == T["pid"].map(last)) & (T["season"] < current_season())
-    T["drafted"] = T["final"] & T["pick"].notna()
+    T["drafted"] = T["season"] == T["draft_year"]
     T["pick_now"] = np.where(T["drafted"], T["pick"], np.nan)
     o = out.reindex(T["pid"])
     for c in ("nba_seasons", "nba_mp", "nba_ws", "nba_vorp", "nba_bpm", "nba_g", "success", "star", "mature", "bbref_id"):
         T[c] = o[c].to_numpy()
     T["last"] = T["pid"].map(last)
-    for c in ("age", "rec", "has_rec"):  # not modeled for women (no free data), kept as empty columns
+    for c in ("age", "rec", "has_rec"):  # not modeled for women, kept as empty columns
         if c not in T:
             T[c] = np.nan
     return T, col, nba, link
 
 
 # ------------------------------------------------------------------ models
-def _hgb(kind="clf", seed=0):
-    from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
-    kw = dict(max_iter=300, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=40, l2_regularization=1.0,
-              random_state=seed)
-    return HistGradientBoostingClassifier(**kw) if kind == "clf" else HistGradientBoostingRegressor(**kw)
+CAP = 4.0                         # linear models: an input counts up to this many standard deviations from average
+TREE_FITS = 1 if WOMENS else 5    # boosted fits averaged per tier, each with its own draw of the unknown ages
+USUAL = 10                        # drafts that say how many college players usually go in each tier
 
 
-def _logit(cols):
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
+def _trees():
+    """100 boosted trees. Left to stop on their own, they watched a random tenth of the rows, with about seven top-five
+    picks in it, and quit anywhere from 58 to 107 trees in."""
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    return HistGradientBoostingClassifier(max_iter=100, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=40,
+                                          l2_regularization=1.0, early_stopping=False, random_state=0)
+
+
+def linear(est):
+    """``est`` on blanks filled with the median and inputs in standard deviations from average, capped at CAP."""
     from sklearn.impute import SimpleImputer
-    from sklearn.preprocessing import StandardScaler
-    return cols, make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(C=0.5, max_iter=2000))
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import FunctionTransformer, StandardScaler
+    return make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True), StandardScaler(),
+                         FunctionTransformer(np.clip, kw_args={"a_min": -CAP, "a_max": CAP}), est)
 
 
-# the "simple scout" baseline: recruiting + BPM + age (women's: no recruiting/age data -> class + BPM + height)
+def _logistic(C):
+    from sklearn.linear_model import LogisticRegression
+    return linear(LogisticRegression(C=C, max_iter=4000))
+
+
+# the "simple scout" baseline: recruiting + BPM + age (women's: class + BPM + height, with no ages to go on)
 BASE_COLS = ["cls_n", "r_bpm", "ht"] if WOMENS else ["rec", "has_rec", "r_bpm", "age"]
 
 
@@ -408,37 +505,74 @@ def success_rows(T):
     return T[T["mature"].fillna(False).astype(bool) & (T["mpg"].fillna(0) >= 5)]
 
 
-class DraftModel:
-    """Cumulative classifiers P(pick <= k this June) for k in THRESHOLDS; the board orders by their sum."""
+def draft_sizes() -> pd.Series:
+    """Picks in each draft. The WNBA's went from 36 to 45 as teams joined."""
+    return drafts().groupby("year")["pick"].max()
 
-    def __init__(self, kind="hgb", seed=0):
-        self.kind, self.seed = kind, seed
+
+def _spread_ages(D, seed):
+    """Training rows with each unknown age drawn from the known ages in the same class. Left at the usual age, the trees
+    could spot who's missing a birthday, and those are mostly players who went undrafted."""
+    if WOMENS or D["age_known"].all():
+        return D
+    rng, age = np.random.default_rng(seed), D["age"].copy()
+    for _, g in D.groupby("cls_n"):
+        known = g.loc[g["age_known"], "age"].to_numpy()
+        blank = g.index[~g["age_known"].to_numpy(bool)]
+        if len(known):
+            age.loc[blank] = rng.choice(known, len(blank))
+    return D.assign(age=age)
+
+
+def _add_up(z, n: float, least) -> np.ndarray:
+    """Chances from the log-odds ``z``, all shifted by the same amount so they add up to ``n``. None is under ``least``,
+    the player's chance in the tier above."""
+    from scipy.optimize import brentq
+    from scipy.special import expit
+    p = lambda d: np.maximum(expit(z + d), least)  # noqa: E731
+    return p(brentq(lambda d: p(d).sum() - n, -40, 40) if np.sum(least) < n < len(z) else 0.0)
+
+
+class DraftModel:
+    """Cumulative classifiers P(pick <= k this June) for k in THRESHOLDS; the board orders by expected draft value.
+
+    "mix": boosted trees (TREE_FITS sets) and a ridge logistic regression on the same features, averaged in log-odds.
+    Then each tier is shifted so a season's chances add up to the number of college players who usually go in it. Left
+    alone they came in low: 38 top-five picks expected from 15 drafts that had 61. See research/player_review.md."""
+
+    def __init__(self, kind="mix"):
+        self.kind = kind
 
     def fit(self, D):
+        n = pd.DataFrame({k: (D["pick_now"] <= k).groupby(D["season"]).sum() for k in THRESHOLDS}).tail(USUAL)
+        self.usual = n.mean()
+        size = draft_sizes().reindex(n.index)  # the last tier is everyone drafted, so it grows with the draft
+        self.usual[THRESHOLDS[-1]] *= size.iloc[-1] / size.mean() if size.notna().all() else 1.0
         self.m = {}
         for k in THRESHOLDS:
-            y = (D["pick_now"] <= k).fillna(False).to_numpy()
-            if self.kind == "hgb":
-                self.m[k] = _hgb(seed=self.seed).fit(D[FEATURES], y)
+            y = (D["pick_now"] <= k).to_numpy()
+            if self.kind == "mix":
+                self.m[k] = ([_trees().fit(_spread_ages(D, i)[FEATURES], y) for i in range(TREE_FITS)],
+                             _logistic(0.5).fit(D[FEATURES], y))
             else:
-                cols, est = _logit(BASE_COLS)
-                self.m[k] = (cols, est.fit(D[cols], y))
+                self.m[k] = _logistic(0.5).fit(D[BASE_COLS], y)
         return self
 
+    def _log_odds(self, D, k):
+        lo = lambda m, X: m.decision_function(X)  # noqa: E731
+        if self.kind != "mix":
+            return lo(self.m[k], D[BASE_COLS])
+        trees, line = self.m[k]
+        return (np.mean([lo(m, D[FEATURES]) for m in trees], axis=0) + lo(line, D[FEATURES])) / 2
+
     def predict(self, D) -> pd.DataFrame:
-        out = pd.DataFrame(index=D.index)
-        prev = None
-        for k in THRESHOLDS:
-            if self.kind == "hgb":
-                p = self.m[k].predict_proba(D[FEATURES])[:, 1]
-            else:
-                cols, est = self.m[k]
-                p = est.predict_proba(D[cols])[:, 1]
-            if prev is not None:
-                p = np.maximum(p, prev)  # cumulative probabilities must not decrease with k
-            out[f"p{k}"] = p
-            prev = p
-        out["draft_score"] = out[[f"p{k}" for k in THRESHOLDS]].sum(1)
+        """One season's players, all of them: the chances are scaled to add up over the whole class."""
+        from scipy.special import expit
+        out, prev = pd.DataFrame(index=D.index), np.zeros(len(D))
+        for k in THRESHOLDS:  # cumulative probabilities must not decrease with k
+            z = self._log_odds(D, k)
+            out[f"p{k}"] = prev = _add_up(z, self.usual[k], prev) if self.kind == "mix" else np.maximum(expit(z), prev)
+        out["draft_score"] = out[[f"p{k}" for k in THRESHOLDS]].sum(axis=1)
         return out
 
 
@@ -452,23 +586,17 @@ class SuccessModel:
     def __init__(self, kind="glm", C=0.02 if WOMENS else 0.05):  # women: fewer successes -> more shrinkage (backtest-tuned)
         self.kind, self.C = kind, C
 
-    def _pipe(self, est):
-        from sklearn.impute import SimpleImputer
-        from sklearn.pipeline import make_pipeline
-        from sklearn.preprocessing import StandardScaler
-        return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), est)
-
     def fit(self, D):
-        from sklearn.linear_model import LogisticRegression, PoissonRegressor
+        from sklearn.linear_model import PoissonRegressor
         ys, yst = D["success"].astype(bool).to_numpy(), D["star"].astype(bool).to_numpy()
         if self.kind == "glm":
             self.cols = FEATURES
-            self.s = self._pipe(LogisticRegression(C=self.C, max_iter=4000)).fit(D[self.cols], ys)
-            self.st = self._pipe(LogisticRegression(C=self.C, max_iter=4000)).fit(D[self.cols], yst)
-            self.r = self._pipe(PoissonRegressor(alpha=0.5, max_iter=3000)).fit(D[self.cols], D["nba_ws"].clip(lower=0).to_numpy(float))
+            self.s = _logistic(self.C).fit(D[self.cols], ys)
+            self.st = _logistic(self.C).fit(D[self.cols], yst)
+            self.r = linear(PoissonRegressor(alpha=0.5, max_iter=3000)).fit(D[self.cols], D["nba_ws"].clip(lower=0).to_numpy(float))
         else:  # baseline: recruiting + BPM + age
-            self.cols, est = _logit(BASE_COLS)
-            self.s = est.fit(D[self.cols], ys)
+            self.cols = BASE_COLS
+            self.s = _logistic(0.5).fit(D[self.cols], ys)
         return self
 
     def predict(self, D) -> pd.DataFrame:
@@ -480,8 +608,11 @@ class SuccessModel:
         return out
 
     def coefficients(self) -> pd.Series:
-        """Standardized log-odds weights of the success model (what drives P(success))."""
-        return pd.Series(self.s[-1].coef_[0], index=self.cols).sort_values()
+        """What drives P(success): log-odds per standard deviation. Inputs that measure the same thing split its weight
+        between them, so those are added up."""
+        same = {f: label for label, fs in SAME.items() for f in fs}
+        w = pd.Series(self.s[-1].coef_[0], index=self.cols)
+        return w.groupby([same.get(f, LABELS.get(f, f)) for f in w.index]).sum().sort_values()
 
 
 # ------------------------------------------------------------------ backtest
@@ -508,7 +639,7 @@ def backtest(T, first=None):
         tr, te = D[D["season"] < Y], D[D["season"] == Y]
         if te.empty or te["drafted"].sum() == 0:
             continue
-        pm = DraftModel("hgb").fit(tr).predict(te)
+        pm = DraftModel().fit(tr).predict(te)
         pb = DraftModel("logit").fit(tr).predict(te)
         g = te[["season", "pid", "player", "team", "pick_now", "drafted"]].join(pm).join(pb.add_prefix("base_"))
         rows_d.append(g)
@@ -556,6 +687,7 @@ def summarize_backtest(rd, gd, rs, gs) -> dict:
     rb = gd.groupby("season")["base_draft_score"].rank(ascending=False)
     out["draft"] = {
         "years": [int(gd["season"].min()), int(gd["season"].max())], "n_rows": int(len(gd)), "n_drafted": int(len(dr)),
+        "first_round": FIRST_ROUND,  # how many of the board's top players top30_hits counts
         "model": {"auc_drafted": _auc(gd["drafted"], gd[K_ALL]), "auc_lottery": _auc(gd["pick_now"] <= THRESHOLDS[1], gd[K_LOT]),
                   "ll_drafted": _ll(gd["drafted"], gd[K_ALL]), "spearman_pick": float(spearmanr(rm[dr.index], dr["pick_now"]).statistic),
                   "top30_hits": float(rd["top30_hits"].mean())},
@@ -625,8 +757,11 @@ LABELS = {
     "r_drtg": "Defensive rating", "r_ft_pct": "FT%", "r_tp_pct": "3P%", "r_tpa40": "3PA per 40", "r_pts40": "Points per 40",
     "r_rim_rate": "Rim attempt share", "r_rim_pct": "Rim FG%", "r_mid_rate": "Mid-range share", "r_dunk40": "Dunks per 40",
     "r_ast_tov": "Assist/turnover", "prev_bpm": "Last season's BPM", "d_bpm": "BPM improvement",
-    **{f"role_{r}": f"Role: {r}" for r in ROLES},
+    **{f"role_{r}": f"Role: {r}" for r in ROLES}, "guard": "Guard", "center": "Center",
 }
+SAME = {"Age and class": ["age", "cls_n", "n_seasons"], "Minutes": ["min_pct", "mpg"], "Shooting efficiency": ["r_efg", "r_ts"],
+        "Box plus/minus and its parts": ["r_bpm", "r_obpm", "r_dbpm", "r_gbpm", "r_porpag", "r_dporpag", "prev_bpm", "d_bpm"],
+        "Team and conference strength": ["team_em", "conf_em"], "Recruiting": ["rec", "has_rec"]}
 COMP_COLS = ["age", "ht", "r_bpm", "r_obpm", "r_dbpm", "r_usg", "r_ts", "r_ast_pct", "r_to_pct", "r_blk_pct", "r_stl_pct",
              "r_tpa40", "r_drb_pct", "r_orb_pct", "r_ftr", "rec"]
 BT_PATH = ARTIFACTS / "prospects_backtest.json"
@@ -682,8 +817,9 @@ def run_backtest(T) -> dict:
         col = college()
         nba = nba_seasons()
         done = col[col["season"] < current_season()]
-        early, car = CP.nba_profiles(nba, match_nba(done, nba), done.groupby("pid")["season"].max())
-        v = CP.validate(T, early, car, ht_sd=CP.HT_SD)  # the raw-stat baseline doesn't use height either way
+        done.attrs = col.attrs
+        v = CP.validate(T, nba, match_nba(done, nba, pro_players()), done.groupby("pid")["season"].max(),
+                        ht_sd=CP.HT_SD)  # the raw-stat baseline doesn't use height either way
         S["comps"] = {"translation_r2": v["translation_r2"], "learned": v["comp_r2"]["learned"], "raw": v["comp_r2"]["raw"],
                       "n_players": v["n_players"], "classes": v["classes"], "labels": CP.DIM_LABELS,
                       "plays_like": v.get("plays_like"), "league_relative": True}
@@ -699,8 +835,9 @@ def publish(T, write_json, season=None, n_board=400, nba=None, link=None):
     """Fit the final models on all completed seasons and write docs/data/prospects.json."""
     season = season or current_season()
     D, S = draft_rows(T), success_rows(T)
-    dm, sm = DraftModel("hgb").fit(D), SuccessModel("glm").fit(S)
-    cur = T[(T["season"] == season) & (T["mpg"].fillna(0) >= 5) & (T["age"].notna() | WOMENS)].copy()
+    dm, sm = DraftModel().fit(D), SuccessModel("glm").fit(S)
+    # everyone with real minutes who hasn't been drafted yet (a pick can go back to school, but not back in the draft)
+    cur = T[(T["season"] == season) & (T["mpg"].fillna(0) >= 5) & T["draft_year"].isna()].copy()
     if cur.empty:
         return None
     cur = cur.join(dm.predict(cur)).join(sm.predict(cur))
@@ -718,14 +855,15 @@ def publish(T, write_json, season=None, n_board=400, nba=None, link=None):
     from . import comps as CP
     nba = nba if nba is not None else nba_seasons()
     done = T[T["season"] < season]
-    link = link if link is not None else match_nba(college()[lambda c: c["season"] < season], nba)
+    if link is None:
+        link = T.drop_duplicates("pid")[["pid", "bbref_id"]].dropna()
     early, car = CP.nba_profiles(nba, link, done.groupby("pid")["season"].max())
     cp = CP.build(T, early, car, show, league_now=CP.league_avg(nba).iloc[-1])
     coef = sm.coefficients()
     players = []
     for (i, r), c in zip(show.iterrows(), cp):
         players.append({
-            "pid": int(r.pid), "name": r.player, "team": r.team, "conf": r.conf, "cls": r.cls, "age": r.age, "ht": r.ht_str,
+            "pid": int(r.pid), "name": r.player, "team": r.team, "conf": r.conf, "cls": r.cls, "age": r.age if r.age_known else None, "ht": r.ht_str,
             "role": r.role if isinstance(r.role, str) else None, "rec": r.rec_rank, "g": r.gp, "mpg": r.mpg,
             "pts": r.pts_pg, "reb": r.trb_pg, "ast": r.ast_pg, "stl": r.stl_pg, "blk": r.blk_pg, "bpm": r.bpm_raw,
             "obpm": r.obpm, "dbpm": r.dbpm, "usg": r.usg_raw, "ts": r.ts_raw, "ast_pct": r.ast_pct, "to_pct": r.to_pct,
@@ -743,8 +881,8 @@ def publish(T, write_json, season=None, n_board=400, nba=None, link=None):
            "success_ws": SUCCESS_WS, "star_ws": STAR_WS, "train": {"draft_years": [int(D["season"].min()), int(D["season"].max())],
            "success_classes": [int(S["last"].min()), int(S["last"].max())], "n_draft_rows": int(len(D)), "n_success_rows": int(len(S))},
            "by_slot": hist_rates,
-           "drivers": {"up": [{"f": LABELS.get(k, k), "w": round(float(v), 3)} for k, v in coef.tail(8)[::-1].items()],
-                       "down": [{"f": LABELS.get(k, k), "w": round(float(v), 3)} for k, v in coef.head(6).items()]},
+           "drivers": {"up": [{"f": k, "w": round(float(v), 3)} for k, v in coef.tail(6)[::-1].items()],
+                       "down": [{"f": k, "w": round(float(v), 3)} for k, v in coef.head(6).items() if v < 0]},
            "backtest": bt, "players": players}
     out = _sanitize(out)
     write_json("prospects.json", out)
@@ -758,4 +896,7 @@ def update_history():
     nba = pd.concat([fetch(s) for s in range(PRO_FIRST, current_season())], ignore_index=True)
     if WOMENS:
         history._w(pd.concat([bbref.wnba_draft(y) for y in range(FIRST, current_season())]), history.path("wnba_drafts"))
+    else:
+        history._w(pd.concat([bbref.nba_draft(y) for y in range(FIRST, current_season())]), history.path("nba_drafts"))
+        history._w(bbref.nba_players(PRO_FIRST, refresh=True), history.path("nba_players"))
     save_history(college(), nba)

@@ -68,8 +68,8 @@ per moment. A coin flip scores 0.693. Holding the pregame forecast all game scor
 the forecast scores 0.493. The forecast matters most early: in the first quarter the model scores 0.589, against
 0.609 for the forecast alone and 0.653 without it. Its stated chances are off by 0.4 percentage points on average.
 
-The men's model, graded from 2019 to 2026 (9,017,754 moments in 40,823 games), scores 0.385. The pregame forecast
-alone scores 0.522, and the model without it scores 0.439. In the first half it scores 0.471, against 0.521 for the
+The men's model, graded from 2019 to 2026 (9,017,754 moments in 40,823 games), scores 0.384. The pregame forecast
+alone scores 0.522, and the model without it scores 0.439. In the first half it scores 0.470, against 0.520 for the
 forecast alone and 0.559 without it. Its stated chances are off by 0.2 percentage points on average.
 
 The women's model, graded from 2024 to 2026 (3,903,242 moments in 16,251 games), scores 0.323. The pregame forecast
@@ -84,29 +84,31 @@ win probability, and confident misses cost the most. Lower is better:
 
 | | All games | hoop2vec, games with a line | Sportsbook line, same games |
 |---|---|---|---|
-| Men's, 2012 to 2026 | 0.5150 | 0.5429 | 0.5410 |
-| Women's, 2022 to 2026 | 0.4566 | 0.3878 | 0.3956 |
-| NBA, 2012 to 2026 | 0.6045 | 0.5883 | 0.5823 |
-| WNBA, 2012 to 2025 | 0.6100 | | |
+| Men's, 2012 to 2026 | 0.5143 | 0.5424 | 0.5410 |
+| Women's, 2022 to 2026 | 0.4558 | 0.3864 | 0.3956 |
+| NBA, 2012 to 2026 | 0.6043 | 0.5885 | 0.5823 |
+| WNBA, 2012 to 2025 | 0.6097 | | |
 
 A sharp sportsbook still beats it in the men's game and the NBA. On 65,392 men's games since 2015, it beats T-Rank's
-stored pre-game odds in all 12 seasons (0.5193 against 0.5275).
+stored pre-game odds in all 12 seasons (0.5187 against 0.5275).
 
 `tests/test_leakage.py` checks that no input knows about a later game. It builds a small made-up league twice, once with
 the later games taken out, and every input has to match. `research/model_review.md` has the same check on real data. It
-also covers missing data, outliers, and overfitting.
+also covers missing data, outliers, and overfitting. `research/player_review.md` does the same for player ratings and the
+draft models.
 
 ## Data
 
-Men's college games, box scores, player stats, and draft picks come from [barttorvik.com](https://barttorvik.com).
+Men's college games, box scores, and player stats come from [barttorvik.com](https://barttorvik.com).
 Its T-Rank pre-game odds are a benchmark, never an input. ESPN's public API covers the women's game and the pros. It
-also supplies play-by-play, lineups, shot locations, standings, closing lines, the bracket, and the newest men's games.
+also supplies women's recruiting ranks, play-by-play, lineups, shot locations, standings, closing lines, the bracket, and
+the newest men's games.
 Completed NBA seasons use the league's own play-by-play, from the public
 [nba_data](https://github.com/shufinskiy/nba_data) archive. ESPN's is missing plays, and its box scores are blank for
 every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to his new
 team the day of the deal. Box scores that don't add up to the final score are fixed before anything reads them
 (`hoop2vec/boxes.py`).
-[Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and WNBA drafts. Men's college
+[Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and drafts. Men's college
 injury reports come from Covers.com and Rotowire. Past NBA seasons from 2021–22 on use the league's official
 injury reports, the last one posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries 2022-2026
 --nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)

@@ -207,7 +207,7 @@ already works.
 | Blend weight by phase | Yes | Early season, late season, playoffs | Same as the NBA |
 | Tune inherited constants | Runs on default Kalman settings | Runs on default Kalman settings | Runs on default Kalman settings |
 | Daily injury archive | No free feed; overrides only | High value: ESPN's report covers rest and injuries | High value |
-| Preseason prior upgrades | No free recruiting ranks; class and height stand in | Trades and free agency instead of transfers | Same as the NBA |
+| Preseason prior upgrades | No free recruiting ranks; class and height stand in (we found some later: `research/player_review.md`) | Trades and free agency instead of transfers | Same as the NBA |
 | Closing lines as a training target | 970 lines, all since 2025-26 | 15,487 lines since 2013, mostly consensus | 352 lines |
 | Home edge by era and altitude | Small | Denver and Utah | Small |
 | Lineup-based player values | Would help | Already built | Already built |

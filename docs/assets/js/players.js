@@ -17,8 +17,8 @@ const PCOLS = {
     pc("ts", "TS%", 1), pc("efg", "eFG%", 1), pc("usg", "Usg%", 1)].concat(ESPN_ONLY ? [] : [pc("ortg", "ORtg", 1)]),
   playmaking: [pc("apg", "APG", 1), pc("tpg", "TOPG", 1), pc("ast_pct", "Ast%", 1), pc("to_pct", "TO%", 1, true),
     pc("rpg", "RPG", 1), pc("orb_pct", "OR%", 1), pc("drb_pct", "DR%", 1), pc("spg", "SPG", 1), pc("bpg", "BPG", 1), pc("stl_pct", "Stl%", 1), pc("blk_pct", "Blk%", 1)],
-  profile: [pc("team", "Team", null), pc("cls", "Yr", null), pc("ht", "Ht", null)].concat(ESPN_ONLY ? [] : [pc("role", "Role", null), pc("rec", "Recruit", 1)]).concat([
-    pc("g", "G", 0), pc("gs", "GS", 0), pc("mpg", "MPG", 1), pc("min_pct", "Min%", 1)]),
+  profile: [pc("team", "Team", null), pc("cls", "Yr", null), pc("ht", "Ht", null)].concat(ESPN_ONLY ? [] : [pc("role", "Role", null)])
+    .concat(IS_PRO ? [] : [pc("rec", "Recruit", 1)]).concat([pc("g", "G", 0), pc("gs", "GS", 0), pc("mpg", "MPG", 1), pc("min_pct", "Min%", 1)]),
 };
 // Filters: the defaults show regular rotation players league-wide. A team link shows its whole roster instead.
 const PF_DEF = { conf: "", team: "", q: "", pool: "rotation", gmin: 3, pos: "", cls: "" };

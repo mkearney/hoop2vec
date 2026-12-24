@@ -45,15 +45,30 @@ CLS = {1: "Fr", 2: "So", 3: "Jr", 4: "Sr", 5: "Sr"}
 POS_ROLE = {"G": "Combo G", "PG": "Pure PG", "SG": "Wing G", "F": "Wing F", "SF": "Wing F", "PF": "Stretch 4",
             "C": "C", "F-C": "PF/C", "C-F": "PF/C", "G-F": "Wing G", "F-G": "Wing F"}
 ATHLETES = HIST / "athletes.parquet"
-HT_RANGE = (60, 84) if LEAGUE in ("womens", "wnba") else (66, 92)   # plausible heights (inches)
+VETERANS = HIST / "veterans.parquet"  # pros already in the league when our data starts: pid, name, first season
+HT_RANGE = (60, 84) if LEAGUE in ("womens", "wnba") else (63, 92)   # plausible heights (inches)
 
 
-def cls_label(years: pd.Series) -> pd.Series:
-    """College: class from ESPN experience years (1=Fr .. 4+=Sr). Pros: career year, "R" for a rookie."""
-    if PRO_LEAGUE:
-        y = years.clip(lower=0)
-        return y.map(lambda v: None if pd.isna(v) else "R" if v < 1 else str(int(v) + 1))
-    return years.clip(1, 5).map(CLS)
+def college_classes(p: pd.DataFrame, ath: pd.DataFrame) -> pd.Series:
+    """Each row's class, Fr to Sr (a fifth year is Sr too). ESPN says what year a player is in now, or was when they
+    left, so count back from there. A player whose page was read before this season started is a year older."""
+    last = p.groupby("pid")["season"].transform("max")
+    read = np.minimum(last, p["athlete_id"].map(ath["asof"]))
+    return (p["athlete_id"].map(ath["exp"]) + p["season"] - read).clip(1, 5).map(CLS)
+
+
+def career_years(p: pd.DataFrame, veterans: pd.DataFrame | None = None) -> pd.Series:
+    """Pros: which season of a career each row is, "R" for a rookie, then "2", "3", counting the seasons played. That's
+    a count from the player's first season in our data. ``veterans`` has the players who were in the league before that,
+    and when they started. (ESPN's years of experience are 0 for a rookie and 2 the season after, and blank for many
+    players of the 2000s.)"""
+    if veterans is None:
+        veterans = pd.read_parquet(VETERANS)
+    s = p[["pid", "season"]].drop_duplicates().sort_values("season")
+    before = s["season"].min() - s["pid"].map(veterans.set_index("pid")["first"])
+    n = (s.groupby("pid").cumcount() + 1 + before.fillna(0)).astype(int)
+    label = dict(zip(zip(s["pid"], s["season"]), n.map(lambda x: "R" if x == 1 else str(x))))
+    return pd.Series([label[k] for k in zip(p["pid"], p["season"])], index=p.index)
 
 
 def _pbp_tables(season: int):
@@ -186,10 +201,14 @@ def conferences(seasons) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ athletes (height, class)
-def athletes(ids) -> pd.DataFrame:
-    """Height (inches) and latest class year (years of experience) per ESPN athlete id; cached + committed."""
+def athletes(ids, now=()) -> pd.DataFrame:
+    """Height (inches), position, and years of experience per ESPN athlete id, with the season they were read in
+    (``asof``); cached + committed. ``now``: ids to read again if they were last read in an earlier season."""
     have = pd.read_parquet(ATHLETES) if ATHLETES.exists() else pd.DataFrame(columns=["athlete_id", "height", "exp", "pos"])
-    todo = sorted(set(map(str, ids)) - set(have["athlete_id"].astype(str)))
+    have["athlete_id"], cur = have["athlete_id"].astype(str), current_season()
+    have["asof"] = have.get("asof", pd.Series(dtype=float)).reindex(have.index).fillna(2027)  # rows from before we kept it
+    old = set(have.loc[have["asof"] < cur, "athlete_id"]) & set(map(str, now))
+    todo = sorted((set(map(str, ids)) - set(have["athlete_id"])) | old)
     if todo:
         base = f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/{ESPN_SPORT}/athletes"
 
@@ -197,17 +216,15 @@ def athletes(ids) -> pd.DataFrame:
             try:
                 r = get(f"{base}/{a}", timeout=30, retries=2).json()
                 return {"athlete_id": a, "height": r.get("height"), "exp": (r.get("experience") or {}).get("years"),
-                        "pos": (r.get("position") or {}).get("abbreviation")}
-            except Exception:
-                return {"athlete_id": a, "height": None, "exp": None, "pos": None}
+                        "pos": (r.get("position") or {}).get("abbreviation"), "asof": cur}
+            except Exception:  # keep what we had, and ask again next time
+                return None if a in old else {"athlete_id": a, "height": None, "exp": None, "pos": None, "asof": cur}
         print(f"  athletes: fetching {len(todo)}", flush=True)
         with ThreadPoolExecutor(8) as ex:
-            new = pd.DataFrame(list(ex.map(one, todo)))
-        have = pd.concat([have, new], ignore_index=True)
-        have["athlete_id"] = have["athlete_id"].astype(str)
+            new = pd.DataFrame([r for r in ex.map(one, todo) if r])
+        have = pd.concat([have, new], ignore_index=True).drop_duplicates("athlete_id", keep="last")
         HIST.mkdir(parents=True, exist_ok=True)
         have.to_parquet(ATHLETES, index=False)
-    have["athlete_id"] = have["athlete_id"].astype(str)
     have["height"] = pd.to_numeric(have["height"], errors="coerce").where(lambda h: h.between(*HT_RANGE))
     have["exp"] = pd.to_numeric(have["exp"], errors="coerce")
     return have.drop_duplicates("athlete_id", keep="last").set_index("athlete_id")
@@ -527,10 +544,9 @@ def player_games(games: pd.DataFrame, d: pd.DataFrame, kpre: pd.DataFrame, refit
     pb["bpm"] = pb["obpm"] + pb["dbpm"]
     (ARTIFACTS / "box_value_coef.json").write_text(json.dumps({k: dict(zip(R + ["const"], np.round(v, 4).tolist())) for k, v in coef.items()}, indent=1))
     pb["pid"] = pd.to_numeric(pb["athlete_id"], errors="coerce")
-    ath = athletes(pb["athlete_id"].unique())
-    last = pb.groupby("pid")["season"].transform("max")
-    exp_now = pb["athlete_id"].map(ath["exp"])
-    pb["cls"] = cls_label(exp_now - (last - pb["season"]))
+    college = [] if PRO_LEAGUE else pb.loc[pb["season"] == current_season(), "athlete_id"].unique()  # a new class each year
+    ath = athletes(pb["athlete_id"].unique(), now=college)
+    pb["cls"] = career_years(pb) if PRO_LEAGUE else college_classes(pb, ath)
     pb["inches"] = pb["athlete_id"].map(ath["height"])
     if rapm_values():  # box model fitted to lineup RAPM (rapm.py) instead of the team-level fit + height correction
         _rapm_values(pb, games, kpre, d, refit_box)
@@ -577,7 +593,7 @@ def _rapm_values(pb: pd.DataFrame, games, kpre, d, refit: bool):
     rates = pb[RP.BOX].div(pb["on_poss"].clip(lower=1), axis=0) * 100
     rates.columns = [f"r_{c}" for c in RP.BOX]
     rates["inches"] = pb["inches"]
-    v = RP.predict_box(rates, coef)
+    v = RP.box_values(rates, pb["season"], coef)
     c = RP.play_credit(pb)   # what each player's plays were worth (rapm.py, step 3)
     for k in ("o", "d"):
         v[k] = v[k] + 100 * c[f"c_{k}"] / pb["on_poss"].clip(lower=1)
@@ -614,6 +630,24 @@ def player_seasons(pg: pd.DataFrame, conf: pd.DataFrame) -> pd.DataFrame:
     return agg.drop(columns=[c for c in agg.columns if c.startswith("w_")])
 
 
+def recruiting(ps: pd.DataFrame) -> pd.DataFrame:
+    """Women's college: ``ps`` with recruiting scores filled in (the men's come with T-Rank's table). A season's scores use
+    only the classes and players known by then, so a player who enrolls early has none until her class starts college.
+    Classes go back six years before our first season, for players already in school then."""
+    if LEAGUE != "womens":
+        return ps
+    from .sources import recruits
+    d = team_directory()
+    team = dict(zip(d["espn_id"].astype(str), d["team"]))
+    R = recruits.classes(FIRST_SEASON - 6, int(ps["season"].max()) - 1)
+    scores = pd.Series(np.nan, index=ps.index)
+    for s in ps["season"].unique():
+        found = recruits.match(ps[ps["season"] <= s], R[R["year"] < s], team)
+        now = ps["season"] == s
+        scores[now] = ps.loc[now, "pid"].astype("float64").map(found).to_numpy()
+    return ps.assign(rec_rank=scores)
+
+
 # ------------------------------------------------------------------ entry
 def build(refresh: bool = True, refit_box: bool = False):
     """games, meta, pg, ps, conf (writes PROC files the shared loaders read). ``refit_box``: pros, refit RAPM."""
@@ -643,7 +677,7 @@ def build(refresh: bool = True, refit_box: bool = False):
           + ", ".join(f"{s} {w / m:+.2f} (league o-d {em.get(s, np.nan):+.1f})" for s, (w, m) in lvl.iterrows()), flush=True)
     for s, x in pg.groupby("season"):
         x.astype({"cls": "string", "loc": "string"}).to_parquet(PROC / f"pg_{s}.parquet")
-    ps = player_seasons(pg, conf)
+    ps = recruiting(player_seasons(pg, conf))
     for s, x in ps.groupby("season"):
         x.to_parquet(PROC / f"ps_{s}.parquet")
     conf.to_parquet(PROC / "conf.parquet")
@@ -654,7 +688,7 @@ def build(refresh: bool = True, refit_box: bool = False):
 def college_players(seasons) -> pd.DataFrame:
     """Torvik-style player-season table (same column names as sources.torvik.FULL_COLS) from ESPN box scores:
     rates use the team's season totals scaled by the player's minutes share. Not available here: age (ESPN has no
-    birthdates for college players), recruiting rank, Torvik's ORtg/PORPAG."""
+    birthdates for college players), Torvik's ORtg/PORPAG."""
     d = team_directory()
     pb = _player_box(seasons, d)
     games = pd.read_parquet(PROC / "games.parquet")
@@ -680,11 +714,12 @@ def college_players(seasons) -> pd.DataFrame:
     v = pgv.groupby(["season", "athlete_id", "team"]).agg(wbpm=("wbpm", "sum"), wobpm=("wobpm", "sum"), wdbpm=("wdbpm", "sum"),
                                                           vmin=("min", "sum"), cls=("cls", "last"), inches=("inches", "last")).reset_index()
     a = a.merge(v, on=["season", "athlete_id", "team"], how="left")
-    f = a["min"] / (a["Tmin"] / 5).clip(lower=1)                     # share of team minutes (1 = every minute)
+    f = a["min"] / (a["Tmin"] / 5).clip(lower=1)    # minutes over the team's in the games T covers, so scales team totals
+    every = a.groupby(["season", "team"])["min"].transform("sum") / 5  # T leaves out opponents from outside Division I
     poss_used = a["fga"] + 0.44 * a["fta"] + a["tov"]
     out = pd.DataFrame({
         "season": a["season"], "pid": pd.to_numeric(a["athlete_id"], errors="coerce"), "player": a["player"], "team": a["team"],
-        "gp": a["gp"], "mpg": a["min"] / a["gp"].clip(lower=1), "min_pct": 100 * f,
+        "gp": a["gp"], "mpg": a["min"] / a["gp"].clip(lower=1), "min_pct": 100 * a["min"] / every,
         "usg": 100 * poss_used / (f * (a["Tfga"] + 0.44 * a["Tfta"] + a["Ttov"])).clip(lower=1e-6),
         "efg": 100 * (a["fgm"] + 0.5 * a["tpm"]) / a["fga"].where(a["fga"] > 0),
         "ts": 100 * a["pts"] / (2 * (a["fga"] + 0.44 * a["fta"])).where(a["fga"] + a["fta"] > 0),
@@ -710,5 +745,8 @@ def college_players(seasons) -> pd.DataFrame:
     out["conf"] = [cm.get((s, t)) for s, t in zip(out["season"], out["team"])]
     out = out.dropna(subset=["pid"])
     out["pid"] = out["pid"].astype(int)
+    ranked = pd.concat([pd.read_parquet(f, columns=["season", "pid", "rec_rank"]) for f in PROC.glob("ps_*.parquet")]).dropna()
+    out = out.drop(columns="rec_rank").merge(ranked.astype({"pid": int}).drop_duplicates(["season", "pid"]), how="left",
+                                             on=["season", "pid"])
     # a player who changed teams mid-season keeps the team where they played the most minutes
     return out.sort_values("mpg").drop_duplicates(["season", "pid"], keep="last").reset_index(drop=True)
