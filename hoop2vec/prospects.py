@@ -384,7 +384,7 @@ def _raw_rates(c: pd.DataFrame) -> pd.DataFrame:
 
 
 def features(col: pd.DataFrame) -> pd.DataFrame:
-    """One row per player-season with leak-free features (rates shrunk toward last season + population)."""
+    """One row per player-season with leak-free features (rates shrunk toward the last season played + population)."""
     c = col.sort_values(["pid", "season"]).reset_index(drop=True)
     c = c[c["gp"].fillna(0) > 0].reset_index(drop=True)
     raw = _raw_rates(c)
@@ -394,8 +394,7 @@ def features(col: pd.DataFrame) -> pd.DataFrame:
     have = (raw[RATES].notna() & raw[RATES].ne(0)).groupby(c["season"]).transform("any")
     raw[RATES] = raw[RATES].where(have)
     m = raw["minutes"].to_numpy()
-    prev_idx = c.groupby("pid").cumcount()
-    has_prev = (prev_idx > 0) & (c["pid"].shift(1) == c["pid"]) & (c["season"].shift(1) == c["season"] - 1)
+    has_prev = c["pid"].shift(1) == c["pid"]  # the last season they played, even if they sat one out since
     pop = raw.groupby(c["season"])[RATES].transform("mean")  # this season's population average (prior)
     X = pd.DataFrame(index=c.index)
     w_prev = np.where(has_prev, np.minimum(raw["minutes"].shift(1).fillna(0), PRIOR_PREV_MIN), 0.0)

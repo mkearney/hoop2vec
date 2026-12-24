@@ -44,6 +44,16 @@ def test_unknown_ages_are_the_usual_one_and_spread_out_for_training(monkeypatch)
     assert spread.loc[X["age_known"], "age"].equals(X.loc[X["age_known"], "age"])
 
 
+def test_a_year_out_keeps_the_season_before_it(monkeypatch):
+    monkeypatch.setattr(P, "team_context", lambda s: pd.DataFrame({"season": list(s), "team": "Ohio St.", "team_em": 0.0, "conf_em": 0.0}))
+    c = pd.DataFrame([row(1, 2020, "Hurt In 2021"), row(1, 2022, "Hurt In 2021", cls="So"), row(2, 2021, "Always There"),
+                      row(2, 2022, "Always There", cls="So")])
+    c = P.attach_picks(c.assign(**{k: np.arange(1.0, 5) for k in NUM}), draft())
+    X = P.features(c).set_index(["pid", "season"])
+    assert X["prev_bpm"].isna().tolist() == [True, False, True, False]
+    assert X.loc[(1, 2022), "prev_bpm"] == X.loc[(1, 2020), "r_bpm"]
+
+
 def test_a_new_id_for_a_returning_player_joins_the_old_one():
     c = pd.DataFrame([row(1, 2024, "Al Jones"), row(2, 2025, "Al Jones", cls="So"),                        # same team
                       row(3, 2024, "Bo Smith"), row(4, 2025, "Bo Smith", team="Duke", cls="So"),           # same birthday

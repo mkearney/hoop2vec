@@ -1,0 +1,56 @@
+name: tmp-retrain
+
+# Temporary: retrains and backtests every league with this branch's code and saves the results as downloads, for the
+# player and prospect model review. Reads the data cache only; commits and publishes nothing. Removed before the pull
+# request.
+
+on:
+  push:
+    branches: [claude/project-thread-54rrcz]
+    paths: [.github/workflows/tmp-retrain.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        league: [mens, womens, nba, wnba]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Published site data (site-data branch)
+        run: scripts/site_data.sh pull
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r requirements.txt
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/${{ matrix.league }}
+          key: hoop2vec-data-${{ matrix.league }}-none
+          restore-keys: hoop2vec-data-${{ matrix.league }}-
+      - name: Rebuild features, retrain, rerun the backtests
+        run: python -m hoop2vec all --${{ matrix.league }}
+      - name: Pack
+        if: always()
+        run: |
+          git status --short | head -50
+          mkdir -p out && cp -r artifacts/${{ matrix.league }} out/artifacts && cp -r history/${{ matrix.league }} out/history
+          mkdir -p out/data && cp docs/${{ matrix.league }}/data/{players,ratings,prospects,models,meta}*.json out/data/ 2>/dev/null || true
+          ls -la out/artifacts out/data | head -80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrain-${{ matrix.league }}
+          path: out/
+          compression-level: 6
+          retention-days: 5

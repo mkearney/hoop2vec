@@ -73,7 +73,7 @@ def test_a_year_out_doesnt_make_a_player_a_newcomer():
                        {**star, "season": 2022, "pid": 2}, {**star, "season": 2023, "team": "B"}]).assign(rec_rank=np.nan)
     pg = pd.DataFrame([(2023, 1, "B"), (2023, 2, "A"), (2023, 3, "A")], columns=["season", "pid", "team"])
     p = PL.player_priors(ps, pg.assign(cls="Sr", inches=74.0)).set_index("pid")
-    assert p.loc[1, "prior_v"] == p.loc[2, "prior_v"] > 7       # the same season, a year earlier
+    assert p.loc[1, "prior_v"] == p.loc[2, "prior_v"] > 6       # the same season, a year earlier
     assert p.loc[1, "prev_team"] == "A" and p.loc[1, "p_mins"] == 34 * 33
     assert p.loc[3, "prior_v"] < 0 and pd.isna(p.loc[3, "prev_team"])
 

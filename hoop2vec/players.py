@@ -174,11 +174,11 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     # earlier seasons, never the current one, so a backtest season's priors never learn from that season or later.
     both = ps[["season", "pid", "bpm", "mins"]].merge(prev, on=["season", "pid"])
     both = both[(both["mins"] > 200) & (both["p_mins"] > 200)].assign(d=lambda x: x["bpm"] - x["p_bpm"])
-    is_first = ps["season"] == ps.groupby("pid")["season"].transform("min")
-    first = ps[is_first & (ps["mins"] > 150) & ps["rec_rank"].notna()]
     from .config import PRO_LEAGUE
-    new = ps[is_first & (ps["season"] > ps["season"].min()) & (ps["mins"] > 150) & ps["bpm"].notna()
-             & ps["rec_rank"].isna()]
+    # newcomers, except in the first season of the data, when everyone looks like one
+    is_new = (ps["season"] == ps.groupby("pid")["season"].transform("min")) & (ps["season"] > ps["season"].min())
+    new = ps[is_new & (ps["mins"] > 150) & ps["bpm"].notna()]
+    first, new = new[new["rec_rank"].notna()], new[new["rec_rank"].isna()]
     # team quality last season (minute-weighted player value x 5), known before this season; transfers' outcomes
     q = ps.dropna(subset=["bpm", "mins"]) if PRIOR_V2 or NEWCOMER_LINE else ps.iloc[:0]
     q = q[q["mins"] >= 40]
