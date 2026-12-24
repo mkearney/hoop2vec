@@ -96,7 +96,7 @@ p { margin: 0 0 .8em; }
 /* ------------------------------------------------------------------ logo + spot art (hoop2vec/brand.py)
    The SVGs carry classes, not colors, so they follow the theme. --art-cut is whatever sits behind the art. The
    ball's seams are gaps, unless --seam gives them a color. */
-.art { --art-cut: var(--bg); display: block; }
+.art { --art-cut: var(--bg); display: block; overflow: visible; }   /* visible: an edge at a part of a pixel would be cut flat */
 .art .s-ink { stroke: var(--text); } .art .f-ink { fill: var(--text); }
 .art .f-brand { fill: var(--brand); } .art .s-brand { stroke: var(--brand); }
 .art .s-cut { stroke: var(--art-cut); } .art .f-cut { fill: var(--art-cut); }
