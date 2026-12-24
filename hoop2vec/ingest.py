@@ -66,13 +66,17 @@ def load_schedule(season: int, refresh_recent: bool) -> pd.DataFrame:
     return sched[sched["game_id"].notna()].drop_duplicates("game_id")
 
 
-def _fetch(gid: str, season: int):
+def summary(gid, season: int) -> dict | None:
+    """A game's summary, from disk when it's there."""
     f = RAW / "espn" / "summary" / str(season) / f"{gid}.json.gz"
     if f.exists():
         with gzip.open(f, "rt") as fh:
-            js = json.load(fh)
-    else:
-        js = get_json(f"{BASE}/summary?event={gid}")
+            return json.load(fh)
+    return get_json(f"{BASE}/summary?event={gid}")
+
+
+def _fetch(gid: str, season: int):
+    js = summary(gid, season)
     if not js:
         return None
     try:

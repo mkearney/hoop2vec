@@ -17,7 +17,8 @@ shots     one-time backfill of shot locations for seasons ingested before they w
 states    one-time backfill of game states (score, clock, possession) for in-game win probability, e.g.
           `states 2012-2026 --nba` or `states 2015-2026` (men's). Then `train` refits the model.
 floor     one-time backfill of who was on the floor for every play, for win probability added in past seasons, e.g.
-          `floor 2012-2026 --nba`, then `wpa`
+          `floor 2012-2026 --nba`, then `wpa`. In the NBA, completed seasons use the league's own play-by-play, and box
+          scores ESPN has wrong are fixed (sources/nba_pbp.py). Run it for each season once it's over
 wpa       refresh history/<league>/wpa.parquet: completed seasons' win probability added, for the site's career lines.
           Pros: play_credit.parquet too, which their player values need for completed seasons
 injuries  NBA only: backfill past seasons' official injury reports into history/nba, e.g. `injuries 2022-2026 --nba`
@@ -95,6 +96,10 @@ if __name__ == "__main__":
                 ingest_season(s, floor=True)
             else:
                 ingest_season(s)
+        if mode == "floor" and os.environ.get("HOOP2VEC_LEAGUE") == "nba":
+            from .config import current_season
+            from .sources.nba_pbp import run as nba_run
+            nba_run(range(int(a), min(int(b or a), current_season() - 1) + 1))
         raise SystemExit(0)
     if mode == "live":
         from .live import run as live_run

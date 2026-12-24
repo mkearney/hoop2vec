@@ -23,6 +23,7 @@ from .sources.pbp import FT_OF, clock_secs, possession_after
 # What a play was. MAKE and MISS are field goals, FT_MAKE and FT_MISS free throws; p1 is the player who did it, and
 # p2 the passer on a make, the blocker on a miss, or the player who stole the ball on a turnover.
 OTHER, MAKE, MISS, FT_MAKE, FT_MISS, OREB, DREB, TOV, FOUL, START = range(10)
+FOULS = "Foul", "Personal", "Offensive Charge", "Shooting Block"       # some of ESPN's foul types don't say foul
 COLUMNS = ("q", "clock", "hs", "as_", "poss", "side", "kind", "p1", "p2",
            "h1", "h2", "h3", "h4", "h5", "a1", "a2", "a3", "a4", "a5")
 
@@ -40,7 +41,7 @@ def _kind(p: dict) -> int:
         return DREB
     if "Turnover" in typ or "turnover" in low or "Traveling" in typ:
         return TOV
-    if "Foul" in typ and "Technical" not in typ:
+    if any(f in typ for f in FOULS) and "Technical" not in typ:
         return FOUL
     return OTHER
 

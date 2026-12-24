@@ -88,15 +88,18 @@ def utcnow() -> str:
 def stage_data(refresh=True, refit=False):
     from . import espn_fallback, history
     from . import lines as L
-    from .config import ESPN_DATA
+    from .config import ESPN_DATA, LEAGUE
     if ESPN_DATA:
         from . import espn_data
         cur = current_season()
         from .ingest import ingest_season, season_dir
+        from .sources import nba_pbp
         for s in range(FIRST_SEASON, cur):  # a fresh data cache (e.g. CI) needs the completed seasons once
             if not (season_dir(s) / "player_games.parquet").exists():
                 log(f"play-by-play + box scores {s} (ESPN, one-time)")
                 ingest_season(s)
+            if LEAGUE == "nba":         # box scores ESPN has blank or wrong
+                nba_pbp.fill(s)
         if refresh:
             log("play-by-play + box scores (current season, ESPN)")
             ingest_season(cur)

@@ -71,6 +71,7 @@ WP_FILES = WP_DIR / WP.WP_PATH.name, WP_DIR / WP.WP_BACKTEST.name
 # didn't list substitutions until partway through 2024-25
 FIRST = {"wnba": 2013, "nba": FIRST_SEASON}.get(LEAGUE, 2026)
 MAX_OFF = 2.0      # drop a game when its lineups miss the box score's minutes by more than this, on average
+NEAR = 3           # points a game's play-by-play can end off the final score and still count
 MIN_LEV = 1e-4
 OFFENSE = {"make", "assisted", "assist", "miss", "ft", "tov", "oreb"}      # the other plays count as defense
 GARBAGE = 0.002    # play_points skips a play when a point is worth less than this much of a win
@@ -320,11 +321,38 @@ def minutes_off(F: pd.DataFrame, box: pd.DataFrame) -> pd.Series:
     return (on.reindex(m.index).fillna(0) - m).abs().groupby(level=0).mean()
 
 
+def _mend(F: pd.DataFrame, G: pd.DataFrame) -> pd.DataFrame:
+    """Floor rows of the games that end on the final score, or close enough. ESPN's running score sometimes changes on a
+    play that isn't a basket and never comes back, so a game that ends wrong is added up again from its makes. Whichever
+    version comes closer is kept, and a game still off counts if the same team won and it's off by ``NEAR`` or less."""
+    final = G.set_index("game_id")[["home_score", "away_score"]]
+
+    def miss(x):
+        end = x.groupby("game_id")[["hs", "as_"]].last()
+        f = final.reindex(end.index)
+        off = (end["hs"] - f["home_score"]).abs() + (end["as_"] - f["away_score"]).abs()
+        return off.where((off == 0) | ((end["hs"] > end["as_"]) == (f["home_score"] > f["away_score"])), np.inf)
+
+    feed = miss(F)
+    F = F[F["game_id"].isin(feed.index[feed.notna()])].reset_index(drop=True)
+    x = F[F["game_id"].isin(feed.index[feed > 0])].copy()
+    made = x["kind"].isin((FL.MAKE, FL.FT_MAKE))
+    for c, side in (("hs", 1), ("as_", -1)):
+        step = x.groupby("game_id")[c].diff().fillna(x[c]).where(made & (x["side"] == side), 0).clip(0, 3)
+        x[c] = step.groupby(x["game_id"]).cumsum()
+    added = miss(x)
+    x = x[x["game_id"].isin(added.index[added < feed.reindex(added.index)])]
+    F.loc[x.index, ["hs", "as_"]] = x[["hs", "as_"]].astype(F.dtypes[["hs", "as_"]])
+    best = np.minimum(feed, added.reindex(feed.index).fillna(np.inf))
+    return F[F["game_id"].isin(best.index[best <= NEAR])].reset_index(drop=True)
+
+
 def _games(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The season's floor rows and games, for games whose play-by-play reaches the final score and whose lineups match
-    the box score's minutes (``MAX_OFF``; a few old box scores have no minutes to check, and those games stay).
-    College games against teams outside Division I are left out: those players have a game or two each, so nothing says
-    how much easier they are to play against."""
+    """The season's floor rows and games, for games whose play-by-play adds up to the final score (``_mend``) and whose
+    lineups match the box score's minutes (``MAX_OFF``; a few old box scores have no minutes to check, and those games
+    stay). Only games between the league's own teams count. That leaves out All-Star games, and college games against
+    teams outside Division I: those players have a game or two each, so nothing says how much easier they are to play
+    against."""
     from .ingest import season_dir
     d = season_dir(season)
     F = pd.read_parquet(d / "floor.parquet")
@@ -332,20 +360,18 @@ def _games(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
                                                       "neutral"])
     G["phase"] = tag(G["game_id"], season)
     G = G.astype({"game_id": "int64"}).drop_duplicates("game_id")
+    ids = pd.read_csv(ARTIFACTS / "team_meta.csv", dtype={"espn_id": str}).set_index("team")["espn_id"]
     if COLLEGE:
         from .features import conferences
-        ids = pd.read_csv(ARTIFACTS / "team_meta.csv", dtype={"espn_id": str}).set_index("team")["espn_id"]
-        d1 = set(ids.reindex(conferences([season])["team"].unique()).dropna())
-        G = G[G["home_id"].astype(str).isin(d1) & G["away_id"].astype(str).isin(d1)]
-    F = F[F["game_id"].isin(G["game_id"])]
-    end = F.groupby("game_id")[["hs", "as_"]].last()
-    g = G.set_index("game_id").reindex(end.index)
-    whole = end.index[(end["hs"] == g["home_score"]) & (end["as_"] == g["away_score"])]
+        ids = ids.reindex(conferences([season])["team"].unique())
+    ids = set(ids.dropna())
+    G = G[G["home_id"].astype(str).isin(ids) & G["away_id"].astype(str).isin(ids)]
+    F = _mend(F[F["game_id"].isin(G["game_id"])], G)
     box = pd.read_parquet(d / "player_games.parquet", columns=["game_id", "athlete_id", "min"])
     box = box[box["athlete_id"].astype(str).str.isdigit()].astype({"game_id": "int64", "athlete_id": "int64"})
     off = minutes_off(F, box.rename(columns={"athlete_id": "pid"}))
-    whole = whole[off.reindex(whole).fillna(0) <= MAX_OFF]
-    return F[F["game_id"].isin(whole)], G[G["game_id"].isin(whole)]
+    F = F[~F["game_id"].isin(off.index[off > MAX_OFF])]
+    return F, G[G["game_id"].isin(F["game_id"])]
 
 
 def scored(season: int) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
