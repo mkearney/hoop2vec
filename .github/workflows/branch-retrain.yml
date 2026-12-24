@@ -1,6 +1,6 @@
 name: branch-retrain
 
-# Temporary (removed before the merge): retrains all four leagues on this branch, the same way retrain.yml does on main,
+# Temporary (removed before the merge): retrains the college leagues on this branch, the same way retrain.yml does on main,
 # and keeps the results as run artifacts. It reads the data cache only, and commits and publishes nothing.
 
 on:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        league: [mens, womens, nba, wnba]
+        league: [mens, womens]
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
