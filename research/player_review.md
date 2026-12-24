@@ -116,9 +116,9 @@ The pro comps' test had the same problem. It trained on pro seasons that hadn't 
 was scoring. Fixing that barely changed the men's result, from 0.509 to 0.506 of the variance explained.
 
 We rebuilt each league's game inputs, players' Values included, the way they looked on one morning last season
-(`research/leak_rebuild.py`). They match, except for the small leftovers listed in `research/model_review.md`. This caught
-two mistakes in the women's recruiting ranks. Three went to the wrong players until later seasons were added. And 13 players
-who enrolled early had a rank before we'd have known it. Each season now uses only what was known by then.
+(`research/leak_rebuild.py`). They match, except for the small leftovers listed in `research/model_review.md`. The women's
+recruiting ranks needed two fixes first. Three ranks went to the wrong players until later seasons were added. And 14 players
+who enrolled early had a rank a season before we'd have known it. Each season now uses only what was known by then.
 
 `research/leak_prospects.py` checks the draft and success models. It rebuilds the prospect table the way it looked on one
 draft night, trains both models on it, and compares them with the ones trained on today's table. Every input and every

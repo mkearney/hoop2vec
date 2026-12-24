@@ -136,17 +136,19 @@ def classes(seasons, n=400, seed=0):
     return pd.concat(out, ignore_index=True)
 
 
-def test_draft_chances_nest_and_add_up_to_a_usual_draft():
+def test_draft_chances_nest_and_add_up_to_a_usual_draft(monkeypatch):
+    monkeypatch.setattr(P, "TREE_FITS", 2)    # enough to average, and quick
     D = classes(range(2012, 2018))
     now = D[D["season"] == 2017].drop(columns="pick_now")
-    out = P.DraftModel().fit(D[D["season"] < 2017]).predict(now)
+    model = P.DraftModel().fit(D[D["season"] < 2017])
+    out = model.predict(now)
     p = out[[f"p{k}" for k in P.THRESHOLDS]].to_numpy()
     assert (np.diff(p, axis=1) >= -1e-12).all()
     assert np.allclose(p.sum(0), [min(k, 40) for k in P.THRESHOLDS], atol=1e-6)
     # an odd season doesn't change that, and neither does one wild stat
     wild = now.assign(r_bpm=now["r_bpm"] - 2)
     wild.loc[wild.index[0], "r_ftr"] = 1e4
-    q = P.DraftModel().fit(D[D["season"] < 2017]).predict(wild)
+    q = model.predict(wild)
     assert abs(q[P.K_LOT].sum() - P.THRESHOLDS[1]) < 1e-6
     assert abs(q.iloc[0][P.K_LOT] - out.iloc[0][P.K_LOT]) < 0.9
 

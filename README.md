@@ -85,7 +85,7 @@ win probability, and confident misses cost the most. Lower is better:
 | | All games | hoop2vec, games with a line | Sportsbook line, same games |
 |---|---|---|---|
 | Men's, 2012 to 2026 | 0.5143 | 0.5424 | 0.5410 |
-| Women's, 2022 to 2026 | 0.4558 | 0.3865 | 0.3956 |
+| Women's, 2022 to 2026 | 0.4558 | 0.3864 | 0.3956 |
 | NBA, 2012 to 2026 | 0.6043 | 0.5885 | 0.5823 |
 | WNBA, 2012 to 2025 | 0.6097 | | |
 
