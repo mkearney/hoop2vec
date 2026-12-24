@@ -128,11 +128,16 @@ def test_recruits_go_to_the_right_college_player():
     ps = pd.DataFrame([(2026, 10, "Haley Jones", "Stanford"), (2026, 11, "Haley Jones", "Air Force"),
                        (2026, 12, "Liv McGill", "Air Force"), (2027, 12, "Liv McGill", "Texas"),
                        (2026, 13, "Cat Smith", "Stanford"), (2026, 14, "Too Old", "Stanford"), (2026, 15, "New Name", "Texas"),
-                       (2019, 16, "Someone Else", "Texas")], columns=["season", "pid", "player", "team"]).assign(cls="Fr")
-    s = RC.match(ps, R, {"1": "Stanford", "2": "Air Force"})
+                       (2025, 16, "Alivia McGill", "Texas"), (2019, 17, "Someone Else", "Texas")],
+                      columns=["season", "pid", "player", "team"]).assign(cls="Fr")
+    school = {"1": "Stanford", "2": "Air Force"}
+    s = RC.match(ps, R, school)
     assert s[10] == 100 and s[11] == 100.0          # first in 2025 and the only one in 2024
     assert s[12] == pytest.approx(99.8) and s[15] == pytest.approx(99.2)
-    assert not {13, 14, 16} & set(s.index)          # either Smith could be Cat, and Too Old finished school in 2024
+    # either Smith could be Cat, Too Old finished high school in 2020, and 16 was in college before Liv got there
+    assert not {13, 14, 16, 17} & set(s.index)
+    late = pd.DataFrame([(2027, 20, "Haley Jones", "Stanford", "Fr"), (2027, 21, "Kim McGill", "Air Force", "Fr")], columns=ps.columns)
+    pd.testing.assert_series_equal(RC.match(pd.concat([ps, late]), R, school), s)   # later namesakes change nothing
     assert RC.score(R)[[3, 4]].tolist() == pytest.approx([99.5, 99.5])   # third and fourth, so 3.5
 
 

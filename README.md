@@ -101,7 +101,8 @@ draft models.
 
 Men's college games, box scores, and player stats come from [barttorvik.com](https://barttorvik.com).
 Its T-Rank pre-game odds are a benchmark, never an input. ESPN's public API covers the women's game and the pros. It
-also supplies play-by-play, lineups, shot locations, standings, closing lines, the bracket, and the newest men's games.
+also supplies women's recruiting ranks, play-by-play, lineups, shot locations, standings, closing lines, the bracket, and
+the newest men's games.
 Completed NBA seasons use the league's own play-by-play, from the public
 [nba_data](https://github.com/shufinskiy/nba_data) archive. ESPN's is missing plays, and its box scores are blank for
 every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to his new

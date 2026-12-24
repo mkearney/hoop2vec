@@ -2,7 +2,7 @@ name: tmp-retrain
 
 # Temporary: retrains and backtests every league with this branch's code and saves the results as downloads, for the
 # player and prospect model review. Reads the data cache only; commits and publishes nothing. Removed before the pull
-# request.
+# request. Last run: the women, with the final recruit matching.
 
 on:
   push:

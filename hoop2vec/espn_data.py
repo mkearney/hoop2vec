@@ -630,13 +630,24 @@ def player_seasons(pg: pd.DataFrame, conf: pd.DataFrame) -> pd.DataFrame:
     return agg.drop(columns=[c for c in agg.columns if c.startswith("w_")])
 
 
+def recruiting(ps: pd.DataFrame) -> pd.DataFrame:
+    """Women's college: ``ps`` with recruiting scores filled in (the men's come with T-Rank's table). Classes run from six
+    years before our first season, for players already in school then, to this season's freshmen."""
+    if LEAGUE != "womens":
+        return ps
+    from .sources import recruits
+    d = team_directory()
+    ranked = recruits.match(ps, recruits.classes(FIRST_SEASON - 6, int(ps["season"].max()) - 1),
+                            dict(zip(d["espn_id"].astype(str), d["team"])))
+    return ps.assign(rec_rank=ps["pid"].astype("float64").map(ranked))
+
+
 # ------------------------------------------------------------------ entry
 def build(refresh: bool = True, refit_box: bool = False):
     """games, meta, pg, ps, conf (writes PROC files the shared loaders read). ``refit_box``: pros, refit RAPM."""
     from . import games as D
     from .players import rosters_known
     from .ratings import kalman as KAL
-    from .sources import recruits
     cur = current_season()
     seasons = list(range(FIRST_SEASON, cur + 1))
     eg = D.espn_games(seasons, refresh_current=refresh)
@@ -660,11 +671,7 @@ def build(refresh: bool = True, refit_box: bool = False):
           + ", ".join(f"{s} {w / m:+.2f} (league o-d {em.get(s, np.nan):+.1f})" for s, (w, m) in lvl.iterrows()), flush=True)
     for s, x in pg.groupby("season"):
         x.astype({"cls": "string", "loc": "string"}).to_parquet(PROC / f"pg_{s}.parquet")
-    ps = player_seasons(pg, conf)
-    if LEAGUE == "womens":  # classes back to six years before the first season, for players in school then
-        ranked = recruits.match(ps, recruits.classes(FIRST_SEASON - 6, cur - 1), dict(zip(d["espn_id"].astype(str), d["team"])))
-        ps["rec_rank"] = ps["pid"].astype("float64").map(ranked)
-        print(f"  recruiting ranks: {ps.loc[ps['season'] == cur, 'rec_rank'].notna().sum()} of this season's players", flush=True)
+    ps = recruiting(player_seasons(pg, conf))
     for s, x in ps.groupby("season"):
         x.to_parquet(PROC / f"ps_{s}.parquet")
     conf.to_parquet(PROC / "conf.parquet")

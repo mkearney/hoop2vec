@@ -35,10 +35,17 @@ on where they start drops from 4.5 points to 3.1 in the men's game, 6.9 to 3.8 i
 to 2.9 in the WNBA. This fix is most of the men's gain. In the first two weeks of a season, it lowers their log loss by
 0.0027 ± 0.0010.
 
-College newcomers with no recruiting rank all started at -4.5. That's too low at most schools and too high at the weakest.
-On December 24, their Values ran 1.8 points too low in the women's game and 1.4 in the men's, judged by the rest of the
-season. They now start where past newcomers to teams like theirs did, which cuts both to 0.1. The typical miss drops from
-4.5 points to 3.8 in the women's game and from 3.4 to 3.0 in the men's, and it's better in every season. Only the Value on
+Women's recruits had no ranks, because the source of the men's doesn't cover them. The feed our box scores come from does,
+back to the class of 2012. We found 96 percent of each class's top 100 among our players. Their scores work like the men's:
+100 for the top recruit, and 0.2 less for each spot after that. Recruits used to start at -4.5 like every other newcomer,
+and the top 10 in a class have averaged +7.8 in their first season. Starting them from their rank cuts the typical miss from
+9.5 points to 4.6. It makes the women's forecasts better by 0.0004 ± 0.0003, and by 0.0025 ± 0.0016 in the first two weeks.
+Saniyah Hall, a freshman at USC, starts at +7.9. The draft and success models did no better with ranks, so they go without.
+
+Everyone else who's new to college started at -4.5 too. That's too low at most schools and too high at the weakest. On
+December 24, their Values ran 1.6 points too low in the women's game and 1.4 in the men's, judged by the rest of the season.
+They now start where past newcomers to teams like theirs did, which cuts that to 0.2 and 0.1. The typical miss drops from
+4.3 points to 3.9 in the women's game and from 3.4 to 3.0 in the men's, and it's better in every season. Only the Value on
 the site changes. The forecasts already know how good a team was last season. Counting it again through the newcomers
 made the women's forecasts worse in all five seasons, so they keep the old start.
 
