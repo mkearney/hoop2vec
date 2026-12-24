@@ -1,6 +1,7 @@
 """The logo carries a page's one copy of the ball, and every other ball on the page points at it (hoop2vec/brand.py).
 A ball that points at nothing draws nothing and raises no error, so these check the pages' HTML."""
 import re
+from pathlib import Path
 
 import pytest
 
@@ -37,3 +38,9 @@ def test_the_ball_is_drawn_and_its_panels_leave_clean_seams():
         for panel in panels:
             assert all(x * x + y * y < 100.01 ** 2 for x, y in panel)       # nothing sticks out past the rim
             assert min(abs(x) for x, _ in panel) > seam / 2 - .01           # or into the middle seam
+
+
+def test_the_ball_is_one_flat_orange_everywhere():
+    assert "Gradient" not in brand.logo() + brand.favicon()
+    css = (Path(__file__).resolve().parents[1] / "docs" / "assets" / "style.css").read_text()
+    assert re.search(r"--brand: (#\w+);", css).group(1) == brand.BRAND      # the light theme's, which comes first

@@ -320,8 +320,8 @@ def _canvas(at: str | None, url_path: str):
 
 def _encode(img) -> bytes:
     """The card as PNG bytes. 256 colors, no dithering: it looks the same here and the file is about a third the
-    size. The logo's ball is small but has a lot of shades, so six more copies of it sit below the card while the
-    colors are picked. Without them it comes out blotchy."""
+    size. The logo's ball is small, so six more copies of it sit below the card while the colors are picked. Without
+    them its edges, and the 2's, pick up a stray tint."""
     from PIL import Image
     tall = Image.new("RGB", (W, H + LOGO_H), C["bg"])
     tall.paste(img.convert("RGB"), (0, 0))
