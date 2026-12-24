@@ -19,6 +19,9 @@ disk, so a backfill like `python -m hoop2vec floor 2012-2026 --nba` doesn't ask 
 `research/wpa/fetch.py` saves them. S3 has every NBA game since 2007-08, every WNBA game since 2008, and college
 games since 2022-23.
 
+`nba_pbp/` holds the NBA's own play-by-play for completed seasons, two files a season. The `floor` command reads them
+too. `hoop2vec/sources/nba_pbp.py` says where they come from.
+
 ## How to use it
 
 `scripts/s3_data.sh` does the copying. It needs the AWS CLI and four environment variables: `AWS_ACCESS_KEY_ID`,

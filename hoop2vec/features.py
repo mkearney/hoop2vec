@@ -7,6 +7,7 @@ import pandas as pd
 from . import memo
 from . import players as PL
 from .config import LEAGUE, PROC, current_season, today
+from .games import called_off, conf_tourney, forfeits
 from .ratings import efficiency as EF
 from .ratings import elo as ELO
 from .ratings import kalman as KAL
@@ -142,14 +143,14 @@ def _eff_cols(c: str, coach: bool = False) -> list:
             + _coach_cols(c, coach))
 
 
-def _with_coach_terms(t: dict, c: str, r0: pd.DataFrame | None = None, teams=None):
+def _with_coach_terms(t: dict, c: str, r: pd.DataFrame | None = None):
     """Adds the coach inputs for efficiency stat ``c`` to ``t`` (a dict or frame of columns that already holds the
-    lagged rating): from ``r0`` (the season's roster0 rows, indexed by team) when given, else from ``t`` itself."""
+    lagged rating): from ``r`` (the season's roster rows, in the same order) when given, else from ``t`` itself."""
     if not COACHING:
         return t
     for k in ("coach_new", "coach_o", "coach_d", "coach_srs", "coach_exp"):
-        if r0 is not None:
-            t[k] = (r0[k].reindex(teams).to_numpy(float) if k in r0 else np.zeros(len(teams)))
+        if r is not None:
+            t[k] = r[k].to_numpy(float) if k in r else np.zeros(len(r))
         elif k not in t:
             t[k] = np.zeros(len(t[_lag(1, c)]))
         t[k] = np.nan_to_num(np.asarray(t[k], float))
@@ -168,7 +169,8 @@ def _older(final: dict, s: int, c: str, index, pv) -> dict:
 
 
 def fit_priors(final: dict, roster0: pd.DataFrame):
-    """Fit how last season's ratings + current roster predict this season's final ratings."""
+    """Fit how last season's ratings + opening rosters (``roster0``: season, team, roster_o, roster_d) predict this
+    season's final ratings."""
     recs = []
     for s, f in final.items():
         if s - 1 not in final:
@@ -229,12 +231,16 @@ def season_ahead_coefs(final: dict, roster0: pd.DataFrame, seasons) -> dict:
     return {s: (c if c is not None else earliest) for s, c in out.items()}
 
 
-def make_prior(season, final, roster0, coefs, teams):
+def make_prior(season, final, rosters, coefs, teams):
+    """Each team's preseason rating, from last season's ratings and its roster strength in ``rosters`` (season, team,
+    roster_o, roster_d). With a ``since`` column (players.start_strength), a team has a row for each day its known
+    roster changed."""
     prev = final.get(season - 1)
-    r0 = roster0[roster0["season"] == season].drop_duplicates("team").set_index("team")
-    ro = r0["roster_o"].reindex(teams).to_numpy(float)
-    rd = r0["roster_d"].reindex(teams).to_numpy(float)
-    out = pd.DataFrame({"team": teams})
+    r = pd.DataFrame({"team": teams}).merge(rosters[rosters["season"] == season], on="team", how="left")
+    ro, rd = r["roster_o"].to_numpy(float), r["roster_d"].to_numpy(float)
+    teams = r["team"]
+    out = r[["team", "since"]] if "since" in r else r[["team"]]
+    out = out.copy()
     for c, cf in coefs.items():
         if prev is not None:
             pser = prev.set_index("team")[c]
@@ -247,7 +253,7 @@ def make_prior(season, final, roster0, coefs, teams):
             b, b2 = cf["beta"], cf["beta_noprev"]
             t = {_lag(1, c): pv, "roster_o": ro, "roster_d": rd, **_older(final, season, c, teams, pv)}
             if any(k.startswith("coach_") for k in cf["cols"]):
-                _with_coach_terms(t, c, r0, teams)
+                _with_coach_terms(t, c, r)
             full = sum(bi * t[k] for bi, k in zip(b, cf["cols"])) + b[-1]
             noprev = b2[0] * ro + b2[1] * rd + b2[2]
             weak = 6.0 if c == "eff_d" else -6.0  # unknown team: assume below average
@@ -272,13 +278,14 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     """Returns (features per game, snapshots, live dict, extras). ``rosters``: today's rosters (pros; see
     players.apply_rosters)."""
     prior_games = PRIOR_GAMES if prior_games is None else prior_games
-    g = games[(games["type"] != "nond1")].copy()
+    g = games[(games["type"] != "nond1") & ~forfeits(games) & ~called_off(games)].copy()
     g = g.sort_values(["date", "gid"]).reset_index(drop=True)
     played = g[g["played"] & g["poss"].notna() & (g["poss"] > 0)]
     seasons = sorted(g["season"].unique())
 
     # --- dynamic (Kalman) ratings: games only, so they can anchor everything else point-in-time
-    cont = KAL.continuity(pg)
+    known = PL.rosters_known(pg, g)
+    cont = KAL.continuity(pg, known)
     kpre, keng = KAL.pregame(g, cont)
     print(f"  kalman ratings: {len(kpre):,} games", flush=True)
 
@@ -287,11 +294,10 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     pri = PL.player_priors(ps, pg)
     from .sources import injuries as INJ
     pf, live_players = PL.team_player_features(g, pg, pri, availability, reports=INJ.load_archive(pg), rosters=rosters)
-    # roster strength at season start (for preseason priors)
-    first_gid = (pd.concat([g[["season", "date", "gid", "team_a"]].rename(columns={"team_a": "team"}),
-                            g[["season", "date", "gid", "team_b"]].rename(columns={"team_b": "team"})])
-                 .sort_values("date").drop_duplicates(["season", "team"]))
-    roster0 = first_gid.merge(pf, on=["season", "gid", "team"])[["season", "team", "roster_o", "roster_d"]]
+    # roster strength at season start (for preseason priors): a row for each day more of the roster became known. The
+    # priors are fit on the first ones, the opening rosters.
+    starts = PL.start_strength(known, pri)
+    opening = lambda x: x.drop_duplicates(["season", "team"])  # noqa: E731
 
     # --- efficiency: final (no prior) ratings per season -> fit priors -> point-in-time snapshots
     rows_by = {s: EF.team_game_rows(played[played["season"] == s]) for s in seasons}
@@ -305,13 +311,13 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
         from .sources import coaches as COS
         cs = COS.load(range(1950, max(seasons) + 1))
         if len(cs):
-            cb = season_ahead_coefs(final0, roster0, seasons)
-            base = {s: make_prior(s, final0, roster0, cb[s], teams_by[s]) for s in seasons}
+            cb = season_ahead_coefs(final0, opening(starts), seasons)
+            base = {s: make_prior(s, final0, opening(starts), cb[s], teams_by[s]) for s in seasons}
             coach = CO.features(cs, final0, base, seasons)
-            roster0 = roster0.merge(coach.drop(columns="coach_id"), on=["season", "team"], how="left")
+            starts = starts.merge(coach.drop(columns="coach_id"), on=["season", "team"], how="left")
             print(f"  coaches: {int(coach['coach_new'].sum())} new-coach team-seasons, "
                   f"{(coach['coach_o'] != 0).mean():.0%} with a rating", flush=True)
-    coefs_by = season_ahead_coefs(final0, roster0, seasons)
+    coefs_by = season_ahead_coefs(final0, opening(starts), seasons)
     coefs = coefs_by.get(current_season(), coefs_by[seasons[-1]])
     snaps = []
     snap_keys = {}
@@ -319,7 +325,7 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     priors_used = {}
     for s in seasons:
         teams = teams_by[s]
-        prior = make_prior(s, final0, roster0, coefs_by[s], teams)
+        prior = make_prior(s, final0, starts, coefs_by[s], teams)
         priors_used[s] = prior
         dates = sorted(g.loc[g["season"] == s, "date"].unique())
         if s == current_season():  # no snapshots for future dates (nothing new to learn)
@@ -330,9 +336,11 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
         if rows is None or rows.empty:
             continue
         snap_dates = list(dates) + extra
-        k = memo.key(rows, teams, prior, snap_dates, prior_games, (EF.HALF_LIFE_DAYS, EF.WEIGHT_FLOOR, EF.STATS))
+        base = EF.league_level(final0.get(s - 1))
+        k = memo.key(rows, teams, prior, snap_dates, prior_games, (EF.HALF_LIFE_DAYS, EF.WEIGHT_FLOOR, EF.STATS), base)
         reuse = s < current_season() and stored.has(s, k)  # completed season, same inputs as the last run
-        sn = stored.season(s) if reuse else EF.season_snapshots(rows, teams, prior, snap_dates, prior_games=prior_games)
+        sn = stored.season(s) if reuse else EF.season_snapshots(rows, teams, prior, snap_dates, prior_games=prior_games,
+                                                                base=base)
         sn["season"] = s
         snaps.append(sn)
         snap_keys[str(s)] = k
@@ -346,10 +354,11 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     # --- second Kalman pass: start each season from the roster-based prior instead of the league average. The
     # prior needs de-leaked player values, which need the first pass, so the first pass stays for that step only.
     pri_tab = pd.concat([pr.assign(season=s) for s, pr in priors_used.items()], ignore_index=True)
-    pri_tab[["season", "team", "eff_o", "eff_d"]].to_parquet(PROC / "priors.parquet")  # also read by ratings/tune.py
+    pri_tab = pri_tab[["season", "team", "since", "eff_o", "eff_d"]].rename(
+        columns={"team": "team_id", "eff_o": "o", "eff_d": "d"})
+    pri_tab.to_parquet(PROC / "priors.parquet")  # also read by ratings/tune.py
     if KAL.load_params().prior_w > 0:
-        prior_map = {(s, t): (o, d) for s, t, o, d in pri_tab[["season", "team", "eff_o", "eff_d"]].itertuples(index=False)}
-        kpre, keng = KAL.pregame(g, cont, prior=prior_map)
+        kpre, keng = KAL.pregame(g, cont, prior=pri_tab)
         print("  kalman ratings: second pass from the roster prior", flush=True)
 
     # --- elo
@@ -417,7 +426,7 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     feat["conf_a"] = [cmap.get((s, t)) for s, t in zip(feat["season"], feat["team_a"])]
     feat["conf_b"] = [cmap.get((s, t)) for s, t in zip(feat["season"], feat["team_b"])]
     feat["same_conf"] = (feat["conf_a"] == feat["conf_b"]).astype(float)
-    feat["is_conftourney"] = (feat["type"] == "conftourney").astype(float)
+    feat["is_conftourney"] = conf_tourney(feat["type"])
     feat["is_post"] = ((feat["type"] == "post") | feat["is_ncaa"]).astype(float)
     from .config import season_start
     feat["day"] = (feat["date"] - pd.to_datetime(feat["season"].map(season_start))).dt.days

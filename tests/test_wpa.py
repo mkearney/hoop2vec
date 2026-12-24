@@ -81,6 +81,45 @@ def test_plays_name_the_passer_the_thief_and_the_blocker():
     assert d[d.kind == FL.MISS].iloc[0][["p1", "p2", "side"]].tolist() == [16, 22, 1]
 
 
+def test_the_score_moves_on_the_basket():
+    foul = play(1, "5:00", "Shooting Foul", "I shooting foul", AWAY, ("24",), (2, 0))           # both points already here
+    ft = [play(1, "5:00", f"Free Throw - {n} of 2", f"A makes free throw {n} of 2", HOME, ("11",), (n, 0), True, True) for n in (1, 2)]
+    three = play(1, "4:40", "Jump Shot", "B makes 25-foot step back jumpshot", HOME, ("12",), (5, 0), True, True) | {"scoreValue": 3}
+    assert rows([foul, *ft, three])["hs"].tolist() == [0, 0, 1, 2, 5]
+    assert rows([foul, ft[1], three])["hs"].tolist() == [0, 2, 2, 5]        # a free throw is missing: the feed's score
+
+
+def test_games_read_the_old_way_are_read_again(tmp_path, monkeypatch):
+    from hoop2vec import ingest as I
+    monkeypatch.setattr(I, "PROC", tmp_path)
+    monkeypatch.setattr(I, "season_dir", lambda s: tmp_path / str(s))
+    monkeypatch.setattr(I, "READING", 2)
+    monkeypatch.setattr(I, "load_schedule", lambda *a: pd.DataFrame({"game_id": ["1", "2"], "completed": True, "season_type": 2}))
+    asked = []
+    row = lambda g, hs: pd.DataFrame({"game_id": [g], "hs": [hs]})  # noqa: E731
+    monkeypatch.setattr(I, "_fetch", lambda g, s: asked.append(g) or ({"game_id": g}, [], [], [], [], [], row(int(g), 9)))
+    (tmp_path / "2027").mkdir()
+    (tmp_path / "wpa").mkdir()
+    save = lambda **t: [d.to_parquet(tmp_path / "2027" / f"{k}.parquet") for k, d in t.items()]  # noqa: E731
+    save(games=pd.DataFrame({"game_id": ["1", "2"]}), floor=pd.concat([row(1, 0), row(2, 0)]),
+         floor_games=pd.DataFrame({"game_id": ["1", "2"], "reading": [np.nan, 2]}))      # nothing noted: the first way
+    scores = tmp_path / "wpa" / "2027.abc.pkl"
+    scores.touch()
+    I.ingest_season(2027, shots=False, states=False, floor=True)
+    assert asked == ["1"] and not scores.exists()
+    assert pd.read_parquet(tmp_path / "2027" / "floor.parquet").set_index("game_id")["hs"].to_dict() == {1: 9, 2: 0}
+    I.ingest_season(2027, shots=False, states=False, floor=True)
+    assert asked == ["1"]
+
+
+def test_charges_and_blocks_are_fouls():
+    kind = lambda typ, text: FL._kind({"type": {"text": typ}, "text": text})  # noqa: E731
+    fouls = ("Offensive Charge", "offensive charge"), ("Shooting Block", "shooting block foul"), ("PersonalTake", "take foul")
+    assert {kind(*f) for f in fouls} == {FL.FOUL}
+    assert kind("Offensive Foul Turnover", "offensive foul turnover") == FL.TOV
+    assert kind("Technical Foul", "technical foul") == FL.OTHER
+
+
 def test_college_steals_join_the_turnover():
     raw = [play(1, "19:40", "Lost Ball Turnover", "C Turnover.", AWAY, ("21",)),
            play(1, "19:40", "Steal", "D Steal.", HOME, ("13",)),
@@ -117,6 +156,41 @@ def test_every_change_goes_to_a_play():
     breaks = (X["kind"] == FL.START).to_numpy()
     assert (X["dw"].to_numpy()[breaks] == 0).all()
     assert X["dt"].sum() == pytest.approx(720 - 648 + 120)     # up to each quarter's last listed play
+
+
+def season_of(*games):
+    """Floor rows and games for copies of the same game: {game_id: (final score, how its rows differ)}."""
+    good = FL.table(FL.plays(NBA, HOME, AWAY, STARTERS, BOX, "nba"), 0)
+    F = pd.concat([change(good.assign(game_id=g)) for g, _, change in games], ignore_index=True)
+    G = pd.DataFrame([{"game_id": g, "home_id": HOME, "away_id": AWAY, "home_score": h, "away_score": a, "neutral": False}
+                      for g, (h, a), _ in games])
+    return F, G
+
+
+def test_a_game_that_ends_on_the_wrong_score_is_added_up_again():
+    same = lambda d: d  # noqa: E731
+    stuck = lambda d: d.assign(hs=d["hs"] + 2 * (d["kind"].eq(FL.FOUL).cumsum() > 0))  # noqa: E731  goes up on a foul
+    F, G = season_of((1, (5, 0), same), (2, (5, 0), stuck), (3, (5, 0), lambda d: d.iloc[:-1]),      # no last basket
+                     (4, (0, 1), same), (5, (9, 0), same))                 # the wrong winner, and too far off
+    d = W._mend(F, G)
+    assert d["game_id"].unique().tolist() == [1, 2, 3]
+    hs = d[d["kind"] != FL.START].groupby("game_id")["hs"].agg(list)
+    assert hs[1] == hs[2] and hs[3] == hs[1][:-1]
+
+
+def test_all_star_games_dont_count(tmp_path, monkeypatch):
+    from hoop2vec import ingest
+    F, G = season_of((1, (5, 0), lambda d: d), (2, (5, 0), lambda d: d))
+    G.loc[1, ["home_id", "away_id"]] = "31", "32"
+    F.to_parquet(tmp_path / "floor.parquet")
+    G.to_parquet(tmp_path / "games.parquet")
+    pd.DataFrame({"game_id": [1], "athlete_id": ["11"], "min": [0.0]}).to_parquet(tmp_path / "player_games.parquet")
+    pd.DataFrame({"team": ["Home", "Away"], "espn_id": [HOME, AWAY]}).to_csv(tmp_path / "team_meta.csv", index=False)
+    monkeypatch.setattr(ingest, "season_dir", lambda s: tmp_path)
+    for k, v in {"ARTIFACTS": tmp_path, "COLLEGE": False, "tag": lambda ids, s: "reg"}.items():
+        monkeypatch.setattr(W, k, v)
+    F, G = W._games(2008)
+    assert set(F["game_id"]) == set(G["game_id"]) == {1}
 
 
 def test_shares():

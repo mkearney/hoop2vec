@@ -1,7 +1,8 @@
 # Which players change their team's chance to win?
 
-Written 2026-12-22. Code: `hoop2vec/floor.py`, `hoop2vec/wpa.py`, and `research/wpa/`. Play credit reaches the forecasts
-through `hoop2vec/rapm.py` (pros) and `hoop2vec/espn_data.py` (women's college).
+Written 2026-12-22. The pros' results were updated 2026-12-24, after the holes in their play-by-play were filled
+("Filling in the play-by-play", below). Code: `hoop2vec/floor.py`, `hoop2vec/wpa.py`, and `research/wpa/`. Play credit
+reaches the forecasts through `hoop2vec/rapm.py` (pros) and `hoop2vec/espn_data.py` (women's college).
 
 hike2vec credits quarterbacks and receivers with the change in win probability on their plays. Basketball gives a
 player two ways to move it. He makes plays, and he's on the floor while other things happen. A screen, a closeout, or
@@ -10,13 +11,13 @@ a drive that pulls two defenders never shows up in a box score, but the win prob
 ## The raw number is mostly the team
 
 The simplest version adds up the change in win probability while a player is on the floor and splits it five ways.
-In the 2025-26 NBA season, Julian Champagnie ranks third in it, right behind Shai Gilgeous-Alexander and Victor
-Wembanyama. He spent 59 percent of his minutes next to Wembanyama. In 2015-16, Harrison Barnes ranks seventh. He
+In the 2025-26 NBA season, Julian Champagnie ranks second in it, right behind Shai Gilgeous-Alexander and ahead of
+Victor Wembanyama. He spent 59 percent of his minutes next to Wembanyama. In 2015-16, Harrison Barnes ranks seventh. He
 started for a team that won 73 games.
 
 Two tests show the problem. About 74 percent of the spread between players is spread between teams. And the number
-doesn't follow a player to a new team. For players who stayed put, one season's rate correlates 0.59 with the next
-season's. For the 664 who changed teams, it's 0.19.
+doesn't follow a player to a new team. For players who stayed put, one season's rate correlates 0.60 with the next
+season's. For the 669 who changed teams, it's 0.18.
 
 Good teams bend it the other way too. If a team starts the night with a 90 percent chance, its players have 10 points
 left to gain and 90 to lose. Scoring plays against the pregame forecast cut the team share to 43 percent, but it also
@@ -46,10 +47,10 @@ minutes, so it takes a lot of evidence to move someone. This is what keeps a pla
 teammates.
 
 The total is in wins. +1.00 is one win more than an average player would have added in the same minutes. Counting the
-playoffs, an NBA team's players add up to about 80 percent of its wins above .500, with a correlation of 0.97 over 19
+playoffs, an NBA team's players add up to about 83 percent of its wins above .500, with a correlation of 0.97 over 19
 seasons. In the WNBA, it's about 70 percent with a correlation of 0.93. The penalty in the fourth step holds the rest
-back. For the NBA's regular season alone, it's also about 70 percent. The playoffs raise it because the schedule step
-adds credit for tougher opponents.
+back. For the NBA's regular season alone, it's about 73 percent. The playoffs raise it because the schedule step adds
+credit for tougher opponents.
 
 ## How it tests
 
@@ -59,27 +60,27 @@ method, because a stretch lasts about a minute and mostly comes down to whose sh
 
 | | NBA, 2011-12 on | WNBA, 2013 on | Men's, 2025-26 on | Women's, 2025-26 on |
 |---|---|---|---|---|
-| Games | 19,256 | 3,267 | 7,775 | 7,713 |
-| Raw, split five ways | 0.42 | 0.58 | 0.70 | 1.93 |
-| On the floor minus off it | 0.16 | 0.46 | 0.21 | 0.64 |
-| Named plays alone | 0.50 | 0.70 | 0.60 | 1.79 |
-| Ours without the schedule step | 0.59 | 0.80 | 0.75 | 2.15 |
-| Ours | 0.60 | 0.84 | 1.04 | 2.68 |
+| Games | 19,621 | 3,290 | 7,775 | 7,713 |
+| Raw, split five ways | 0.44 | 0.55 | 0.70 | 1.93 |
+| On the floor minus off it | 0.18 | 0.44 | 0.21 | 0.64 |
+| Named plays alone | 0.51 | 0.68 | 0.60 | 1.79 |
+| Ours without the schedule step | 0.62 | 0.79 | 0.75 | 2.15 |
+| Ours | 0.63 | 0.85 | 1.04 | 2.68 |
 
-Predicting the next season's lineups gives the same order. In the NBA, ours explains 0.44 percent, plays alone 0.39, and
-the raw number 0.25. Women's college games are the most lopsided, so every method explains more there.
+Predicting the next season's lineups gives the same order. In the NBA, ours explains 0.45 percent, plays alone 0.39, and
+the raw number 0.26. Women's college games are the most lopsided, so every method explains more there.
 
 The second test is year to year. It's the correlation between a player's rate and his next season's, with at least 600
 minutes in both.
 
 | | NBA, same team | NBA, new team | WNBA, same team | WNBA, new team |
 |---|---|---|---|---|
-| Players | 2,283 | 664 | 406 | 87 |
-| Raw, split five ways | 0.59 | 0.19 | 0.48 | 0.24 |
-| On the floor minus off it | 0.29 | 0.11 | 0.21 | 0.10 |
-| Named plays alone | 0.83 | 0.72 | 0.72 | 0.66 |
-| Ours without the schedule step | 0.77 | 0.63 | 0.69 | 0.71 |
-| Ours | 0.77 | 0.64 | 0.68 | 0.70 |
+| Players | 2,291 | 669 | 440 | 92 |
+| Raw, split five ways | 0.60 | 0.18 | 0.49 | 0.30 |
+| On the floor minus off it | 0.30 | 0.10 | 0.23 | 0.19 |
+| Named plays alone | 0.83 | 0.73 | 0.74 | 0.71 |
+| Ours without the schedule step | 0.77 | 0.64 | 0.72 | 0.76 |
+| Ours | 0.78 | 0.64 | 0.71 | 0.76 |
 
 This is the main result. The raw number falls apart when a player changes teams, and ours mostly holds. Named plays alone
 repeat a bit better in the NBA, because they carry a player's role with them. But they explain less of what happens in
@@ -106,9 +107,9 @@ the points mattered.
 
 ## Who moves
 
-In 2025-26, Champagnie goes from third to 45th and Duncan Robinson from 12th to 482nd. James Harden goes from 78th to
-seventh. OG Anunoby stays 12th, mostly on what his lineups did (+2.7 of his +4.7 wins). In 2015-16, Draymond Green ranks
-third at +11.5 wins. Nearly half of that comes from the floor, not from plays with his name on them.
+In 2025-26, Champagnie goes from second to 42nd and Duncan Robinson from 11th to 445th. James Harden goes from 76th to
+sixth. OG Anunoby is 15th, mostly on what his lineups did (+2.7 of his +4.7 wins). In 2015-16, Draymond Green ranks third
+at +11.5 wins. Nearly half of that comes from the floor, not from plays with his name on them.
 
 ## In the game forecasts
 
@@ -172,12 +173,38 @@ is as close as it can get.
 
 College games didn't list substitutions at all until partway through 2024-25. Without them, every player looks like he
 played the whole half. So college numbers start in 2025-26, and any game whose lineups miss the box score by more than
-two minutes a player is dropped. That's about half a percent of college games now. College games against teams outside Division I don't count
-either.
+two minutes a player is dropped. That's about half a percent of college games now. College games against teams outside
+Division I don't count either.
 
 The WNBA has no win probability model of its own. It uses the women's college one, which has the same clock. On 2,700
 WNBA games since 2015, its even-start chances have a calibration slope between 0.95 and 1.06 in every quarter. A slope
 of 1 means they're as spread out as they should be.
+
+## Filling in the play-by-play
+
+Added 2026-12-24. ESPN's feed has holes in past NBA seasons. In 442 of the 24,440 games since 2007-08, the score or the
+lineups came out wrong, so those games didn't count. Completed seasons now use the league's own play-by-play
+(`hoop2vec/sources/nba_pbp.py`), and every game counts. Two games still use ESPN's plays because the league's don't add
+up to the final score. So do the games its archive doesn't have, like the play-in.
+
+ESPN's box scores were blank for every Bulls and Pelicans game from 2012-13 to 2017-18. Those are added up from the same
+plays. They match a copy someone saved before the originals went blank: every stat agrees on 99.9 percent of 20,887
+player lines, and the minutes are within one on nearly all of them. The same plays fix team rebounds in 2007-08 and team
+turnovers in 2017-18, which were wrong in every game.
+
+ESPN's running score has a problem of its own. It often changes on the wrong play. The points from a trip to the line
+show up on the foul before it, so the free throws earn too little. That happened about seven times an NBA game from
+2012-13 to 2016-17. James Harden made 715 free throws in 2014-15, and his season moved the most, from +9.5 wins to +11.5
+before the playoffs. The WNBA's feed did it almost as often in those years, and both still do now and then. In one
+double-overtime game this November, the score bounced back and forth and gave Cade Cunningham 1.5 wins too many. So the
+score is now added up from the baskets.
+
+With all of that, the numbers predict lineups a little better. In the NBA, the held-out half of a season went from 0.60
+to 0.63, and the next season from 0.44 to 0.45. In the WNBA, they went from 0.84 to 0.85 and from 0.55 to 0.58.
+
+The game forecasts got better too. Over the same 15 NBA test seasons as above, log loss fell from 0.6058 to 0.6043 (the
+interval on the change is -0.0024 to -0.0005). Nearly all of that comes from 2012-13 to 2017-18, where the box scores
+were blank. From 2018-19 on, it's about even.
 
 ## Limits
 

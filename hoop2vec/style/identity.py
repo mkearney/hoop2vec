@@ -78,6 +78,16 @@ def publish_dictionary(model: StyleModel, method_html: str = ""):
     return md
 
 
+def season_list(**new) -> dict:
+    """The site's list of seasons (seasons.json), after writing ``new`` into it."""
+    f = SITE_DATA / "seasons.json"
+    d = json.loads(f.read_text()) if f.exists() else {}
+    if new:
+        d |= new
+        f.write_text(json.dumps(d))
+    return d
+
+
 def publish_season(season: int, df: pd.DataFrame, meta: dict, model: StyleModel, recent: pd.DataFrame | None = None):
     names = load_names()
     prof, cols = profiles(model)
@@ -91,5 +101,5 @@ def publish_season(season: int, df: pd.DataFrame, meta: dict, model: StyleModel,
     out = dict(season=season, asof=df["asof"].dropna().max(), coverage=meta["_coverage"], teams=cards)
     (SITE_DATA / f"season_{season}.json").write_text(json.dumps(sanitize(out), separators=(",", ":"), allow_nan=False))
     seasons = sorted(int(f.stem.split("_")[1]) for f in SITE_DATA.glob("season_*.json"))
-    (SITE_DATA / "seasons.json").write_text(json.dumps(dict(seasons=seasons, current=max(seasons))))
+    season_list(seasons=seasons, current=max(seasons))
     return df, tr, cards

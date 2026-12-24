@@ -18,7 +18,7 @@ import pandas as pd
 
 from . import history
 from .config import PROC, RAW
-from .sources.espn import BASE
+from .sources.espn import BASE, standings_entries
 from .http import get
 from .sources.injuries import NICK, name_keys, norm_name
 
@@ -328,7 +328,7 @@ def conferences(season: int, cw: pd.DataFrame) -> pd.DataFrame:
         confs = []
         for c in d.get("children", []):
             members = []
-            for ent in (c.get("standings") or {}).get("entries", []):
+            for ent in standings_entries(c):
                 t = id2team.get(str(ent["team"]["id"]))
                 if t:
                     members.append(t)

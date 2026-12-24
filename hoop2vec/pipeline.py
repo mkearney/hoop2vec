@@ -88,18 +88,23 @@ def utcnow() -> str:
 def stage_data(refresh=True, refit=False):
     from . import espn_fallback, history
     from . import lines as L
-    from .config import ESPN_DATA
+    from .config import ESPN_DATA, LEAGUE
     if ESPN_DATA:
-        from . import espn_data
+        from . import boxes, espn_data
         cur = current_season()
         from .ingest import ingest_season, season_dir
+        from .sources import nba_pbp
         for s in range(FIRST_SEASON, cur):  # a fresh data cache (e.g. CI) needs the completed seasons once
             if not (season_dir(s) / "player_games.parquet").exists():
                 log(f"play-by-play + box scores {s} (ESPN, one-time)")
                 ingest_season(s)
+            if LEAGUE == "nba":         # box scores ESPN has blank or wrong
+                nba_pbp.fill(s)
+            boxes.repair(s)
         if refresh:
             log("play-by-play + box scores (current season, ESPN)")
             ingest_season(cur)
+        boxes.repair(cur)
         log("games, players and conferences (ESPN)")
         out = espn_data.build(refresh=refresh, refit_box=refit)
         lines = L.collect()
@@ -368,6 +373,8 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     st["injury_pts"] = st["avail_delta"].fillna(0) * st["adjt"] / 100
 
     # identities (style archetypes) for the ratings table
+    if not is_live:
+        stage_past_identities()
     ident = stage_identity(season)
     if ident is not None:
         arch = {c["id"]: {"o": c["blocks"]["offense"]["primary"], "d": c["blocks"]["defense"]["primary"],
@@ -643,6 +650,15 @@ def power_points(hist: dict, team: str) -> dict:
         r = ranks[i] if i < len(ranks) else None
         out[(pd.Timestamp(d) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")] = (v, r)
     return out
+
+
+def stage_past_identities():
+    """Completed seasons' identities, when the box scores behind them have been fixed (NBA)."""
+    try:
+        from .style.fit import refresh_past
+        refresh_past()
+    except Exception as e:
+        log(f"  past identities skipped: {e!r}")
 
 
 def stage_identity(season):

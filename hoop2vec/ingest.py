@@ -11,7 +11,8 @@ shots: automatically for the current season, and with ``python -m hoop2vec shots
 ``states`` (leagues with live game pages: score, clock, and possession through each game, for in-game win probability)
 works the same way, with ``state_games``: ``python -m hoop2vec states 2012-2026 --nba`` fetches past seasons once.
 So does ``floor`` (every league: the players on the floor for every play, for win probability added), with
-``floor_games`` and ``python -m hoop2vec floor 2012-2026 --nba``.
+``floor_games`` and ``python -m hoop2vec floor 2012-2026 --nba``. Its games are also fetched again, once, when the way
+they're read changes (floor.READING).
 
 A game whose summary is on disk (data/<league>/raw/espn/summary/<season>/<game>.json.gz, pulled from S3 with
 scripts/s3_data.sh) is read from there instead of from ESPN.
@@ -27,6 +28,7 @@ from datetime import timedelta
 import pandas as pd
 
 from .config import PROC, RAW, current_season, today
+from .floor import READING
 from .sources.pbp import BASE, get_json, parse_summary, scoreboard, season_dates
 
 TABLES = ("games", "team_games", "player_games", "lineups", "shots", "shot_games", "states", "state_games", "floor",
@@ -66,13 +68,17 @@ def load_schedule(season: int, refresh_recent: bool) -> pd.DataFrame:
     return sched[sched["game_id"].notna()].drop_duplicates("game_id")
 
 
-def _fetch(gid: str, season: int):
+def summary(gid, season: int) -> dict | None:
+    """A game's summary, from disk when it's there."""
     f = RAW / "espn" / "summary" / str(season) / f"{gid}.json.gz"
     if f.exists():
         with gzip.open(f, "rt") as fh:
-            js = json.load(fh)
-    else:
-        js = get_json(f"{BASE}/summary?event={gid}")
+            return json.load(fh)
+    return get_json(f"{BASE}/summary?event={gid}")
+
+
+def _fetch(gid: str, season: int):
+    js = summary(gid, season)
     if not js:
         return None
     try:
@@ -80,6 +86,29 @@ def _fetch(gid: str, season: int):
     except Exception as e:  # keep crawling; log
         print(f"  parse error {gid}: {e!r}", flush=True)
         return None
+
+
+def _blank(existing: dict) -> set:
+    """Games stored without a box score: neither team has a shot."""
+    t = existing["team_games"]
+    if t is None or t.empty:
+        return set()
+    shots = t["fga"].astype(float).fillna(0).groupby(t["game_id"].astype(str)).sum()
+    return set(shots.index[shots <= 0])
+
+
+def _drop_old_readings(tables: dict, season: int):
+    """Take out the floor rows of games read under an older floor.READING, so they get read again."""
+    g = tables["floor_games"]
+    now = g.get("reading", pd.Series(1, index=g.index)).fillna(1) == READING
+    if now.all():
+        return
+    old = set(g.loc[~now, "game_id"].astype(str))
+    tables["floor_games"] = g[now]
+    if tables["floor"] is not None:
+        tables["floor"] = tables["floor"][~tables["floor"]["game_id"].astype(str).isin(old)]
+    for f in (PROC / "wpa").glob(f"{season}.*.pkl"):      # games scored from the old rows (wpa.scored)
+        f.unlink()
 
 
 def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = None, shots: bool | None = None,
@@ -104,6 +133,10 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
     out.mkdir(parents=True, exist_ok=True)
     existing = {t: pd.read_parquet(out / f"{t}.parquet") if (out / f"{t}.parquet").exists() else None for t in TABLES}
     done = set(existing["games"]["game_id"].astype(str)) if existing["games"] is not None else set()
+    blank = _blank(existing) if season >= current_season() else set()   # ESPN may have posted the box score since
+    done -= blank
+    if floor and existing["floor_games"] is not None:
+        _drop_old_readings(existing, season)
     todo = [g for g in sched["game_id"] if g not in done]
     missing = {}   # game -> the later tables it lacks
     for t, on in (("shots", shots), ("states", states), ("floor", floor)):
@@ -124,7 +157,10 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
                 continue
             df = pd.concat(acc[t], ignore_index=True) if t == "floor" else pd.DataFrame(acc[t])
             if existing[t] is not None:
-                df = pd.concat([existing[t], df], ignore_index=True)
+                old = existing[t]
+                if blank:       # a game asked for again replaces its old rows
+                    old = old[~old["game_id"].astype(str).isin(blank & set(df["game_id"].astype(str)))]
+                df = pd.concat([old, df], ignore_index=True)
             df.to_parquet(out / f"{t}.parquet", index=False)
             existing[t] = df
             acc[t] = []
@@ -152,7 +188,7 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
             if only is None or "floor" in only:
                 if fl is not None:
                     acc["floor"].append(fl)
-                acc["floor_games"].append({"game_id": str(g["game_id"])})
+                acc["floor_games"].append({"game_id": str(g["game_id"]), "reading": READING})
             n += 1
             if n % 1000 == 0:
                 flush()

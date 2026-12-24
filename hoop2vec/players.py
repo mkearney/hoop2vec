@@ -23,6 +23,13 @@ SYNTH_PID = 90_000_000 # ids >= this are ESPN athletes not matched to a Torvik p
 # more than -2 implied; -6 was no better). The pros keep -2: lineup-based values already price them, and -4 hurt.
 V_REPL = {"mens": -4.0, "womens": -4.0}.get(LEAGUE, -2.0)
 PART_DECAY = 0.95      # per-game recency decay for participation (mirrors rating recency)
+# A box score that accounts for less than this share of the team's minutes is missing players (or all of them). Nobody
+# can tell who sat out of that game, so it doesn't count as an absence for anyone.
+FULL_BOX = 0.9
+# Who counts toward a team's season start besides the players in its first game (rosters_known). In college, a player who
+# shows up later counts from the next day on, and the ratings move the right way when he does. In the NBA they moved
+# the wrong way, and in the WNBA it made no difference, so the pros go by the first game (research/model_review.md).
+LATE_ARRIVALS = LEAGUE in ("mens", "womens")
 CLS_NUM = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 # last season's value is shrunk toward replacement as if it were this many extra minutes; 125 in college (backtest
 # 2026-11-28: 250 shrank returning players too hard; 60 was no better)
@@ -242,10 +249,29 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     r["prior_v"] += adj
     r["prior_o"] += 0.6 * adj
     r["prior_d"] += 0.4 * adj
-    r["returning"] = (r["prev_team"] == r["team"]).fillna(False).astype(bool)
     r["experience"] = cls_num(r["cls"])
-    return r[["season", "pid", "team", "prior_v", "prior_o", "prior_d", "returning", "experience",
+    return r[["season", "pid", "team", "prior_v", "prior_o", "prior_d", "prev_team", "experience",
               "inches", "p_mins", "rec_rank"]]
+
+
+def rosters_known(pg: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """Who was on each team when its season started, and from which day we'd have known it (season, team, pid, since).
+    The players in a team's first game stand in for its opening roster, which counts from the season's first day. With
+    LATE_ARRIVALS, anyone who shows up later, like a player back from an injury, counts from the day after his first
+    game. Counting him from the start told a season's first forecasts a little about its future. Players who come over
+    from another team midseason weren't there when the season started, so they never count."""
+    q = pg.loc[pg["min"] > 0, ["season", "team", "pid", "muid", "min"]]
+    when = games.drop_duplicates(["season", "gid"]).set_index(["season", "gid"])["date"]
+    q = q.assign(date=when.reindex(pd.MultiIndex.from_arrays([q["season"], q["muid"]])).to_numpy())
+    q = q.dropna(subset=["pid", "date"]).sort_values("date", kind="stable")
+    full = q.groupby(["season", "team", "muid"])["min"].transform("sum") >= FULL_BOX * 5 * GAME_MINUTES
+    opener = full & (q["date"] == q["date"].where(full).groupby([q["season"], q["team"]]).transform("min"))
+    day1 = q["season"].map(when.groupby(level="season").min())
+    q["since"] = (q["date"] + pd.Timedelta(days=1)).where(~opener, day1)
+    counts = opener
+    if LATE_ARRIVALS:
+        counts = opener | (q["team"] == q.groupby(["season", "pid"])["team"].transform("first"))
+    return q[counts].groupby(["season", "team", "pid"], as_index=False)["since"].min()
 
 
 GROW = ["inch", "usg", "tpm", "tpa", "ftm", "fta"]
@@ -365,29 +391,33 @@ def _settings() -> dict:
     are unchanged too (part of its memo key)."""
     from .config import LEAGUE
     return {"avail": _miss_probs(), "first_post": AVAIL_FIRST_POST.get(LEAGUE), "k_min": K_MIN, "k_new": K_NEW,
-            "new_prior": NEW_PRIOR, "v_repl": V_REPL, "part_decay": PART_DECAY, "curve": MINUTES_CURVE}
+            "new_prior": NEW_PRIOR, "v_repl": V_REPL, "part_decay": PART_DECAY, "curve": MINUTES_CURVE,
+            "full_box": FULL_BOX}
 
 
 _G_COLS = ["season", "date", "gid", "team_a", "team_b", "played", "minutes", "type"]
 _PG_COLS = ["season", "team", "pid", "muid", "min", "bpm", "obpm", "dbpm"]
-_PRI_COLS = ["season", "pid", "prior_v", "prior_o", "prior_d", "inches", "experience", "returning"]
+_PRI_COLS = ["season", "pid", "prior_v", "prior_o", "prior_d", "inches", "experience", "prev_team"]
 _PF_COLS = ["season", "gid", "team", "roster", "roster_o", "roster_d", "avail_delta", "height", "experience",
             "star", "bench", "continuity", "avail_delta_pre"]
 
 
 def _roster_feats(F, V, VO, VD, SP, inch, expn, ret):
     """Roster features for each row of minute shares F (rows x players; shares sum to 5): roster value (total, offense,
-    defense), share-weighted height and experience, best regular's value, bench share, and continuity."""
+    defense), share-weighted height and experience (NaN when nobody's is known), best regular's value, bench share, and
+    continuity."""
     WF = F / np.maximum(F.sum(1, keepdims=True), 1e-9)
+
+    def mean(x):
+        ok = ~np.isnan(x)
+        w = WF[:, ok].sum(1)
+        return np.where(w > 0, (WF[:, ok] * x[ok]).sum(1) / np.maximum(w, 1e-9), np.nan)
     R = (F * V).sum(1)
     Ro = (F * VO).sum(1)
     Rd = (F * VD).sum(1)
-    hm = ~np.isnan(inch)
-    height = (WF[:, hm] * inch[hm]).sum(1) / np.maximum(WF[:, hm].sum(1), 1e-9)
-    em = ~np.isnan(expn)
-    exper = (WF[:, em] * expn[em]).sum(1) / np.maximum(WF[:, em].sum(1), 1e-9)
+    height, exper = mean(inch), mean(expn)
     reg = SP >= 0.25
-    star = np.where(reg.any(1), np.where(reg, V, -99).max(1), V.max(1))
+    star = np.where(np.where(reg.any(1, keepdims=True), reg, F > 0), V, -99.0).max(1)     # no regulars yet: the roster
     Fs = -np.sort(-F, axis=1)
     bench = Fs[:, 5:].sum(1) / np.maximum(Fs.sum(1), 1e-9)
     cont = (WF * ret).sum(1)
@@ -403,7 +433,7 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
     pri = {(a, b): (c, d, e, f, g_, h) for a, b, c, d, e, f, g_, h in zip(
         priors["season"].to_numpy(), pd.to_numeric(priors["pid"], errors="coerce").fillna(-1).astype(int).to_numpy(),
         num("prior_v", -3.0), num("prior_o", -1.8), num("prior_d", -1.2), num("inches"), num("experience"),
-        priors["returning"].fillna(False).astype(float).to_numpy())}
+        priors["prev_team"].astype(object).where(priors["prev_team"].notna(), None).to_numpy())}
     out_rows = []
     live = {}
     long = pd.concat([
@@ -444,28 +474,32 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         BD[jj, ii] = mins * sub["dbpm"].fillna(0).to_numpy()
         gm = played["minutes"].to_numpy(float) / 5.0  # minutes per player-slot (40 or 45 ...)
         P = (M > 0).astype(float)
+        full = M.sum(1) >= FULL_BOX * 5 * gm        # games whose box score says who sat out
 
         pr = [pri.get((season, p), _NOPRI) for p in pids]
-        pv, po, pdd, inch, expn, ret = (np.array(x, dtype=float) for x in zip(*pr))
+        ret = np.array([x[5] == team for x in pr], dtype=float)     # on this team last season
+        pv, po, pdd, inch, expn = (np.array(x, dtype=float) for x in list(zip(*pr))[:5])
         # expected minute shares before the first game: a typical rotation curve assigned by prior value
-        # rank (never this season's actual minutes, which would leak who turned out to be good)
-        f_season = expected_shares(pv)
+        # rank (never this season's actual minutes, which would leak who turned out to be good), over the players in
+        # the first game (rosters_known)
+        there = P[int(np.argmax(full))] > 0 if full.any() else np.ones(len(pids), bool)
+        f_season = np.zeros(len(pids))
+        f_season[there] = expected_shares(pv[there])
 
-        z = np.zeros((1, len(pids)))
-        cm = np.vstack([z, np.cumsum(M, 0)])        # exclusive cumsums -> row j = before game j
-        cb = np.vstack([z, np.cumsum(B, 0)])
-        cbo = np.vstack([z, np.cumsum(BO, 0)])
-        cbd = np.vstack([z, np.cumsum(BD, 0)])
-        cp = np.vstack([z, np.cumsum(P, 0)])
-        cg = np.concatenate([[0], np.cumsum(gm)])
+        before = lambda x: np.vstack([np.zeros((1, x.shape[1])), np.cumsum(x, 0)])  # noqa: E731  row j = before game j
+        cm, cb, cbo, cbd = before(M), before(B), before(BO), before(BD)
+        # shares of the team's minutes and of its games, from the full box scores
+        cmf, cp = before(M * full[:, None]), before(P * full[:, None])
+        cg = np.concatenate([[0], np.cumsum(gm * full)])
         part = np.zeros((n + 1, len(pids)))
+        part[0] = (f_season > 0).astype(float)
         acc = np.zeros(len(pids))
         wsum = 0.0
         for j in range(1, n + 1):
-            acc = acc * PART_DECAY + P[j - 1]
-            wsum = wsum * PART_DECAY + 1.0
-            part[j] = acc / wsum
-        part[0] = (f_season > 0).astype(float)
+            if full[j - 1]:
+                acc = acc * PART_DECAY + P[j - 1]
+                wsum = wsum * PART_DECAY + 1.0
+            part[j] = acc / wsum if wsum > 0 else part[0]
 
         # ESPN-fallback newcomers (synthetic ids, no recruiting info): trust box scores sooner
         K = np.where(np.array(pids) >= SYNTH_PID, K_NEW, K_MIN)
@@ -473,16 +507,16 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         V = (pv * K + cb) / (K + cm)
         VO = (po * K + cbo) / (K + cm)
         VD = (pdd * K + cbd) / (K + cm)
-        F = np.where(cg[:, None] > 0, cm / np.maximum(cg[:, None], 1e-9), f_season[None, :])
-        SP = np.where(cp > 0, cm / np.maximum(cp, 1) / GAME_MINUTES, 0.0)
+        F = np.where(cg[:, None] > 0, cmf / np.maximum(cg[:, None], 1e-9), f_season[None, :])
+        SP = np.where(cp > 0, cmf / np.maximum(cp, 1) / GAME_MINUTES, 0.0)
         R, Ro, Rd, height, exper, star, bench, cont = _roster_feats(F, V, VO, VD, SP, inch, expn, ret)
-        A = np.vstack([P, np.zeros((1, len(pids)))])
-        A[n] = [availability.get((team, int(p)), _default_avail(P, i)) for i, p in enumerate(pids)]
+        A = np.vstack([np.where(full[:, None], P, part[:n]), np.zeros((1, len(pids)))])
+        A[n] = [availability.get((team, int(p)), _default_avail(P[full], i)) for i, p in enumerate(pids)]
         delta = ((A - part) * SP * (V - V_REPL)).sum(1)
         delta[0] = 0.0
         # pre-game knowable availability (recent missed games only) for honest backtests
         is_post = played["type"].isin(["post", "conftourney"]).to_numpy()
-        Apre = _heuristic_avail_matrix(P, int(np.argmax(is_post)) if is_post.any() else None)
+        Apre = _heuristic_avail_matrix(P, int(np.argmax(is_post)) if is_post.any() else None, full)
         rt = rep_by.get(team)
         if rt:  # an injury report from the morning of a game beats the missed-games guess
             for j, d in enumerate(pd.to_datetime(played["date"]).dt.strftime("%Y-%m-%d")):
@@ -500,7 +534,7 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
             on = first >= 0
             live[team] = pd.DataFrame({
                 "pid": pids, "value": V[n], "o_value": VO[n], "d_value": VD[n], "share": F[n],
-                "share_play": SP[n], "participation": part[n], "avail": A[n], "games": cp[n],
+                "share_play": SP[n], "participation": part[n], "avail": A[n], "games": P.sum(0),
                 "minutes": cm[n], "prior": pv, "prior_o": po, "prior_d": pdd, "k": K,
                 "last_played_idx": last, "team_games": n,
                 # for apply_rosters: box totals, traits, and the team games (and their slot minutes) from the
@@ -688,6 +722,25 @@ def expected_shares(prior_v: np.ndarray) -> np.ndarray:
     return out * 5.0 / max(out.sum(), 1e-9)
 
 
+def start_strength(known: pd.DataFrame, priors: pd.DataFrame) -> pd.DataFrame:
+    """Roster strength at each team's season start: its players' preseason values over a typical rotation. One row per
+    team and day its known roster changed (season, team, since, roster_o, roster_d); ``known`` is rosters_known."""
+    cols = ["prior_v", "prior_o", "prior_d"]
+    v = priors[["season", "pid", *cols]].drop_duplicates(["season", "pid"], keep="last")
+    v = v.astype({c: "float64" for c in cols} | {"pid": "float64"})
+    k = known.astype({"pid": "float64"}).merge(v, on=["season", "pid"], how="left").sort_values("pid")
+    k = k.fillna(dict(zip(cols, _NOPRI)))
+    rows = []
+    for (season, team), x in k.groupby(["season", "team"]):
+        since = x["since"].to_numpy()
+        val, off, dfn = x[cols].to_numpy(float).T
+        for day in np.unique(since):
+            on = since <= day
+            f = expected_shares(val[on])
+            rows.append((season, team, day, f @ off[on], f @ dfn[on]))
+    return pd.DataFrame(rows, columns=["season", "team", "since", "roster_o", "roster_d"])
+
+
 def minutes_curve(pg: pd.DataFrame) -> np.ndarray:
     """(Re)estimate MINUTES_CURVE from player-game logs."""
     m = pg[pg["min"] > 0].groupby(["season", "team", "pid"])["min"].sum().reset_index()
@@ -810,20 +863,24 @@ def _avail_from_streak(streak: np.ndarray, probs) -> np.ndarray:
     return tab[np.minimum(streak, len(probs))]
 
 
-def _heuristic_avail_matrix(P: np.ndarray, first_post: int | None = None) -> np.ndarray:
+def _heuristic_avail_matrix(P: np.ndarray, first_post: int | None = None, full: np.ndarray | None = None) -> np.ndarray:
     """Row j = expected availability for game j using games < j only (rows 0..n). ``first_post``: index of the
-    team's first postseason game (pros), where end-of-season rest no longer predicts absence."""
+    team's first postseason game (pros), where end-of-season rest no longer predicts absence. ``full``: which games have
+    a full box score. The others are skipped, since they don't say who sat out."""
     n, k = P.shape
+    full = np.ones(n, bool) if full is None else full
+    Q = P[full]
+    m = np.r_[0, np.cumsum(full)]       # full box scores before game j
     A = np.ones((n + 1, k))
-    ever = np.vstack([np.zeros((1, k)), np.cumsum(P, 0)]) > 0
+    ever = np.vstack([np.zeros((1, k)), np.cumsum(Q, 0)]) > 0
     for j in range(n + 1):
         probs = _miss_probs(j == first_post)
-        a = _avail_from_streak(_absence(P, j, len(probs)), probs)
-        A[j] = np.where(ever[j], a, 0.0)
+        a = _avail_from_streak(_absence(Q, m[j], len(probs)), probs)
+        A[j] = np.where(ever[m[j]], a, 0.0)
     return A
 
 
-_NOPRI = (-3.0, -1.8, -1.2, np.nan, np.nan, 0.0)
+_NOPRI = (-3.0, -1.8, -1.2, np.nan, np.nan, None)
 
 
 def _default_avail(P: np.ndarray, i: int) -> float:

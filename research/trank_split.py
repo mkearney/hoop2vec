@@ -74,7 +74,9 @@ def main():
                    ("March and April", mo.isin([3, 4]))]:
         report(D, lab, m)
     pg = PL.load_player_games(list(range(FIRST_SEASON, current_season())), refresh_current=False)
-    ret = KAL.continuity(pg).set_index(["season", "team_id"])["returning"]
+    dates = pd.read_parquet(PROC / "games.parquet", columns=["season", "gid", "date"])
+    ret = KAL.continuity(pg, PL.rosters_known(pg, dates)).drop_duplicates(["season", "team_id"])  # opening rosters
+    ret = ret.set_index(["season", "team_id"])["returning"]
     cmin = np.minimum([ret.get(k, np.nan) for k in zip(D["season"], D["team_a"])],
                       [ret.get(k, np.nan) for k in zip(D["season"], D["team_b"])])
     q = np.nanquantile(cmin, [.25, .5, .75])

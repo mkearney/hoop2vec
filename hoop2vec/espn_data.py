@@ -143,8 +143,13 @@ def rosters(meta: pd.DataFrame, workers: int = 6) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["team", "pid", "player"])
 
 
+# Teams a season's standings leave out by mistake (season, ESPN id, conference)
+LEFT_OUT = {"womens": [(2024, "2168", "ATL10")]}.get(LEAGUE, [])      # Dayton
+
+
 def conferences(seasons) -> pd.DataFrame:
     """D-I conference membership per season from ESPN standings (cached per season)."""
+    from .sources.espn import standings_entries
     d = team_directory()
     id2team = dict(zip(d["espn_id"].astype(str), d["team"]))
     frames = []
@@ -165,13 +170,14 @@ def conferences(seasons) -> pd.DataFrame:
         rows = []
         for c in js.get("children", []):
             lab = c.get("abbreviation") or c.get("name")
-            for ent in (c.get("standings") or {}).get("entries", []):
+            for ent in standings_entries(c):
                 t = id2team.get(str(ent["team"]["id"]))
                 if t:
                     st = {x.get("name"): x.get("value") for x in ent.get("stats", [])}
                     lab2 = lab.title() if PRO_LEAGUE and isinstance(lab, str) else lab
                     rows.append({"season": s, "team": t, "conf": lab2 if PRO_LEAGUE else (str(lab).upper() if len(str(lab)) <= 6 else lab),
                                  "seed": st.get("playoffSeed"), "w": st.get("wins"), "l": st.get("losses")})
+        rows += [{"season": s, "team": id2team[t], "conf": label} for y, t, label in LEFT_OUT if y == s and t in id2team]
         frames.append(pd.DataFrame(rows))
     c = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["season", "team", "conf"])
     for k in ("t_adjoe", "t_adjde", "t_barthag"):
@@ -248,7 +254,7 @@ def build_games(seasons, eg: pd.DataFrame, d: pd.DataFrame, conf: pd.DataFrame) 
             if PRO_LEAGUE:  # season types: 1 preseason, 2 regular, 3 playoffs, 5 NBA play-in; "nond1" = not counted
                 st = int(pd.to_numeric(r.season_type, errors="coerce") or 2)
                 row["ncaa_round"], row["region"], row["seed_a"], row["seed_b"] = (0 if st == 5 else None), None, np.nan, np.nan
-                row["type"] = ("nond1" if not both_d1 or st == 1 else "post" if st == 3 else  # st 1 = preseason "conftourney" if st == 5 else
+                row["type"] = ("nond1" if not both_d1 or st == 1 else "post" if st == 3 else "conftourney" if st == 5 else
                                "conf" if cmap.get((s, ta)) == cmap.get((s, tb)) else "nonconf")
             else:
                 row["type"] = None
@@ -279,6 +285,9 @@ def build_games(seasons, eg: pd.DataFrame, d: pd.DataFrame, conf: pd.DataFrame) 
             if f"{side}_{k}" not in g:
                 g[f"{side}_{k}"] = np.nan
     if PRO_LEAGUE:
+        g = g.drop_duplicates(["date", "team_a", "team_b"])     # one WNBA game in 2011 is listed under two ids
+        g["bubble"] = bubbles(g)
+        g.loc[g["bubble"], ["neutral", "loc"]] = [True, 0]
         g = playoff_rounds(g)
     g["ncaa_round"] = pd.to_numeric(g["ncaa_round"], errors="coerce")
     g["is_ncaa"] = g["ncaa_round"].notna() & (g["ncaa_round"] > 0 if PRO_LEAGUE else True)
@@ -286,6 +295,15 @@ def build_games(seasons, eg: pd.DataFrame, d: pd.DataFrame, conf: pd.DataFrame) 
         g[c] = pd.to_numeric(g[c], errors="coerce").where(g["is_ncaa"])
     g = g.drop_duplicates(["season", "gid"], keep="last")
     return g
+
+
+BUBBLE = 10     # home teams in one city in one season: Orlando for the NBA in 2020 had 22, Bradenton for the WNBA 12
+
+
+def bubbles(g: pd.DataFrame) -> pd.Series:
+    """Pros: games played in a bubble, where nobody was home. ESPN lists them as home games."""
+    home = g[g["loc"].eq(-1) & g["type"].ne("nond1")]
+    return (home.groupby(["season", "city"])["team_b"].transform("nunique") >= BUBBLE).reindex(g.index, fill_value=False)
 
 
 def _stage(note) -> str | None:
@@ -325,17 +343,31 @@ def playoff_rounds(g: pd.DataFrame) -> pd.DataFrame:
 
 
 def attach_geo(g: pd.DataFrame, meta: pd.DataFrame) -> pd.DataFrame:
+    """Each game's venue and how far both teams came to play in it. A pro team's home is wherever it played most of its
+    home games that season, since franchises move (the Aces were in San Antonio through 2017)."""
     from . import geo
     m = meta.drop_duplicates("espn_id").set_index("espn_id")
-    lat_a, lon_a = g["a_id"].map(m["lat"]), g["a_id"].map(m["lon"])
-    lat_b, lon_b = g["b_id"].map(m["lat"]), g["b_id"].map(m["lon"])
-    vll = [geo.geocode(c, s) if isinstance(c, str) and c else None for c, s in zip(g["city"], g["state"])]
+    vll = [geo.geocode(c, s if isinstance(s, str) else "") if isinstance(c, str) and c else None
+           for c, s in zip(g["city"], g["state"])]
     vlat = pd.Series([x[0] if x else np.nan for x in vll], index=g.index)
     vlon = pd.Series([x[1] if x else np.nan for x in vll], index=g.index)
+    lat_a, lon_a = g["a_id"].map(m["lat"]), g["a_id"].map(m["lon"])
+    lat_b, lon_b = g["b_id"].map(m["lat"]), g["b_id"].map(m["lon"])
+    if PRO_LEAGUE:
+        at = pd.DataFrame({"season": g["season"], "id": g["b_id"], "lat": vlat, "lon": vlon})[g["loc"].eq(-1)].dropna()
+        n = at.groupby(["season", "id"])["lat"].transform("size")
+        home = at[n >= 5].groupby(["season", "id", "lat", "lon"]).size().sort_values().reset_index().drop_duplicates(
+            ["season", "id"], keep="last").set_index(["season", "id"])
+        for x, (la, lo) in (("a", (lat_a, lon_a)), ("b", (lat_b, lon_b))):
+            k = pd.MultiIndex.from_arrays([g["season"], g[f"{x}_id"]])
+            la.update(pd.Series(home["lat"].reindex(k).to_numpy(), index=g.index))
+            lo.update(pd.Series(home["lon"].reindex(k).to_numpy(), index=g.index))
     g["v_lat"] = np.where(g["loc"] == -1, lat_b, vlat)   # away team listed first: home venue = team_b's city
     g["v_lon"] = np.where(g["loc"] == -1, lon_b, vlon)
     g["dist_a"] = geo.haversine_km(lat_a, lon_a, g["v_lat"], g["v_lon"])
     g["dist_b"] = geo.haversine_km(lat_b, lon_b, g["v_lat"], g["v_lon"])
+    if PRO_LEAGUE:
+        g.loc[g["bubble"], ["dist_a", "dist_b"]] = 0.0      # the teams were living there
     return g
 
 
@@ -536,7 +568,8 @@ def _rapm_values(pb: pd.DataFrame, games, kpre, d, refit: bool):
     g = games.set_index(["season", "gid"])["poss"]
     on = (pb["p_on_off_poss"].fillna(0) + pb["p_on_def_poss"].fillna(0)) / 2
     est = pb["min"] / GAME_MINUTES * pd.Series(list(zip(pb["season"], pb["muid"]))).map(g).to_numpy()
-    pb["on_poss"] = np.where(on > 0, on, est)
+    # lineups miss some possessions, and a few games most of them: fewer than half of what the minutes imply can't be right
+    pb["on_poss"] = np.where(on > est / 2, on, est)
     if refit or not RP.COEF_PATH.exists():
         print("  fitting RAPM windows and the box model on top (a few minutes)", flush=True)
         RP.build(games, kpre, pb, d)
@@ -585,6 +618,7 @@ def player_seasons(pg: pd.DataFrame, conf: pd.DataFrame) -> pd.DataFrame:
 def build(refresh: bool = True, refit_box: bool = False):
     """games, meta, pg, ps, conf (writes PROC files the shared loaders read). ``refit_box``: pros, refit RAPM."""
     from . import games as D
+    from .players import rosters_known
     from .ratings import kalman as KAL
     cur = current_season()
     seasons = list(range(FIRST_SEASON, cur + 1))
@@ -599,7 +633,8 @@ def build(refresh: bool = True, refit_box: bool = False):
     g.to_parquet(PROC / "games.parquet")
     # Kalman pre-game states anchor the player values (opponent strength known before tip-off)
     pb = _player_box(seasons, d)
-    cont = KAL.continuity(pb.assign(pid=pd.to_numeric(pb["athlete_id"], errors="coerce")))
+    pb["pid"] = pd.to_numeric(pb["athlete_id"], errors="coerce")
+    cont = KAL.continuity(pb, rosters_known(pb, g[g["type"] != "nond1"]))
     kpre, _ = KAL.pregame(g[g["type"] != "nond1"], cont)
     pg = player_games(g[g["type"] != "nond1"], d, kpre, refit_box=refit_box)
     lvl = pg.assign(w=pg["bpm"] * pg["min"]).groupby("season")[["w", "min"]].sum()

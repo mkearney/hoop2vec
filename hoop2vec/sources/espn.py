@@ -20,6 +20,12 @@ BASE = ESPN_BASE
 OUT = RAW / "espn"
 
 
+def standings_entries(conf: dict) -> list:
+    """Every team in a conference's standings. Some conferences list theirs by division, a level down."""
+    return [*(conf.get("standings") or {}).get("entries", []),
+            *(e for division in conf.get("children", []) for e in standings_entries(division))]
+
+
 def _compact(ev: dict, qdate: dt.date) -> dict | None:
     try:
         c = ev["competitions"][0]

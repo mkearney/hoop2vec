@@ -1,9 +1,9 @@
 {
  "edge": "2026-12-22",
- "game_backtest": "2026-12-22",
- "game_models": "2026-12-22",
- "playoffs_backtest": "2026-12-22",
- "rapm": "2026-12-22",
+ "game_backtest": "2026-12-24",
+ "game_models": "2026-12-24",
+ "playoffs_backtest": "2026-12-24",
+ "rapm": "2026-12-24",
  "style": "2026-11-25",
- "wpa_backtest": "2026-12-22"
+ "wpa_backtest": "2026-12-24"
 }

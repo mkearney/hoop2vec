@@ -10,11 +10,29 @@ import numpy as np
 import pandas as pd
 
 from . import geo, history
-from .config import ARTIFACTS, FIRST_SEASON, PROC, RAW, current_season
+from .config import ARTIFACTS, FIRST_SEASON, PRO_LEAGUE, PROC, RAW, current_season, today
 from .sources import espn, torvik
 
 
 # --------------------------------------------------------------------------- games
+def forfeits(g: pd.DataFrame) -> pd.Series:
+    """Games that go in the books as 2-0 (or 0-0) because one team couldn't play. They count in the standings, but they
+    say nothing about how good either team is, so ratings and models leave them out."""
+    return g["played"].astype(bool) & (g["pts_a"].fillna(0) + g["pts_b"].fillna(0)).le(2)
+
+
+def called_off(g: pd.DataFrame, now: dt.date | None = None) -> pd.Series:
+    """Games from before yesterday with no result: postponed or canceled. Nobody played, so they don't count toward a
+    team's rest. Yesterday's stay in, since a late one can still be going after midnight Eastern."""
+    return ~g["played"].astype(bool) & (g["date"] < pd.Timestamp(now or today()) - pd.Timedelta(days=1))
+
+
+def conf_tourney(types: pd.Series) -> pd.Series:
+    """The models' conference tournament flag. The pros use that type for the play-in, about six games a season. That's
+    too few to learn from, so the flag stays off there."""
+    return (types == "conftourney").astype(float) * (not PRO_LEAGUE)
+
+
 def torvik_games(seasons, refresh_current=True, eg: pd.DataFrame | None = None) -> pd.DataFrame:
     from . import espn_fallback as espn_season
 

@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 from hoop2vec import espn_data as E  # noqa: E402
 from hoop2vec import rapm as RP  # noqa: E402
 from hoop2vec.config import PROC, current_season  # noqa: E402
+from hoop2vec.players import rosters_known  # noqa: E402
 from hoop2vec.ratings import kalman as KAL  # noqa: E402
 
 DRAYMOND = "6589"
@@ -132,7 +133,7 @@ def main(out_dir: Path):
     allseasons = sorted(games["season"].unique())
     pb = E._player_box(allseasons, d)
     pb["pid"] = pd.to_numeric(pb["athlete_id"], errors="coerce")
-    cont = KAL.continuity(pb)
+    cont = KAL.continuity(pb, rosters_known(pb, games))
     kpre, _ = KAL.pregame(games[games["type"] != "nond1"], cont)
     on = (pb["p_on_off_poss"].fillna(0) + pb["p_on_def_poss"].fillna(0)) / 2
     gp = games.set_index(["season", "gid"])["poss"]
