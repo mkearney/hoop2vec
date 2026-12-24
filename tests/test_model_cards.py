@@ -37,7 +37,6 @@ def test_change_logs_are_in_date_order_and_start_with_a_release():
 @pytest.mark.parametrize("lg", MC.LEAGUES)
 def test_every_card_is_complete(lg):
     b = MC.build(lg)
-    published = (MC.ROOT / "docs" / lg / "data" / "backtest.json").exists()
     assert b["versioning"] and b["testing"] and b["groups"]
     assert len({m["id"] for m in b["models"]}) == len(b["models"])
     for m in b["models"]:
@@ -52,9 +51,7 @@ def test_every_card_is_complete(lg):
         if p["kind"] == "none":   # no results to show, so no tiles or test description
             assert not p.get("groups") and not p.get("eval"), (lg, m["id"])
         else:                     # results always say how, when, and on what they were tested
-            assert p.get("groups") and p["eval"]["method"], (lg, m["id"])
-            if published:         # game backtests take their seasons from the published copy (docs/<league>/data)
-                assert p["eval"]["period"], (lg, m["id"])
+            assert p.get("groups") and p["eval"]["method"] and p["eval"]["period"], (lg, m["id"])
         if p["kind"] == "oos":
             assert p["eval"]["n"], (lg, m["id"])
         for r in (p.get("bench") or {}).get("rows") or []:
@@ -70,6 +67,21 @@ def test_game_results_are_the_stored_backtest(lg):
                      ("efficiency", "efficiency"), ("elo", "elo")):
         assert tiles(cards[cid])["Log loss"] == f"{bt[key]['log_loss']:.4f}"
         assert cards[cid]["perf"]["eval"]["n"] == f"{bt[key]['n']:,} games"
+
+
+@pytest.mark.parametrize("lg", MC.LEAGUES)
+def test_the_full_tables_come_from_the_same_backtest_as_the_cards(lg):
+    page = MC.backtest_page(lg)
+    assert page["subsets"] == json.loads((MC.ROOT / "artifacts" / lg / "backtest.json").read_text())
+    names = [m["key"] for m in page["models"]]
+    assert page["final"] in names and set(names) == set(page["subsets"]["all"])
+    first, last = page["seasons"]
+    seasons = [s["season"] for s in page["per_season"]]
+    assert seasons == sorted(seasons) and first <= seasons[0] and seasons[-1] == last
+    # the by-season tournament results add up to the tournament results in the main tables, so both are from one run
+    ncaa, n = page["subsets"]["ncaa"], sum(s["n"] for s in page["per_season"])
+    for k in names:
+        assert ncaa[k]["n"] == n and sum(s["n"] * s[k] for s in page["per_season"]) / n == pytest.approx(ncaa[k]["log_loss"])
 
 
 def test_stale_results_name_the_newer_version(tmp_path):
@@ -117,6 +129,22 @@ def test_site_build_writes_models_json(tmp_path):
     d = json.loads((tmp_path / "docs" / "nba" / "data" / "models.json").read_text())
     assert d["league"] == "nba" and d["models"]
     assert not (tmp_path / "docs" / "mens" / "data" / "models.json").exists()  # only leagues with published data
+
+
+def test_site_build_replaces_old_backtest_tables(tmp_path):
+    """The daily refresh publishes on top of yesterday's site data. Its backtest tables have to follow artifacts/, or
+    they'd stay on an old backtest after a retrain comes in through a pull request."""
+    art, data = tmp_path / "artifacts" / "nba", tmp_path / "docs" / "nba" / "data"
+    art.mkdir(parents=True), data.mkdir(parents=True)
+    res = {"all": {"blend": {"n": 10, "log_loss": 0.5, "brier": 0.2, "accuracy": 0.7, "rmse": 11.0}}}
+    (art / "backtest.json").write_text(json.dumps(res))
+    (art / MC.TABLES).write_text(json.dumps({"seasons": [2012, 2026], "final": "blend", "models": [], "per_season": []}))
+    (data / "backtest.json").write_text(json.dumps({"seasons": [2012, 2025], "subsets": {"all": {}}}))
+    MC.write_all(tmp_path)
+    page = json.loads((data / "backtest.json").read_text())
+    assert page["subsets"] == res and page["seasons"] == [2012, 2026]
+    blend = next(m for m in json.loads((data / "models.json").read_text())["models"] if m["id"] == "blend")
+    assert blend["perf"]["eval"]["period"] == "seasons 2011–12 to 2025–26"
 
 
 @pytest.mark.parametrize("lg", MC.LEAGUES)

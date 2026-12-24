@@ -203,7 +203,7 @@ MODEL_LABELS = {
 
 
 def stage_backtest(feat, seasons=None, n_models=3):
-    """Season-ahead backtest of every candidate; picks the blend weight; writes artifacts + site JSON."""
+    """Season-ahead backtest of every candidate; picks the blend weight; writes artifacts, which the Method page reads."""
     from . import lines as L
     log("season-ahead backtest")
     # first test season needs a few training seasons before it (women's: train 2020-21 -> test 2022 onward)
@@ -221,7 +221,7 @@ def stage_backtest(feat, seasons=None, n_models=3):
     names = list(models) + ["blend"]
     res = BT.summarize(P, names, ref="linear")
     BT.save(res, P, "backtest")
-    publish_backtest(res, P, names)
+    save_tables(P, names)
     MC.stamp("game_backtest")
     from . import edge              # what our forecasts say beyond the betting line (edge.py); never a model input
     e = edge.run()
@@ -300,7 +300,9 @@ def choose_blend(P):
     return w_all, lls, scale, cal
 
 
-def publish_backtest(res, P, names):
+def save_tables(P, names):
+    """What the Method page's full backtest tables need besides the results in backtest.json: the seasons, the model
+    names, and the NCAA tournament by season. model_cards.backtest_page puts the two together."""
     ncaa = P[P["is_ncaa"].fillna(False).astype(bool)]
     per = []
     for s, d in ncaa.groupby("season"):
@@ -308,10 +310,10 @@ def publish_backtest(res, P, names):
         for k in names:
             row[k] = BT.log_loss(d["margin"] > 0, d[f"p_{k}"])
         per.append(row)
-    write_json("backtest.json", {
+    (ARTIFACTS / MC.TABLES).write_text(json.dumps({
         "seasons": [int(P["season"].min()), int(P["season"].max())], "final": "blend",
         "models": [{"key": k, "label": MODEL_LABELS.get(k, (k, k))[0], "short": MODEL_LABELS.get(k, (k, k))[1]} for k in names],
-        "subsets": res, "per_season": per})
+        "per_season": per}, indent=1, allow_nan=False) + "\n")
 
 
 # ------------------------------------------------------------------------ model bundle
