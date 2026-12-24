@@ -749,7 +749,9 @@ CARDS = [
                  ("minor", "2026-11-28", ALL, "Trains on pre-game availability; centers on averages known that day."),
                  ("minor", "2026-12-05", ALL, "Adds back-to-backs. Upcoming games use real rest days."),
                  ("minor", "2026-12-13", ("womens",), "20 training passes (was 14)."),
-                 ("minor", "2026-12-18", ("mens",), "Adds the home team's own home edge.")]},
+                 ("minor", "2026-12-18", ("mens",), "Adds the home team's own home edge."),
+                 ("patch", "2026-12-24", ("womens", "nba", "wnba"), "Postponed games don't count toward rest."),
+                 ("patch", "2026-12-24", PRO, "2020's bubble games are at neutral sites, with no travel.")]},
 
     {"id": "linear", "group": "game", "leagues": ALL, "name": "Linear game model",
      "purpose": "A game's predicted margin and its uncertainty, from the gaps between the two teams.",
@@ -766,7 +768,9 @@ CARDS = [
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", ALL, "Trains on pre-game availability."),
                  ("minor", "2026-12-05", ALL, "Adds back-to-backs (about 1.8 points). Upcoming games use real rest days."),
-                 ("minor", "2026-12-18", ("mens",), "The Kalman margin includes the home team's own home edge.")]},
+                 ("minor", "2026-12-18", ("mens",), "The Kalman margin includes the home team's own home edge."),
+                 ("patch", "2026-12-24", ("womens", "nba", "wnba"), "Postponed games don't count toward rest."),
+                 ("patch", "2026-12-24", PRO, "2020's bubble games are at neutral sites, with no travel.")]},
 
     {"id": "wp", "group": "game", "leagues": ("mens", "womens", "nba"), "name": "In-game win probability",
      "purpose": {"nba": "Each team's win probability after every play.",
@@ -836,7 +840,10 @@ CARDS = [
                   "luck). Forecast log loss −0.0006."),
                  ("minor", "2026-12-18", ("mens",), "Each team gets its own home edge. A new head coach widens the "
                   "team's uncertainty. Forecast log loss −0.0008."),
-                 ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low.")]},
+                 ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low."),
+                 ("patch", "2026-12-24", ALL, "A game with no box score counts through its score. Returning minutes go by the "
+                  "opening roster, not players who joined later."),
+                 ("patch", "2026-12-24", ("womens",), "Adds about 1,500 games it had skipped, and leaves out forfeits.")]},
 
     {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
      "purpose": "Each team's opponent-adjusted offense, defense, tempo, and four factors.",
@@ -854,7 +861,9 @@ CARDS = [
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", COLLEGE, "Old games keep 70% weight (was 40%)."),
                  ("minor", "2026-12-13", ("womens",), "Prior counts as 3 games (was 5)."),
-                 ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low.")]},
+                 ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low."),
+                 ("patch", "2026-12-24", ALL, "Opening-day ratings start from the prior. They used to be blank."),
+                 ("patch", "2026-12-24", ("womens",), "Adds about 1,500 games it had skipped, and leaves out forfeits.")]},
 
     {"id": "elo", "group": "ratings", "leagues": ALL, "name": "Elo",
      "purpose": "A simple baseline rating, and an input to the matchup network.",
@@ -866,7 +875,8 @@ CARDS = [
      "trained": ("data", "refit with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
-                 ("minor", "2026-11-28", COLLEGE, "Tuned per league.")]},
+                 ("minor", "2026-11-28", COLLEGE, "Tuned per league."),
+                 ("patch", "2026-12-24", ("womens",), "Adds about 1,500 games it had skipped, and leaves out forfeits.")]},
 
     {"id": "team_prior", "group": "ratings", "leagues": ALL, "name": "Preseason team prior",
      "purpose": "Each team's offense and defense before its first game.",
@@ -885,7 +895,9 @@ CARDS = [
                  ("minor", "2026-12-01", ("mens",), "Adds ratings from two and three seasons back."),
                  ("minor", "2026-12-13", ("womens",), "Adds ratings from two and three seasons back."),
                  ("minor", "2026-12-18", ("mens",), "Adds head coaches: a new-coach flag, how the coach's teams beat "
-                  "or missed expectations, and seasons as a head coach.")]},
+                  "or missed expectations, and seasons as a head coach."),
+                 ("patch", "2026-12-24", ALL, "The opening roster is who played in the first game, not everyone who joined "
+                  "later.")]},
 
     # ------------------------------------------------------------- players
     {"id": "player_value", "group": "players", "leagues": ALL, "name": "Player value",
@@ -989,7 +1001,8 @@ CARDS = [
                  ("minor", "2026-12-09", ("nba",), "Official injury reports for past seasons from 2021–22 on."),
                  ("minor", "2026-12-20", ("mens",), "Today's absences fade for later games (were held all season)."),
                  ("patch", "2026-12-20", PRO, "Follows today's rosters, so a traded player counts for his new team "
-                  "right away. His old team stops counting him as injured.")]},
+                  "right away. His old team stops counting him as injured."),
+                 ("patch", "2026-12-24", ALL, "A player missing from a partial box score no longer counts as absent.")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",
