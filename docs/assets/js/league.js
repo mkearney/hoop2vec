@@ -47,7 +47,7 @@ const TOPN = IS_PRO ? 8 : 25;
 const seasonLabel = (x) => (LEAGUE === "wnba" ? String(x) : `${x - 1}–${String(x).slice(2)}`);
 const ROUND_NAMES = ["Opening Round", "Round of 64", "Round of 32", "Sweet 16", "Elite 8", "Final Four", "Championship"];
 const BLOCKS = [["offense", "Offense", "of"], ["defense", "Defense", "df"], ["roster", "Personnel", "ro"]];
-// Every view has its own address under the league's folder: /mens/ (ratings), /mens/players/, /mens/team/duke/,
+// Every view has its own address under the league's folder: /mens/ (teams), /mens/players/, /mens/team/duke/,
 // /mens/player/duke/5106223/. The Pages build writes a real page at each fixed one (hoop2vec/site.py), and docs/404.html
 // opens the app for the rest, so a refresh or a shared link lands on the same view.
 const BASE = `/${LEAGUE}/`;

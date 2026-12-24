@@ -58,7 +58,7 @@ async function route() {
   }
   const fn = routes[name] || viewRatings;
   // tab title per section (link previews use the static tags in the page head)
-  const sec = { ratings: "Ratings", compare: "Ratings compared", players: "Players", prospects: "Prospects", bracket: "Bracket", playoffs: "Playoffs",
+  const sec = { ratings: "Teams", compare: "Ratings compared", players: "Players", prospects: "Prospects", bracket: "Bracket", playoffs: "Playoffs",
     matchup: "Matchups", games: "Games", game: "Game", record: "Track record", styles: "Styles", guide: "Style guide", method: "Method" }[name];
   const lgName = { mens: "Men's college", womens: "Women's college", nba: "NBA", wnba: "WNBA" }[LEAGUE];
   document.title = [name === "team" && arg ? decodeURIComponent(arg).replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : sec,
@@ -81,7 +81,7 @@ window.addEventListener("popstate", route);
 // without reloading the page (go() in util.js): it notes the scroll position in the history entry it leaves, and
 // route() returns to it when the back button brings that entry back. A new page opens at the top.
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-// a path in this league's app ("" is ratings), not a data file or the top 25 page
+// a path in this league's app ("" is teams), not a data file or the top 25 page
 const inApp = (path) => path === BASE || (path.startsWith(BASE) && path.slice(BASE.length).split("/")[0] in routes);
 document.addEventListener("click", (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

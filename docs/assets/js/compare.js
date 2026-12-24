@@ -60,7 +60,7 @@ async function viewCompare() {
   app.innerHTML = `
       <div class="page-head"><div class="title-row">
         <h1>Ratings Compared</h1>${stamp([seasonLabel(RATINGS.season)], cmp.updated)}
-      </div><a class="pill t25-link cs-back" href="${href("ratings")}"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Power ratings</span></a></div>
+      </div><a class="pill t25-link cs-back" href="${href("ratings")}"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Teams</span></a></div>
       <div class="controls">
         <input type="search" id="q" placeholder="Search teams…" value="${esc(C.q)}" aria-label="Search teams">
         <select id="conf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === C.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
