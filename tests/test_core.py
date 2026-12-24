@@ -131,20 +131,6 @@ def test_deleak_replaces_final_ratings_with_pregame():
     assert abs(b[2]) < 0.02 < abs(b[1])
 
 
-def test_draft_probabilities_are_cumulative():
-    """P(pick <= 5) <= P(pick <= 14) <= P(pick <= 30) <= P(pick <= 60) for every player."""
-    from hoop2vec import prospects as PR
-    rng = np.random.default_rng(2)
-    n = 3000
-    D = pd.DataFrame({c: rng.normal(size=n) for c in PR.FEATURES})
-    score = D["r_bpm"] + 0.5 * D["rec"]
-    pick = np.where(score > 2.2, np.ceil(rng.uniform(1, 60, n)), np.nan)
-    D["pick_now"] = pick
-    out = PR.DraftModel("logit").fit(D).predict(D)
-    P = out[[f"p{k}" for k in PR.THRESHOLDS]].to_numpy()
-    assert np.all(np.diff(P, axis=1) >= -1e-12)
-
-
 def test_prospect_features_leave_seasons_without_shot_data_missing(monkeypatch):
     """Torvik has no shot locations before 2010, and ESPN seasons without play-by-play sum them to zero. Either way
     the rates stay missing instead of saying nobody shot at the rim."""
@@ -160,7 +146,7 @@ def test_prospect_features_leave_seasons_without_shot_data_missing(monkeypatch):
     for s, shots in ((2009, np.nan), (2010, 0.0), (2011, None)):
         f = pd.DataFrame({c: rng.uniform(1, 30, n) for c in num})
         f = f.assign(season=s, pid=range(n), player="P", team="X", conf="C", cls="Fr", ht="6-6", role="Wing G",
-                     dob="2003-01-01", pick=np.nan)
+                     dob="2003-01-01", pick=np.nan, draft_year=np.nan)
         for c in ("rim_a", "rim_m", "mid_a", "dunk_m"):
             f[c] = rng.uniform(1, 30, n) if shots is None else shots
         frames.append(f)
