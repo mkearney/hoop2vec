@@ -17,10 +17,7 @@
   --accent-ink: #1c5cab;
   --hot: #eb6834;         /* series 2: brand */
   --hot-soft: #fde3d7;
-  --brand: #f26a1b;       /* the logo's 2, and the rims in the spot art */
-  --ball-hi: #ff9a2b;     /* the logo's ball: a gradient, top to bottom */
-  --ball-mid: #fb7418;
-  --ball-lo: #e4450c;
+  --brand: #f75f11;       /* the logo's ball and its 2, and the rims in the spot art */
   --good: #0c7a0c;        /* status text */
   --bad: #c03434;
   --heat-pos: #2a78d6;    /* diverging poles */
@@ -40,7 +37,7 @@
     --bg: #000000; --surface: #0d1015; --surface-2: #161b22; --surface-3: #1f2630; --border: #1c222b;
     --text: #eef1f5; --text-2: #b4bdc9; --text-3: #808b9a;
     --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-    --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ffa338; --ball-mid: #ff7e22; --ball-lo: #ee5214;
+    --hot: #d95926; --hot-soft: #3d2215; --brand: #ff691a;
     --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #39424f;
     --shadow: none; --edge-shade: rgba(0, 0, 0, .7);
     --ctl-bg: var(--surface-2); --ctl-border: transparent; --ctl-on: var(--surface-3);
@@ -51,7 +48,7 @@
   --bg: #000000; --surface: #0d1015; --surface-2: #161b22; --surface-3: #1f2630; --border: #1c222b;
   --text: #eef1f5; --text-2: #b4bdc9; --text-3: #808b9a;
   --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-  --hot: #d95926; --hot-soft: #3d2215; --brand: #f47a35; --ball-hi: #ffa338; --ball-mid: #ff7e22; --ball-lo: #ee5214;
+  --hot: #d95926; --hot-soft: #3d2215; --brand: #ff691a;
   --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #39424f;
   --shadow: none; --edge-shade: rgba(0, 0, 0, .7);
   --ctl-bg: var(--surface-2); --ctl-border: transparent; --ctl-on: var(--surface-3);
@@ -100,8 +97,7 @@ p { margin: 0 0 .8em; }
 .art .s-ink { stroke: var(--text); } .art .f-ink { fill: var(--text); }
 .art .f-brand { fill: var(--brand); } .art .s-brand { stroke: var(--brand); }
 .art .s-cut { stroke: var(--art-cut); } .art .f-cut { fill: var(--art-cut); }
-.ball-hi { stop-color: var(--ball-hi); } .ball-mid { stop-color: var(--ball-mid); } .ball-lo { stop-color: var(--ball-lo); }
-.f-seam { fill: var(--seam, none); }
+.f-ball { fill: var(--brand); } .f-seam { fill: var(--seam, none); }
 .art .f-blue { fill: var(--accent); } .art .f-soft { fill: var(--hot-soft); }
 .card .art { --art-cut: var(--surface); }
 .page-head:has(> .spot) { flex-wrap: nowrap; align-items: center; }
@@ -972,7 +968,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .fc-paint { fill: var(--w-paint); }
 .fc-lines { fill: none; stroke: var(--w-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 /* the trail: about a fifth more opaque along its length than the first version (.12 to .95, straight) */
-.fc-floor .t0 { stop-color: var(--ball-lo); stop-opacity: .14; } .fc-floor .tm { stop-color: var(--ball-lo); stop-opacity: .7; } .fc-floor .t1 { stop-color: var(--ball-lo); stop-opacity: 1; }
+.fc-floor .t0 { stop-color: var(--brand); stop-opacity: .14; } .fc-floor .tm { stop-color: var(--brand); stop-opacity: .7; } .fc-floor .t1 { stop-color: var(--brand); stop-opacity: 1; }
 .fc-floor :is(.t0, .tm, .t1).a { stop-color: var(--ta, var(--accent)); } .fc-floor :is(.t0, .tm, .t1).b { stop-color: var(--tb, var(--hot)); }
 .fc-ball, .cs-ball { --seam: #111; }   /* black seams on the court and on Ratings Compared; everywhere else they're gaps */
 .fc-ball { position: absolute; width: clamp(15px, 4.5cqw, 30px); aspect-ratio: 1; transform: translate(-50%, -64%); z-index: 1; }

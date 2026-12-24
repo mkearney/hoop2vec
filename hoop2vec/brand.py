@@ -17,18 +17,18 @@ import math
 import re
 from pathlib import Path
 
-# Light-theme brand colors. style.css holds the same values as tokens (--text, --bg, --brand, --ball-hi, --ball-mid,
-# --ball-lo) along with their dark-theme versions; these are for the favicon, icons and share images, which can't read
-# it. BALL is the ball's gradient, top to bottom, as (offset, class, color).
-INK, BG, BRAND = "#0b0b0b", "#f6f6f4", "#f26a1b"
-BALL = ((0, "ball-hi", "#ff9a2b"), (.45, "ball-mid", "#fb7418"), (1, "ball-lo", "#e4450c"))
+# Light-theme brand colors. style.css holds the same values as tokens (--text, --bg, --brand) along with their
+# dark-theme versions; these are for the favicon, icons and share images, which can't read it. The ball and the logo's 2
+# are the same orange.
+INK, BG, BRAND = "#0b0b0b", "#f6f6f4", "#f75f11"
 FONT = Path(__file__).resolve().parent / "fonts" / "JetBrainsMono-ExtraBold.ttf"    # the wordmark, for share images
 
 # Default (light theme) colors written onto each shape, so the art renders correctly even before or without
 # style.css. The theme classes in style.css override these attributes.
 DEFAULTS = {"f-ink": ("fill", INK), "s-ink": ("stroke", INK), "f-brand": ("fill", BRAND), "s-brand": ("stroke", BRAND),
             "f-cut": ("fill", BG), "s-cut": ("stroke", BG),
-            "f-blue": ("fill", "#2a78d6"), "f-soft": ("fill", "#fde3d7"), "f-seam": ("fill", "none")}
+            "f-blue": ("fill", "#2a78d6"), "f-soft": ("fill", "#fde3d7"), "f-ball": ("fill", BRAND),
+            "f-seam": ("fill", "none")}
 
 
 def _paint(svg: str) -> str:
@@ -181,11 +181,9 @@ def _panel_points(panels, steps: int = 40) -> list:
 def _defs(*kinds: str) -> str:
     """The page's one copy of the ball, and of the dot. It goes in the logo, which every page shows. The disc behind
     the panels only shows where style.css sets --seam, for black seams on the court."""
-    stops = "".join(f'<stop class="{k}" offset="{o}" stop-color="{c}"/>' for o, k, c in BALL)
-    balls = "".join(f'<g id="h2v-{which}"><circle class="f-seam" r="99.5"/><path fill="url(#h2v-lit) {BRAND}" '
-                    f'd="{_panel_path(_panels(SEAM_W[which]))}"/></g>' for which in kinds)
-    return ('<defs><linearGradient id="h2v-lit" gradientUnits="userSpaceOnUse" x1="0" y1="-100" x2="0" y2="100">'
-            f'{stops}</linearGradient>{balls}</defs>')
+    balls = "".join(f'<g id="h2v-{which}"><circle class="f-seam" r="99.5"/>'
+                    f'<path class="f-ball" d="{_panel_path(_panels(SEAM_W[which]))}"/></g>' for which in kinds)
+    return f"<defs>{balls}</defs>"
 
 
 def _ball(cx: float = 0, cy: float = 0, r: float = BALL_R, which: str = "ball") -> str:
@@ -333,19 +331,6 @@ def templates() -> str:
 
 
 # ------------------------------------------------------------------ raster (share images, PNG icons)
-def _gradient(size, y0: float, y1: float):
-    """An RGBA image of that size, shaded like the ball from y0 to y1 (the SVG's linearGradient)."""
-    from PIL import Image, ImageColor
-    stops = [(o, ImageColor.getrgb(c)) for o, _, c in BALL]
-    col = Image.new("RGB", (1, size[1]))
-    for y in range(size[1]):
-        t = max(0, min(1, (y + 0.5 - y0) / (y1 - y0)))
-        (o0, c0), (o1, c1) = next(pair for pair in zip(stops, stops[1:]) if t <= pair[1][0])
-        f = (t - o0) / (o1 - o0)
-        col.putpixel((0, y), tuple(round(a + (b - a) * f) for a, b in zip(c0, c1)))
-    return col.resize(size).convert("RGBA")
-
-
 def draw_mark(img, x: float, y: float, height: float, ink: str = INK) -> int:
     """Draw the mark with Pillow, its top-left at (x, y), ``height`` pixels tall (width = height x 2 x HALF_W / 100).
     Drawn at 8x and scaled down. The seams are clear. Returns the width."""
@@ -357,11 +342,9 @@ def draw_mark(img, x: float, y: float, height: float, ink: str = INK) -> int:
     d = ImageDraw.Draw(layer)
     for cs in (_LEFT, _RIGHT):
         d.polygon([tx(p) for p in _round_points(cs)], fill=ink)
-    ball = Image.new("L", (W, H), 0)
-    bd, r = ImageDraw.Draw(ball), BALL_R / 100
+    r = BALL_R / 100
     for panel in _panel_points(_panels(SEAM_W["dot" if 2 * r * height <= 24 else "ball"])):
-        bd.polygon([tx((px * r, py * r)) for px, py in panel], fill=255)
-    layer.paste(_gradient((W, H), (50 - BALL_R) * k, (50 + BALL_R) * k), (0, 0), ball)
+        d.polygon([tx((px * r, py * r)) for px, py in panel], fill=BRAND)
     layer = layer.resize((max(1, round(W / 8)), max(1, round(H / 8))), Image.LANCZOS)
     img.alpha_composite(layer, (round(x), round(y)))
     return layer.width
