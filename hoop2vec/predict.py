@@ -7,6 +7,7 @@ import pandas as pd
 from . import geo
 from .config import LEAGUE, POSS_RANGE, current_season, season_start, today
 from .features import TEAM_FEATS
+from .games import called_off, conf_tourney
 from .model import linear as LIN
 from .model import train as TR
 from .ratings import kalman as KAL
@@ -248,7 +249,7 @@ def schedule_rest(games: pd.DataFrame) -> pd.DataFrame:
 
 def upcoming(bundle, state, games: pd.DataFrame, days: int = 7) -> pd.DataFrame:
     t0 = pd.Timestamp(today())
-    games = schedule_rest(games)  # from the whole schedule passed in, before the date window below
+    games = schedule_rest(games[~called_off(games, today())])  # the whole schedule, before the window below
     # unplayed games from yesterday stay in: a late tip-off is still going after midnight Eastern
     g = games[(~games["played"]) & (games["date"] >= t0 - pd.Timedelta(days=1)) & (games["date"] <= t0 + pd.Timedelta(days=days))
               & (games["type"] != "nond1")]
@@ -256,7 +257,7 @@ def upcoming(bundle, state, games: pd.DataFrame, days: int = 7) -> pd.DataFrame:
     if g.empty:
         return pd.DataFrame()
     pairs = g[["team_a", "team_b", "loc", "v_lat", "v_lon", "date", "type", "gid", "city", "state", "rest_a", "rest_b"]].copy()
-    pairs["is_conftourney"] = (pairs["type"] == "conftourney").astype(float)
+    pairs["is_conftourney"] = conf_tourney(pairs["type"])
     # the same game-type flags features.build gives the training games: is_ncaa marks NCAA tournament games in college
     # and playoff games (round 1 on) in the pros, and is_post covers them too
     ncaa = (g["is_ncaa"].fillna(False).astype(bool).to_numpy() if "is_ncaa" in g else np.zeros(len(g), bool))

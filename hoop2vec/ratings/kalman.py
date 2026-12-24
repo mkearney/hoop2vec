@@ -85,8 +85,9 @@ class RatingEngine:
             seen_season[k] = init["season"]
         hi = teams.get_indexer(g["home_id"]); ai = teams.get_indexer(g["away_id"])
         loc = np.where(g["neutral"].to_numpy(), 0.0, 1.0)
-        poss = g["poss"].to_numpy(float)
+        poss = g["poss"].to_numpy(float, copy=True)
         mins = g["minutes"].to_numpy(float)
+        counted = np.isfinite(poss)     # a game with no box score is rated on its score and the expected possessions
         yh = 100 * g["home_score"].to_numpy(float) / poss
         ya = 100 * g["away_score"].to_numpy(float) / poss
         tempo = poss * GAME_MINUTES / mins
@@ -152,6 +153,9 @@ class RatingEngine:
                 Po[k] += p.q * dt; Pd[k] += p.q * dt; Pt[k] += p.tq * dt
                 last[k] = day[i]
             A, B = hi[i], ai[i]
+            if not counted[i]:
+                poss[i] = max(mu_t + t[A] + t[B], 40.0) * mins[i] / GAME_MINUTES
+                yh[i], ya[i] = 100 * g["home_score"].iat[i] / poss[i], 100 * g["away_score"].iat[i] / poss[i]
             if record:  # last two: mean o and d of this season's teams (the league-average team's ratings)
                 act = seen_season == s
                 out[i] = (o[A], d[A], o[B], d[B], Po[A], Pd[A], Po[B], Pd[B], t[A], t[B], mu, mu_t,
@@ -183,12 +187,13 @@ class RatingEngine:
             if p.h_gain > 0 and loc[i] > 0:  # the league's home edge drifts with home teams' results
                 h += p.h_gain * hres / 2
             # tempo
-            tp = mu_t + t[A] + t[B]
-            r = np.clip(tempo[i] - tp, -15, 15)
-            S = Pt[A] + Pt[B] + p.tR
-            t[A] += Pt[A] / S * r; t[B] += Pt[B] / S * r
-            Pt[A] -= Pt[A] ** 2 / S; Pt[B] -= Pt[B] ** 2 / S
-            mu_t += 0.002 * (tempo[i] - mu_t)
+            if counted[i]:
+                tp = mu_t + t[A] + t[B]
+                r = np.clip(tempo[i] - tp, -15, 15)
+                S = Pt[A] + Pt[B] + p.tR
+                t[A] += Pt[A] / S * r; t[B] += Pt[B] / S * r
+                Pt[A] -= Pt[A] ** 2 / S; Pt[B] -= Pt[B] ** 2 / S
+                mu_t += 0.002 * (tempo[i] - mu_t)
             if sl is not None and np.isfinite(sl[i]).all():
                 lm += 0.002 * (sl[i].mean() - lm)
             if luck and tpa[i].sum() > 0:
@@ -246,9 +251,12 @@ def load_params() -> RatingParams:
 
 
 def to_engine_games(games: pd.DataFrame) -> pd.DataFrame:
-    """Torvik games table (team_a/team_b, loc from team_a's side) -> engine layout (home/away, neutral)."""
-    g = games[(games["type"] != "nond1") & games["played"] & games["poss"].notna() & (games["poss"] > 40)
-              & games["pts_a"].notna()].copy()
+    """Torvik games table (team_a/team_b, loc from team_a's side) -> engine layout (home/away, neutral). A game with no
+    usable box score has no possession count."""
+    from ..games import forfeits
+    g = games[(games["type"] != "nond1") & games["played"] & games["pts_a"].notna() & games["pts_b"].notna()
+              & ~forfeits(games)].copy()
+    g["poss"] = g["poss"].where(g["poss"] > 40)
     a_home = g["loc"].to_numpy() >= 0
     return pd.DataFrame({
         "game_id": (g["season"].astype(str) + ":" + g["gid"].astype(str)).to_numpy(),  # Torvik gids repeat across seasons
@@ -265,16 +273,16 @@ def to_engine_games(games: pd.DataFrame) -> pd.DataFrame:
            for side in ("home", "away")} if {"a_sluck", "b_sluck"} <= set(g.columns) else {}))
 
 
-def continuity(pg: pd.DataFrame) -> pd.DataFrame:
-    """Share of last season's team minutes that returns (same player id, same team) and the share of
-    incoming transfers' previous minutes (their old-team share). Rosters are public before the season, so
-    knowing *who* is on a team is point-in-time; minutes are only ever taken from the previous season."""
+def continuity(pg: pd.DataFrame, opening: pd.DataFrame) -> pd.DataFrame:
+    """Share of last season's team minutes that returns (same player id, same team) and the share of incoming
+    transfers' previous minutes (their old-team share). ``opening``: who was on each team when its season started
+    (players.opening_rosters); anyone who joined later wasn't known then. Minutes only come from the season before."""
     m = pg[pg["min"] > 0].groupby(["season", "team", "pid"])["min"].sum().reset_index()
     m["share"] = m["min"] / m.groupby(["season", "team"])["min"].transform("sum")
     out = []
     for s in sorted(m["season"].unique())[1:]:
         prev = m[m["season"] == s - 1][["team", "pid", "share"]]
-        cur = m[m["season"] == s][["team", "pid"]].drop_duplicates()
+        cur = opening[opening["season"] == s][["team", "pid"]].drop_duplicates()
         ret = prev.merge(cur, on=["team", "pid"]).groupby("team")["share"].sum().rename("returning")
         mv = prev.rename(columns={"team": "old"}).merge(cur, on="pid")
         mv = mv[mv["old"] != mv["team"]].groupby("team")["share"].sum().rename("transfer_in")

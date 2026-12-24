@@ -90,7 +90,7 @@ def stage_data(refresh=True, refit=False):
     from . import lines as L
     from .config import ESPN_DATA, LEAGUE
     if ESPN_DATA:
-        from . import espn_data
+        from . import boxes, espn_data
         cur = current_season()
         from .ingest import ingest_season, season_dir
         from .sources import nba_pbp
@@ -100,9 +100,11 @@ def stage_data(refresh=True, refit=False):
                 ingest_season(s)
             if LEAGUE == "nba":         # box scores ESPN has blank or wrong
                 nba_pbp.fill(s)
+            boxes.repair(s)
         if refresh:
             log("play-by-play + box scores (current season, ESPN)")
             ingest_season(cur)
+        boxes.repair(cur)
         log("games, players and conferences (ESPN)")
         out = espn_data.build(refresh=refresh, refit_box=refit)
         lines = L.collect()

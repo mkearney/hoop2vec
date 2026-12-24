@@ -40,12 +40,13 @@ def test_report_overrides_pregame_availability():
     games = pd.DataFrame({"season": 2027, "date": pd.to_datetime(["2026-11-10", "2026-11-12", "2026-11-14"]),
                           "gid": ["g1", "g2", "g3"], "team_a": "Duke", "team_b": ["X", "Y", "Z"], "played": True,
                           "minutes": 200.0, "type": "reg"})
-    pg = pd.DataFrame({"season": 2027, "team": "Duke", "pid": [1, 1, 1, 2, 2, 2], "muid": ["g1", "g2", "g3"] * 2,
-                       "min": [30.0, 30.0, 30.0, 20.0, 20.0, 20.0], "bpm": [8.0] * 3 + [0.0] * 3,
-                       "obpm": [5.0] * 3 + [0.0] * 3, "dbpm": [3.0] * 3 + [0.0] * 3})
-    pri = pd.DataFrame({"season": 2027, "pid": [1, 2], "prior_v": [5.0, 0.0], "prior_o": [3.0, 0.0],
-                        "prior_d": [2.0, 0.0], "inches": [78.0, 80.0], "experience": [3.0, 2.0],
-                        "returning": [True, True]})
+    pids = [1, 2, 3, 4, 5, 6]
+    star = lambda x: [x] * 3 + [0.0] * 15  # noqa: E731
+    pg = pd.DataFrame({"season": 2027, "team": "Duke", "pid": np.repeat(pids, 3), "muid": ["g1", "g2", "g3"] * 6,
+                       "min": np.repeat([30.0, 20.0, 40.0, 40.0, 40.0, 30.0], 3), "bpm": star(8.0), "obpm": star(5.0),
+                       "dbpm": star(3.0)})
+    pri = pd.DataFrame({"season": 2027, "pid": pids, "prior_v": [5.0] + [0.0] * 5, "prior_o": [3.0] + [0.0] * 5,
+                        "prior_d": [2.0] + [0.0] * 5, "inches": 78.0, "experience": 3.0, "prev_team": "Duke"})
     base = pd.DataFrame(PL._season_player_features(games, pg, pri, {}, 2027)[0], columns=PL._PF_COLS)
     rep = pd.DataFrame({"season": [2027], "date": ["2026-11-14"], "team": ["Duke"], "pid": [1], "avail": [0.0]})
     withrep = pd.DataFrame(PL._season_player_features(games, pg, pri, {}, 2027, rep)[0], columns=PL._PF_COLS)

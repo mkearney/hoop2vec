@@ -88,6 +88,15 @@ def _fetch(gid: str, season: int):
         return None
 
 
+def _blank(existing: dict) -> set:
+    """Games stored without a box score: neither team has a shot."""
+    t = existing["team_games"]
+    if t is None or t.empty:
+        return set()
+    shots = t["fga"].astype(float).fillna(0).groupby(t["game_id"].astype(str)).sum()
+    return set(shots.index[shots <= 0])
+
+
 def _drop_old_readings(tables: dict, season: int):
     """Take out the floor rows of games read under an older floor.READING, so they get read again."""
     g = tables["floor_games"]
@@ -124,6 +133,8 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
     out.mkdir(parents=True, exist_ok=True)
     existing = {t: pd.read_parquet(out / f"{t}.parquet") if (out / f"{t}.parquet").exists() else None for t in TABLES}
     done = set(existing["games"]["game_id"].astype(str)) if existing["games"] is not None else set()
+    blank = _blank(existing) if season >= current_season() else set()   # ESPN may have posted the box score since
+    done -= blank
     if floor and existing["floor_games"] is not None:
         _drop_old_readings(existing, season)
     todo = [g for g in sched["game_id"] if g not in done]
@@ -146,7 +157,10 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
                 continue
             df = pd.concat(acc[t], ignore_index=True) if t == "floor" else pd.DataFrame(acc[t])
             if existing[t] is not None:
-                df = pd.concat([existing[t], df], ignore_index=True)
+                old = existing[t]
+                if blank:       # a game asked for again replaces its old rows
+                    old = old[~old["game_id"].astype(str).isin(blank & set(df["game_id"].astype(str)))]
+                df = pd.concat([old, df], ignore_index=True)
             df.to_parquet(out / f"{t}.parquet", index=False)
             existing[t] = df
             acc[t] = []

@@ -60,7 +60,8 @@ class SeasonSolver:
     """Holds one season's observations and solves snapshots."""
 
     def __init__(self, rows: pd.DataFrame, teams: list[str], prior: pd.DataFrame | None,
-                 prior_games: float = 4.0, ridge: float = 0.5):
+                 prior_games: float = 4.0, ridge: float = 0.5, base: dict | None = None):
+        self.base = base        # last season's league average of each stat, and its home edge ("hca")
         self.rows = rows.sort_values("date").reset_index(drop=True)
         self.teams = teams
         self.tix = {t: i for i, t in enumerate(teams)}
@@ -116,12 +117,13 @@ class SeasonSolver:
             js = [STATS.index(x) for x in grp]
             mk = Mu[:, js].all(1)
             if mk.sum() < 10:
-                for x in grp:
-                    out[f"{x}_o"] = np.nan
-                    out[f"{x}_d"] = np.nan
+                # the season's first day or two: the preseason prior around last season's averages
+                base = self.base or {}
+                for j, x in zip(js, grp):
+                    out[f"{x}_o"] = base.get(x, np.nan) + self.prior[2: 2 + self.n, j]
+                    out[f"{x}_d"] = base.get(x, np.nan) + self.prior[2 + self.n:, j]
                 if grp is GROUPS[0]:
-                    out["hca"] = np.nan
-                    out["mu"] = np.nan
+                    out["hca"], out["mu"] = base.get("hca", np.nan), base.get("eff", np.nan)
                 continue
             Xj = X[mk]
             wj = w[mk]
@@ -143,9 +145,17 @@ class SeasonSolver:
         return out
 
 
+def league_level(final: pd.DataFrame | None) -> dict | None:
+    """A season's league average of each stat and its home edge, from its final ratings."""
+    if final is None:
+        return None
+    return {x: float(final[[f"{x}_o", f"{x}_d"]].mean().mean()) for x in STATS} | {"hca": float(final["hca"].iloc[0])}
+
+
 def season_snapshots(rows: pd.DataFrame, teams: list[str], prior: pd.DataFrame | None,
-                     snap_dates, prior_games: float = 4.0) -> pd.DataFrame:
-    solver = SeasonSolver(rows, teams, prior, prior_games=prior_games)
+                     snap_dates, prior_games: float = 4.0, base: dict | None = None) -> pd.DataFrame:
+    """``base``: last season's league_level, for the days before this season has enough games to go on."""
+    solver = SeasonSolver(rows, teams, prior, prior_games=prior_games, base=base)
     frames = []
     for d in snap_dates:
         f = solver.solve(np.datetime64(d))

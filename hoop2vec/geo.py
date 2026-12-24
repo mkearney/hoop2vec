@@ -105,6 +105,10 @@ MANUAL = {
     ("camp humphreys", "south korea"): (36.96, 127.03), ("rome", "italy"): (41.90, 12.50),
     ("wilkes barre township", "pa"): (41.22, -75.88), ("riverdale", "ny"): (40.89, -73.91),
     ("ave maria", "fl"): (26.33, -81.44), ("rosemont", "pa"): (40.03, -75.33),
+    ("loudonville", "ny"): (42.70, -73.75), ("carolina", "puerto rico"): (18.38, -65.96),
+    ("trujillo alto", "puerto rico"): (18.35, -66.01), ("manati", "puerto rico"): (18.43, -66.49),
+    ("charlottetown", "pe"): (46.24, -63.13), ("london", ""): (51.51, -0.13), ("paris", ""): (48.86, 2.35),
+    ("berlin", ""): (52.52, 13.40),
 }
 
 

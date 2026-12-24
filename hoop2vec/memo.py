@@ -15,7 +15,7 @@ import pandas as pd
 from .config import PROC
 
 DIR = PROC / "memo"
-VERSION = "1"  # bump to invalidate every stored result (e.g. after changing a memoized function)
+VERSION = "2"  # bump to invalidate every stored result (e.g. after changing a memoized function)
 
 
 def _feed(h, x):

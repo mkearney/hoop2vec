@@ -17,7 +17,7 @@ def _season(n_played=4):
                        for p, v in vals.items() for j in range(n_played)])
     pri = pd.DataFrame({"season": 2027, "pid": list(vals), "prior_v": list(vals.values()),
                         "prior_o": [v / 2 for v in vals.values()], "prior_d": [v / 2 for v in vals.values()],
-                        "inches": 78.0, "experience": 3.0, "returning": True})
+                        "inches": 78.0, "experience": 3.0, "prev_team": ["A" if p < 10 else "B" for p in vals]})
     return games, pg, pri
 
 

@@ -7,6 +7,7 @@ import pandas as pd
 from . import memo
 from . import players as PL
 from .config import LEAGUE, PROC, current_season, today
+from .games import called_off, conf_tourney, forfeits
 from .ratings import efficiency as EF
 from .ratings import elo as ELO
 from .ratings import kalman as KAL
@@ -272,13 +273,13 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     """Returns (features per game, snapshots, live dict, extras). ``rosters``: today's rosters (pros; see
     players.apply_rosters)."""
     prior_games = PRIOR_GAMES if prior_games is None else prior_games
-    g = games[(games["type"] != "nond1")].copy()
+    g = games[(games["type"] != "nond1") & ~forfeits(games) & ~called_off(games)].copy()
     g = g.sort_values(["date", "gid"]).reset_index(drop=True)
     played = g[g["played"] & g["poss"].notna() & (g["poss"] > 0)]
     seasons = sorted(g["season"].unique())
 
     # --- dynamic (Kalman) ratings: games only, so they can anchor everything else point-in-time
-    cont = KAL.continuity(pg)
+    cont = KAL.continuity(pg, PL.opening_rosters(pg, g))
     kpre, keng = KAL.pregame(g, cont)
     print(f"  kalman ratings: {len(kpre):,} games", flush=True)
 
@@ -330,9 +331,11 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
         if rows is None or rows.empty:
             continue
         snap_dates = list(dates) + extra
-        k = memo.key(rows, teams, prior, snap_dates, prior_games, (EF.HALF_LIFE_DAYS, EF.WEIGHT_FLOOR, EF.STATS))
+        base = EF.league_level(final0.get(s - 1))
+        k = memo.key(rows, teams, prior, snap_dates, prior_games, (EF.HALF_LIFE_DAYS, EF.WEIGHT_FLOOR, EF.STATS), base)
         reuse = s < current_season() and stored.has(s, k)  # completed season, same inputs as the last run
-        sn = stored.season(s) if reuse else EF.season_snapshots(rows, teams, prior, snap_dates, prior_games=prior_games)
+        sn = stored.season(s) if reuse else EF.season_snapshots(rows, teams, prior, snap_dates, prior_games=prior_games,
+                                                                base=base)
         sn["season"] = s
         snaps.append(sn)
         snap_keys[str(s)] = k
@@ -417,7 +420,7 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     feat["conf_a"] = [cmap.get((s, t)) for s, t in zip(feat["season"], feat["team_a"])]
     feat["conf_b"] = [cmap.get((s, t)) for s, t in zip(feat["season"], feat["team_b"])]
     feat["same_conf"] = (feat["conf_a"] == feat["conf_b"]).astype(float)
-    feat["is_conftourney"] = (feat["type"] == "conftourney").astype(float)
+    feat["is_conftourney"] = conf_tourney(feat["type"])
     feat["is_post"] = ((feat["type"] == "post") | feat["is_ncaa"]).astype(float)
     from .config import season_start
     feat["day"] = (feat["date"] - pd.to_datetime(feat["season"].map(season_start))).dt.days
