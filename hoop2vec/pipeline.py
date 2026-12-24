@@ -451,11 +451,11 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     write_json("games.json", {"upcoming": no_page(upcoming), "recent": no_page(recent[-500:]), "season_accuracy": acc})
     write_json("parts.json", forecast_parts(soon if len(soon) else pd.DataFrame(), bundle["w_net"]))
 
-    shown = live
+    shown = PL.newcomer_values(live, season, extras["player_priors"])  # college: a fairer start for newcomers
     if PL.DISPLAY_LINEUP:  # men's: the site shows lineup-fitted player values; forecasts keep box plus/minus
         try:
-            shown = PL.display_values(live, season, PL.load_player_seasons(range(season - 3, season + 1),
-                                                                         refresh_current=False), conf)
+            shown = PL.display_values(shown, season, PL.load_player_seasons(range(season - 3, season + 1),
+                                                                          refresh_current=False), conf)
         except Exception as e:  # fall back to the forecast values
             log(f"  lineup player values skipped: {e!r}")
     log("team pages")

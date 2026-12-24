@@ -1,6 +1,7 @@
 """Heights, classes, and career years from ESPN's player pages (espn_data.py)."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from hoop2vec import espn_data as E
 
@@ -62,3 +63,43 @@ def test_short_players_keep_their_heights():
     lo, hi = E.HT_RANGE
     assert lo <= 63 and hi >= 84
     assert P.HT_RANGE[0] <= (62 if P.WOMENS else 66)
+
+
+def test_a_year_out_doesnt_make_a_player_a_newcomer():
+    """JuJu Watkins and Tyrese Haliburton each missed a whole season, then came back with a newcomer's starting value."""
+    from hoop2vec import players as PL
+    star = dict(pid=1, team="A", bpm=9.0, obpm=6.0, dbpm=3.0, mpg=34.0, gp=33, cls="So")
+    ps = pd.DataFrame([{**star, "season": 2020, "cls": "Fr", "bpm": 5.0}, {**star, "season": 2021},
+                       {**star, "season": 2022, "pid": 2}, {**star, "season": 2023, "team": "B"}]).assign(rec_rank=np.nan)
+    pg = pd.DataFrame([(2023, 1, "B"), (2023, 2, "A"), (2023, 3, "A")], columns=["season", "pid", "team"])
+    p = PL.player_priors(ps, pg.assign(cls="Sr", inches=74.0)).set_index("pid")
+    assert p.loc[1, "prior_v"] == p.loc[2, "prior_v"] > 7       # the same season, a year earlier
+    assert p.loc[1, "prev_team"] == "A" and p.loc[1, "p_mins"] == 34 * 33
+    assert p.loc[3, "prior_v"] < 0 and pd.isna(p.loc[3, "prev_team"])
+
+
+def test_a_college_newcomers_value_starts_from_the_team_they_joined():
+    """Past newcomers did better on good teams, so the site's Value starts there. The forecasts keep one start for all."""
+    from hoop2vec import players as PL
+    if not PL.NEWCOMER_LINE:
+        pytest.skip("college only")
+    cur = PL.current_season()
+    old = pd.DataFrame([dict(season=s, pid=100 * (cur - s) + 10 * t + i, team=f"T{t}", bpm=t - 5.0)
+                        for s in range(cur - 3, cur) for t in range(10) for i in range(8)])
+    old = old.assign(obpm=old["bpm"] / 2, dbpm=old["bpm"] / 2, mpg=30.0, gp=30, cls="Fr", rec_rank=np.nan)
+    now = pd.DataFrame([(1, "T9"), (2, "T9"), (3, "T0"), (4, "New to Division I"), (190, "T9")], columns=["pid", "team"])
+    pri = PL.player_priors(old, pd.concat([old[["season", "pid", "team"]], now.assign(season=cur)]).assign(cls="Fr", inches=72.0))
+    p = pri[pri["season"] == cur].set_index("pid")
+    assert (p.loc[[1, 2, 3, 4], "prior_v"] == -4.5).all()
+    assert p.loc[[1, 2, 3, 4], "show_v"].tolist() == pytest.approx([4, 4, -5, PL.NEW_TEAM / 5])
+    assert p.loc[190, "show_v"] == p.loc[190, "prior_v"]            # played last season
+
+    lp = pd.DataFrame({"pid": [1, 2, 190], "minutes": [300.0, 50.0, 300.0], "team_games": 10, "k": 300.0,
+                       "prior": p.loc[[1, 2, 190], "prior_v"].to_numpy(), "value": [0.0, -4.0, 5.0]})
+    lp = lp.assign(prior_o=0.6 * lp["prior"], prior_d=0.4 * lp["prior"], o_value=0.6 * lp["value"], d_value=0.4 * lp["value"])
+    before = lp.copy()
+    v = PL.newcomer_values({"T9": lp}, cur, pri)["T9"]
+    # 1 plays 30 minutes a game and is half prior. 2 plays 5, so half the difference counts, and is mostly prior.
+    assert v["value"].tolist() == pytest.approx([8.5 / 2, -4 + 8.5 / 2 * 300 / 350, 5.0])
+    assert (v["o_value"] + v["d_value"]).tolist() == pytest.approx(v["value"].tolist())
+    pd.testing.assert_frame_equal(lp, before)

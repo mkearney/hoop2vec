@@ -549,13 +549,13 @@ def perf_draft(c: Ctx):
     d = _pb(c).get("draft")
     if not d:
         return {"kind": "none"}
-    m, b = d["model"], d["baseline"]
+    m, b, n = d["model"], d["baseline"], d.get("first_round", 30)
     return {"kind": "oos", "groups": [G(
         "Ranking", T("AUC, drafted", f"{m['auc_drafted']:.3f}", "Ranks drafted above undrafted players. " + H_AUC),
         T("Pick order (ρ)", f"{m['spearman_pick']:.2f}", "Rank correlation of board order with actual picks."),
-        T("Top 30 drafted", f"{m['top30_hits']:.1f}", "Players on the board's top 30 who were drafted, per draft."))],
+        T(f"Top {n} drafted", f"{m['top30_hits']:.1f}", f"Players on the board's top {n} who were drafted, per draft."))],
         "bench": bench(None, [B(baseline_name(c), f"AUC {b['auc_drafted']:.3f}, ρ {b['spearman_pick']:.2f}, "
-                                                  f"top 30 drafted {b['top30_hits']:.1f}")])}
+                                                  f"top {n} drafted {b['top30_hits']:.1f}")])}
 
 
 def eval_draft(c: Ctx):
@@ -950,7 +950,11 @@ CARDS = [
                  ("patch", "2026-12-24", ("nba",), "Fills in the box scores that were blank: every Bulls and Pelicans game "
                   "from 2012–13 to 2017–18."),
                  ("patch", "2026-12-24", ("wnba",), "Play credit gives free throws their points. Some had landed "
-                  "on the foul before them.")]},
+                  "on the foul before them."),
+                 ("minor", "2026-12-24", ALL, "Players who missed all of last season start from the last one they played, "
+                  "not as newcomers."),
+                 ("patch", "2026-12-24", PRO, "Box weights for past seasons fit on earlier seasons only. Career years count "
+                  "seasons played (most were one too high).")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",
@@ -1051,8 +1055,9 @@ CARDS = [
     # ------------------------------------------------------------- prospects
     {"id": "draft", "group": "prospects", "leagues": COLLEGE, "name": "Draft model",
      "purpose": {"mens": "Each player's chance of going top 5, 14, 30, or 60 in the NBA draft.",
-                 "womens": "Each player's chance of going top 4, 12, 24, or at all in the WNBA draft."},
-     "method": "A gradient-boosted classifier for each tier; the board ranks players by expected draft value.",
+                 "womens": "Each player's chance of going top 4, 15, 30, or at all in the WNBA draft."},
+     "method": "Boosted trees averaged with a logistic regression for each tier, scaled to the usual number of college "
+               "picks. The board ranks players by expected draft value.",
      "inputs": {"mens": "Player seasons since 2007–08 with draft results: age, height, class, recruiting, minutes, team "
                         "strength, about 28 box and shooting rates, BPM, and role.",
                 "womens": "Box scores since 2018–19 and WNBA drafts since 2019: height, class, minutes, team strength, "
@@ -1063,7 +1068,13 @@ CARDS = [
      "trained": ("run", "prospects", "refit daily"),
      "changes": [("new", "2026-11-25", COLLEGE, "First release."),
                  ("minor", "2026-11-26", COLLEGE, "Board ranks by expected draft value."),
-                 ("patch", "2026-12-01", COLLEGE, SHOT_ZERO)]},
+                 ("patch", "2026-12-01", COLLEGE, SHOT_ZERO),
+                 ("minor", "2026-12-24", COLLEGE, "Averages the trees with a logistic regression, and scales the chances to "
+                  "a usual draft. The top tiers had come out too low."),
+                 ("patch", "2026-12-24", ("mens",), "Picks come from the actual drafts. Birthdays we don't know count as "
+                  "unknown, not October 15."),
+                 ("patch", "2026-12-24", ("womens",), "Tiers fit today's three-round draft. Fills in heights under 5'6\", "
+                  "and fixes shares of minutes.")]},
 
     {"id": "success", "group": "prospects", "leagues": COLLEGE,
      "name": {"mens": "NBA success model", "womens": "WNBA success model"},
@@ -1079,7 +1090,10 @@ CARDS = [
      "changes": [("new", "2026-11-25", COLLEGE, "First release."),
                  ("patch", "2026-12-01", COLLEGE, SHOT_ZERO),
                  ("patch", "2026-12-08", COLLEGE, "Test trains only on classes with known outcomes. Men's log loss "
-                  "0.0300 to 0.0315.")]},
+                  "0.0300 to 0.0315."),
+                 ("patch", "2026-12-24", ("mens",), "Matches 154 more NBA careers. Birthdays we don't know count as unknown, "
+                  "not October 15."),
+                 ("patch", "2026-12-24", ("womens",), "Fills in heights under 5'6\", and fixes shares of minutes.")]},
 
     {"id": "comps", "group": "prospects", "leagues": COLLEGE, "name": {"mens": "NBA comps", "womens": "WNBA comps"},
      "purpose": "The past players and current pros most like each prospect.",
@@ -1096,7 +1110,9 @@ CARDS = [
      "changes": [("new", "2026-11-25", COLLEGE, "First release."),
                  ("minor", "2026-12-01", COLLEGE, "Rates measured against their own season. \"Plays like\" matches "
                   "style among established pros."),
-                 ("patch", "2026-12-01", COLLEGE, SHOT_ZERO)]},
+                 ("patch", "2026-12-01", COLLEGE, SHOT_ZERO),
+                 ("patch", "2026-12-24", COLLEGE, "Test trains only on pro seasons played by each draft."),
+                 ("minor", "2026-12-24", ("womens",), "Drops position labels, which threw off some projections.")]},
 
     # ------------------------------------------------------------- style
     {"id": "style", "group": "style", "leagues": ALL, "name": "Team style",

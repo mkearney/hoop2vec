@@ -593,7 +593,7 @@ def _rapm_values(pb: pd.DataFrame, games, kpre, d, refit: bool):
     rates = pb[RP.BOX].div(pb["on_poss"].clip(lower=1), axis=0) * 100
     rates.columns = [f"r_{c}" for c in RP.BOX]
     rates["inches"] = pb["inches"]
-    v = RP.predict_box(rates, coef)
+    v = RP.box_values(rates, pb["season"], coef)
     c = RP.play_credit(pb)   # what each player's plays were worth (rapm.py, step 3)
     for k in ("o", "d"):
         v[k] = v[k] + 100 * c[f"c_{k}"] / pb["on_poss"].clip(lower=1)

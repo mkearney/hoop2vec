@@ -72,6 +72,17 @@ def test_picks_come_from_the_real_draft():
     assert dict(out.attrs["link"].to_numpy()) == {1: "johnsja05", 3: "spearze01", 4: "earlyle01"}
 
 
+def test_picks_dont_go_to_the_wrong_player():
+    c = pd.DataFrame([row(1, 2020, "Jeffery Taylor", team="Vanderbilt", cls="Sr"), row(2, 2020, "Tyshawn Taylor", team="Kansas", cls="Sr"),
+                      row(3, 2018, "Malachi Flynn", team="Washington St.", pick=29.0),       # his 2020 pick, on a 2018 season
+                      row(3, 2020, "Malachi Flynn", team="San Diego St.", cls="Jr", pick=29.0)])
+    dr = draft((2018, 29, "Someone Else", "elseso01", ""), (2020, 29, "Malachi Flynn", "flynnma01", "San Diego State"),
+               (2020, 31, "Jeff Taylor", "tayloje03", "Vanderbilt"), (2020, 41, "Tyshawn Taylor", "taylotr02", "Kansas"))
+    out = P.attach_picks(c, dr)
+    assert dict(out.attrs["link"].to_numpy()) == {1: "tayloje03", 2: "taylotr02", 3: "flynnma01"}
+    assert out["pick"].tolist() == [31, 41, 29, 29] and (out["draft_year"] == 2020).all()
+
+
 def test_nba_careers_match_on_debut_birthday_and_college():
     col = pd.DataFrame([row(1, 2008, "Kevin Love", team="UCLA", dob="1988-10-15"), row(2, 2010, "Ishmael Smith", team="Wake Forest", cls="Sr", dob="1988-10-15"),
                         row(3, 2010, "Chris Johnson", team="LSU", dob="1985-07-15", cls="Sr"), row(4, 2008, "Joe Smith", team="Rice", dob="1988-02-01")])

@@ -195,7 +195,8 @@ def _college_key(name) -> str:
 def attach_picks(c: pd.DataFrame, dr: pd.DataFrame) -> pd.DataFrame:
     """Each college player's real draft pick and draft year (on every season of the player), and the drafted players' pro
     ids (attrs["link"]). Players match on name and college, then on last name and college ("Zee" for "Lazaria"), then
-    on the source's own pick, then on name alone. A draft can come up to two years after the last college season."""
+    on name alone. The source's own pick can stand in for the college. A draft can come up to two years after the last
+    college season."""
     c = c.copy()
     src = pd.to_numeric(c["pick"], errors="coerce").groupby(c["pid"]).transform("max")
     s = pd.DataFrame({"pid": c["pid"], "season": c["season"], "ck": c["team"].map(_college_key), "src": src,
@@ -207,16 +208,14 @@ def attach_picks(c: pd.DataFrame, dr: pd.DataFrame) -> pd.DataFrame:
     def pairs(on):
         m = s.merge(d, on=on, suffixes=("", "_d"))
         m["gap"] = m["year"] - m["season"]
-        m = m[m["gap"].between(0, 2)].sort_values("season").drop_duplicates(["pid", "year"], keep="last")
-        return m.assign(ok=(m["ck"] == m["dk"]) | (m["src"] == m["pick"]))
+        m = m.assign(ok=(m["ck"] == m["dk"]) | (m["src"] == m["pick"]))[m["gap"].between(0, 2)]
+        return m.sort_values(["season", "ok"]).drop_duplicates(["pid", "year"], keep="last")
 
     name, last = pairs("nk"), pairs("ln")
     last = last[last["ok"] & (last["gap"] == 0)]
     last = last[(last["src"] == last["pick"]) | ~last.duplicated(["year", "pick"], keep=False)]
-    source = s[s["season"] == s["pid"].map(s.groupby("pid")["season"].max())].merge(
-        d, left_on=["season", "src"], right_on=["year", "pick"], suffixes=("", "_d"))
     now = name["gap"] == 0
-    m = pd.concat([name[now & name["ok"]], last, source, name[now], name[~now & (name["ok"] | (name["dk"] == ""))]])
+    m = pd.concat([name[now & name["ok"]], last, name[now], name[~now & (name["ok"] | (name["dk"] == ""))]])
     m = m.drop_duplicates(["year", "pick"]).drop_duplicates("pid")
     by = m.set_index("pid")
     year, pick = c["pid"].map(by["year"]), c["pid"].map(by["pick"]).astype(float)
@@ -689,6 +688,7 @@ def summarize_backtest(rd, gd, rs, gs) -> dict:
     rb = gd.groupby("season")["base_draft_score"].rank(ascending=False)
     out["draft"] = {
         "years": [int(gd["season"].min()), int(gd["season"].max())], "n_rows": int(len(gd)), "n_drafted": int(len(dr)),
+        "first_round": FIRST_ROUND,  # how many of the board's top players top30_hits counts
         "model": {"auc_drafted": _auc(gd["drafted"], gd[K_ALL]), "auc_lottery": _auc(gd["pick_now"] <= THRESHOLDS[1], gd[K_LOT]),
                   "ll_drafted": _ll(gd["drafted"], gd[K_ALL]), "spearman_pick": float(spearmanr(rm[dr.index], dr["pick_now"]).statistic),
                   "top30_hits": float(rd["top30_hits"].mean())},
