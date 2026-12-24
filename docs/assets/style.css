@@ -91,12 +91,12 @@ p { margin: 0 0 .8em; }
 .brand { display: flex; align-items: center; flex: none; border-radius: 6px; }
 .brand:hover { text-decoration: none; }
 .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.brand-logo { height: 30px; width: auto; }
+.brand-logo { height: 28px; width: auto; }
 
 /* ------------------------------------------------------------------ logo + spot art (hoop2vec/brand.py)
    The SVGs carry classes, not colors, so they follow the theme. --art-cut is whatever sits behind the art. The
    ball's seams are gaps, unless --seam gives them a color. */
-.art { --art-cut: var(--bg); display: block; }
+.art { --art-cut: var(--bg); display: block; overflow: visible; }   /* visible: an edge at a part of a pixel would be cut flat */
 .art .s-ink { stroke: var(--text); } .art .f-ink { fill: var(--text); }
 .art .f-brand { fill: var(--brand); } .art .s-brand { stroke: var(--brand); }
 .art .s-cut { stroke: var(--art-cut); } .art .f-cut { fill: var(--art-cut); }
@@ -481,7 +481,7 @@ h2.day { margin: 22px 0 10px; font-size: 16px; }
 .leagues a.on { background: var(--ctl-on); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
 .chooser main { min-height: calc(100vh - 140px); }
 .choose-hero { text-align: center; max-width: 760px; margin: 56px auto 32px; }
-.hero-mark { height: 72px; width: auto; margin: 0 auto 20px; }
+.hero-mark { height: 58px; width: auto; margin: 0 auto 20px; }
 .choose-hero h1 { font-size: clamp(28px, 5vw, 42px); letter-spacing: -.02em; margin: 0; }
 .choices { display: grid; grid-template-columns: 1fr; gap: 28px; max-width: 1180px; margin: 0 auto 56px; }
 .group-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -975,7 +975,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .fc-floor .t0 { stop-color: var(--ball-lo); stop-opacity: .14; } .fc-floor .tm { stop-color: var(--ball-lo); stop-opacity: .7; } .fc-floor .t1 { stop-color: var(--ball-lo); stop-opacity: 1; }
 .fc-floor :is(.t0, .tm, .t1).a { stop-color: var(--ta, var(--accent)); } .fc-floor :is(.t0, .tm, .t1).b { stop-color: var(--tb, var(--hot)); }
 .fc-ball, .cs-ball { --seam: #111; }   /* black seams on the court and on Ratings Compared; everywhere else they're gaps */
-.fc-ball { position: absolute; width: clamp(15.6px, 4.68cqw, 31.2px); aspect-ratio: 1; transform: translate(-50%, -64%); z-index: 1; }
+.fc-ball { position: absolute; width: clamp(15px, 4.5cqw, 30px); aspect-ratio: 1; transform: translate(-50%, -64%); z-index: 1; }
 .fc-ball svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
 .fc-shadow { position: absolute; width: clamp(14.4px, 4.32cqw, 28.8px); height: clamp(4.8px, 1.2cqw, 8.4px); transform: translate(-46%, 30%); border-radius: 50%; background: rgba(40, 20, 0, .3); filter: blur(1.5px); }
 
@@ -1085,7 +1085,7 @@ h3.def { width: fit-content; text-underline-offset: 4px; }
 .t25 { display: flex; flex-direction: column; max-width: 460px; min-height: 100vh; min-height: 100svh; margin: 0 auto;
   padding: 10px 12px 6px; font-size: clamp(11.5px, 2svh, 15px); line-height: 1.25; }
 .t25-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.t25-top .brand-logo { height: 29px; }
+.t25-top .brand-logo { height: 27px; }
 .t25-top .stamp { border: 0; padding: 0; text-align: right; font-size: 11.5px; line-height: 1.35; }
 .t25-head, .t25-row { display: grid; grid-template-columns: 1.6em 1.45em minmax(0, 1fr) 3.3em 3.5em; align-items: center;
   column-gap: .6em; padding: 0 .5em; }

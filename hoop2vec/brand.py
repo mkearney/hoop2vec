@@ -105,7 +105,7 @@ BRACKETS = _round_path(_LEFT) + _round_path(_RIGHT)
 HALF_W = RADII[5] - _LEFT[5][2][0]              # the rounded outer point: the mark is 2 x HALF_W wide, 100 tall
 MARK_VIEWBOX = f"{_n(-HALF_W)} -50 {_n(2 * HALF_W)} 100"
 
-BALL_R = 45.5                                  # the ball between the brackets
+BALL_R = 42                                    # the ball between the brackets
 
 
 # ------------------------------------------------------------------ the ball
@@ -211,10 +211,10 @@ def mark(cls: str = "brand-mark") -> str:
 
 
 # ------------------------------------------------------------------ the logo: ⟨●⟩ hoop2vec
-# Laid out in font units (1,000 to the em). The mark is 1.3 em tall and centred on the cap height (730), 0.24 em
+# Laid out in font units (1,000 to the em). The mark is 1.215 em tall and centred on the cap height (730), 0.24 em
 # before the first letter. Letters advance 0.6 em less 0.028 em of tracking.
 WORD = "hoop2vec"
-EM, MARK_EM, CAP_MID, GAP, ADVANCE, LAST_INK = 1000, 1300, 365, 240, 572, 552
+EM, MARK_EM, CAP_MID, GAP, ADVANCE, LAST_INK = 1000, 1215, 365, 240, 572, 552
 # JetBrains Mono ExtraBold 2.304 (SIL OFL, fonts/OFL.txt): outlines in font units, y down, origin on the baseline.
 GLYPHS = {
     "h": "M66 0V-730H216V-550L211-451Q224-501 263.5-530.5Q303-560 359-560Q439-560 487.5-504Q536-448 536-355V0H386V-340Q386-383 363.5-406.5Q341-430 301-430Q261-430 238.5-406.5Q216-383 216-340V0Z",
@@ -251,7 +251,7 @@ _INK_WORD = "".join(_shift(GLYPHS[c], TEXT_X + i * ADVANCE) for i, c in enumerat
 _TWO = _shift(GLYPHS["2"], TEXT_X + WORD.index("2") * ADVANCE)
 
 
-def logo(height: int = 30) -> str:
+def logo(height: int = 28) -> str:
     """The logo for the top bar: mark and wordmark in one SVG, sized by its height. It also carries the page's one
     copy of the ball."""
     top = -CAP_MID - MARK_EM / 2
@@ -391,7 +391,7 @@ def icons(out_dir):
     for name, size in ICONS.items():
         solid = name.startswith("apple")
         img = Image.new("RGBA", (size, size), BG if solid else (0, 0, 0, 0))
-        w = size * (0.84 if solid else 0.98)
+        w = size * (0.8 if solid else 0.98)
         h = w * 100 / (2 * HALF_W)
         draw_mark(img, (size - w) / 2, (size - h) / 2, h)
         img.save(out_dir / name, optimize=True)
