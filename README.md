@@ -97,7 +97,10 @@ stored pre-game odds in all 12 seasons (0.5203 against 0.5275).
 Men's college games, box scores, player stats, and draft picks come from [barttorvik.com](https://barttorvik.com).
 Its T-Rank pre-game odds are a benchmark, never an input. ESPN's public API covers the women's game and the pros. It
 also supplies play-by-play, lineups, shot locations, standings, closing lines, the bracket, and the newest men's games.
-In the pros, its team rosters move a traded player to his new team the day of the deal.
+Completed NBA seasons use the league's own play-by-play, from the public
+[nba_data](https://github.com/shufinskiy/nba_data) archive. ESPN's is missing plays, and its box scores are blank for
+every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to his new
+team the day of the deal.
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and WNBA drafts. Men's college
 injury reports come from Covers.com and Rotowire. Past NBA seasons from 2021–22 on use the league's official
 injury reports, the last one posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries 2022-2026

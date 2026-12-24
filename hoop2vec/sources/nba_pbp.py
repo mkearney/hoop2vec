@@ -1,10 +1,10 @@
 """The NBA's own play-by-play for completed seasons, which fills the holes in ESPN's.
 
-ESPN's feed for past seasons leaves things out. Most games are short a few plays (about 7 a game in 2015-16), and
-about 440 are short enough that the score or the lineups come out wrong. The box scores are all zeros in every Bulls
-and Pelicans game from 2012-13 to 2017-18, about 1,020 of them. Team totals are wrong for two whole seasons: offensive
-rebounds in 2007-08, and turnovers in 2017-18, which cost every game 13 possessions. The NBA's events are complete.
-Added up, they give a player's exact box score line 99.8 percent of the time.
+ESPN's feed for past seasons leaves things out. It's missing plays (about four a game in 2015-16), and in about 440 games
+the score or the lineups come out wrong. The box scores are all zeros in every Bulls and Pelicans game from 2012-13 to
+2017-18, about 1,020 of them. Team totals are wrong for two whole seasons: offensive rebounds in 2007-08, and turnovers
+in 2017-18, which cost every game 13 possessions. The NBA's events are complete. Added up, they give a player's exact box
+score line 99.8 percent of the time.
 
 They come from a public archive of the league's stats site, two files a season (regular season and playoffs), kept in
 data/nba/raw/nba_pbp/ and mirrored to S3 like every other download. The archive adds a season once it's over. It has
@@ -103,8 +103,8 @@ def _stats(d: pd.DataFrame) -> pd.DataFrame:
                                                 d["EVENTMSGACTIONTYPE"].map(FOULS).fillna("Technical")], "")
     left = d["PCTIMESTRING"].str.split(":", expand=True).astype(float)
     made = (code == 1) | ((code == 3) & text.str.contains("PTS"))       # a few missed free throws don't say MISS
-    return pd.DataFrame({"nba_id": d["GAME_ID"], "q": d["PERIOD"], "clock": 60 * left[0] + left[1], "what": code.map(WHAT),
-                         "team": team, "p1": p1.where(p1 < 10**9, 0), "p2": p2.where(p2 < 10**9, 0),
+    return pd.DataFrame({"nba_id": d["GAME_ID"], "q": d["PERIOD"], "clock": 60 * left[0] + left[1],
+                         "what": code.map(WHAT), "team": team, "p1": p1.where(p1 < 10**9, 0), "p2": p2.where(p2 < 10**9, 0),
                          "three": text.str.contains("3PT"), "made": made,
                          "detail": pd.Series(detail, index=d.index).str.strip()})
 
@@ -125,7 +125,8 @@ def _cdn(d: pd.DataFrame) -> pd.DataFrame:
     p1, coming = num("personId"), (what == "sub") & (sub == "in")      # a substitution is two rows: one out, one in
     out = pd.DataFrame({"nba_id": d["gameId"], "q": d["period"], "clock": 60 * left[0] + left[1], "what": what,
                         "team": num("teamId"), "p1": p1.mask(coming, 0), "p2": np.where(coming, p1, p2),
-                        "three": act == "3pt", "made": made, "detail": np.select([what == "ft", what == "foul"], [ft, foul], "")})
+                        "three": act == "3pt", "made": made,
+                        "detail": np.select([what == "ft", what == "foul"], [ft, foul], "")})
     return out[what.notna()]
 
 
@@ -145,8 +146,8 @@ def feed(raw: list) -> pd.DataFrame:
         feet = re.search(r"(\d+)-foot", low)
         three = "three point" in low or p.get("scoreValue") == 3 or (feet is not None and int(feet[1]) >= 24)
         out.append({"q": p["period"]["number"], "clock": clock_secs(p["clock"]["displayValue"]), "what": what[kind],
-                    "team": int((p.get("team") or {}).get("id") or 0), "p1": who[0], "p2": who[1] if both else 0, "three": three,
-                    "made": kind in (FL.MAKE, FL.FT_MAKE), "detail": ""})
+                    "team": int((p.get("team") or {}).get("id") or 0), "p1": who[0], "p2": who[1] if both else 0,
+                    "three": three, "made": kind in (FL.MAKE, FL.FT_MAKE), "detail": ""})
     return pd.DataFrame(out)
 
 
@@ -172,7 +173,8 @@ def box(e: pd.DataFrame) -> pd.DataFrame:
              (tov, "p1", us, dict(tov=1)), (tov & p2, "p2", them, dict(stl=1)), (miss & p2, "p2", them, dict(blk=1)),
              (foul & p1, "p1", us, dict(pf=1)), (foul & p2 & (e["detail"] == "Double Personal"), "p2", them, dict(pf=1))]
     out = [pd.DataFrame({"nba_id": e["nba_id"], "team": team, "pid": e[who]})[m]
-           .assign(**{k: v[m] if isinstance(v, pd.Series) else v for k, v in stats.items()}) for m, who, team, stats in parts]
+           .assign(**{k: v[m] if isinstance(v, pd.Series) else v for k, v in stats.items()})
+           for m, who, team, stats in parts]
     d = pd.concat(out, ignore_index=True).reindex(columns=["nba_id", "team", "pid", *STATS]).fillna(0)
     return d.groupby(["nba_id", "team", "pid"], as_index=False).sum().astype({k: int for k in STATS})
 
@@ -266,13 +268,15 @@ def plays(e: pd.DataFrame, home: int, away: int) -> list[dict]:
             typ, text = f"{detail} Foul", f"{detail.lower()} foul"
         elif what == "sub":
             typ = "Substitution"
-            text = "player enters the game for player" if p1 and p2 else "player enters" if p2 else "player goes to the bench"
+            text = ("player enters the game for player" if p1 and p2 else "player enters" if p2
+                    else "player goes to the bench")
         else:
             typ = text = {"jump": "Jumpball"}.get(what, what.title())
         out.append({"period": {"number": q}, "clock": {"displayValue": f"{int(clock // 60)}:{clock % 60:04.1f}"},
                     "type": {"text": typ}, "text": text, "team": {"id": str(team)}, "homeScore": hs, "awayScore": as_,
                     "shootingPlay": what in ("shot", "ft"), "scoringPlay": bool(made), "scoreValue": pts,
-                    "participants": [{"athlete": {"id": str(x)}} for x in ((p2, p1) if what == "sub" else (p1, p2)) if x]})
+                    "participants": [{"athlete": {"id": str(x)}}
+                                     for x in ((p2, p1) if what == "sub" else (p1, p2)) if x]})
     return out
 
 
@@ -308,8 +312,10 @@ def build(season: int) -> pd.DataFrame:
     from ..ingest import season_dir, summary
     d = season_dir(season)
     G = pd.read_parquet(d / "games.parquet").astype({"game_id": "int64", "home_id": int, "away_id": int})
-    G = G[G["home_id"].isin(TEAMS.values()) & G["away_id"].isin(TEAMS.values())].drop_duplicates("game_id").set_index("game_id")
-    B = pd.read_parquet(d / "player_games.parquet", columns=["game_id", "team_id", "athlete_id", "name", "starter", "min", *STATS])
+    G = G[G["home_id"].isin(TEAMS.values()) & G["away_id"].isin(TEAMS.values())]
+    G = G.drop_duplicates("game_id").set_index("game_id")
+    B = pd.read_parquet(d / "player_games.parquet", columns=["game_id", "team_id", "athlete_id", "name", "starter", "min",
+                                                             *STATS])
     B = B[B["athlete_id"].astype(str).str.isdigit()].astype({"game_id": "int64", "team_id": int, "athlete_id": "int64"})
     B = B.drop_duplicates(["game_id", "athlete_id"]).fillna({c: 0 for c in ("min", *STATS)})
     try:
@@ -325,7 +331,8 @@ def build(season: int) -> pd.DataFrame:
         home, away, b = int(G.at[g, "home_id"]), int(G.at[g, "away_id"]), listed.get(g, B.iloc[:0])
         team = {str(a): (str(t), 0.0) for a, t in zip(played[g]["athlete_id"], played[g]["team_id"])}
         team |= {str(a): (str(t), m) for a, t, m in zip(b["athlete_id"], b["team_id"], b["min"])}
-        five = {str(t): _starters(x, y["athlete_id"].tolist()) for t, y in b[b["starter"].astype(bool)].groupby("team_id")}
+        five = {str(t): _starters(x, y["athlete_id"].tolist())
+                for t, y in b[b["starter"].astype(bool)].groupby("team_id")}
         rows = FL.plays(plays(x, home, away), home, away, five, team)
         if (rows[-1]["hs"], rows[-1]["as_"]) != (G.at[g, "home_score"], G.at[g, "away_score"]):
             print(f"  [nba {season}] {g} doesn't add up to the final score, so it keeps ESPN's plays", flush=True)
@@ -364,13 +371,16 @@ def wrong_lines(lines: pd.DataFrame, mins: pd.DataFrame, B: pd.DataFrame, T: pd.
     differ = (p[STATS].to_numpy() != p[[f"{c}_had" for c in STATS]].to_numpy()).any(axis=1)
     p = p[blank | ((p["min_had"] == 0) & differ)]
     twice = B.assign(called=B["name"].map(_name)).merge(lines[key].assign(here=True), how="left", on=key)
-    twice = twice[(twice["min"] > 0) & twice.duplicated(["game_id", "team_id", "called"], keep=False) & twice["here"].isna()]
+    twice = twice[(twice["min"] > 0) & twice["here"].isna()
+                  & twice.duplicated(["game_id", "team_id", "called"], keep=False)]
     twice = twice[["game_id", "team_id", "athlete_id"]].assign(**{c: 0 for c in ("min", *STATS)})
     t = lines.groupby(["game_id", "team_id"], as_index=False)[STATS].sum().assign(athlete_id=0, min=0)
-    was = t[["game_id", "team_id"]].merge(T.drop_duplicates(["game_id", "team_id"]), how="left", on=["game_id", "team_id"])
+    at = ["game_id", "team_id"]
+    was = t[at].merge(T.drop_duplicates(at), how="left", on=at)
     t = t[(np.abs(t[STATS].to_numpy() - was[STATS].fillna(0).to_numpy()) > SLACK).any(axis=1)]
     out = pd.concat([p, twice, t], ignore_index=True)[["game_id", "team_id", "athlete_id", "min", *STATS]]
-    return out.astype({"game_id": "int64", "team_id": "int8", "athlete_id": "int32"} | {c: "int16" for c in ("min", *STATS)})
+    small = {c: "int16" for c in ("min", *STATS)}
+    return out.astype({"game_id": "int64", "team_id": "int8", "athlete_id": "int32"} | small)
 
 
 def run(seasons, jobs: int = 4):
@@ -396,7 +406,8 @@ def fill(season: int):
     d = season_dir(season)
     if not FILL.exists() or not (d / "player_games.parquet").exists():
         return
-    f = pd.read_parquet(FILL, filters=[("season", "==", season)]).astype({c: str for c in ("game_id", "team_id", "athlete_id")})
+    f = pd.read_parquet(FILL, filters=[("season", "==", season)])
+    f = f.astype({c: str for c in ("game_id", "team_id", "athlete_id")})
     team = f["athlete_id"] == "0"
     for name, x, key, cols in (("team_games", f[team], ["game_id", "team_id"], STATS),
                                ("player_games", f[~team], ["game_id", "athlete_id"], ["min", *STATS])):

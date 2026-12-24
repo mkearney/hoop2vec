@@ -81,6 +81,37 @@ def test_plays_name_the_passer_the_thief_and_the_blocker():
     assert d[d.kind == FL.MISS].iloc[0][["p1", "p2", "side"]].tolist() == [16, 22, 1]
 
 
+def test_the_score_moves_on_the_basket():
+    foul = play(1, "5:00", "Shooting Foul", "I shooting foul", AWAY, ("24",), (2, 0))           # both points already here
+    ft = [play(1, "5:00", f"Free Throw - {n} of 2", f"A makes free throw {n} of 2", HOME, ("11",), (n, 0), True, True) for n in (1, 2)]
+    three = play(1, "4:40", "Jump Shot", "B makes 25-foot step back jumpshot", HOME, ("12",), (5, 0), True, True) | {"scoreValue": 3}
+    assert rows([foul, *ft, three])["hs"].tolist() == [0, 0, 1, 2, 5]
+    assert rows([foul, ft[1], three])["hs"].tolist() == [0, 2, 2, 5]        # a free throw is missing: the feed's score
+
+
+def test_games_read_the_old_way_are_read_again(tmp_path, monkeypatch):
+    from hoop2vec import ingest as I
+    monkeypatch.setattr(I, "PROC", tmp_path)
+    monkeypatch.setattr(I, "season_dir", lambda s: tmp_path / str(s))
+    monkeypatch.setattr(I, "READING", 2)
+    monkeypatch.setattr(I, "load_schedule", lambda *a: pd.DataFrame({"game_id": ["1", "2"], "completed": True, "season_type": 2}))
+    asked = []
+    row = lambda g, hs: pd.DataFrame({"game_id": [g], "hs": [hs]})  # noqa: E731
+    monkeypatch.setattr(I, "_fetch", lambda g, s: asked.append(g) or ({"game_id": g}, [], [], [], [], [], row(int(g), 9)))
+    (tmp_path / "2027").mkdir()
+    (tmp_path / "wpa").mkdir()
+    save = lambda **t: [d.to_parquet(tmp_path / "2027" / f"{k}.parquet") for k, d in t.items()]  # noqa: E731
+    save(games=pd.DataFrame({"game_id": ["1", "2"]}), floor=pd.concat([row(1, 0), row(2, 0)]),
+         floor_games=pd.DataFrame({"game_id": ["1", "2"], "reading": [np.nan, 2]}))      # nothing noted: the first way
+    scores = tmp_path / "wpa" / "2027.abc.pkl"
+    scores.touch()
+    I.ingest_season(2027, shots=False, states=False, floor=True)
+    assert asked == ["1"] and not scores.exists()
+    assert pd.read_parquet(tmp_path / "2027" / "floor.parquet").set_index("game_id")["hs"].to_dict() == {1: 9, 2: 0}
+    I.ingest_season(2027, shots=False, states=False, floor=True)
+    assert asked == ["1"]
+
+
 def test_charges_and_blocks_are_fouls():
     kind = lambda typ, text: FL._kind({"type": {"text": typ}, "text": text})  # noqa: E731
     fouls = ("Offensive Charge", "offensive charge"), ("Shooting Block", "shooting block foul"), ("PersonalTake", "take foul")

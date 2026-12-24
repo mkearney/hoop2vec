@@ -162,3 +162,20 @@ def test_wrong_box_scores_get_fixed_once(season):
     N.fill(2013)                                                    # already there
     assert [(season / f"{n}_games.parquet").stat().st_mtime_ns for n in ("team", "player")] == before
     assert np.isin(["2", "11"], pd.read_parquet(N.FILL)[["team_id", "athlete_id"]].astype(str)).all()
+
+
+def test_past_seasons_cards_are_made_again_when_box_scores_get_fixed(tmp_path, monkeypatch):
+    from hoop2vec.style import fit, identity
+    made = []
+    monkeypatch.setattr(N, "FILL", tmp_path / "fill.parquet")
+    monkeypatch.setattr(identity, "SITE_DATA", tmp_path)
+    monkeypatch.setattr(identity, "load_model", lambda: None)
+    monkeypatch.setattr(fit, "build_tables", lambda seasons: ({}, {}))
+    monkeypatch.setattr(fit, "publish_history", lambda *a: made.append(a))
+    fit.refresh_past()
+    assert not made                                              # a league with nothing fixed
+    for fixes, times in ((b"a", 1), (b"a", 1), (b"b", 2)):
+        N.FILL.write_bytes(fixes)
+        fit.refresh_past()
+        identity.season_list(current=2027)                       # what a day's refresh writes keeps the note
+        assert len(made) == times

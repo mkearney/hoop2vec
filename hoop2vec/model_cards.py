@@ -835,7 +835,8 @@ CARDS = [
                  ("minor", "2026-12-09", ("nba",), "Ignores half of shot-location luck (was a quarter of 3-point "
                   "luck). Forecast log loss −0.0006."),
                  ("minor", "2026-12-18", ("mens",), "Each team gets its own home edge. A new head coach widens the "
-                  "team's uncertainty. Forecast log loss −0.0008.")]},
+                  "team's uncertainty. Forecast log loss −0.0008."),
+                 ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low.")]},
 
     {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
      "purpose": "Each team's opponent-adjusted offense, defense, tempo, and four factors.",
@@ -852,7 +853,8 @@ CARDS = [
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
                  ("minor", "2026-11-28", COLLEGE, "Old games keep 70% weight (was 40%)."),
-                 ("minor", "2026-12-13", ("womens",), "Prior counts as 3 games (was 5).")]},
+                 ("minor", "2026-12-13", ("womens",), "Prior counts as 3 games (was 5)."),
+                 ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low.")]},
 
     {"id": "elo", "group": "ratings", "leagues": ALL, "name": "Elo",
      "purpose": "A simple baseline rating, and an input to the matchup network.",
@@ -924,7 +926,11 @@ CARDS = [
                  ("major", "2026-12-18", ("mens",), "Box model with shot types fit to lineup RAPM, replacing game box "
                   "plus/minus. It predicts next-season lineups better."),
                  ("minor", "2026-12-23", PRO, "Player pages show the regular season and postseason separately. A "
-                  "postseason Value starts from the regular-season one. Forecasts still use every game.")]},
+                  "postseason Value starts from the regular-season one. Forecasts still use every game."),
+                 ("patch", "2026-12-24", ("nba",), "Fills in the box scores that were blank: every Bulls and Pelicans game "
+                  "from 2012–13 to 2017–18."),
+                 ("patch", "2026-12-24", ("wnba",), "Play credit gives free throws their points. Some had landed "
+                  "on the foul before them.")]},
 
     {"id": "rapm", "group": "players", "leagues": PRO, "name": "Lineup impact (RAPM)",
      "purpose": "Each player's impact from lineup results, and the target player value is fit to.",
@@ -950,7 +956,11 @@ CARDS = [
      "deps": ["wp"],
      "trained": ("data", "recomputed with every update"),
      "changes": [("new", "2026-12-21", ALL, "First release."),
-                 ("patch", "2026-12-23", PRO, "The regular season and postseason are separate.")]},
+                 ("patch", "2026-12-23", PRO, "The regular season and postseason are separate."),
+                 ("patch", "2026-12-24", ("nba",), "Counts every game since 2007–08 (442 were left out). Free throw points "
+                  "no longer land on the foul before them."),
+                 ("patch", "2026-12-24", ("wnba",), "Free throw points no longer land on the foul before them. Charges "
+                  "count as fouls.")]},
 
     {"id": "availability", "group": "players", "leagues": ALL, "name": "Availability",
      "purpose": "Each player's chance of playing, and what an absence costs.",
@@ -1078,7 +1088,8 @@ CARDS = [
      "limits": "Style names are readings, not facts.",
      "trained": ("run", "style", "refit once a season"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
-                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release.")]},
+                 ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
+                 ("patch", "2026-12-24", ("nba",), "Past seasons use complete box scores.")]},
 
     # ------------------------------------------------------------- betting lines
     {"id": "edge", "group": "market", "leagues": ALL, "name": "Edge model",

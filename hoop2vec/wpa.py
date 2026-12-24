@@ -349,10 +349,9 @@ def _mend(F: pd.DataFrame, G: pd.DataFrame) -> pd.DataFrame:
 
 def _games(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The season's floor rows and games, for games whose play-by-play adds up to the final score (``_mend``) and whose
-    lineups match the box score's minutes (``MAX_OFF``; a few old box scores have no minutes to check, and those games
-    stay). Only games between the league's own teams count. That leaves out All-Star games, and college games against
-    teams outside Division I: those players have a game or two each, so nothing says how much easier they are to play
-    against."""
+    lineups match the box score's minutes (``MAX_OFF``; a game with no minutes to check stays). Only games between the
+    league's own teams count. That leaves out All-Star games, and college games against teams outside Division I: those
+    players have a game or two each, so nothing says how much easier they are to play against."""
     from .ingest import season_dir
     d = season_dir(season)
     F = pd.read_parquet(d / "floor.parquet")

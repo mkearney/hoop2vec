@@ -11,7 +11,8 @@ shots: automatically for the current season, and with ``python -m hoop2vec shots
 ``states`` (leagues with live game pages: score, clock, and possession through each game, for in-game win probability)
 works the same way, with ``state_games``: ``python -m hoop2vec states 2012-2026 --nba`` fetches past seasons once.
 So does ``floor`` (every league: the players on the floor for every play, for win probability added), with
-``floor_games`` and ``python -m hoop2vec floor 2012-2026 --nba``.
+``floor_games`` and ``python -m hoop2vec floor 2012-2026 --nba``. Its games are also fetched again, once, when the way
+they're read changes (floor.READING).
 
 A game whose summary is on disk (data/<league>/raw/espn/summary/<season>/<game>.json.gz, pulled from S3 with
 scripts/s3_data.sh) is read from there instead of from ESPN.
@@ -27,6 +28,7 @@ from datetime import timedelta
 import pandas as pd
 
 from .config import PROC, RAW, current_season, today
+from .floor import READING
 from .sources.pbp import BASE, get_json, parse_summary, scoreboard, season_dates
 
 TABLES = ("games", "team_games", "player_games", "lineups", "shots", "shot_games", "states", "state_games", "floor",
@@ -86,6 +88,20 @@ def _fetch(gid: str, season: int):
         return None
 
 
+def _drop_old_readings(tables: dict, season: int):
+    """Take out the floor rows of games read under an older floor.READING, so they get read again."""
+    g = tables["floor_games"]
+    now = g.get("reading", pd.Series(1, index=g.index)).fillna(1) == READING
+    if now.all():
+        return
+    old = set(g.loc[~now, "game_id"].astype(str))
+    tables["floor_games"] = g[now]
+    if tables["floor"] is not None:
+        tables["floor"] = tables["floor"][~tables["floor"]["game_id"].astype(str).isin(old)]
+    for f in (PROC / "wpa").glob(f"{season}.*.pkl"):      # games scored from the old rows (wpa.scored)
+        f.unlink()
+
+
 def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = None, shots: bool | None = None,
                   states: bool | None = None, floor: bool | None = None):
     """Fetch this season's new completed games. ``shots`` (default: current season only) also fetches, once, the
@@ -108,6 +124,8 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
     out.mkdir(parents=True, exist_ok=True)
     existing = {t: pd.read_parquet(out / f"{t}.parquet") if (out / f"{t}.parquet").exists() else None for t in TABLES}
     done = set(existing["games"]["game_id"].astype(str)) if existing["games"] is not None else set()
+    if floor and existing["floor_games"] is not None:
+        _drop_old_readings(existing, season)
     todo = [g for g in sched["game_id"] if g not in done]
     missing = {}   # game -> the later tables it lacks
     for t, on in (("shots", shots), ("states", states), ("floor", floor)):
@@ -156,7 +174,7 @@ def ingest_season(season: int, workers: int = 8, refresh_recent: bool | None = N
             if only is None or "floor" in only:
                 if fl is not None:
                     acc["floor"].append(fl)
-                acc["floor_games"].append({"game_id": str(g["game_id"])})
+                acc["floor_games"].append({"game_id": str(g["game_id"]), "reading": READING})
             n += 1
             if n % 1000 == 0:
                 flush()

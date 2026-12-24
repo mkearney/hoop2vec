@@ -24,6 +24,9 @@ from .sources.pbp import FT_OF, clock_secs, possession_after
 # p2 the passer on a make, the blocker on a miss, or the player who stole the ball on a turnover.
 OTHER, MAKE, MISS, FT_MAKE, FT_MISS, OREB, DREB, TOV, FOUL, START = range(10)
 FOULS = "Foul", "Personal", "Offensive Charge", "Shooting Block"       # some of ESPN's foul types don't say foul
+# Raise a league's number when ``plays`` starts to read its feed differently. Games read under an older one are read
+# again, once: this season's on the next refresh, and past seasons' the next time ``floor`` runs on them (ingest.py).
+READING = {"nba": 2, "wnba": 2}.get(LEAGUE, 1)
 COLUMNS = ("q", "clock", "hs", "as_", "poss", "side", "kind", "p1", "p2",
            "h1", "h2", "h3", "h4", "h5", "a1", "a2", "a3", "a4", "a5")
 
@@ -141,6 +144,21 @@ def lineups(plays: list, hid: str, aid: str, starters: dict, box: dict, league: 
     return out
 
 
+def _score(raw: list, hid: str, aid: str) -> list[tuple] | None:
+    """(home, away) after every play, added up from the baskets. ESPN's own running score often moves on the wrong play:
+    the points from a trip to the line can show up on the foul before it. None when the two don't end in the same place,
+    because a basket is missing."""
+    total, out, end = {hid: 0, aid: 0}, [], None
+    for p in raw:
+        team = str((p.get("team") or {}).get("id") or "")
+        if p.get("scoringPlay") and team in total:
+            total[team] += 1 if _kind(p) == FT_MAKE else int(p.get("scoreValue") or 0)
+        out.append((total[hid], total[aid]))
+        if isinstance(p.get("homeScore"), (int, float)) and isinstance(p.get("awayScore"), (int, float)):
+            end = int(p["homeScore"]), int(p["awayScore"])
+    return out if out and out[-1] == end else None
+
+
 def plays(raw: list, hid: str, aid: str, starters: dict, box: dict, league: str | None = None) -> list[dict]:
     """One row per play (see COLUMNS), plus a START row at each period's full clock. ``side`` is 1 when the home team
     made the play, -1 the visitors, 0 nobody; ``poss`` is who has the ball after it, the same way. Players are ESPN
@@ -149,7 +167,7 @@ def plays(raw: list, hid: str, aid: str, starters: dict, box: dict, league: str 
     reg, plen = PERIODS[league]
     nba_rule = league in ("nba", "wnba")
     hid, aid = str(hid), str(aid)
-    five = lineups(raw, hid, aid, starters, box, league)
+    five, score = lineups(raw, hid, aid, starters, box, league), _score(raw, hid, aid)
     rows, poss, opener, q0 = [], None, None, 0
     hs = as_ = 0
 
@@ -177,7 +195,9 @@ def plays(raw: list, hid: str, aid: str, starters: dict, box: dict, league: str 
         poss = possession_after(p, poss, hid, aid)
         if opener is None and q == 1 and poss is not None:
             opener = poss
-        if isinstance(p.get("homeScore"), (int, float)) and isinstance(p.get("awayScore"), (int, float)):
+        if score:
+            hs, as_ = score[i]
+        elif isinstance(p.get("homeScore"), (int, float)) and isinstance(p.get("awayScore"), (int, float)):
             hs, as_ = int(p["homeScore"]), int(p["awayScore"])
         typ = str((p.get("type") or {}).get("text") or "")
         if typ in ("End Period", "End Game", "Substitution"):

@@ -371,6 +371,8 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     st["injury_pts"] = st["avail_delta"].fillna(0) * st["adjt"] / 100
 
     # identities (style archetypes) for the ratings table
+    if not is_live:
+        stage_past_identities()
     ident = stage_identity(season)
     if ident is not None:
         arch = {c["id"]: {"o": c["blocks"]["offense"]["primary"], "d": c["blocks"]["defense"]["primary"],
@@ -646,6 +648,15 @@ def power_points(hist: dict, team: str) -> dict:
         r = ranks[i] if i < len(ranks) else None
         out[(pd.Timestamp(d) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")] = (v, r)
     return out
+
+
+def stage_past_identities():
+    """Completed seasons' identities, when the box scores behind them have been fixed (NBA)."""
+    try:
+        from .style.fit import refresh_past
+        refresh_past()
+    except Exception as e:
+        log(f"  past identities skipped: {e!r}")
 
 
 def stage_identity(season):

@@ -164,3 +164,17 @@ def publish_history(tabs, metas, model):
         if s < current_season() and metas[s]["_coverage"]["pbp_share"] > 0.7:
             publish_season(s, tabs[s], metas[s], model)
             print(f"  identity cards {s}")
+
+
+def refresh_past():
+    """Make the completed seasons' cards again, with the model as it is, when box scores behind them have been fixed since
+    (sources/nba_pbp.py). ``seasons.json`` keeps which fixes the published cards have."""
+    from ..memo import key
+    from ..sources.nba_pbp import FILL
+    from .identity import load_model, season_list
+    fixes = key(FILL.read_bytes()) if FILL.exists() else None
+    if fixes == season_list().get("fixes"):
+        return
+    tabs, metas = build_tables([s for s in seasons_available() if s < current_season()])
+    publish_history(tabs, metas, load_model())
+    season_list(fixes=fixes)
