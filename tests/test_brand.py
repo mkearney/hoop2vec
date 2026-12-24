@@ -27,3 +27,13 @@ def test_app_templates_only_use_what_the_logo_carries():
     used = set(re.findall(r'#(h2v-[a-z]+)', brand.templates()))
     assert used == {"h2v-ball", "h2v-dot"}
     assert all(f'id="{k}"' in brand.logo() for k in used)
+
+
+def test_the_ball_is_drawn_and_its_panels_leave_clean_seams():
+    assert "<image" not in brand.logo()
+    for seam in brand.SEAM_W.values():
+        panels = brand._panel_points(brand._panels(seam))
+        assert len(panels) == 8
+        for panel in panels:
+            assert all(x * x + y * y < 100.01 ** 2 for x, y in panel)       # nothing sticks out past the rim
+            assert min(abs(x) for x, _ in panel) > seam / 2 - .01           # or into the middle seam
