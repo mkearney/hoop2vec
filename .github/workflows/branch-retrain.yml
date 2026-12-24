@@ -1,0 +1,62 @@
+name: branch-retrain
+
+# Temporary (removed before the merge): retrains all four leagues on this branch, the same way retrain.yml does on main,
+# and keeps the results as run artifacts. It reads the data cache only, and commits and publishes nothing.
+
+on:
+  push:
+    branches: ["claude/project-thread-0ovyja"]
+    paths: [".github/workflows/branch-retrain.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        league: [mens, womens, nba, wnba]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - name: Published site data (site-data branch, read only)
+        run: |
+          scripts/site_data.sh pull
+          cp -r docs/${{ matrix.league }}/data /tmp/site_before
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Restore data cache (read only)
+        uses: actions/cache/restore@v5
+        with:
+          path: data/${{ matrix.league }}
+          key: hoop2vec-data-${{ matrix.league }}-none
+          restore-keys: hoop2vec-data-${{ matrix.league }}-
+      - name: Rebuild features, retrain, rerun the backtests, publish locally (${{ matrix.league }})
+        run: |
+          set -o pipefail
+          python -m hoop2vec all --${{ matrix.league }} 2>&1 | tee /tmp/run.log
+      - name: Pack
+        if: always()
+        run: |
+          mkdir -p out
+          git status --short | head -80
+          cp /tmp/run.log out/ || true
+          cp -r artifacts/${{ matrix.league }} out/artifacts
+          cp -r history/${{ matrix.league }} out/history
+          cp -r docs/${{ matrix.league }}/data out/site_after
+          cp -r /tmp/site_before out/site_before
+          du -sh out/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrain-${{ matrix.league }}
+          path: out/
+          retention-days: 5
