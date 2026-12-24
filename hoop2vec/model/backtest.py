@@ -253,7 +253,7 @@ def summarize(P: pd.DataFrame, names, ref=None) -> dict:
 
 
 def save(res: dict, P: pd.DataFrame, name="backtest"):
-    (ARTIFACTS / f"{name}.json").write_text(json.dumps(res, indent=1, default=float))
+    (ARTIFACTS / f"{name}.json").write_text(json.dumps(res, indent=1, default=float, allow_nan=False))
     keep = [c for c in P.columns if not c.endswith(("_tmp", "_x", "_t"))]
     Q = P[keep].copy()
     for c in Q.columns:

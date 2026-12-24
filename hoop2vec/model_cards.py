@@ -28,8 +28,8 @@ models refit on every update (ratings, player values), from the published data's
 Performance numbers are read from the stored backtests when the cards are built, never typed in here. When a model
 (or one of its inputs) changed after its backtest ran, the card says the results predate that version.
 
-``python -m hoop2vec site`` writes docs/<league>/data/models.json for every league (site.write). Standard library
-only: the Pages deploy runs it without numpy or pandas.
+``python -m hoop2vec site`` writes docs/<league>/data/models.json for every league (site.write), and backtest.json, the
+full backtest tables on the same page. Standard library only: the Pages deploy runs it without numpy or pandas.
 
 To change a model: add a line to its change log (bump, date, leagues, what changed) and update the card's text if the
 method changed. The version follows from the log.
@@ -47,6 +47,7 @@ COLLEGE = ("mens", "womens")
 PRO = ("nba", "wnba")
 ALL = LEAGUES
 RUNS = "runs.json"
+TABLES = "backtest_tables.json"   # the seasons, model names, and by-season results that go with backtest.json
 LOCK_HOURS = 12   # bets.WINDOW_H for basketball: picks lock this long before tip-off
 
 VERSIONING = ("MAJOR.MINOR.PATCH. Major: new method. Minor: better features or training. Patch: bug fix. "
@@ -160,6 +161,10 @@ class Ctx:
         """Game backtest subset: {model: metrics} (artifacts/<league>/backtest.json)."""
         return (self.A("backtest.json") or {}).get(sub) or {}
 
+    def bt_seasons(self):
+        """The backtest's first and last season, or None."""
+        return (self.A(TABLES) or {}).get("seasons")
+
 
 # ------------------------------------------------------------------------ performance building blocks
 # A card's "perf" is {"kind", "groups", "eval", "text", "also", "bench", "live"}:
@@ -214,7 +219,7 @@ def game_eval(c: Ctx, key: str, method="Season-ahead backtest") -> dict | None:
     allm = c.bt("all").get(key)
     if not allm:
         return None
-    s = (c.D("backtest.json") or {}).get("seasons")  # the published copy of the same backtest
+    s = c.bt_seasons()
     return {"method": method, "period": seasons(c.lg, *s) if s else None, "n": f"{num(allm['n'])} games",
             "run": c.run("game_backtest")}
 
@@ -399,7 +404,7 @@ def perf_bracket(c: Ctx):
 
 def eval_bracket(c: Ctx):
     m = c.bt("ncaa").get("blend")
-    s = (c.D("backtest.json") or {}).get("seasons")
+    s = c.bt_seasons()
     if not m:
         return None
     return {"method": "Season-ahead backtest, tournament games", "period": seasons(c.lg, *s) if s else None,
@@ -1200,9 +1205,19 @@ def name_of(card_id: str, lg: str, c: Ctx) -> str:
     return _val(k["name"], c)
 
 
+def backtest_page(lg: str, root: Path = ROOT) -> dict | None:
+    """The Method page's full backtest tables. They're built from the same stored results as the cards, so a retrain
+    that reaches main in a pull request updates both."""
+    c = Ctx(lg, root)
+    res, tables = c.A("backtest.json"), c.A(TABLES)
+    return {**tables, "subsets": res} if res and tables else None
+
+
 def write_all(root: Path = ROOT):
-    """docs/<league>/data/models.json for every league with published data."""
+    """docs/<league>/data/models.json and backtest.json for every league with published data."""
     for lg in LEAGUES:
         d = root / "docs" / lg / "data"
         if d.is_dir():
             (d / "models.json").write_text(json.dumps(build(lg, root), ensure_ascii=False, separators=(",", ":")))
+            if page := backtest_page(lg, root):
+                (d / "backtest.json").write_text(json.dumps(page, separators=(",", ":")))
