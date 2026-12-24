@@ -442,7 +442,7 @@ def chooser_page(summaries: dict | None = None) -> str:
     <div class="top-right" style="margin-left:auto">{THEME_BTN}</div></div></header>
   <main class="wrap">
     <section class="choose-hero">
-      {brand.hero()}
+      {brand.mark("hero-mark")}
       <h1>Basketball ratings and forecasts</h1>
     </section>
     <section class="choices">{cards}
