@@ -171,7 +171,7 @@ def build_summaries() -> dict:
 # edges, since some apps crop the card a little or show only its middle.
 M = 64
 BAND = 10
-LOGO_Y, LOGO_H = 49, 48     # the logo sits at (M, LOGO_Y), its brackets LOGO_H tall
+LOGO_Y, LOGO_H = 51, 45     # the logo sits at (M, LOGO_Y), its brackets LOGO_H tall
 LOGO_CACHE = ROOT / "data" / "logos"
 
 
