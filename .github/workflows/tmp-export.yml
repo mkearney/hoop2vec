@@ -1,7 +1,7 @@
 name: tmp-export
 
-# Temporary: copies each league's processed tables out of the data cache for the player and prospect model review.
-# Reads the cache only; commits and publishes nothing. Removed before the pull request.
+# Temporary: rebuilds each ESPN league's tables with this branch's code and copies them out, for the player and
+# prospect model review. Reads the cache only; commits and publishes nothing. Removed before the pull request.
 
 on:
   push:
@@ -14,33 +14,43 @@ permissions:
 jobs:
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        league: [mens, womens, nba, wnba]
+        league: [womens, nba, wnba]
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r requirements.txt
       - name: Restore data cache (read only)
         uses: actions/cache/restore@v5
         with:
           path: data/${{ matrix.league }}
           key: hoop2vec-data-${{ matrix.league }}-none
           restore-keys: hoop2vec-data-${{ matrix.league }}-
-      - name: List
+      - name: Rebuild the tables
+        env:
+          HOOP2VEC_LEAGUE: ${{ matrix.league }}
         run: |
-          du -sh data/${{ matrix.league }}/* | sort -h
-          du -sh data/${{ matrix.league }}/processed/* | sort -h | tail -80
-          ls data/${{ matrix.league }}/processed/pbp | head -40
-          du -shc data/${{ matrix.league }}/processed/pbp/*/* | sort -h | tail -30
-          ls data/${{ matrix.league }}/raw | head -40
+          du -sh data/$HOOP2VEC_LEAGUE/raw/* | sort -h | tail -20
+          time python -c "from hoop2vec import pipeline as P; P.stage_features(*P.stage_data(refresh=False))"
+          git status --short
       - name: Pack
         run: |
           mkdir -p out
-          tar -cf out/${{ matrix.league }}.tar --exclude='states*' --exclude='shots*' -C data/${{ matrix.league }} processed
+          git diff --stat; cp -r artifacts/${{ matrix.league }} out/artifacts; cp -r history/${{ matrix.league }} out/history
+          tar -cf out/${{ matrix.league }}.tar --exclude='shots*' --exclude='summaries*' -C data/${{ matrix.league }} processed raw
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: processed-${{ matrix.league }}
+          name: rebuilt-${{ matrix.league }}
           path: out/
           compression-level: 1
           retention-days: 5
