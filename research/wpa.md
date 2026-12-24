@@ -202,6 +202,10 @@ score is now added up from the baskets.
 With all of that, the numbers predict lineups a little better. In the NBA, the held-out half of a season went from 0.60
 to 0.63, and the next season from 0.44 to 0.45. In the WNBA, they went from 0.84 to 0.85 and from 0.55 to 0.58.
 
+The game forecasts got better too. Over the same 15 NBA test seasons as above, log loss fell from 0.6058 to 0.6043 (the
+interval on the change is -0.0024 to -0.0005). Nearly all of that comes from 2012-13 to 2017-18, where the box scores
+were blank. From 2018-19 on, it's about even.
+
 ## Limits
 
 Players who almost always share the floor are hard to tell apart. A half season of close games can move a total by a
