@@ -26,6 +26,10 @@ PART_DECAY = 0.95      # per-game recency decay for participation (mirrors ratin
 # A box score that accounts for less than this share of the team's minutes is missing players (or all of them). Nobody
 # can tell who sat out of that game, so it doesn't count as an absence for anyone.
 FULL_BOX = 0.9
+# Who counts toward a team's season start besides the players in its first game (rosters_known). In college, a player who
+# shows up later counts from the next day on, and the ratings move the right way when he does. In the NBA they moved
+# the wrong way, and in the WNBA it made no difference, so the pros go by the first game (research/model_review.md).
+LATE_ARRIVALS = LEAGUE in ("mens", "womens")
 CLS_NUM = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 # last season's value is shrunk toward replacement as if it were this many extra minutes; 125 in college (backtest
 # 2026-11-28: 250 shrank returning players too hard; 60 was no better)
@@ -250,17 +254,24 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
               "inches", "p_mins", "rec_rank"]]
 
 
-def opening_rosters(pg: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
-    """Who was on each team when its season started (season, team, pid): the players in its first game. Anyone who shows
-    up later, like a player traded for in February, wasn't known then. Counting them told a season's first forecasts a
-    little about its future."""
+def rosters_known(pg: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """Who was on each team when its season started, and from which day we'd have known it (season, team, pid, since).
+    The players in a team's first game stand in for its opening roster, which counts from the season's first day. With
+    LATE_ARRIVALS, anyone who shows up later, like a player back from an injury, counts from the day after his first
+    game. Counting him from the start told a season's first forecasts a little about its future. Players who come over
+    from another team midseason weren't there when the season started, so they never count."""
     q = pg.loc[pg["min"] > 0, ["season", "team", "pid", "muid", "min"]]
     when = games.drop_duplicates(["season", "gid"]).set_index(["season", "gid"])["date"]
     q = q.assign(date=when.reindex(pd.MultiIndex.from_arrays([q["season"], q["muid"]])).to_numpy())
+    q = q.dropna(subset=["pid", "date"]).sort_values("date", kind="stable")
     full = q.groupby(["season", "team", "muid"])["min"].transform("sum") >= FULL_BOX * 5 * GAME_MINUTES
-    q = q[full & q["date"].notna()]
-    first = q.groupby(["season", "team"])["date"].transform("min")
-    return q.loc[q["date"] == first, ["season", "team", "pid"]].drop_duplicates().reset_index(drop=True)
+    opener = full & (q["date"] == q["date"].where(full).groupby([q["season"], q["team"]]).transform("min"))
+    day1 = q["season"].map(when.groupby(level="season").min())
+    q["since"] = (q["date"] + pd.Timedelta(days=1)).where(~opener, day1)
+    counts = opener
+    if LATE_ARRIVALS:
+        counts = opener | (q["team"] == q.groupby(["season", "pid"])["team"].transform("first"))
+    return q[counts].groupby(["season", "team", "pid"], as_index=False)["since"].min()
 
 
 GROW = ["inch", "usg", "tpm", "tpa", "ftm", "fta"]
@@ -470,7 +481,7 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         pv, po, pdd, inch, expn = (np.array(x, dtype=float) for x in list(zip(*pr))[:5])
         # expected minute shares before the first game: a typical rotation curve assigned by prior value
         # rank (never this season's actual minutes, which would leak who turned out to be good), over the players in
-        # the first game (opening_rosters)
+        # the first game (rosters_known)
         there = P[int(np.argmax(full))] > 0 if full.any() else np.ones(len(pids), bool)
         f_season = np.zeros(len(pids))
         f_season[there] = expected_shares(pv[there])
@@ -709,6 +720,25 @@ def expected_shares(prior_v: np.ndarray) -> np.ndarray:
     out = np.zeros(n)
     out[order] = curve
     return out * 5.0 / max(out.sum(), 1e-9)
+
+
+def start_strength(known: pd.DataFrame, priors: pd.DataFrame) -> pd.DataFrame:
+    """Roster strength at each team's season start: its players' preseason values over a typical rotation. One row per
+    team and day its known roster changed (season, team, since, roster_o, roster_d); ``known`` is rosters_known."""
+    cols = ["prior_v", "prior_o", "prior_d"]
+    v = priors[["season", "pid", *cols]].drop_duplicates(["season", "pid"], keep="last")
+    v = v.astype({c: "float64" for c in cols} | {"pid": "float64"})
+    k = known.astype({"pid": "float64"}).merge(v, on=["season", "pid"], how="left").sort_values("pid")
+    k = k.fillna(dict(zip(cols, _NOPRI)))
+    rows = []
+    for (season, team), x in k.groupby(["season", "team"]):
+        since = x["since"].to_numpy()
+        val, off, dfn = x[cols].to_numpy(float).T
+        for day in np.unique(since):
+            on = since <= day
+            f = expected_shares(val[on])
+            rows.append((season, team, day, f @ off[on], f @ dfn[on]))
+    return pd.DataFrame(rows, columns=["season", "team", "since", "roster_o", "roster_d"])
 
 
 def minutes_curve(pg: pd.DataFrame) -> np.ndarray:

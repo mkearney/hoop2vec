@@ -48,13 +48,40 @@ def test_a_game_without_a_box_score_still_moves_the_ratings():
     assert b["k_tA"].iloc[2] == b["k_tA"].iloc[1]                   # but it says nothing about pace
 
 
-def test_opening_rosters_are_the_first_games_players():
+def test_a_season_start_counts_players_once_they_show_up(monkeypatch):
     games = pd.DataFrame({"season": 2025, "gid": ["g1", "g2", "g3"],
                           "date": pd.to_datetime(["2024-11-05", "2024-11-08", "2024-11-12"])})
-    game = lambda gid, pids: [dict(season=2025, team="A", muid=gid, pid=p, min=float(GAME_MINUTES)) for p in pids]  # noqa: E731
-    pg = pd.DataFrame(game("g1", [1, 2]) + game("g2", [1, 2, 3, 4, 5]) + game("g3", [1, 2, 3, 4, 6]))
-    # g1 lists two of the five players, so the season's first full box score is g2. Player 6 came later.
-    assert PL.opening_rosters(pg, games)["pid"].tolist() == [1, 2, 3, 4, 5]
+    game = lambda gid, pids, team="A": [dict(season=2025, team=team, muid=gid, pid=p, min=float(GAME_MINUTES)) for p in pids]  # noqa: E731
+    pg = pd.DataFrame(game("g1", [1, 2]) + game("g2", [1, 2, 3, 4, 5]) + game("g3", [1, 2, 3, 6, 7]) + game("g1", [7], "B"))
+    # g1 lists two of A's five players, so its first full box score is g2. Player 6 came later, and 7 played for B first.
+    known = lambda: PL.rosters_known(pg, games).query("team == 'A'").set_index("pid")["since"].dt.day.to_dict()  # noqa: E731
+    monkeypatch.setattr(PL, "LATE_ARRIVALS", True)
+    assert known() == {1: 5, 2: 5, 3: 5, 4: 5, 5: 5, 6: 13}
+    monkeypatch.setattr(PL, "LATE_ARRIVALS", False)
+    assert known() == {1: 5, 2: 5, 3: 5, 4: 5, 5: 5}
+
+
+def test_returning_minutes_and_roster_strength_grow_as_players_show_up():
+    last = pd.DataFrame({"season": 2024, "team": ["A", "A", "B"], "pid": [1, 2, 3], "min": [60.0, 40.0, 100.0]})
+    known = pd.DataFrame({"season": 2025, "team": "A", "pid": [1, 2, 3],
+                          "since": pd.to_datetime(["2024-11-04", "2024-11-20", "2024-12-01"])})
+    c = KAL.continuity(last, known)
+    assert c["returning"].round(9).tolist() == [0.6, 1.0, 1.0] and c["transfer_in"].tolist() == [0.0, 0.0, 1.0]
+    pri = pd.DataFrame({"season": 2025, "pid": [1, 2, 3], "prior_v": [0.0, 5.0, 9.0], "prior_o": 1.0, "prior_d": [0.0, 5.0, 9.0]})
+    s = PL.start_strength(known, pri)
+    assert s["since"].tolist() == known["since"].tolist() and np.allclose(s["roster_o"], 5.0)
+    assert (s["roster_d"].diff().dropna() > 0).all()
+
+
+def test_learning_about_a_season_start_late_ends_up_where_knowing_it_would_have():
+    n = 8
+    last = _games([68.0] * 3).assign(season=2024, date=lambda d: d["date"] - pd.DateOffset(years=1), game_id=["x1", "x2", "x3"])
+    g = pd.concat([last, _games([68.0] * n).assign(away_id=[f"B{i}" for i in range(n)])], ignore_index=True)
+    row = lambda o, since: dict(season=2025, team_id="A", since=pd.Timestamp(since), o=o, d=0.0)  # noqa: E731
+    run = lambda *rows: KAL.RatingEngine(KAL.RatingParams(prior_w=1.0, cap=1e6)).run(g, prior=pd.DataFrame(rows))["k_oA"][3:]  # noqa: E731
+    low, high = run(row(-4.0, "2024-11-05")), run(row(4.0, "2024-11-05"))
+    late = run(row(-4.0, "2024-11-05"), row(4.0, g["date"].iloc[3 + 4]))
+    assert np.allclose(late[:4], low[:4]) and np.allclose(late[4:], high[4:]) and (high - low > 0.5).all()
 
 
 def test_players_missing_from_a_partial_box_score_werent_absent():
@@ -83,6 +110,12 @@ def test_opening_day_ratings_are_last_years_level_plus_the_prior():
     base = {s: 100.0 for s in EF.STATS} | {"hca": 1.5}
     day = EF.season_snapshots(none, teams, prior, [pd.Timestamp("2024-11-04")], base=base).set_index("team")
     assert day.loc["A", "eff_o"] == 102 and day.loc["B", "eff_o"] == 98 and day.loc["A", "hca"] == 1.5
+    # a prior that changes on November 10, when more of A's roster is known
+    prior = pd.concat([prior.assign(since=pd.Timestamp("2024-11-04")),
+                       prior[prior["team"] == "A"].assign(eff_o=5.0, since=pd.Timestamp("2024-11-10"))])
+    days = EF.season_snapshots(none, teams, prior, pd.to_datetime(["2024-11-09", "2024-11-10"]), base=base)
+    assert days.loc[days["team"] == "A", "eff_o"].tolist() == [102, 105]
+    assert days.loc[days["team"] == "B", "eff_o"].tolist() == [98, 98]
 
 
 def test_games_stored_without_a_box_score_are_asked_for_again():

@@ -58,10 +58,12 @@ class RatingEngine:
         self.p = params or RatingParams()
 
     def run(self, games: pd.DataFrame, cont: pd.DataFrame | None = None, record: bool = True,
-            init: pd.DataFrame | None = None, init_mu: tuple | None = None, prior: dict | None = None,
+            init: pd.DataFrame | None = None, init_mu: tuple | None = None, prior: pd.DataFrame | None = None,
             home: dict | None = None):
         """init: saved end-of-season state (team_id, o, d, t, Po, Pd, Pt, season) to continue from.
-        prior: {(season, team_id): (o, d)} roster-based preseason ratings (used when params.prior_w > 0).
+        cont: returning and transfer minutes (continuity). prior: roster-based preseason ratings (season, team_id, o,
+        d), used when params.prior_w > 0. Either can hold several rows for a team, each counting from its ``since``
+        day. When one starts to count midseason, the rating moves by as much of the season start as is left in it.
         home: {(season, team_id): (attendance z, altitude above average in km)} for the home-edge prior (hv > 0)."""
         p = self.p
         g = games.sort_values(["date", "game_id"]).reset_index(drop=True)
@@ -93,15 +95,27 @@ class RatingEngine:
         tempo = poss * GAME_MINUTES / mins
         day = ((g["date"] - g["date"].min()).dt.days).to_numpy()
         season = g["season"].to_numpy()
-        cmap = {}
         newc = {}
-        if cont is not None:
-            for r in cont.itertuples():
-                cmap[(r.season, r.team_id)] = (r.returning, r.transfer_in)
-            if "coach_new" in cont:
-                newc = {(a, b): float(c) for a, b, c in zip(cont["season"], cont["team_id"], cont["coach_new"]) if c > 0}
+        if cont is not None and "coach_new" in cont:
+            newc = {(a, b): float(c) for a, b, c in zip(cont["season"], cont["team_id"], cont["coach_new"]) if c > 0}
         mu, mu_t = init_mu if init_mu else (103.0, 68.0)
-        prior = prior if (prior and p.prior_w > 0) else {}
+        starts = season_starts(cont, prior if p.prior_w > 0 else None, g["date"].min())
+        later = [[] for _ in range(T)]                  # what we'll learn about each team's season start, soonest first
+        o0, d0, so, sd = (np.zeros(T) for _ in range(4))        # last season's rating, and this season's start
+        lo, ld = np.zeros(T), np.zeros(T)               # share of the start that's still in the rating
+
+        def start(k, x):
+            """(carryover, o, d): last season's rating pulled toward the roster-based prior."""
+            rho = min(max(p.rho0 + p.rho1 * x[1] + p.rho_t * x[2], 0.0), 1.0)
+            w = (1 - rho) * p.prior_w
+            return rho, rho * o0[k] + w * x[3], rho * d0[k] + w * x[4]
+
+        def catch_up(k, today):
+            """Apply what we've learned about team k's season start since its last game."""
+            while later[k] and later[k][0][0] <= today:
+                _, a, b = start(k, later[k].pop(0))
+                o[k] += lo[k] * (a - so[k]); d[k] += ld[k] * (b - sd[k])
+                so[k], sd[k] = a, b
         luck = p.luck3_d > 0 and {"home_tpm", "home_tpa", "away_tpm", "away_tpa"} <= set(g.columns)
         if luck:  # threes made and tried by each side; the league rate is a running estimate (point-in-time)
             tpm = np.nan_to_num(np.c_[g["home_tpm"].to_numpy(float), g["away_tpm"].to_numpy(float)])
@@ -120,6 +134,7 @@ class RatingEngine:
             if s != cur_season:
                 cur_season = s
             for k in (hi[i], ai[i]):
+                catch_up(k, day[i])
                 if seen_season[k] != s and use_h:  # home edge: keep h_rho of the gap from the team's prior
                     az, el = home.get((s, teams[k]), (0.0, 0.0))
                     m = p.h_att * az + p.h_alt * el
@@ -135,14 +150,12 @@ class RatingEngine:
                         o[k], d[k] = nm, -nm
                         Po[k] = Pd[k] = p.init_var
                     else:
-                        ret, tin = cmap.get((s, teams[k]), (0.55, 0.05))
-                        rho = np.clip(p.rho0 + p.rho1 * ret + p.rho_t * tin, 0, 1)
-                        po, pd_ = prior.get((s, teams[k]), (np.nan, np.nan))
-                        if np.isfinite(po) and np.isfinite(pd_):
-                            o[k] = rho * o[k] + (1 - rho) * p.prior_w * po
-                            d[k] = rho * d[k] + (1 - rho) * p.prior_w * pd_
-                        else:
-                            o[k] *= rho; d[k] *= rho
+                        x = starts.get((s, teams[k]), [UNKNOWN])
+                        n = sum(r[0] <= day[i] for r in x)      # rows we'd have by this game
+                        later[k] = x[n:]
+                        o0[k], d0[k] = o[k], d[k]
+                        rho, o[k], d[k] = start(k, x[n - 1] if n else UNKNOWN)
+                        so[k], sd[k], lo[k], ld[k] = o[k], d[k], 1.0, 1.0
                         cv = p.carry_var + p.coach_var * newc.get((s, teams[k]), 0.0)
                         Po[k] = rho ** 2 * Po[k] + cv
                         Pd[k] = rho ** 2 * Pd[k] + cv
@@ -178,6 +191,8 @@ class RatingEngine:
                 S = Po[off] + Pd[de] + Rg + Sh
                 o[off] += Po[off] / S * r
                 d[de] += Pd[de] / S * rd
+                lo[off] *= 1 - Po[off] / S
+                ld[de] *= 1 - Pd[de] / S
                 if Sh > 0:
                     hk[A] += sgn * Ph[A] / S * r
                     Ph[A] -= Ph[A] ** 2 / S
@@ -198,6 +213,8 @@ class RatingEngine:
                 lm += 0.002 * (sl[i].mean() - lm)
             if luck and tpa[i].sum() > 0:
                 p3 += 0.002 * (tpm[i].sum() / tpa[i].sum() - p3)
+        for k in range(T):
+            catch_up(k, np.inf)
         self.state = dict(teams=teams, o=o, d=d, t=t, Po=Po, Pd=Pd, Pt=Pt, mu=mu, mu_t=mu_t,
                           season=seen_season, last_day=last, day0=g["date"].min(), hk=hk, h=h)
         if not record:
@@ -273,31 +290,47 @@ def to_engine_games(games: pd.DataFrame) -> pd.DataFrame:
            for side in ("home", "away")} if {"a_sluck", "b_sluck"} <= set(g.columns) else {}))
 
 
-def continuity(pg: pd.DataFrame, opening: pd.DataFrame) -> pd.DataFrame:
+def continuity(pg: pd.DataFrame, known: pd.DataFrame) -> pd.DataFrame:
     """Share of last season's team minutes that returns (same player id, same team) and the share of incoming
-    transfers' previous minutes (their old-team share). ``opening``: who was on each team when its season started
-    (players.opening_rosters); anyone who joined later wasn't known then. Minutes only come from the season before."""
+    transfers' previous minutes (their old-team share). ``known``: who was on each team, and from which day we'd have
+    known it (players.rosters_known). One row per team and day either share changed (``since``), with the totals so
+    far. Minutes only come from the season before."""
     m = pg[pg["min"] > 0].groupby(["season", "team", "pid"])["min"].sum().reset_index()
     m["share"] = m["min"] / m.groupby(["season", "team"])["min"].transform("sum")
-    out = []
-    for s in sorted(m["season"].unique())[1:]:
-        prev = m[m["season"] == s - 1][["team", "pid", "share"]]
-        cur = opening[opening["season"] == s][["team", "pid"]].drop_duplicates()
-        ret = prev.merge(cur, on=["team", "pid"]).groupby("team")["share"].sum().rename("returning")
-        mv = prev.rename(columns={"team": "old"}).merge(cur, on="pid")
-        mv = mv[mv["old"] != mv["team"]].groupby("team")["share"].sum().rename("transfer_in")
-        df = pd.concat([ret, mv], axis=1).fillna(0.0).reset_index().rename(columns={"index": "team"})
-        df["season"] = s
-        out.append(df)
-    c = pd.concat(out, ignore_index=True).rename(columns={"team": "team_id"})
+    prev = m.assign(season=m["season"] + 1).rename(columns={"team": "old"})[["season", "old", "pid", "share"]]
+    c = known.merge(prev, on=["season", "pid"])
+    same = c["old"] == c["team"]
+    c = c.assign(returning=c["share"].where(same, 0.0), transfer_in=c["share"].where(~same, 0.0))
+    c = c.groupby(["season", "team", "since"])[["returning", "transfer_in"]].sum()
+    c = c.groupby(level=["season", "team"]).cumsum().reset_index().rename(columns={"team": "team_id"})
     c["transfer_in"] = c["transfer_in"].clip(0, 1)
     return c
 
 
-def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None = None, prior: dict | None = None,
-            home: dict | None = None):
-    """Pre-game Kalman state for every played D-I game, re-keyed to team_a/team_b. ``prior``: roster-based
-    preseason ratings {(season, team): (o, d)}, used when the league's settings have prior_w > 0.
+START = ["returning", "transfer_in", "o", "d"]
+UNKNOWN = (-np.inf, 0.55, 0.05, 0.0, 0.0)       # nothing on a team's roster: average carryover, toward the league average
+
+
+def season_starts(cont: pd.DataFrame | None, prior: pd.DataFrame | None, day0) -> dict:
+    """{(season, team): [(day, *START), ...]}: what we knew about each team's season start, and from which day on
+    (counted from ``day0``). ``cont`` and ``prior`` as in RatingEngine.run."""
+    frames = [x.reindex(columns=["season", "team_id", "since", *START]) for x in (cont, prior) if x is not None and len(x)]
+    if not frames:
+        return {}
+    t = pd.concat(frames, ignore_index=True)
+    t["day"] = (pd.to_datetime(t["since"]) - day0).dt.days.astype(float).fillna(-np.inf)
+    t = t.astype({c: float for c in START}).groupby(["season", "team_id", "day"], as_index=False)[START].first()
+    t[START] = t.groupby(["season", "team_id"])[START].ffill()
+    out = {}
+    for season, team, *x in t.fillna(dict(zip(START, UNKNOWN[1:]))).itertuples(index=False, name=None):
+        out.setdefault((season, team), []).append(tuple(x))
+    return out
+
+
+def pregame(games: pd.DataFrame, cont: pd.DataFrame, params: RatingParams | None = None,
+            prior: pd.DataFrame | None = None, home: dict | None = None):
+    """Pre-game Kalman state for every played D-I game, re-keyed to team_a/team_b. ``cont`` and ``prior`` as in
+    RatingEngine.run.
 
     Returns (per-game frame keyed by gid with a_k_o, a_k_d, a_k_t, a_k_sd, b_..., k_mu, k_mut, and k_mo, k_md: the
     mean o and d over the season's teams), engine)."""

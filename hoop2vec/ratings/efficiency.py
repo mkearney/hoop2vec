@@ -81,19 +81,26 @@ class SeasonSolver:
         self.Y = np.nan_to_num(self.Y)
         self.days = (r["date"] - r["date"].min()).dt.days.to_numpy()
         self.dates = r["date"].to_numpy()
-        # priors (deviation from league mean) for Off/Def of each stat
-        self.prior = np.zeros((self.k, len(STATS)))
+        # priors (deviation from league mean) for Off/Def of each stat; a team can have several, each counting from its
+        # ``since`` day, as more of its roster becomes known
+        self.known = None
         if prior is not None and len(prior):
-            p = prior.set_index("team")
-            for j, s in enumerate(STATS):
-                for side, off in (("o", 2), ("d", 2 + n)):
-                    col = f"{s}_{side}"
-                    if col in p.columns:
-                        vals = p[col].reindex(teams).fillna(0.0).to_numpy()
-                        self.prior[off: off + n, j] = vals
+            p = prior[prior["team"].isin(self.tix)]
+            p = p.assign(since=p["since"] if "since" in p else pd.NaT).sort_values("since", na_position="first")
+            vals = [p.reindex(columns=[f"{s}_{side}" for s in STATS]).fillna(0.0).to_numpy(float) for side in "od"]
+            self.known = p["since"].to_numpy("datetime64[ns]"), p["team"].map(self.tix).to_numpy(), *vals
         self.lam = np.zeros(self.k)
         self.lam[2:] = prior_games  # each team-game contributes one Off row and one Def row
         self.ridge = ridge
+
+    def _prior(self, asof) -> np.ndarray:
+        """Each team's prior as we knew it on ``asof``: its latest row by then."""
+        out = np.zeros((self.k, len(STATS)))
+        if self.known is not None:
+            since, team, o, d = self.known
+            on = ~(since > np.datetime64(asof))
+            out[2 + team[on]], out[2 + self.n + team[on]] = o[on], d[on]        # a repeated team keeps its last row
+        return out
 
     def solve(self, asof) -> pd.DataFrame:
         """Ratings using games strictly before ``asof`` (numpy datetime64)."""
@@ -109,6 +116,7 @@ class SeasonSolver:
         X = self.X[use]
         Yu = self.Y[use]
         Mu = self.mask[use]
+        prior = self._prior(asof)
         lam = self.lam.copy()
         lam[0] = 1e-6
         lam[1] = 2.0
@@ -120,8 +128,8 @@ class SeasonSolver:
                 # the season's first day or two: the preseason prior around last season's averages
                 base = self.base or {}
                 for j, x in zip(js, grp):
-                    out[f"{x}_o"] = base.get(x, np.nan) + self.prior[2: 2 + self.n, j]
-                    out[f"{x}_d"] = base.get(x, np.nan) + self.prior[2 + self.n:, j]
+                    out[f"{x}_o"] = base.get(x, np.nan) + prior[2: 2 + self.n, j]
+                    out[f"{x}_d"] = base.get(x, np.nan) + prior[2 + self.n:, j]
                 if grp is GROUPS[0]:
                     out["hca"], out["mu"] = base.get("hca", np.nan), base.get("eff", np.nan)
                 continue
@@ -131,7 +139,7 @@ class SeasonSolver:
             mu0 = (wj[:, None] * Y).sum(0) / wj.sum()
             A = ((Xj.T.multiply(wj)) @ Xj).toarray()
             A[np.diag_indices_from(A)] += reg
-            Bm = Xj.T @ (wj[:, None] * (Y - mu0)) + lam[:, None] * self.prior[:, js]
+            Bm = Xj.T @ (wj[:, None] * (Y - mu0)) + lam[:, None] * prior[:, js]
             theta = cho_solve(cho_factor(A), Bm)
             for c, x in enumerate(grp):
                 mu = mu0[c] + theta[0, c]

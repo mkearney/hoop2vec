@@ -46,11 +46,11 @@ def _eval(p, G, cont, y, mask, prior=None):
 
 
 def tune(test_seasons: int = 3, maxiter: int = 250) -> dict:
-    from ..players import load_player_games, opening_rosters
+    from ..players import load_player_games, rosters_known
     games = pd.read_parquet(PROC / "games.parquet")
     seasons = sorted(games["season"].unique())
     pg = load_player_games(seasons, refresh_current=False)
-    cont = KAL.continuity(pg, opening_rosters(pg, games))
+    cont = KAL.continuity(pg, rosters_known(pg, games))
     base = KAL.load_params()  # the league's current settings (defaults when it has none)
     games = games[games["season"] < current_season()]
     if base.shot_d > 0:
@@ -64,8 +64,7 @@ def tune(test_seasons: int = 3, maxiter: int = 250) -> dict:
     test = s > last - test_seasons
     prior, keys = None, KEYS + (SHOT_KEYS if base.shot_d > 0 else [])
     if base.prior_w > 0 and (PROC / "priors.parquet").exists():
-        pr = pd.read_parquet(PROC / "priors.parquet")
-        prior = {(a, b): (c, d) for a, b, c, d in pr[["season", "team", "eff_o", "eff_d"]].itertuples(index=False)}
+        prior = pd.read_parquet(PROC / "priors.parquet")
         keys += PRIOR_KEYS
     x0 = np.array([getattr(base, k) for k in keys])
 

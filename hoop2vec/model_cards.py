@@ -841,8 +841,9 @@ CARDS = [
                  ("minor", "2026-12-18", ("mens",), "Each team gets its own home edge. A new head coach widens the "
                   "team's uncertainty. Forecast log loss −0.0008."),
                  ("patch", "2026-12-24", ("nba",), "Fixes 2017–18 possessions, which were about 13 a game too low."),
-                 ("patch", "2026-12-24", ALL, "A game with no box score counts through its score. Returning minutes go by the "
-                  "opening roster, not players who joined later."),
+                 ("patch", "2026-12-24", ALL, "A game with no box score counts through its score."),
+                 ("patch", "2026-12-24", COLLEGE, "Returning minutes count players once they show up, not before."),
+                 ("patch", "2026-12-24", PRO, "Returning minutes go by the opening roster, not players who joined later."),
                  ("patch", "2026-12-24", ("womens",), "Adds about 1,500 games it had skipped, and leaves out forfeits.")]},
 
     {"id": "efficiency", "group": "ratings", "leagues": ALL, "name": "Adjusted efficiency",
@@ -896,7 +897,9 @@ CARDS = [
                  ("minor", "2026-12-13", ("womens",), "Adds ratings from two and three seasons back."),
                  ("minor", "2026-12-18", ("mens",), "Adds head coaches: a new-coach flag, how the coach's teams beat "
                   "or missed expectations, and seasons as a head coach."),
-                 ("patch", "2026-12-24", ALL, "The opening roster is who played in the first game, not everyone who joined "
+                 ("patch", "2026-12-24", COLLEGE, "The roster starts with who played in the first game, and adds others as "
+                  "they show up."),
+                 ("patch", "2026-12-24", PRO, "The opening roster is who played in the first game, not everyone who joined "
                   "later.")]},
 
     # ------------------------------------------------------------- players

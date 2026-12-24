@@ -618,7 +618,7 @@ def player_seasons(pg: pd.DataFrame, conf: pd.DataFrame) -> pd.DataFrame:
 def build(refresh: bool = True, refit_box: bool = False):
     """games, meta, pg, ps, conf (writes PROC files the shared loaders read). ``refit_box``: pros, refit RAPM."""
     from . import games as D
-    from .players import opening_rosters
+    from .players import rosters_known
     from .ratings import kalman as KAL
     cur = current_season()
     seasons = list(range(FIRST_SEASON, cur + 1))
@@ -634,7 +634,7 @@ def build(refresh: bool = True, refit_box: bool = False):
     # Kalman pre-game states anchor the player values (opponent strength known before tip-off)
     pb = _player_box(seasons, d)
     pb["pid"] = pd.to_numeric(pb["athlete_id"], errors="coerce")
-    cont = KAL.continuity(pb, opening_rosters(pb, g[g["type"] != "nond1"]))
+    cont = KAL.continuity(pb, rosters_known(pb, g[g["type"] != "nond1"]))
     kpre, _ = KAL.pregame(g[g["type"] != "nond1"], cont)
     pg = player_games(g[g["type"] != "nond1"], d, kpre, refit_box=refit_box)
     lvl = pg.assign(w=pg["bpm"] * pg["min"]).groupby("season")[["w", "min"]].sum()
