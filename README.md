@@ -92,6 +92,10 @@ win probability, and confident misses cost the most. Lower is better:
 A sharp sportsbook still beats it in the men's game and the NBA. On 65,392 men's games since 2015, it beats T-Rank's
 stored pre-game odds in all 12 seasons (0.5203 against 0.5275).
 
+`tests/test_leakage.py` checks that no input knows about a later game. It builds a small made-up league twice, once with
+the later games taken out, and every input has to match. `research/model_review.md` has the same check on real data. It
+also covers missing data, outliers, and overfitting.
+
 ## Data
 
 Men's college games, box scores, player stats, and draft picks come from [barttorvik.com](https://barttorvik.com).
@@ -100,7 +104,8 @@ also supplies play-by-play, lineups, shot locations, standings, closing lines, t
 Completed NBA seasons use the league's own play-by-play, from the public
 [nba_data](https://github.com/shufinskiy/nba_data) archive. ESPN's is missing plays, and its box scores are blank for
 every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to his new
-team the day of the deal.
+team the day of the deal. Box scores that don't add up to the final score are fixed before anything reads them
+(`hoop2vec/boxes.py`).
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and WNBA drafts. Men's college
 injury reports come from Covers.com and Rotowire. Past NBA seasons from 2021–22 on use the league's official
 injury reports, the last one posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries 2022-2026
