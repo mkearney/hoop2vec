@@ -957,8 +957,8 @@ CARDS = [
                   "theirs did. Forecasts keep the old start."),
                  ("minor", "2026-12-24", ("mens",), "Top recruits start higher, and the rest a little lower. The old fit was one "
                   "straight line, and it counted 2007–08's veterans as recruits."),
-                 ("minor", "2026-12-24", ("womens",), "Ranked recruits start from their rank, like the men's. We didn't have "
-                  "ranks before, so they'd started where everyone else did."),
+                 ("minor", "2026-12-24", ("womens",), "Ranked recruits start from their rank, like the men's. They'd started "
+                  "where everyone else did."),
                  ("patch", "2026-12-24", PRO, "Box weights for past seasons fit on earlier seasons only. Career years count "
                   "seasons played (most were one too high).")]},
 

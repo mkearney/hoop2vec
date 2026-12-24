@@ -10,7 +10,7 @@ same games. Lower is better, and the ranges are 95 percent.
 | | Games | Before | After | Change |
 |---|---|---|---|---|
 | Men's, 2012 to 2026 | 81,758 | 0.5150 | 0.5143 | -0.0007 ± 0.0002 |
-| Women's, 2022 to 2026 | 27,239 | 0.4566 | 0.4562 | -0.0005 ± 0.0004 |
+| Women's, 2022 to 2026 | 27,239 | 0.4566 | 0.4558 | -0.0008 ± 0.0005 |
 | NBA, 2012 to 2026 | 19,186 | 0.6045 | 0.6043 | -0.0001 ± 0.0002 |
 | WNBA, 2012 to 2025 | 3,202 | 0.6100 | 0.6097 | -0.0003 ± 0.0007 |
 
@@ -18,10 +18,10 @@ The prospect models are scored on drafts and classes they hadn't seen. A perfect
 
 | | Men's before | Men's after | Women's before | Women's after |
 |---|---|---|---|---|
-| Who gets drafted, log loss | 0.0253 | 0.0239 | 0.0160 | 0.0130 |
-| Order of the picks, rank correlation | 0.53 | 0.57 | 0.48 | 0.51 |
-| Who makes it in the pros, log loss | 0.0315 | 0.0310 | 0.0080 | 0.0086 |
-| Comps, share of a pro profile explained | 0.40 | 0.41 | 0.25 | 0.35 |
+| Who gets drafted, log loss | 0.0253 | 0.0239 | 0.0160 | 0.0129 |
+| Order of the picks, rank correlation | 0.53 | 0.57 | 0.48 | 0.55 |
+| Who makes it in the pros, log loss | 0.0315 | 0.0310 | 0.0080 | 0.0083 |
+| Comps, share of a pro profile explained | 0.40 | 0.42 | 0.25 | 0.35 |
 
 ## Missing data
 
@@ -113,7 +113,11 @@ of them. A backtest of 2014 was using weights that had seen 2025. Now each seaso
 only. The leak had made the WNBA's backtest look 0.0003 ± 0.0003 better than it was. It made no difference in the NBA's.
 
 The pro comps' test had the same problem. It trained on pro seasons that hadn't been played by the time of the draft it
-was scoring. Fixing that barely changed the men's result, from 0.509 to 0.507 of the variance explained.
+was scoring. Fixing that barely changed the men's result, from 0.509 to 0.506 of the variance explained.
+
+We rebuilt each league's game inputs, players' Values included, the way they looked on one morning last season
+(`research/leak_rebuild.py`). They match, except for the small leftovers listed in `research/model_review.md`. The first try
+caught something: three women's recruiting ranks went to the wrong players until later seasons were added. That's fixed.
 
 `research/leak_prospects.py` checks the draft and success models. It rebuilds the prospect table the way it looked on one
 draft night, trains both models on it, and compares them with the ones trained on today's table. Every input and every

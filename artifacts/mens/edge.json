@@ -4,8 +4,8 @@
  "price": -110.0,
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
-  "b": 0.2792,
-  "b_se": 0.0953,
+  "b": 0.3184,
+  "b_se": 0.0954,
   "sd": 11.16,
   "cap": 5.0,
   "n": 4764,
