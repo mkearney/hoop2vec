@@ -1,11 +1,11 @@
-// Ratings: the main table of every team.
+// Teams: the main table of every team and its ratings (the route and data keep the name "ratings").
 
 import { $, $$, esc, isNum, fmt, stamp, sgn, art, pctRank, heat } from "./util.js";
 import { app, IS_PRO, LG, GAME_MIN, LEAGUE, seasonLabel, href } from "./league.js";
 import { seg, onSeg } from "./controls.js";
 import { RATINGS, teams, teamLink, STYLE, style, arch } from "./data.js";
 
-// ================================================================ RATINGS
+// ================================================================ TEAMS
 // the college top 25 page, made for a phone screenshot (site.py top25_page); on a phone just its share icon
 const T25_LINK = `<a class="pill t25-link" href="top25/" title="The top 25 on one screen, for a screenshot"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 10V1.9M5.3 4.5 8 1.8l2.7 2.7M5.6 6.6H4.3a1 1 0 0 0-1 1v5.7a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1V7.6a1 1 0 0 0-1-1h-1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top 25</span></a>`;
 // men's only: Power next to other sites' ratings (compare.js)
@@ -61,7 +61,7 @@ async function viewRatings() {
   if (STYLE) views.push(["identity", "Identity"]);
   app.innerHTML = `
       <div class="page-head"><div class="title-row">
-        <h1>Power Ratings</h1>${stamp([seasonLabel(r.season)], r.updated)}
+        <h1>Teams</h1>${stamp([seasonLabel(r.season)], r.updated)}
       </div>${IS_PRO ? "" : T25_LINK}${LEAGUE === "mens" ? CMP_LINK : ""}${art("vector")}</div>
       <div class="controls">
         <input type="search" id="q" placeholder="Search teams…" value="${esc(R.q)}" aria-label="Search teams">

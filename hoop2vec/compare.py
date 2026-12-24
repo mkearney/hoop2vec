@@ -1,4 +1,4 @@
-"""Men's college ratings from other sites, for the Ratings page's compare view (docs/mens/data/compare.json).
+"""Men's college ratings from other sites, for the Teams page's compare view (docs/mens/data/compare.json).
 
 Each site publishes one team rating, each on its own scale:
 

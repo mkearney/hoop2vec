@@ -48,7 +48,7 @@ const inCls = (p) => {
 const gameSteps = (gmax) => [0, 3, 5, 8, 10, 15, 20, 30, 40, 50, 60, 70].filter((g) => g === 0 || g <= gmax);
 const htFmt = (h) => (isNum(h) && h > 0 ? `${Math.floor(h / 12)}'${Math.round(h % 12)}"` : "");
 
-// the lead cell, like a team's in Ratings: the team's logo, then the player's name, one link to the player
+// the lead cell, like a team's on the Teams page: the team's logo, then the player's name, one link to the player
 const playerCell = (p) => {
   const inner = `${logo(TEAMS[p.team]).replace("<img ", `<img title="${esc(p.team)}" `)}<span class="nm">${esc(p.name)}</span>`;
   return p.pid ? `<a href="${playerHref(p.team, p.pid)}" class="teamcell">${inner}</a>` : `<span class="teamcell">${inner}</span>`;
