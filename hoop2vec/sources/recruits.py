@@ -9,6 +9,7 @@ top recruit and 0.2 less for each spot after that, so both leagues' priors work 
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from ..config import ESPN_SPORT, HIST
@@ -65,11 +66,13 @@ def match(ps: pd.DataFrame, R: pd.DataFrame, team: dict) -> pd.Series:
     """Recruiting score by player id, for the players in ``ps`` (season, pid, player, team, cls). ``team``: our names by
     ESPN team id. The feed's college ids aren't always right (the Haley Jones ranked first in 2019 went to Stanford, and
     its id is the Air Force one's), so her name and school count first, then the id, then her name alone, then her last
-    name and school, which finds nicknames. If two players fit, it's the one who started college first, so a player who
-    shows up later never changes an old match. If they started together, neither gets it."""
+    name and school, which finds nicknames. The school is the one where she started. If two players fit, it's the one who
+    started college first, and if they started together, neither gets it."""
     R = R.assign(score=score(R), to=R["espn_id"].map(team), name=R["player"].map(norm_name)).drop(columns="player")
-    p = ps.sort_values("season").groupby("pid").agg(first=("season", "min"), cls=("cls", "first"), player=("player", "last"),
-                                                    teams=("team", set)).reset_index()
+    ps = ps.sort_values("season")
+    began = ps["season"] == ps.groupby("pid")["season"].transform("min")
+    p = ps.groupby("pid").agg(first=("season", "min"), cls=("cls", "first"), player=("player", "last")).reset_index()
+    p["teams"] = p["pid"].map(ps[began].groupby("pid")["team"].agg(set))
     p["name"] = p["player"].map(norm_name)
     # players already in school when the data starts began when their class says they did
     p["start"] = p["first"] - p["cls"].map({"So": 1, "Jr": 2, "Sr": 3}).fillna(0).where(p["first"] == ps["season"].min(), 0)
@@ -84,7 +87,7 @@ def match(ps: pd.DataFrame, R: pd.DataFrame, team: dict) -> pd.Series:
         m = R.dropna(subset=[on]).drop(columns="pid" if on != "pid" else []).merge(p, on=on, suffixes=("", "_p"))
         m = m[(m["start"] - m["year"]).between(*years) & ~m["rid"].isin(used) & ~m["pid"].isin(out)]
         if school:
-            m = m[[t in ts for t, ts in zip(m["to"], m["teams"])]]
+            m = m[np.array([t in ts for t, ts in zip(m["to"], m["teams"])], dtype=bool)]
         m = m[m["start"] == m.groupby("rid")["start"].transform("min")]
         m = m[~m.duplicated("rid", keep=False) & ~m.duplicated("pid", keep=False)]
         out.update(zip(m["pid"], m["score"]))

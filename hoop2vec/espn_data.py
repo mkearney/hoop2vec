@@ -631,15 +631,21 @@ def player_seasons(pg: pd.DataFrame, conf: pd.DataFrame) -> pd.DataFrame:
 
 
 def recruiting(ps: pd.DataFrame) -> pd.DataFrame:
-    """Women's college: ``ps`` with recruiting scores filled in (the men's come with T-Rank's table). Classes run from six
-    years before our first season, for players already in school then, to this season's freshmen."""
+    """Women's college: ``ps`` with recruiting scores filled in (the men's come with T-Rank's table). A season's scores use
+    only the classes and players known by then, so a player who enrolls early has none until her class starts college.
+    Classes go back six years before our first season, for players already in school then."""
     if LEAGUE != "womens":
         return ps
     from .sources import recruits
     d = team_directory()
-    ranked = recruits.match(ps, recruits.classes(FIRST_SEASON - 6, int(ps["season"].max()) - 1),
-                            dict(zip(d["espn_id"].astype(str), d["team"])))
-    return ps.assign(rec_rank=ps["pid"].astype("float64").map(ranked))
+    team = dict(zip(d["espn_id"].astype(str), d["team"]))
+    R = recruits.classes(FIRST_SEASON - 6, int(ps["season"].max()) - 1)
+    scores = pd.Series(np.nan, index=ps.index)
+    for s in ps["season"].unique():
+        found = recruits.match(ps[ps["season"] <= s], R[R["year"] < s], team)
+        now = ps["season"] == s
+        scores[now] = ps.loc[now, "pid"].astype("float64").map(found).to_numpy()
+    return ps.assign(rec_rank=scores)
 
 
 # ------------------------------------------------------------------ entry
@@ -739,7 +745,8 @@ def college_players(seasons) -> pd.DataFrame:
     out["conf"] = [cm.get((s, t)) for s, t in zip(out["season"], out["team"])]
     out = out.dropna(subset=["pid"])
     out["pid"] = out["pid"].astype(int)
-    ranked = pd.concat([pd.read_parquet(f, columns=["pid", "rec_rank"]) for f in PROC.glob("ps_*.parquet")]).dropna()
-    out["rec_rank"] = out["pid"].map(ranked.drop_duplicates("pid").set_index("pid")["rec_rank"])
+    ranked = pd.concat([pd.read_parquet(f, columns=["season", "pid", "rec_rank"]) for f in PROC.glob("ps_*.parquet")]).dropna()
+    out = out.drop(columns="rec_rank").merge(ranked.astype({"pid": int}).drop_duplicates(["season", "pid"]), how="left",
+                                             on=["season", "pid"])
     # a player who changed teams mid-season keeps the team where they played the most minutes
     return out.sort_values("mpg").drop_duplicates(["season", "pid"], keep="last").reset_index(drop=True)

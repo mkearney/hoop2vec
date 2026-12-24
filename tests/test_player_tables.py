@@ -124,21 +124,41 @@ def test_recruits_go_to_the_right_college_player():
                       (2025, "c", None, "Alivia McGill", "2", 96.0, np.nan),    # plays as Liv
                       (2025, "d", None, "Ana Smith", "1", 95.0, np.nan), (2025, "e", None, "Bea Smith", "1", 95.0, np.nan),
                       (2025, "f", "15", "Married Later", None, 94.0, np.nan),   # only the id finds her
-                      (2020, "g", None, "Too Old", "1", 98.0, 1.0)], columns=RC.COLS)
+                      (2020, "g", None, "Too Old", "1", 98.0, 1.0),
+                      (2025, "h", None, "Dee Young", "1", 93.0, np.nan)], columns=RC.COLS)   # never played
     ps = pd.DataFrame([(2026, 10, "Haley Jones", "Stanford"), (2026, 11, "Haley Jones", "Air Force"),
                        (2026, 12, "Liv McGill", "Air Force"), (2027, 12, "Liv McGill", "Texas"),
                        (2026, 13, "Cat Smith", "Stanford"), (2026, 14, "Too Old", "Stanford"), (2026, 15, "New Name", "Texas"),
-                       (2025, 16, "Alivia McGill", "Texas"), (2019, 17, "Someone Else", "Texas")],
+                       (2025, 16, "Alivia McGill", "Texas"), (2019, 17, "Someone Else", "Texas"), (2026, 18, "Kay Young", "Texas")],
                       columns=["season", "pid", "player", "team"]).assign(cls="Fr")
     school = {"1": "Stanford", "2": "Air Force"}
     s = RC.match(ps, R, school)
     assert s[10] == 100 and s[11] == 100.0          # first in 2025 and the only one in 2024
     assert s[12] == pytest.approx(99.8) and s[15] == pytest.approx(99.2)
     # either Smith could be Cat, Too Old finished high school in 2020, and 16 was in college before Liv got there
-    assert not {13, 14, 16, 17} & set(s.index)
-    late = pd.DataFrame([(2027, 20, "Haley Jones", "Stanford", "Fr"), (2027, 21, "Kim McGill", "Air Force", "Fr")], columns=ps.columns)
-    pd.testing.assert_series_equal(RC.match(pd.concat([ps, late]), R, school), s)   # later namesakes change nothing
+    assert not {13, 14, 16, 17, 18} & set(s.index)
+    # later namesakes and transfers change nothing
+    late = pd.DataFrame([(2027, 20, "Haley Jones", "Stanford", "Fr"), (2027, 21, "Kim McGill", "Air Force", "Fr"),
+                         (2027, 18, "Kay Young", "Stanford", "So")], columns=ps.columns)
+    pd.testing.assert_series_equal(RC.match(pd.concat([ps, late]), R, school), s)
     assert RC.score(R)[[3, 4]].tolist() == pytest.approx([99.5, 99.5])   # third and fourth, so 3.5
+
+
+def test_recruiting_scores_only_use_what_was_known_that_season(monkeypatch):
+    from hoop2vec import espn_data as E
+    from hoop2vec.sources import recruits as RC
+    R = pd.DataFrame([(2025, "a", None, "Early Bird", "1", 98.0, 1.0), (2024, "b", None, "Kennady Mack", "1", 95.0, 1.0)],
+                     columns=RC.COLS)
+    monkeypatch.setattr(E, "LEAGUE", "womens")
+    monkeypatch.setattr(E, "team_directory", lambda: pd.DataFrame({"espn_id": ["1"], "team": ["Stanford"]}))
+    monkeypatch.setattr(RC, "classes", lambda first, last: R[R["year"].between(first, last)])
+    ps = pd.DataFrame([(2025, 1, "Early Bird"), (2025, 2, "Kennedy Mack"), (2026, 1, "Early Bird"), (2026, 3, "Kennady Mack")],
+                      columns=["season", "pid", "player"]).assign(team="Stanford", cls="Fr")
+    s = E.recruiting(ps)["rec_rank"]
+    # she enrolled before her class was out, and the other one came back under a new id, spelled right this time
+    assert np.isnan(s[0]) and s[1:].tolist() == [100, 100, 100]
+    then = E.recruiting(ps[ps["season"] == 2025])["rec_rank"]
+    pd.testing.assert_series_equal(then, s[:2])
 
 
 def test_a_recruiting_class_is_only_read_once(monkeypatch, tmp_path):
