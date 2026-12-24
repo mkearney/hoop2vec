@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        league: [mens, womens, nba, wnba]
+        league: [mens]
     steps:
       - uses: actions/checkout@v5
       - name: Published site data (site-data branch)

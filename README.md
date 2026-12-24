@@ -85,9 +85,9 @@ win probability, and confident misses cost the most. Lower is better:
 | | All games | hoop2vec, games with a line | Sportsbook line, same games |
 |---|---|---|---|
 | Men's, 2012 to 2026 | 0.5150 | 0.5429 | 0.5410 |
-| Women's, 2022 to 2026 | 0.4566 | 0.3878 | 0.3956 |
-| NBA, 2012 to 2026 | 0.6045 | 0.5883 | 0.5823 |
-| WNBA, 2012 to 2025 | 0.6100 | | |
+| Women's, 2022 to 2026 | 0.4562 | 0.3868 | 0.3956 |
+| NBA, 2012 to 2026 | 0.6043 | 0.5885 | 0.5823 |
+| WNBA, 2012 to 2025 | 0.6097 | | |
 
 A sharp sportsbook still beats it in the men's game and the NBA. On 65,392 men's games since 2015, it beats T-Rank's
 stored pre-game odds in all 12 seasons (0.5193 against 0.5275).

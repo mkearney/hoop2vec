@@ -34,9 +34,12 @@ CLS_NUM = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 # last season's value is shrunk toward replacement as if it were this many extra minutes; 125 in college (backtest
 # 2026-11-28: 250 shrank returning players too hard; 60 was no better)
 PRIOR_MINUTES = {"mens": 125.0, "womens": 125.0}.get(LEAGUE, 250.0)
-# Player-prior refinements (research/accuracy_plan.md, Phase 3): a recruiting curve from bin averages instead of a
-# straight line in rank, and a transfer term from last season's quality of the old and new teams. Both are fit
-# season-ahead like the rest of the priors. Off: they cut the men's player-prior error (RMSE 3.16 to 3.11, transfers
+# A men's recruit starts from a line on recruiting score (0 to 100) that gets steeper at REC_BEND. A straight one started
+# the top 2 percent about 2.7 points too low (research/player_review.md).
+REC_BEND = 95.0
+# Player-prior refinements (research/accuracy_plan.md, Phase 3): a recruiting curve from bin averages instead of the
+# line in rank, and a transfer term from last season's quality of the old and new teams. Both are fit season-ahead
+# like the rest of the priors. Off: they cut the men's player-prior error (RMSE 3.16 to 3.11, transfers
 # 2.98 to 2.63), but game forecasts didn't improve in any league (men's +0.00002, women's +0.0004, NBA +0.0001,
 # WNBA +0.0001 on dev seasons), since team ratings learn from games within weeks.
 PRIOR_V2 = False
@@ -146,6 +149,12 @@ def last_played(rows: pd.DataFrame, prev: pd.DataFrame) -> pd.DataFrame:
     return out.drop(columns=["_id", "_row"]).reset_index(drop=True)
 
 
+def _recruit_design(score) -> np.ndarray:
+    """One row per recruit: score, 1, and points of score past REC_BEND."""
+    x = np.asarray(score, float)
+    return np.c_[x, np.ones(len(x)), np.clip(x - REC_BEND, 0, None)]
+
+
 def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     """Prior value for each (season, pid) from the last season the player played + class + recruiting."""
     ps = ps.copy()
@@ -193,7 +202,7 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     trf = trf.dropna(subset=["tq_dest", "tq_orig", "bpm", "p_bpm"])
 
     def fit(upto):
-        """(class progression, recruiting slope and intercept, newcomer level) from seasons before ``upto``,
+        """(class progression, recruiting weights (_recruit_design), newcomer level, ...) from seasons before ``upto``,
         or None for a piece without enough data yet."""
         b = both[both["season"] < upto]
         prog = b.groupby("p_cls")["d"].mean().to_dict() if len(b) > 200 else None
@@ -201,7 +210,9 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
             prog = dict(prog)
             prog["growth"] = _fit_growth(b, prog)
         f = first[first["season"] < upto]
-        rec = tuple(np.polyfit(f["rec_rank"], f["bpm"], 1, w=np.sqrt(f["mins"]))) if len(f) > 50 else None
+        rec, w = None, np.sqrt(f["mins"].to_numpy(float))
+        if len(f) > 50:
+            rec = tuple(np.linalg.lstsq(_recruit_design(f["rec_rank"]) * w[:, None], f["bpm"].to_numpy(float) * w, rcond=None)[0])
         base, line = -4.5, None  # unranked newcomers (incl. low-major transfers w/o data)
         n = new[new["season"] < upto]
         if PRO_LEAGUE:  # no recruiting ranks: newcomers start at the minute-weighted mean of past first-season players
@@ -228,11 +239,9 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
     seasons = sorted(r["season"].unique())
     fits = {s: fit(min(s, cur)) for s in seasons}
     # the first seasons (training data only) borrow the earliest fit that has enough data; failing that, defaults
-    default = ({}, (0.08, -6.0), -4.5, None, None, (0.0, -4.5))
+    default = ({}, (0.08, -6.0, 0.0), -4.5, None, None, (0.0, -4.5))
     earliest = [next((fits[s][k] for s in seasons if fits[s][k] is not None), default[k]) for k in range(6)]
     fits = {s: tuple(v if v is not None else earliest[k] for k, v in enumerate(fs)) for s, fs in fits.items()}
-    b1 = r["season"].map({s: f[1][0] for s, f in fits.items()}).to_numpy(float)
-    b0 = r["season"].map({s: f[1][1] for s, f in fits.items()}).to_numpy(float)
     newcomer_base = r["season"].map({s: f[2] for s, f in fits.items()}).to_numpy(float)
 
     shrink = r["p_mins"].fillna(0) / (r["p_mins"].fillna(0) + PRIOR_MINUTES)
@@ -242,7 +251,7 @@ def player_priors(ps: pd.DataFrame, pg: pd.DataFrame) -> pd.DataFrame:
         G = _growth_design(r)
         gb = np.array([fits[s][0].get("growth", np.zeros(G.shape[1])) for s in r["season"]], dtype=float)
         bump = bump + np.where(r["p_bpm"].notna(), (G * gb).sum(1), 0.0)
-    rec_v = b0 + b1 * r["rec_rank"].fillna(0).to_numpy(float)
+    rec_v = (_recruit_design(r["rec_rank"].fillna(0)) * np.array([fits[s][1] for s in r["season"]], dtype=float)).sum(1)
     adj = np.zeros(len(r))
     if PRIOR_V2:
         rk = r["rec_rank"].fillna(0).to_numpy(float)

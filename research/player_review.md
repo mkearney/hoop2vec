@@ -11,8 +11,17 @@ It looks for missing data, overlapping inputs, unstable scales, outliers, leaks,
 Some gaps came from our own code, and those are filled in now. Players who sat out a season were the biggest one. A
 player's Value starts from what they did last season, and the code looked only one season back. Anyone who missed a whole
 year came back as a newcomer. Tyrese Haliburton was at +7.3 in 2024-25, sat out 2025-26, and started this season at -1.9.
-JuJu Watkins went from +12.8 to -4.5. The start now comes from the last season a player played. These players get 3 to 8
-percent of the minutes in college, 2 to 12 in the WNBA, and 2 at most in the NBA.
+JuJu Watkins went from +12.8 to -4.5. The start now comes from the last season a player played.
+
+These players get 3 to 8 percent of the minutes in college, 2 to 12 in the WNBA, and 2 at most in the NBA. The typical miss
+on where they start drops from 4.5 points to 3.1 in the men's game, 6.9 to 3.8 in the women's, 3.2 to 2.2 in the NBA, and 3.7
+to 2.9 in the WNBA. The men's forecasts got better in 13 of 15 seasons. Their log loss fell by 0.0006 ± 0.0002 overall and
+by 0.0027 ± 0.0010 in the first two weeks.
+
+Men's recruits start from their recruiting rank, using a line fit to how past recruits did in their first season. Our data
+starts in 2007-08, when everyone looks like they're in their first season. So 883 sophomores, juniors, and seniors were in
+that fit. They made recruits look about a point better than they are in the early seasons, and 0.2 to 0.5 points better
+now. Leaving that season out helped the men's forecasts in 12 of 15 seasons, by 0.0001 ± 0.0001.
 
 College newcomers with no recruiting rank all started at -4.5. That's too low at most schools and too high at the weakest.
 On December 24, their Values ran 1.8 points too low in the women's game and 1.4 in the men's, judged by the rest of the
@@ -71,7 +80,7 @@ in, depending on the league, and the right answer is 1.
 
 The pros' box weights knew the future. They turn box scores into points, and one set, fit to every season, went into all
 of them. A backtest of 2014 was using weights that had seen 2025. Now each season's weights come from earlier seasons
-only. [[LEAK]]
+only. The leak had made the WNBA's backtest look 0.0003 ± 0.0003 better than it was. It made no difference in the NBA's.
 
 The pro comps' test had the same problem. It trained on pro seasons that hadn't been played by the time of the draft it
 was scoring. Fixing that barely changed the men's result, from 0.509 to 0.507 of the variance explained.

@@ -953,6 +953,10 @@ CARDS = [
                   "on the foul before them."),
                  ("minor", "2026-12-24", ALL, "Players who missed all of last season start from the last one they played, "
                   "not as newcomers."),
+                 ("minor", "2026-12-24", COLLEGE, "Newcomers with no recruiting rank start where past newcomers to teams like "
+                  "theirs did. Forecasts keep the old start."),
+                 ("minor", "2026-12-24", ("mens",), "Top recruits start higher, and the rest a little lower. One straight line "
+                  "didn't fit both, and it had counted 2007–08's veterans as recruits."),
                  ("patch", "2026-12-24", PRO, "Box weights for past seasons fit on earlier seasons only. Career years count "
                   "seasons played (most were one too high).")]},
 
@@ -1071,6 +1075,7 @@ CARDS = [
                  ("patch", "2026-12-01", COLLEGE, SHOT_ZERO),
                  ("minor", "2026-12-24", COLLEGE, "Averages the trees with a logistic regression, and scales the chances to "
                   "a usual draft. The top tiers had come out too low."),
+                 ("patch", "2026-12-24", COLLEGE, "Players who sat out a year keep the season before it."),
                  ("patch", "2026-12-24", ("mens",), "Picks come from the actual drafts. Birthdays we don't know count as "
                   "unknown, not October 15."),
                  ("patch", "2026-12-24", ("womens",), "Tiers fit today's three-round draft. Fills in heights under 5'6\", "
@@ -1091,6 +1096,7 @@ CARDS = [
                  ("patch", "2026-12-01", COLLEGE, SHOT_ZERO),
                  ("patch", "2026-12-08", COLLEGE, "Test trains only on classes with known outcomes. Men's log loss "
                   "0.0300 to 0.0315."),
+                 ("patch", "2026-12-24", COLLEGE, "Players who sat out a year keep the season before it."),
                  ("patch", "2026-12-24", ("mens",), "Matches 154 more NBA careers. Birthdays we don't know count as unknown, "
                   "not October 15."),
                  ("patch", "2026-12-24", ("womens",), "Fills in heights under 5'6\", and fixes shares of minutes.")]},

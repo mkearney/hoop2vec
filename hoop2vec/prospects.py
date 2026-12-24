@@ -440,7 +440,7 @@ def build_table(refresh_current: bool = False):
     done = col[col["season"] < current_season()]
     done.attrs = col.attrs
     link = match_nba(done, nba, who)
-    out = outcomes(done, nba, link, who)
+    out = outcomes(col, nba, link, who)  # this season too: someone back in college after years away isn't done
     T = features(col)
     last = col.groupby("pid")["season"].max()
     T["final"] = (T["season"] == T["pid"].map(last)) & (T["season"] < current_season())

@@ -32,6 +32,8 @@ def test_placeholder_birthdays_count_as_unknown():
 
 
 def test_unknown_ages_are_the_usual_one_and_spread_out_for_training(monkeypatch):
+    if P.WOMENS:
+        pytest.skip("the women's data has no birthdays")
     monkeypatch.setattr(P, "team_context", lambda s: pd.DataFrame({"season": list(s), "team": "Ohio St.", "team_em": 0.0, "conf_em": 0.0}))
     rng = np.random.default_rng(0)
     c = pd.DataFrame([row(i, 2020, f"P{i}", dob="2000-10-15" if i % 2 else f"2000-{1 + i % 9:02d}-03") for i in range(200)])
@@ -106,6 +108,20 @@ def test_nba_careers_match_on_debut_birthday_and_college():
     # Love debuted in the data's first season, Smith goes by Ish, and the others share names with other players
     assert dict(P.match_nba(col, nba, who).to_numpy()) == {1: "loveke01", 2: "smithis01"}
     assert dict(P.match_nba(col, nba).to_numpy()) == {3: "johnsch05"} or P.match_nba(col, nba).empty
+
+
+def test_back_in_college_after_years_away_isnt_a_miss_in_the_pros(monkeypatch):
+    now = P.current_season()
+    c = pd.DataFrame([row(1, now - 7, "Gone"), row(2, now - 7, "Came Back"), row(2, now, "Came Back", cls="So")])
+    c = P.attach_picks(c.assign(**{k: 10.0 for k in NUM}), draft())
+    nba = pd.DataFrame([(s, "someone01", "Someone Else", 25) for s in range(now - 8, now)], columns=["season", "bbref_id", "name", "age"])
+    nba = nba.assign(mp=100.0, ws=1.0, vorp=0.0, bpm=0.0, g=10)
+    who = pd.DataFrame({"bbref_id": ["someone01"], "first": [now - 8], "born": pd.to_datetime(["1990-01-01"]), "colleges": [""]})
+    ctx = pd.DataFrame({"season": [now], "team": "Ohio St.", "team_em": 0.0, "conf_em": 0.0})
+    for name, out in [("college", c), ("nba_seasons", nba), ("pro_players", who), ("team_context", ctx)]:
+        monkeypatch.setattr(P, name, lambda *a, out=out, **k: out)
+    T = P.build_table()[0]
+    assert P.success_rows(T)["pid"].tolist() == [1]
 
 
 # ------------------------------------------------------------------ the draft model

@@ -78,6 +78,17 @@ def test_a_year_out_doesnt_make_a_player_a_newcomer():
     assert p.loc[3, "prior_v"] < 0 and pd.isna(p.loc[3, "prev_team"])
 
 
+def test_the_best_recruits_start_above_the_line_for_the_rest():
+    """A straight line through every recruiting score started the top few men's recruits almost three points too low."""
+    from hoop2vec import players as PL
+    cur, value = PL.current_season(), lambda x: 0.05 * x - 5 + np.clip(x - PL.REC_BEND, 0, None)
+    old = pd.DataFrame([dict(season=s, pid=1000 * (cur - s) + x, rec_rank=float(x)) for s in range(cur - 3, cur) for x in range(101)])
+    old = old.assign(bpm=value(old["rec_rank"]), team="A", mpg=30.0, gp=30, cls="Fr").assign(obpm=lambda d: d["bpm"], dbpm=0.0)
+    now = pd.DataFrame({"season": cur, "pid": [1, 2, 3], "rec_rank": [60.0, 95.0, 99.0], "team": "A"})
+    p = PL.player_priors(pd.concat([old, now]), pd.concat([old, now])[["season", "pid", "team"]].assign(cls="Fr", inches=78.0))
+    assert p[p["season"] == cur].sort_values("pid")["prior_v"].tolist() == pytest.approx(value(now["rec_rank"]).tolist())
+
+
 def test_a_college_newcomers_value_starts_from_the_team_they_joined():
     """Past newcomers did better on good teams, so the site's Value starts there. The forecasts keep one start for all."""
     from hoop2vec import players as PL
