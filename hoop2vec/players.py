@@ -34,8 +34,9 @@ CLS_NUM = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 # last season's value is shrunk toward replacement as if it were this many extra minutes; 125 in college (backtest
 # 2026-11-28: 250 shrank returning players too hard; 60 was no better)
 PRIOR_MINUTES = {"mens": 125.0, "womens": 125.0}.get(LEAGUE, 250.0)
-# A men's recruit starts from a line on recruiting score (0 to 100) that gets steeper at REC_BEND. A straight one started
-# the top 2 percent about 2.7 points too low (research/player_review.md).
+# A recruit starts from a line on recruiting score (100 for the country's top recruit, 0.2 less for each spot after that;
+# T-Rank's for the men, sources/recruits.py for the women). It gets steeper at REC_BEND, for the top 25. A straight one
+# started the men's top 10 about 2.7 points too low (research/player_review.md).
 REC_BEND = 95.0
 # Player-prior refinements (research/accuracy_plan.md, Phase 3): a recruiting curve from bin averages instead of the
 # line in rank, and a transfer term from last season's quality of the old and new teams. Both are fit season-ahead

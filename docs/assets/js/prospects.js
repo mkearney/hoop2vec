@@ -25,7 +25,7 @@ function prospectViews(d) {
       [tierKey[1], tierLab[1], "pct"]],
     stats: [["cls", "Yr", null], ["ht", "Ht", null]].concat(IS_W ? [] : [["age", "Age", 1, "Age on draft day"]]).concat([["role", "Role", null], ["mpg", "MPG", 1], ["pts", "PTS", 1], ["reb", "REB", 1], ["ast", "AST", 1], ["stl", "STL", 1], ["blk", "BLK", 1],
       ["bpm", "BPM", 1], ["obpm", "OBPM", 1], ["dbpm", "DBPM", 1], ["usg", "Usg%", 1], ["ts", "TS%", 1], ["ast_pct", "Ast%", 1],
-      ["to_pct", "TO%", 1, "", true], ["blk_pct", "Blk%", 1], ["stl_pct", "Stl%", 1], ["tp_pct", "3P%", 1], ["tpa", "3PA", 1]]).concat(IS_W ? [] : [["rec", "Recruit", 1]]),
+      ["to_pct", "TO%", 1, "", true], ["blk_pct", "Blk%", 1], ["stl_pct", "Stl%", 1], ["tp_pct", "3P%", 1], ["tpa", "3PA", 1], ["rec", "Recruit", 1]]),
   };
   return { T, tierKey, tierLab };
 }
@@ -170,7 +170,7 @@ function prospectMethod(d, bt) {
             ${row(slotT, fmt(D.model.auc_lottery, 3), fmt(D.baseline.auc_lottery, 3), undefined, D.model.auc_lottery >= D.baseline.auc_lottery ? 0 : 1)}
             ${row("Draft order of picked players (Spearman)", fmt(D.model.spearman_pick, 2), fmt(D.baseline.spearman_pick, 2), undefined, D.model.spearman_pick >= D.baseline.spearman_pick ? 0 : 1)}
             ${row(IS_W ? `Actual draftees in the top ${T[1]} (avg)` : "Actual draftees in the top 30 (avg)", fmt(D.model.top30_hits, 1), fmt(D.baseline.top30_hits, 1), undefined, D.model.top30_hits >= D.baseline.top30_hits ? 0 : 1)}
-          </tbody></table></div><p class="note">Baseline: a logistic model on ${IS_W ? "class, BPM, and height (recruiting and birth-date data aren't available for women's college players)" : "recruiting score, BPM, and age"}.</p></div>
+          </tbody></table></div><p class="note">Baseline: a logistic model on ${IS_W ? "class, BPM, and height" : "recruiting score, BPM, and age"}.</p></div>
         <div class="card"><h2>${PRO} success model</h2>
           <p class="small muted">Regularized logistic and Poisson regressions on the same stats. Regularized means the weights are pulled toward zero, so the model doesn't chase noise. Success means ${S.success_ws}+ Win Shares in the first ${S.window} ${PRO} seasons ${IS_W ? "(the rookie season starts a month after the draft)" : "after college"}, and a "star start" is ${S.star_ws}+. ${PRO} careers are matched to college players by draft pick, then by name${IS_W ? " and timing" : ", timing, and birthday"}. A player who never reaches the ${PRO} counts as zero. Backtest: classes ${S.years[0]}–${S.years[1]}, each predicted at its final college season by a model trained on earlier classes.</p>
           <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Test</th><th class="nosort">Model</th><th class="nosort">Baseline</th><th class="nosort">Draft slot</th></tr></thead><tbody>

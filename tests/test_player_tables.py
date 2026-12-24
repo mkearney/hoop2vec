@@ -114,3 +114,47 @@ def test_a_college_newcomers_value_starts_from_the_team_they_joined():
     assert v["value"].tolist() == pytest.approx([8.5 / 2, -4 + 8.5 / 2 * 300 / 350, 5.0])
     assert (v["o_value"] + v["d_value"]).tolist() == pytest.approx(v["value"].tolist())
     pd.testing.assert_frame_equal(lp, before)
+
+
+def test_recruits_go_to_the_right_college_player():
+    """The feed's college ids can belong to a namesake, and it has full names where box scores have nicknames."""
+    from hoop2vec.sources import recruits as RC
+    R = pd.DataFrame([(2025, "a", "11", "Haley Jones", "1", 98.0, 1.0),        # the id is the other Haley Jones's
+                      (2024, "b", "11", "Haley Jones", "2", 90.0, 102.0),
+                      (2025, "c", None, "Alivia McGill", "2", 96.0, np.nan),    # plays as Liv
+                      (2025, "d", None, "Ana Smith", "1", 95.0, np.nan), (2025, "e", None, "Bea Smith", "1", 95.0, np.nan),
+                      (2025, "f", "15", "Married Later", None, 94.0, np.nan),   # only the id finds her
+                      (2020, "g", None, "Too Old", "1", 98.0, 1.0)], columns=RC.COLS)
+    ps = pd.DataFrame([(2026, 10, "Haley Jones", "Stanford"), (2026, 11, "Haley Jones", "Air Force"),
+                       (2026, 12, "Liv McGill", "Air Force"), (2027, 12, "Liv McGill", "Texas"),
+                       (2026, 13, "Cat Smith", "Stanford"), (2026, 14, "Too Old", "Stanford"), (2026, 15, "New Name", "Texas"),
+                       (2019, 16, "Someone Else", "Texas")], columns=["season", "pid", "player", "team"]).assign(cls="Fr")
+    s = RC.match(ps, R, {"1": "Stanford", "2": "Air Force"})
+    assert s[10] == 100 and s[11] == 100.0          # first in 2025 and the only one in 2024
+    assert s[12] == pytest.approx(99.8) and s[15] == pytest.approx(99.2)
+    assert not {13, 14, 16} & set(s.index)          # either Smith could be Cat, and Too Old finished school in 2024
+    assert RC.score(R)[[3, 4]].tolist() == pytest.approx([99.5, 99.5])   # third and fourth, so 3.5
+
+
+def test_a_recruiting_class_is_only_read_once(monkeypatch, tmp_path):
+    from hoop2vec.sources import recruits as RC
+    asked = []
+
+    def get(url, **k):
+        year, page = int(url.split("/recruiting/")[1].split("/")[0]), int(url.split("page=")[1])
+        asked.append((year, page))
+        if year == 2026:
+            raise OSError("not yet")
+        a = {"id": f"{year}{page}", "fullName": f"Player {page}"} | ({"alternateId": "7"} if page == 1 else {})
+        to = [{"status": {"description": st}, "team": {"$ref": f"http://x/seasons/{year}/teams/{t}?lang=en"}}
+              for st, t in (("Offered", 5), ("Signed", 6))]
+        x = {"athlete": a, "grade": 90 + page, "schools": to, "attributes": [{"name": "rank", "value": 0}]}
+        return type("Page", (), {"json": lambda self: {"pageCount": 2, "items": [x, {**x, "athlete": {**a, "id": "0"}, "grade": 0}]}})()
+    monkeypatch.setattr(RC, "get", get)
+    monkeypatch.setattr(RC, "OUT", tmp_path / "recruits.parquet")
+    R = RC.classes(2024, 2026)
+    assert R[["year", "rid", "espn_id", "grade"]].values.tolist() == [[2024, "20242", "6", 92], [2024, "20241", "6", 91],
+                                                                      [2025, "20252", "6", 92], [2025, "20251", "6", 91]]
+    assert R["rank"].isna().all()                   # 0 means unranked, and a grade of 0 means not graded
+    asked.clear()
+    assert len(RC.classes(2024, 2026)) == 4 and asked == [(2026, 1)]

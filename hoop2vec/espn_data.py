@@ -636,6 +636,7 @@ def build(refresh: bool = True, refit_box: bool = False):
     from . import games as D
     from .players import rosters_known
     from .ratings import kalman as KAL
+    from .sources import recruits
     cur = current_season()
     seasons = list(range(FIRST_SEASON, cur + 1))
     eg = D.espn_games(seasons, refresh_current=refresh)
@@ -660,6 +661,10 @@ def build(refresh: bool = True, refit_box: bool = False):
     for s, x in pg.groupby("season"):
         x.astype({"cls": "string", "loc": "string"}).to_parquet(PROC / f"pg_{s}.parquet")
     ps = player_seasons(pg, conf)
+    if LEAGUE == "womens":  # classes back to six years before the first season, for players in school then
+        ranked = recruits.match(ps, recruits.classes(FIRST_SEASON - 6, cur - 1), dict(zip(d["espn_id"].astype(str), d["team"])))
+        ps["rec_rank"] = ps["pid"].astype("float64").map(ranked)
+        print(f"  recruiting ranks: {ps.loc[ps['season'] == cur, 'rec_rank'].notna().sum()} of this season's players", flush=True)
     for s, x in ps.groupby("season"):
         x.to_parquet(PROC / f"ps_{s}.parquet")
     conf.to_parquet(PROC / "conf.parquet")
@@ -670,7 +675,7 @@ def build(refresh: bool = True, refit_box: bool = False):
 def college_players(seasons) -> pd.DataFrame:
     """Torvik-style player-season table (same column names as sources.torvik.FULL_COLS) from ESPN box scores:
     rates use the team's season totals scaled by the player's minutes share. Not available here: age (ESPN has no
-    birthdates for college players), recruiting rank, Torvik's ORtg/PORPAG."""
+    birthdates for college players), Torvik's ORtg/PORPAG."""
     d = team_directory()
     pb = _player_box(seasons, d)
     games = pd.read_parquet(PROC / "games.parquet")
@@ -727,5 +732,7 @@ def college_players(seasons) -> pd.DataFrame:
     out["conf"] = [cm.get((s, t)) for s, t in zip(out["season"], out["team"])]
     out = out.dropna(subset=["pid"])
     out["pid"] = out["pid"].astype(int)
+    ranked = pd.concat([pd.read_parquet(f, columns=["pid", "rec_rank"]) for f in PROC.glob("ps_*.parquet")]).dropna()
+    out["rec_rank"] = out["pid"].map(ranked.drop_duplicates("pid").set_index("pid")["rec_rank"])
     # a player who changed teams mid-season keeps the team where they played the most minutes
     return out.sort_values("mpg").drop_duplicates(["season", "pid"], keep="last").reset_index(drop=True)

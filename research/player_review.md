@@ -4,7 +4,24 @@ December 24, 2026. This checks the player ratings behind Value, the draft model,
 It looks for missing data, overlapping inputs, unstable scales, outliers, leaks, and overfitting.
 `research/model_review.md` covers the game models.
 
-[[TABLES]]
+Players' Values feed the game forecasts, so fixes to Value show up there. Log loss is from season-ahead backtests on the
+same games. Lower is better, and the ranges are 95 percent.
+
+| | Games | Before | After | Change |
+|---|---|---|---|---|
+| Men's, 2012 to 2026 | 81,758 | 0.5150 | 0.5143 | -0.0007 ± 0.0002 |
+| Women's, 2022 to 2026 | 27,239 | 0.4566 | 0.4562 | -0.0005 ± 0.0004 |
+| NBA, 2012 to 2026 | 19,186 | 0.6045 | 0.6043 | -0.0001 ± 0.0002 |
+| WNBA, 2012 to 2025 | 3,202 | 0.6100 | 0.6097 | -0.0003 ± 0.0007 |
+
+The prospect models are scored on drafts and classes they hadn't seen. A perfect rank correlation is 1.
+
+| | Men's before | Men's after | Women's before | Women's after |
+|---|---|---|---|---|
+| Who gets drafted, log loss | 0.0253 | 0.0239 | 0.0160 | 0.0130 |
+| Order of the picks, rank correlation | 0.53 | 0.57 | 0.48 | 0.51 |
+| Who makes it in the pros, log loss | 0.0315 | 0.0310 | 0.0080 | 0.0086 |
+| Comps, share of a pro profile explained | 0.40 | 0.41 | 0.25 | 0.35 |
 
 ## Missing data
 
@@ -15,13 +32,8 @@ JuJu Watkins went from +12.8 to -4.5. The start now comes from the last season a
 
 These players get 3 to 8 percent of the minutes in college, 2 to 12 in the WNBA, and 2 at most in the NBA. The typical miss
 on where they start drops from 4.5 points to 3.1 in the men's game, 6.9 to 3.8 in the women's, 3.2 to 2.2 in the NBA, and 3.7
-to 2.9 in the WNBA. The men's forecasts got better in 13 of 15 seasons. Their log loss fell by 0.0006 ± 0.0002 overall and
-by 0.0027 ± 0.0010 in the first two weeks.
-
-Men's recruits start from their recruiting rank, using a line fit to how past recruits did in their first season. Our data
-starts in 2007-08, when everyone looks like they're in their first season. So 883 sophomores, juniors, and seniors were in
-that fit. They made recruits look about a point better than they are in the early seasons, and 0.2 to 0.5 points better
-now. Leaving that season out helped the men's forecasts in 12 of 15 seasons, by 0.0001 ± 0.0001.
+to 2.9 in the WNBA. This fix is most of the men's gain. In the first two weeks of a season, it lowers their log loss by
+0.0027 ± 0.0010.
 
 College newcomers with no recruiting rank all started at -4.5. That's too low at most schools and too high at the weakest.
 On December 24, their Values ran 1.8 points too low in the women's game and 1.4 in the men's, judged by the rest of the
@@ -37,20 +49,31 @@ themselves, matched on name and college.
 The same source writes October 15 when it doesn't know a birthday. That was 13 percent of players in 2010-11, and it's 70
 percent now. Almost all of them go undrafted, so a made-up birthday was a hint about the answer. It also made this
 season's freshmen look a year younger than they are, which put Ethan Brown second on the success list. Those ages now
-count as unknown. A player gets the usual age for the class, and the training rows get a mix of real ages so the model
-can't spot them.
+count as unknown, which covers only 3 of this season's top 60 prospects. A player gets the usual age for the class, and
+the training rows get a mix of real ages so the model can't spot them.
 
 We were also missing one in ten NBA careers. Names didn't match, or a player had two ids. Matching on debut season,
-birthday, and college as well adds 154 careers and 22 players who made it.
+birthday, and college as well adds 154 careers and 22 players who made it. The women's model had the opposite problem.
+It counted 18 players as misses who are back in college after years away. They're out until they finish.
 
 In the women's game, heights under 5'6" were thrown out as mistakes. That was 4 to 6 percent of players, including Crystal
 Dangerfield and Dyaisha Fair, who were both drafted. They're back.
 
 Some gaps are in the source. Women's box scores from 2018-19 and 2019-20 leave out players: the page has a starter's row
 with no name, id, or stats, and there's no play-by-play to fill it from. About 45 player-seasons come up short. The men's
-source has no shot locations or positions before 2009-10. The models use the usual value there.
+source has no shot locations or positions before 2009-10. The models use the usual value there. It also turns our daily
+update away on some days, so the men's draft board can run a few days behind.
 
 ## Numbers that can't be right
+
+Men's recruits start from their national ranking, using a line fit to how past recruits did in their first season. Our
+data starts in 2007-08, when everyone looks like they're in their first season. So 883 sophomores, juniors, and seniors
+were in that fit, and they made recruits look better than they are. A straight line also missed the very best ones. The
+top 10 in the country started 2.7 points too low.
+
+The fit now leaves that season out, and the line gets steeper for the top 25. Tyran Stokes, this season's top recruit,
+starts at +7.1 instead of +3.6. Most others start about half a point lower. By late December, ranked newcomers' Values
+are closer to the rest of their season in all 16 seasons we checked.
 
 Most NBA and WNBA veterans were listed a year too far into their careers. The source calls a first season 0 and a second
 one 2. Years are now counted from the seasons a player played.
@@ -106,14 +129,19 @@ The success model holds up. It scores 0.030 on the classes it learned from and 0
 earlier classes alone gives the setting it already has in eight of nine classes. The women's version can't be judged yet:
 only seven players in its test have made it.
 
+Value's settings were already picked on season-ahead tests in November. They're how much the start counts, how far last
+season gets pulled toward average, and what a missing player costs.
+
 ## What didn't make it
+
+A better start for a player isn't always a better forecast. A term for transfers, based on how good their old and new
+teams were, cuts the typical miss on where they start from 3.0 points to 2.6. It made the men's forecasts worse by
+0.0002 ± 0.0001. Returning players who barely played could lean on their recruiting rank. That cuts their miss from 3.6 to
+3.4, and the forecasts were worse by 0.0001 ± 0.0001.
 
 Rookies could start from their draft pick instead of all from the same place. That cuts the typical miss from 2.86 points
 to 2.66 in the WNBA and from 2.39 to 2.35 in the NBA. Our WNBA drafts only go back to 2019, so this one can wait for more of
 them.
-
-The code has a curve for recruits and an adjustment for transfers that never helped the forecasts. They don't help the
-Value on the site much either. The typical December miss for men's transfers goes from 2.83 points to 2.82.
 
 The draft board is less sure of itself early in the season. Its log loss, again added up over the four tiers, is 0.050 on
 December 24 and 0.042 once the season is over. Training on past Decembers didn't help (0.051), and neither did leaning

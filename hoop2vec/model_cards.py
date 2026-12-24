@@ -921,7 +921,7 @@ CARDS = [
      "inputs": lambda c: {"mens": "Play-by-play lineups and box scores since 2014–15: box-score rates, shot types, "
                                   "height, minutes, last season, class, and recruiting rank.",
                           "womens": "Box scores and play-by-play since 2018–19: box-score rates, assisted baskets, minutes, "
-                                    "last season, class, and height.",
+                                    "last season, class, recruiting rank, and height.",
                           }.get(c.lg) or (f"Box scores, play-by-play, and lineup RAPM {PRO_SINCE[c.lg]}: box-score rates, "
                                           "plays, height, minutes, last season, and years in the league."),
      "perf": lambda c: perf_player_pro(c) if c.lg in PRO else {"kind": "none"},
@@ -955,8 +955,10 @@ CARDS = [
                   "not as newcomers."),
                  ("minor", "2026-12-24", COLLEGE, "Newcomers with no recruiting rank start where past newcomers to teams like "
                   "theirs did. Forecasts keep the old start."),
-                 ("minor", "2026-12-24", ("mens",), "Top recruits start higher, and the rest a little lower. One straight line "
-                  "didn't fit both, and it had counted 2007–08's veterans as recruits."),
+                 ("minor", "2026-12-24", ("mens",), "Top recruits start higher, and the rest a little lower. The old fit was one "
+                  "straight line, and it counted 2007–08's veterans as recruits."),
+                 ("minor", "2026-12-24", ("womens",), "Ranked recruits start from their rank, like the men's. We didn't have "
+                  "ranks before, so they'd started where everyone else did."),
                  ("patch", "2026-12-24", PRO, "Box weights for past seasons fit on earlier seasons only. Career years count "
                   "seasons played (most were one too high).")]},
 

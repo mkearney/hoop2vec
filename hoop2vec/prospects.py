@@ -61,7 +61,7 @@ RATES = ["ortg", "usg", "efg", "ts", "orb_pct", "drb_pct", "ast_pct", "to_pct", 
          "rim_pct", "mid_rate", "dunk40", "ast_tov"]
 FEATURES = (["age", "ht", "cls_n", "rec", "has_rec", "n_seasons", "min_pct", "mpg", "team_em", "conf_em"]
             + [f"r_{c}" for c in RATES] + ["prev_bpm", "d_bpm"] + [f"role_{r}" for r in ROLES])
-if WOMENS:  # no free birth dates or recruiting ranks for women's college players
+if WOMENS:  # no free birth dates for women's college players, and recruiting ranks didn't help (research/player_review.md)
     FEATURES = [c for c in FEATURES if c not in ("age", "rec", "has_rec", "r_ortg", "r_drtg", "r_gbpm", "r_porpag",
                                                  "r_dporpag", "r_dunk40")]  # nor Torvik-only ratings
     # ESPN lists nearly everyone as a guard, a forward, or a center. As eight roles, the few odd listings ("Wing G" was
@@ -450,7 +450,7 @@ def build_table(refresh_current: bool = False):
     for c in ("nba_seasons", "nba_mp", "nba_ws", "nba_vorp", "nba_bpm", "nba_g", "success", "star", "mature", "bbref_id"):
         T[c] = o[c].to_numpy()
     T["last"] = T["pid"].map(last)
-    for c in ("age", "rec", "has_rec"):  # not modeled for women (no free data), kept as empty columns
+    for c in ("age", "rec", "has_rec"):  # not modeled for women, kept as empty columns
         if c not in T:
             T[c] = np.nan
     return T, col, nba, link
@@ -484,7 +484,7 @@ def _logistic(C):
     return linear(LogisticRegression(C=C, max_iter=4000))
 
 
-# the "simple scout" baseline: recruiting + BPM + age (women's: no recruiting/age data -> class + BPM + height)
+# the "simple scout" baseline: recruiting + BPM + age (women's: class + BPM + height, with no ages to go on)
 BASE_COLS = ["cls_n", "r_bpm", "ht"] if WOMENS else ["rec", "has_rec", "r_bpm", "age"]
 
 
