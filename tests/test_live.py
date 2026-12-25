@@ -38,6 +38,66 @@ def test_pro_preseason_games_dont_count(monkeypatch):
     assert live.finished_games(dt.datetime(2026, 4, 20, tzinfo=live.EASTERN)) == ["8"]
 
 
+def _tip(gid, start, teams=("10", "21"), state="pre", season_type=2, **kw):
+    return {"id": gid, "date": start, "season": {"type": season_type}, "competitions": [
+        {"status": {"type": {"state": state, "completed": state == "post"}},
+         "competitors": [{"team": {"id": t}} for t in teams], **kw}]}
+
+
+def test_pro_games_get_a_refresh_before_tip_off(tmp_path, monkeypatch):
+    monkeypatch.setattr(live, "LIVE", tmp_path)
+    monkeypatch.setattr(live, "PRO_LEAGUE", True)
+    monkeypatch.setattr(live, "in_season", lambda now=None: True)
+    monkeypatch.setattr(live, "team_changes", lambda now=None: {})
+    board = [_tip("1", "2026-12-26T00:00Z")]
+    monkeypatch.setattr(live, "_scoreboard", lambda day: {"events": board if day == dt.date(2026, 12, 25) else []})
+    at = lambda h, m, d=25: dt.datetime(2026, 12, d, h, m, tzinfo=dt.timezone.utc)  # noqa: E731
+    d = tmp_path / live.LEAGUE
+    d.mkdir()
+
+    def refreshed(begun):
+        (d / "seen.json").write_text(json.dumps({"games": [], "from": begun, "at": "2026-12-25 23:59 UTC"}))
+
+    refreshed("2026-12-25 04:10 UTC")                  # last night
+    assert live.pregame_due(at(22, 30)) == []          # 90 minutes out: too early
+    assert live.pregame_due(at(22, 46)) == ["1"]       # past the first mark (22:45)
+    assert live.pregame_due(at(23, 50)) == []          # 10 minutes out: it couldn't finish in time
+    refreshed("2026-12-25 22:36 UTC")
+    assert live.pregame_due(at(23, 0)) == []           # begun a few minutes before the mark: good enough
+    assert live.pregame_due(at(23, 26)) == ["1"]       # the second mark (23:25)
+    refreshed("2026-12-25 23:27 UTC")
+    assert live.pregame_due(at(23, 40)) == []
+    refreshed("2026-12-25 04:10 UTC")
+    for other in (_tip("1", "2026-12-26T00:00Z", state="in"), _tip("1", "2026-12-26T00:00Z", season_type=1),
+                  _tip("1", "2026-12-26T00:00Z", timeValid=False)):
+        board[:] = [other]
+        assert live.pregame_due(at(23, 0)) == []       # started, preseason, no start time yet
+    board[:] = [_tip("1", "2026-12-26T00:00Z")]
+    (d / "seen.json").write_text(json.dumps({"games": [], "at": "2026-12-25 22:50 UTC"}))   # a file from before "from"
+    assert live.pregame_due(at(23, 0)) == []
+    (d / "seen.json").unlink()
+    assert live.pregame_due(at(23, 0)) == ["1"]        # no live publish at all
+    monkeypatch.setattr(live, "PRO_LEAGUE", False)
+    assert live.pregame_due(at(23, 0)) == []           # college lists carry no news to wait for
+
+
+def test_injury_news_calls_for_a_refresh_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(live, "LIVE", tmp_path)
+    monkeypatch.setattr(live, "PRO_LEAGUE", True)
+    monkeypatch.setattr(live, "in_season", lambda now=None: True)
+    monkeypatch.setattr(live, "_scoreboard", lambda day: {"events": [_tip("1", "2026-12-26T00:00Z"),
+                                                                    _tip("2", "2026-12-26T03:00Z", ("5", "6"))]})
+    changed = {"21": "2026-12-25T21:30:10Z", "5": "2026-12-25T21:30:10Z"}
+    monkeypatch.setattr(live, "team_changes", lambda now=None: {live.LEAGUE: changed})
+    d = tmp_path / live.LEAGUE
+    d.mkdir()
+    now = dt.datetime(2026, 12, 25, 21, 31, tzinfo=dt.timezone.utc)
+    (d / "seen.json").write_text(json.dumps({"games": [], "from": "2026-12-25 20:00 UTC", "at": "2026-12-25 20:05 UTC"}))
+    assert live.pregame_due(now) == ["1"]              # 2.5 hours out; the other game is more than 3 away
+    (d / "seen.json").write_text(json.dumps({"games": [], "from": "2026-12-25 21:32 UTC", "at": "2026-12-25 21:36 UTC"}))
+    assert live.pregame_due(now + dt.timedelta(minutes=10)) == []
+
+
 def test_overlay_uses_live_data_only_when_newer(tmp_path, monkeypatch):
     site, lv = tmp_path / "docs", tmp_path / "live"
     monkeypatch.setattr(live, "SITE_ROOT", site)
