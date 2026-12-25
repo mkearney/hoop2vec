@@ -18,9 +18,9 @@ def test_status_rates_and_load_archive(tmp_path, monkeypatch):
     monkeypatch.setattr(INJ, "MIN_STATUS_CASES", 2)
     days = ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"]
     _archive(tmp_path, [{"date": d, "team": "Duke", "pid": 7, "player": "A B", "status": "Questionable",
-                         "injury": "", "avail": 0.5, "source": "covers"} for d in days]
+                         "injury": "", "avail": 0.5, "source": "espn"} for d in days]
              + [{"date": days[0], "team": "Duke", "pid": 8, "player": "C D", "status": "Out", "injury": "",
-                 "avail": 0.0, "source": "covers"},
+                 "avail": 0.0, "source": "espn"},
                 {"date": days[0], "team": "Duke", "pid": 8, "player": "C D", "status": "out", "injury": "",
                  "avail": 0.3, "source": "manual"}])
     # Duke played every day; player 7 played on 3 of the 4 days
@@ -34,6 +34,81 @@ def test_status_rates_and_load_archive(tmp_path, monkeypatch):
     q = a[a["pid"] == 7]["avail"].unique()
     assert np.allclose(q, 0.75)  # measured rate replaces the fixed 0.5
     assert a.loc[a["pid"] == 8, "avail"].item() == 0.3  # the hand-entered override wins
+
+
+def test_a_listing_ends_when_the_player_plays(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(C, "HIST", tmp_path)
+    meta = pd.DataFrame({"team": ["Virginia"], "location": ["Virginia"]})
+    players = pd.DataFrame({"team": "Virginia", "pid": [1, 2, 3, 4], "player": ["A One", "B Two", "C Three", "D Four"]})
+    pg = pd.DataFrame({"date": pd.to_datetime(["2026-12-20", "2026-12-20", "2026-12-16", "2026-12-20"]),
+                       "team": "Virginia", "pid": [1, 2, 3, 4], "min": [36.0, 0.0, 20.0, 30.0]})
+    listed = pd.DataFrame([(n, "Virginia", "Out", "knee", "2026-12-16") for n in ("A One", "B Two", "C Three")]
+                          + [("D Four", "Virginia", "Out", "knee", None)], columns=INJ.FEED)
+    monkeypatch.setattr(INJ, "feeds", lambda: [("covers", listed)])
+    out, rep = INJ.availability(meta, players, None, pg)
+    # 1 played after the listing; 2 sat; 3 played on the listing's own day; 4's listing has no date
+    assert out == {("Virginia", 2): 0.0, ("Virginia", 3): 0.0, ("Virginia", 4): 0.0}
+    assert list(rep["player"]) == ["B Two", "C Three", "D Four"] and "has played since: 1" in capsys.readouterr().out
+    assert INJ.last_played(pg) == {1: "2026-12-20", 3: "2026-12-16", 4: "2026-12-20"}
+    assert INJ.availability(meta, players)[0][("Virginia", 1)] == 0.0     # without box scores, the listing stands
+
+
+def test_outdated_covers_rows_leave_the_archive(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "HIST", tmp_path)
+    days = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]
+    row = lambda d, pid, st="Out", src="covers", asof=None: {  # noqa: E731
+        "date": d, "team": "Duke", "pid": pid, "player": "x", "status": st, "injury": "", "avail": 0.0, "source": src,
+        "asof": asof}
+    _archive(tmp_path, [row(d, 7) for d in days] + [row(d, 8, src="espn") for d in days]
+             + [row(days[4], 9, asof="2026-12-10"), row(days[4], 10, asof="2026-12-19")])
+    played = pd.DataFrame({"date": pd.to_datetime([days[1]] * 4), "team": "Duke", "pid": [7, 8, 9, 10], "min": 20.0})
+    a = INJ.load_archive(played)
+    # 7 played on the 17th: the listing still stood that day (it was wrong), and it's spent from the 18th on
+    assert sorted(a.loc[a["pid"] == 7, "date"]) == days[:2]
+    assert (a["pid"] == 8).sum() == 5                      # only the Covers page goes stale this way
+    assert (a["pid"] == 9).sum() == 0 and (a["pid"] == 10).sum() == 1     # a saved listing date decides it
+    assert len(INJ.load_archive()) == 12                   # no box scores, nothing dropped
+
+
+def test_listing_dates_and_the_stale_list_warning(monkeypatch):
+    import datetime as dt
+    from hoop2vec import live
+    day = dt.date(2026, 12, 25)
+    assert INJ.listing_date("Out - Knee ( \n Tue, Dec 8)", day) == "2026-12-08"
+    assert INJ.listing_date("Out - Knee (Tue, Dec 30)", day) == "2025-12-30"      # never in the future
+    assert INJ.listing_date("Questionable - Undisclosed", day) is None
+    assert INJ._eastern_date("2026-12-20T02:43Z") == "2026-12-19" and INJ._eastern_date(None) is None
+    df = pd.DataFrame({"asof": ["2026-12-16", None, "2026-10-19"]})
+    monkeypatch.setattr(live, "in_season", lambda now=None: True)
+    assert "since 2026-12-16 (9 days)" in INJ.stale_warning("covers", df, day)
+    assert INJ.stale_warning("covers", df, dt.date(2026, 12, 18)) is None
+    assert "no dated entries" in INJ.stale_warning("covers", df.iloc[:0], day)
+    monkeypatch.setattr(live, "in_season", lambda now=None: False)
+    assert INJ.stale_warning("covers", df, day) is None
+
+
+def test_the_official_report_beats_espn(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "HIST", tmp_path)
+    monkeypatch.setattr(INJ, "today", lambda: pd.Timestamp("2026-12-25").date())
+    meta = pd.DataFrame({"team": ["Suns", "Rockets"], "name": ["Phoenix Suns", "Houston Rockets"]})
+    players = pd.DataFrame({"team": ["Suns"] * 4 + ["Rockets"], "pid": [1, 2, 3, 4, 5],
+                            "player": ["A One", "B Two", "C Three", "D Four", "E Five"]})
+    pg = pd.DataFrame({"date": pd.to_datetime(["2026-12-25"]), "team": ["Rockets"], "pid": [5], "min": [30.0]})
+    espn = pd.DataFrame([("A One", "Suns", "Day-To-Day", "Ankle", "One (ankle) is questionable.", "2026-12-27"),
+                         ("B Two", "Suns", "Out", "Knee", "Two (knee) is out.", None),
+                         ("C Three", "Suns", "Out", "Hip", "Three (hip) is out.", None)],
+                        columns=["player", "team", "status", "injury", "note", "ret"])
+    nba = pd.DataFrame([("A One", "Phoenix Suns", "Out", "Left Ankle"), ("B Two", "Phoenix Suns", "Available", "Knee"),
+                        ("D Four", "Phoenix Suns", "Questionable", "Illness"),
+                        ("E Five", "Houston Rockets", "Out", "Rest")], columns=["player", "team", "status", "injury"])
+    monkeypatch.setattr(INJ, "feeds", lambda: [("espn", espn), ("nba", nba)])
+    out, rep = INJ.availability(meta, players, None, pg)
+    assert out == {("Suns", 1): 0.0, ("Suns", 2): 1.0, ("Suns", 3): 0.0, ("Suns", 4): 0.5}   # Houston already played
+    r = rep.set_index("pid")
+    assert sorted(r.index) == [1, 3, 4]                                # available: nothing to report
+    assert (r.loc[1, "status"], r.loc[1, "injury"], r.loc[1, "ret"]) == ("Out", "Ankle", "2026-12-27")
+    assert r.loc[1, "note"] is None or pd.isna(r.loc[1, "note"])       # ESPN's line said questionable
+    assert r.loc[3, "note"] == "Three (hip) is out." and r.loc[4, "injury"] == "Illness"
 
 
 def test_report_overrides_pregame_availability():
@@ -121,3 +196,21 @@ def test_official_report_names_and_footer():
     assert N.first_last("Bagley III, Marvin") == "Marvin Bagley III"
     words = [{"text": t} for t in ("Suggs,", "Jalen", "Page", "1", "of", "10", "Out")]
     assert [w["text"] for w in N._drop_footer(words)] == ["Suggs,", "Jalen", "Out"]
+
+
+def test_todays_official_report_becomes_an_injury_list(monkeypatch):
+    import datetime as dt
+    from hoop2vec.sources import nba_official as N
+    rep = pd.DataFrame([("PHX@HOU", "Phoenix Suns", "Bagley III, Marvin", "Out", "Injury/Illness - Left Knee; Soreness"),
+                        ("PHX@HOU", "Houston Rockets", "Copeland, Quadir", "Out", "G League - Two-Way")],
+                       columns=["matchup", "team_name", "player_raw", "status", "reason"])
+    asked = []
+    monkeypatch.setattr(N, "latest_before", lambda t: asked.append(t) or (t, b""))
+    monkeypatch.setattr(N, "parse", lambda b: (None, rep))
+    d = N.current(dt.datetime(2026, 12, 25, 23, 50, tzinfo=dt.timezone.utc))
+    assert asked == [dt.datetime(2026, 12, 25, 18, 50)]                # Eastern time, the reports' clock
+    assert d.to_dict("records")[0] == {"player": "Marvin Bagley III", "team": "Phoenix Suns", "status": "Out",
+                                       "injury": "Left Knee"}
+    assert d["injury"][1] == "G League" and N.reason_label("") == "" and N.reason_label("Rest") == "Rest"
+    monkeypatch.setattr(N, "latest_before", lambda t: None)
+    assert N.current().empty                                           # nothing posted yet today

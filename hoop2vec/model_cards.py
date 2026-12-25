@@ -1009,8 +1009,8 @@ CARDS = [
      "perf": perf_none(),
      "eval": None,
      "limits": {"womens": "No injury feed, so it learns of an absence only from missed games.",
-                "mens": "The feeds miss many college absences.",
-                "pro": "Rest days show up late."},
+                "mens": "The injury list misses many college absences and can go days without an update.",
+                "pro": "News in the last half hour before tip-off can come too late."},
      "trained": ("data", "refit with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
@@ -1025,7 +1025,10 @@ CARDS = [
                  ("patch", "2026-12-20", PRO, "Follows today's rosters, so a traded player counts for his new team "
                   "right away. His old team stops counting him as injured."),
                  ("patch", "2026-12-24", ALL, "A player missing from a partial box score no longer counts as absent."),
-                 ("minor", "2026-12-24", ("nba",), "Past seasons follow midseason trades, as this season does.")]},
+                 ("minor", "2026-12-24", ("nba",), "Past seasons follow midseason trades, as this season does."),
+                 ("minor", "2026-12-25", ("mens",), "A listing ends once the player gets back on the floor."),
+                 ("minor", "2026-12-25", ("nba",), "Reads the league's official injury report before tonight's games."),
+                 ("patch", "2026-12-25", PRO, "Updates shortly before tip-off, not just as games finish.")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",

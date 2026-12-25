@@ -1,4 +1,4 @@
-"""The NBA's official injury reports, backfilled into the injury archive for past seasons.
+"""The NBA's official injury reports: today's for the forecasts, and past seasons' for the injury archive.
 
 The league posts a PDF report many times each game day: hourly at half past (09:30 AM to 10:30 PM ET) through
 December 21, 2025, and every 15 minutes after that. The archive reaches back to the 2021-22 season. Each report lists,
@@ -9,6 +9,9 @@ ESPN scoreboards already on disk), so a backtest only sees what was known before
 games that already started, which is why the report is picked per game, not per day. The rows go into
 history/nba/injuries_<season>.parquet in the same shape as the daily ESPN archive (sources/injuries.archive), with
 source "nba", so training and backtests pick them up through sources/injuries.load_archive.
+
+For the forecasts, current() reads the newest report posted today, so a refresh shortly before a game has each player's
+last listed status (hoop2vec/live.py times those refreshes).
 
 Raw PDFs are kept under data/nba/raw/injuries/nba_official/<date>/ (mirrored to S3 by scripts/s3_data.sh).
 
@@ -54,7 +57,8 @@ def label(t: dt.datetime) -> str:
 
 
 def fetch(t: dt.datetime) -> bytes | None:
-    """The report published at ``t`` (cached on disk; a missing report is remembered as an empty file)."""
+    """The report published at ``t`` (cached on disk). A missing report is remembered as an empty file once it's an hour
+    late; until then it may still be on its way."""
     f = DIR / t.date().isoformat() / f"{label(t)}.pdf"
     if f.exists():
         return f.read_bytes() or None
@@ -64,6 +68,8 @@ def fetch(t: dt.datetime) -> bytes | None:
     except Exception:
         b = b""
     b = b if b.startswith(b"%PDF") else b""
+    if not b and dt.datetime.now(ET).replace(tzinfo=None) - t < dt.timedelta(hours=1):
+        return None
     tmp = f.with_suffix(f".{threading.get_ident()}.tmp")  # workers may ask for the same report at once
     tmp.write_bytes(b)
     tmp.replace(f)
@@ -169,6 +175,30 @@ def first_last(s: str) -> str:
     """"Bagley III, Marvin" -> "Marvin Bagley III"."""
     last, _, first = s.partition(",")
     return f"{first.strip()} {last.strip()}".strip()
+
+
+# ------------------------------------------------------------------ today's report
+def reason_label(reason: str) -> str:
+    """The report's reason in a few words: "Injury/Illness - Left Knee; Soreness" -> "Left Knee"."""
+    kind, _, what = str(reason or "").partition(" - ")
+    return what.partition(";")[0].strip() if kind.strip() == "Injury/Illness" else kind.strip()
+
+
+def current(now: dt.datetime | None = None) -> pd.DataFrame:
+    """Today's newest official report as an injury list, empty before the first one is posted."""
+    cols = ["player", "team", "status", "injury"]
+    now = (now or dt.datetime.now(ET)).astimezone(ET).replace(tzinfo=None)
+    try:
+        hit = latest_before(now)
+        if hit is None:
+            return pd.DataFrame(columns=cols)
+        stamp, rep = parse(hit[1])
+    except Exception as e:  # ESPN's list still stands
+        print("  official injury report:", e)
+        return pd.DataFrame(columns=cols)
+    print(f"  official injury report of {stamp or hit[0]:%b %d, %I:%M %p} ET: {len(rep)} players")
+    return pd.DataFrame({"player": rep["player_raw"].map(first_last), "team": rep["team_name"],
+                         "status": rep["status"], "injury": rep["reason"].map(reason_label)}, columns=cols)
 
 
 # ------------------------------------------------------------------ backfill
