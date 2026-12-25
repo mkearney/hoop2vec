@@ -131,6 +131,16 @@ the edge model's expected return at that price is above zero. The second is the 
 the start, the line is saved again, so each pick has its closing line value. The third is the grade, when a snapshot
 has the final score. A bet risks 1 unit. A game with no final after 5 days is void.
 
+ESPN sometimes trades the home and away teams of a neutral-site game in the hours before it starts. The close and the
+grade follow the teams, so a traded game is read the right way around (`swapped`). While ESPN is making the trade, a
+row's spread can contradict its own label for a few minutes. Those rows are skipped (`crossed`).
+
+The first version didn't check for this. Through 2026-12-25 it had read 17 spread picks backward, and 12 of them got the
+wrong result. One of the 12 was a bet: Wisconsin plus 3.5 against Villanova on December 12, a loss that was graded as a
+win. We replayed every saved snapshot through the fixed code to get the right closes, scores, and results. They're in
+`hoop2vec/bets_corrections.json`, and the first run with the fix applies them. Each fixed record gets a `corrected`
+date, and the old version stays in the branch's history. The picks themselves don't change.
+
 The record is also kept with sized stakes: the same bets, with more on the bigger edges. Each stake is the Kelly
 share, the expected return divided by the payout, of a bankroll fixed at 25 units (`BANKROLL`). At -110, a 54 percent
 chance risks 0.85 units and a 57 percent chance risks 2.43. The stake comes from the chance and price saved with each
