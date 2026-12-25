@@ -20,8 +20,9 @@ from . import venue
 # b2b: did each team play the day before (a back-to-back)? The difference of the two flags, on top of the rest term,
 # which is linear in days and missed most of it: teams on the second night lost by 1.7 more points than forecast in
 # men's college (mostly conference tournaments) and 1.0 more in the NBA (2026-12-05, research/experiments.jsonl).
-# lineup: tonight's lineup strength (players.LINEUP, off for now). lineup_late is the same number times how far along the season
-# is, so the model can lean on it more as player values settle: 0 before the first game, all of it from game SEASON_IN on.
+# lineup: tonight's lineup strength (players.LINEUP, NBA only). lineup_late is the same number times how far along the
+# season is, so the model can lean on it more as player values settle: 0 before the first game, all of it from game
+# SEASON_IN on.
 CORE = ["k_margin", "r_margin", "loc", "travel", "rest", "b2b", "avail"] + (["lineup", "lineup_late"] if LINEUP else [])
 SEASON_IN = 60
 
