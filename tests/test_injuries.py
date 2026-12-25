@@ -53,6 +53,18 @@ def test_a_listing_ends_when_the_player_plays(tmp_path, monkeypatch, capsys):
     assert INJ.availability(meta, players)[0][("Virginia", 1)] == 0.0     # without box scores, the listing stands
 
 
+def test_a_last_name_alone_never_benches_a_teammate(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "HIST", tmp_path)
+    meta = pd.DataFrame({"team": ["Clippers"], "location": ["LA"]})
+    players = pd.DataFrame({"team": "Clippers", "pid": [1, 2], "player": ["Baba Miller", "Nik Khamenia"]})
+    listed = pd.DataFrame([("Jordan Miller", "Clippers", "Out"), ("Nikolas Khamenia", "Clippers", "Out")],
+                          columns=["player", "team", "status"])
+    monkeypatch.setattr(INJ, "feeds", lambda: [("espn", listed)])
+    out, rep = INJ.availability(meta, players)
+    assert out == {("Clippers", 2): 0.0}               # Nikolas is Nik; Jordan Miller is someone else, who hasn't played
+    assert rep["pid"].isna().tolist() == [True, False]
+
+
 def test_outdated_covers_rows_leave_the_archive(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "HIST", tmp_path)
     days = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]

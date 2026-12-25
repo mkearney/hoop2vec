@@ -239,6 +239,7 @@ def availability(meta: pd.DataFrame, players: pd.DataFrame, rates: dict | None =
     idx = {(t, k): p for t, n, p in zip(roster["team"], roster["player"], roster["pid"]) for k in name_keys(n)}
     roster["last"] = roster["nk"].str.split().str[-1]
     lastc = roster.groupby(["team", "last"])["pid"].agg(list)
+    first = dict(zip(roster["pid"], roster["nk"].str[:1]))
     by_last = {k: v[0] for k, v in lastc.items() if len(v) == 1}
     teams, last, now = set(roster["team"]), last_played(pg), today().isoformat()
     # an official report covers one day's games, so its rows are spent once the team has played that day
@@ -252,8 +253,9 @@ def availability(meta: pd.DataFrame, players: pd.DataFrame, rates: dict | None =
                 continue
             nk = norm_name(r.player)
             pid = idx.get((team, nk))
-            if pid is None and nk:
+            if pid is None and nk:   # "Nikolas Khamenia" is Nik Khamenia, but "Jordan Miller" isn't Baba Miller
                 pid = by_last.get((team, nk.split()[-1]))
+                pid = pid if pid is not None and first[pid] == nk[0] else None
             asof = getattr(r, "asof", None)
             if played_since(pid, asof, last):
                 over += 1
