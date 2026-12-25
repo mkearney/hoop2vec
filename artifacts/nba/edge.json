@@ -5,7 +5,7 @@
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
   "b": 0.0,
-  "b_se": 0.1664,
+  "b_se": 0.1768,
   "sd": 14.29,
   "cap": 7.0,
   "n": 1070,

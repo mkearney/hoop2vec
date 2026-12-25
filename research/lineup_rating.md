@@ -1,7 +1,7 @@
 # Rating NBA teams by tonight's lineup
 
 Written 2026-12-24. Code: `research/lineup_rating.py`, and `FOLLOW_TRADES` and `LINEUP` in `hoop2vec/players.py`. Both
-passed the test below. Both are off until the models are retrained with them.
+passed the test below, and both are on.
 
 The idea comes from bayesratings-models, another open source set of game models. Its NBA forecast rates a team by the
 players expected to play tonight. Ours used each player's share of the team's minutes over the whole season. We borrowed
@@ -67,14 +67,17 @@ model's weight on the injury input fell from 0.60 to 0.21. Forecasts don't overr
 since 2021-22 with a big gap in missing players, the healthier team still beat the forecast by 0.5 points, plus or minus
 0.8.
 
-## Before turning it on
+## Turning it on
 
-We tried both changes on the live data of December 24. Forecasts for the next 40 games moved by half a point on average
-and 1.4 at most, and no pick flipped. The site's in-browser model matched Python on all 435 matchups.
+We tried both changes on the live data of December 24 before switching. Forecasts for the next 40 games moved by half a
+point on average and 1.4 at most, and no pick flipped. The site's in-browser model matched Python on all 435 matchups.
 
-Turning them on takes three things: set both switches to on by default, retrain the NBA models, and refit the betting
-edge. The model card changes in the same pull request. If only the switches change, the pipeline stops with an error,
-because the old networks were trained on different inputs.
+The NBA models are retrained with the new inputs, and the network's share of the forecast went from 0.7 to 0.6. The
+betting edge was refit and is still zero, so the NBA still flags no bets. The in-game win probability model gets refit
+with the monthly retrain.
+
+Setting `HOOP2VEC_FOLLOW_TRADES` or `HOOP2VEC_LINEUP` to 0 turns one off for a test. The networks have to match: if
+`LINEUP` changes and the models aren't retrained, the pipeline stops with an error.
 
 The season simulation uses today's injury list for every remaining game, as it did before. The lineup rating leans on that
 list a little more, so a short absence can move the season odds more than it should.

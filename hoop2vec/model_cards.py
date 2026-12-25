@@ -742,7 +742,8 @@ CARDS = [
      "method": ("Neural network that encodes each team, then scores the pair, so matchup interactions count. "
                 "Antisymmetric (swapping the teams flips the margin), fit by Gaussian likelihood, 5-seed ensemble."),
      "inputs": lambda c: (f"{GAMES_SINCE[c.lg]}: {by(c.lg, {'mens': 44, '*': 43})} inputs per team (ratings, four "
-                          "factors, roster, availability, height, experience, Elo, form, rest, back-to-backs, travel"
+                          "factors, " + by(c.lg, {"nba": "tonight's lineup", "*": "roster"})
+                          + ", availability, height, experience, Elo, form, rest, back-to-backs, travel"
                           + by(c.lg, {"mens": ", own home edge", "*": ""}) + "), plus site and game type."),
      "perf": perf_backtest("net"),
      "eval": lambda c: game_eval(c, "net"),
@@ -756,18 +757,20 @@ CARDS = [
                  ("minor", "2026-12-13", ("womens",), "20 training passes (was 14)."),
                  ("minor", "2026-12-18", ("mens",), "Adds the home team's own home edge."),
                  ("patch", "2026-12-24", ("womens", "nba", "wnba"), "Postponed games don't count toward rest."),
-                 ("patch", "2026-12-24", PRO, "2020's bubble games are at neutral sites, with no travel.")]},
+                 ("patch", "2026-12-24", PRO, "2020's bubble games are at neutral sites, with no travel."),
+                 ("minor", "2026-12-24", ("nba",), "Roster strength weights players by tonight's expected minutes (was the "
+                  "season's).")]},
 
     {"id": "linear", "group": "game", "leagues": ALL, "name": "Linear game model",
      "purpose": "A game's predicted margin and its uncertainty, from the gaps between the two teams.",
      "method": ("Linear regression with no intercept, so swapping the teams flips the forecast. σ grows with expected "
                 "possessions."),
      "inputs": lambda c: (f"{GAMES_SINCE[c.lg]}: Kalman and efficiency margins, home court, travel, rest, "
-                          "back-to-backs, and availability."),
+                          "back-to-backs, " + by(c.lg, {"nba": "tonight's lineup, ", "*": ""}) + "and availability."),
      "perf": perf_backtest("linear"),
      "eval": lambda c: game_eval(c, "linear"),
      "limits": "Effects add in straight lines, so no style matchups.",
-     "deps": ["kalman", "efficiency", "availability", "team_prior"],
+     "deps": ["kalman", "efficiency", "player_value", "availability", "team_prior"],
      "trained": ("run", "game_models", "retrained monthly"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
@@ -775,7 +778,8 @@ CARDS = [
                  ("minor", "2026-12-05", ALL, "Adds back-to-backs (about 1.8 points). Upcoming games use real rest days."),
                  ("minor", "2026-12-18", ("mens",), "The Kalman margin includes the home team's own home edge."),
                  ("patch", "2026-12-24", ("womens", "nba", "wnba"), "Postponed games don't count toward rest."),
-                 ("patch", "2026-12-24", PRO, "2020's bubble games are at neutral sites, with no travel.")]},
+                 ("patch", "2026-12-24", PRO, "2020's bubble games are at neutral sites, with no travel."),
+                 ("minor", "2026-12-24", ("nba",), "Adds tonight's lineup strength.")]},
 
     {"id": "wp", "group": "game", "leagues": ("mens", "womens", "nba"), "name": "In-game win probability",
      "purpose": {"nba": "Each team's win probability after every play.",
@@ -1020,7 +1024,8 @@ CARDS = [
                  ("minor", "2026-12-20", ("mens",), "Today's absences fade for later games (were held all season)."),
                  ("patch", "2026-12-20", PRO, "Follows today's rosters, so a traded player counts for his new team "
                   "right away. His old team stops counting him as injured."),
-                 ("patch", "2026-12-24", ALL, "A player missing from a partial box score no longer counts as absent.")]},
+                 ("patch", "2026-12-24", ALL, "A player missing from a partial box score no longer counts as absent."),
+                 ("minor", "2026-12-24", ("nba",), "Past seasons follow midseason trades, as this season does.")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",

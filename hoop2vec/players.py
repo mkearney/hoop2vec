@@ -32,16 +32,16 @@ FULL_BOX = 0.9
 # shows up later counts from the next day on, and the ratings move the right way when he does. In the NBA they moved
 # the wrong way, and in the WNBA it made no difference, so the pros go by the first game (research/model_review.md).
 LATE_ARRIVALS = LEAGUE in ("mens", "womens")
-# Two changes to the NBA's player inputs that passed their test (research/lineup_rating.md) and aren't switched on yet.
-# The models have to be retrained in the same change that turns them on (model.train.load refuses a mismatch).
+# Two switches for the NBA's player inputs, on since December 2026 (research/lineup_rating.md). 0 in the environment turns
+# one off for a test. The models have to be retrained whenever LINEUP changes (model.train.load refuses a mismatch).
 # FOLLOW_TRADES: past games follow midseason trades the way the live state follows today's rosters (apply_rosters). A
 # player's season comes along to the new team, and the old team stops counting it.
 # LINEUP: the forecasts' roster strength is tonight's lineup, meaning player values weighted by the minutes each player is
 # expected to get tonight, not by the season's. Expected minutes keep EXP_KEEP of the old number after each box score
 # and take the rest from that game (0 for someone who sat out). They halve for every EXP_HALF_LIFE days since a
 # player's last box score, and then get multiplied by the chance of playing.
-FOLLOW_TRADES = LEAGUE == "nba" and os.environ.get("HOOP2VEC_FOLLOW_TRADES", "0") == "1"
-LINEUP = LEAGUE == "nba" and os.environ.get("HOOP2VEC_LINEUP", "0") == "1"
+FOLLOW_TRADES = LEAGUE == "nba" and os.environ.get("HOOP2VEC_FOLLOW_TRADES", "1") == "1"
+LINEUP = LEAGUE == "nba" and os.environ.get("HOOP2VEC_LINEUP", "1") == "1"
 EXP_KEEP, EXP_HALF_LIFE = 0.7, 21.0
 CLS_NUM = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 # last season's value is shrunk toward replacement as if it were this many extra minutes; 125 in college (backtest
