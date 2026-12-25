@@ -20,7 +20,8 @@ HOME_EDGE = KAL.load_params().hv > 0
 TEAM_FEATS = (
     ["eff_o", "eff_d", "adjem", "adjt", "games", "elo"]
     + [f"{s}_{side}" for s in STYLE for side in ("o", "d")]
-    + ["roster", "roster_o", "roster_d", "avail_delta", "height", "experience", "star", "bench",
+    + (["lineup", "lineup_o", "lineup_d"] if PL.LINEUP else ["roster", "roster_o", "roster_d"])
+    + ["avail_delta", "height", "experience", "star", "bench",
        "continuity", "form", "rest", "dist"]
     + ["k_o", "k_d", "k_t", "k_sd"]
     + (["k_hx"] if HOME_EDGE else [])
@@ -293,7 +294,12 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     pg = PL.deleak_bpm(pg, g, kpre, conf)
     pri = PL.player_priors(ps, pg)
     from .sources import injuries as INJ
-    pf, live_players = PL.team_player_features(g, pg, pri, availability, reports=INJ.load_archive(pg), rosters=rosters)
+    sat = None
+    if PL.FOLLOW_TRADES or PL.LINEUP:
+        from .espn_data import sat_out
+        sat = sat_out(seasons, g)
+    pf, live_players = PL.team_player_features(g, pg, pri, availability, reports=INJ.load_archive(pg), rosters=rosters,
+                                               sat=sat)
     # roster strength at season start (for preseason priors): a row for each day more of the roster became known. The
     # priors are fit on the first ones, the opening rosters.
     starts = PL.start_strength(known, pri)
@@ -413,6 +419,7 @@ def build(games: pd.DataFrame, pg: pd.DataFrame, ps: pd.DataFrame, conf: pd.Data
     last_date = lp.groupby(["season", "team"])["date"].max()
 
     keep = ["season", "gid", "side"] + TEAM_FEATS + ["team", "hca", "mu", "avail_delta_pre"] + \
+        [c for c in ("roster", "roster_o", "roster_d") if c not in TEAM_FEATS] + \
         (["k_h"] if "k_h" not in TEAM_FEATS else [])
     A = long[long["side"] == "a"][keep].drop(columns="side").add_prefix("a_")
     B = long[long["side"] == "b"][keep].drop(columns="side").add_prefix("b_")

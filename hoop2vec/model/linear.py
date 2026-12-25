@@ -14,12 +14,16 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from ..players import LINEUP
 from . import venue
 
 # b2b: did each team play the day before (a back-to-back)? The difference of the two flags, on top of the rest term,
 # which is linear in days and missed most of it: teams on the second night lost by 1.7 more points than forecast in
 # men's college (mostly conference tournaments) and 1.0 more in the NBA (2026-12-05, research/experiments.jsonl).
-CORE = ["k_margin", "r_margin", "loc", "travel", "rest", "b2b", "avail"]
+# lineup: tonight's lineup strength (players.LINEUP, off for now). lineup_late is the same number times how far along the season
+# is, so the model can lean on it more as player values settle: 0 before the first game, all of it from game SEASON_IN on.
+CORE = ["k_margin", "r_margin", "loc", "travel", "rest", "b2b", "avail"] + (["lineup", "lineup_late"] if LINEUP else [])
+SEASON_IN = 60
 
 
 def frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -36,6 +40,9 @@ def frame(df: pd.DataFrame) -> pd.DataFrame:
         "avail": ((df["a_avail_delta"] - df["b_avail_delta"]).fillna(0) * poss / 100).to_numpy(float),
         "y": (df["margin"] if "margin" in df else pd.Series(np.nan, index=df.index)).to_numpy(float),
     })
+    if LINEUP:
+        X["lineup"] = ((df["a_lineup"] - df["b_lineup"]).fillna(0) * poss / 100).to_numpy(float)
+        X["lineup_late"] = X["lineup"] * np.clip(np.fmin(df["a_games"], df["b_games"]).fillna(0) / SEASON_IN, 0, 1).to_numpy(float)
     for c in [c for c in df.columns if c[:4] in ("a_of", "a_df", "a_ro", "b_of", "b_df", "b_ro") and c[4:].isdigit()]:
         X[c] = df[c].to_numpy(float)
     return X
