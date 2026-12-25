@@ -131,6 +131,24 @@ the edge model's expected return at that price is above zero. The second is the 
 the start, the line is saved again, so each pick has its closing line value. The third is the grade, when a snapshot
 has the final score. A bet risks 1 unit. A game with no final after 5 days is void.
 
+The record is also kept with sized stakes: the same bets, with more on the bigger edges. Each stake is the Kelly
+share, the expected return divided by the payout, of a bankroll fixed at 25 units (`BANKROLL`). At -110, a 54 percent
+chance risks 0.85 units and a 57 percent chance risks 2.43. The stake comes from the chance and price saved with each
+pick, so it covers every bet since the first one, though it was added on 2026-12-25. Changing `BANKROLL` would rewrite
+past stakes, so leave it alone.
+
+The reason is a season-forward replay from 2026-12-25. Stakes were scaled to the same total each season. The four
+football markets were the planned test, and men's was added afterward. Ranges are 95 percent, from resampling game days
+or weeks.
+
+| | Bets | Flat | Sized | Difference in points |
+|---|---|---|---|---|
+| Football, spreads and totals | 10,450 | +3.8% | +6.6% | +2.7 (+1.3 to +4.2) |
+| Men's college spreads | 13,672 | +2.5% | +5.0% | +2.6 (+1.0 to +4.1) |
+
+A big gap can come from news the backtest had and the live site wouldn't, so the replay may flatter big bets. The live
+record is the test.
+
 Every pick is kept, flagged or not. The unflagged ones are the control: they show what betting our side of every
 line would have done.
 

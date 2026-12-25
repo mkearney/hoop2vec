@@ -867,6 +867,11 @@ tr.bet-grp-h th { background: var(--surface-2); color: var(--text-2); font-size:
 .bet-grp > .tbl-wrap { border-top: 1px solid var(--border); border-radius: 0; }
 .chart .zero-line { stroke: var(--text-3); stroke-width: 1; }
 .chart text.end { fill: var(--text); font-weight: 600; font-size: 12px; }
+.chart text.end-k { font-size: 11px; }
+.chart .line-flat, .chart .line-sized { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line-sized { stroke: var(--hot); }
+.chart .dot-flat, .chart .dot-sized { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.chart .dot-sized { fill: var(--hot); }
 .bets-page .prose { max-width: none; }
 .bets-page .prose p { max-width: 80ch; }
 @media (max-width: 860px) { .bet-top { grid-template-columns: 1fr; } }

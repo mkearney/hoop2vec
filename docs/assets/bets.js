@@ -61,6 +61,7 @@ document.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" 
 // Every result is shown in dollars: a bet risks 1 unit, shown as $100.
 const usd = (units) => { const v = Math.round(units * 100); return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString("en-US"); };
 const upDown = (units) => { const v = Math.round(units * 100); return v > 0 ? `up $${v.toLocaleString("en-US")}` : v < 0 ? `down $${(-v).toLocaleString("en-US")}` : "even"; };
+const cash = (units) => "$" + Math.round(units * 100).toLocaleString("en-US");
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const COIN = -0.0455;   // the average return of a coin flip at the usual −110 price: win $90.91 half the time, lose $100 the other half
 function forecast(r) {
@@ -69,12 +70,16 @@ function forecast(r) {
   return m === 0 ? "Even" : `${esc(r.model > 0 ? r.home : r.away)} by ${num(m)}`;
 }
 
-// ---------------------------------------------------------------- running total (one series: a line from $0, its end labeled)
-// pts: [label, running units, tooltip html], starting at [Start, 0].
+// ---------------------------------------------------------------- running total: $100 on each bet, and the sized stakes
+// pts: [label, flat running units, tooltip html, sized running units], starting at $0. A bets.json saved before sized
+// stakes has no fourth value, and draws the flat line alone.
 function curve(el, pts) {
   if (pts.length < 2) { el.innerHTML = `<p class="note">The chart starts once a bet has settled.</p>`; return; }
-  const W = Math.max(300, Math.min(720, el.clientWidth || 720)), H = W < 500 ? 190 : 230, P = { l: 48, r: 58, t: 14, b: 24 };   // drawn at the card's own width, so the labels keep their size on a phone
-  const ys = pts.map((p) => p[1] * 100).concat(0);
+  const two = pts.every((p) => p[3] !== undefined);
+  const lines = two ? [[3, "sized", "Sized"], [1, "flat", "Flat"]] : [[1, "flat", ""]];   // the flat line is drawn on top
+  const room = 9 + 7.2 * Math.max(...lines.map(([k]) => usd(pts[pts.length - 1][k]).length));   // space for the totals at the lines' ends
+  const W = Math.max(300, Math.min(720, el.clientWidth || 720)), H = W < 500 ? 190 : 230, P = { l: 48, r: Math.max(58, room), t: 14, b: 24 };   // drawn at the card's own width, so the labels keep their size on a phone
+  const ys = pts.flatMap((p) => lines.map(([k]) => p[k] * 100)).concat(0);
   let lo = Math.min(...ys), hi = Math.max(...ys);
   const pad = Math.max(50, (hi - lo) * 0.12); lo -= pad; hi += pad;
   const n = pts.length - 1;
@@ -85,23 +90,31 @@ function curve(el, pts) {
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
     grid += `<line class="${v === 0 ? "zero-line" : "grid-line"}" x1="${P.l}" x2="${W - P.r}" y1="${y(v / 100)}" y2="${y(v / 100)}"/><text x="${P.l - 6}" y="${y(v / 100) + 3.5}" text-anchor="end">${usd(v / 100)}</text>`;
   }
-  const path = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  const path = (k) => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
   const ticks = [0, n].map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : "end"}">${pts[i][0]}</text>`).join("");
   const last = pts[n];
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running total with $100 on each bet. Now ${usd(last[1])}.">
-      ${grid}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  // Each line's name and total sit at its end. Two ends closer than a label's height are pushed apart.
+  const at = lines.map(([k]) => y(last[k]));
+  if (two && Math.abs(at[0] - at[1]) < 30) {
+    const mid = Math.max(P.t + 15, Math.min(H - P.b - 15, (at[0] + at[1]) / 2)), up = last[3] >= last[1] ? 0 : 1;
+    at[up] = mid - 15; at[1 - up] = mid + 15;
+  }
+  const ends = lines.map(([k, cls, name], j) => `<circle class="dot-${cls}" cx="${x(n)}" cy="${y(last[k])}" r="4"/>`
+    + (name ? `<text class="end-k" x="${x(n) + 9}" y="${at[j] - 3}">${name}</text><text class="end" x="${x(n) + 9}" y="${at[j] + 10}">${usd(last[k])}</text>`
+      : `<text class="end" x="${x(n) + 9}" y="${at[j] + 4}">${usd(last[k])}</text>`)).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running total. ${usd(last[1])} with $100 on each bet${two ? `, ${usd(last[3])} with bigger bets on bigger edges` : ""}.">
+      ${grid}${lines.map(([k, cls]) => `<path class="line-${cls}" d="${path(k)}"/>`).join("")}
       <line class="hover-line hover" id="hl" y1="${P.t}" y2="${H - P.b}" style="display:none"/>
-      <circle class="hover" id="hd" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none"/>
-      <circle cx="${x(n)}" cy="${y(last[1])}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
-      <text class="end" x="${x(n) + 9}" y="${y(last[1]) + 4}">${usd(last[1])}</text>${ticks}
+      ${lines.map(([, cls]) => `<circle class="hover dot-${cls}" r="4" style="display:none"/>`).join("")}
+      ${ends}${ticks}
       <rect x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent" id="hz"/></svg>`;
-  const svg = $("svg", el), hz = $("#hz", el), hl = $("#hl", el), hd = $("#hd", el);
+  const svg = $("svg", el), hz = $("#hz", el), hl = $("#hl", el), dots = el.querySelectorAll("circle.hover");
   const move = (e) => {
     const b = svg.getBoundingClientRect();
     const fx = ((e.clientX - b.left) / b.width) * W;
     const i = Math.max(0, Math.min(n, Math.round(((fx - P.l) / (W - P.l - P.r)) * n)));
     hl.setAttribute("x1", x(i)); hl.setAttribute("x2", x(i)); hl.style.display = "";
-    hd.setAttribute("cx", x(i)); hd.setAttribute("cy", y(pts[i][1])); hd.style.display = "";
+    dots.forEach((d, j) => { d.setAttribute("cx", x(i)); d.setAttribute("cy", y(pts[i][lines[j][0]])); d.style.display = ""; });
     showTip(pts[i][2], e, svg);
   };
   hz.addEventListener("pointermove", move);
@@ -111,16 +124,19 @@ function curve(el, pts) {
 
 // One point per bet when the page has every settled bet, otherwise one per day. Both start at $0.
 function curvePoints(done, b, days) {
-  const start = ["Start", 0, "<b>Start</b><br>$0"];
+  const sized = Boolean(b.sized), start = ["Start", 0, "<b>Start</b><br>$0", sized ? 0 : undefined];
+  const totals = (t, z) => (sized ? `Flat total ${usd(t)}<br>Sized total ${usd(z)}` : `Running total ${usd(t)}`);
   if (b.n && done.length === b.n) {
-    let t = 0;
+    let t = 0, z = 0;
     return [start, ...done.slice().reverse().map((r, i) => {
       t += r.units;
+      if (sized) z += r.stake * r.units;
       const res = r.result === "win" ? "won" : r.result === "loss" ? "lost" : "push";
-      return [`Bet ${i + 1}`, t, `<b>Bet ${i + 1}</b> · ${day(r.start)}<br>${pick(r)}, ${res} ${usd(r.units)}<br>Running total ${usd(t)}`];
+      return [`Bet ${i + 1}`, t, `<b>Bet ${i + 1}</b> · ${day(r.start)}<br>${pick(r)}, ${res} ${usd(r.units)}<br>`
+        + (sized ? `Sized at ${cash(r.stake)}, ${res} ${usd(r.stake * r.units)}<br>` : "") + totals(t, z), sized ? z : undefined];
     })];
   }
-  return [start, ...days.map((p) => [day(p[0] + "T12:00:00Z"), p[1], `<b>${day(p[0] + "T12:00:00Z")}</b><br>Running total ${usd(p[1])}<br>${plural(p[2], "bet")} settled that day`])];
+  return [start, ...days.map((p) => [day(p[0] + "T12:00:00Z"), p[1], `<b>${day(p[0] + "T12:00:00Z")}</b><br>${totals(p[1], p[3])}<br>${plural(p[2], "bet")} settled that day`, p[3]])];
 }
 
 // ---------------------------------------------------------------- return per $100: our bets, every pick, and guessing
@@ -163,6 +179,7 @@ function render() {
   const leagues = (rows) => LEAGUES.slice(1).map(([k]) => [k, rows.filter((r) => r.league === k)]).filter(([, rs]) => rs.length);
   const cmp = [];
   if (b.n) cmp.push({ label: "Our bets", sub: record(b), v: b.roi, tip: `<b>Our bets</b><br>Won ${record(b)} (${pct(b.win)})<br>${usd(b.units)} in all` });
+  if (b.n && b.sized && b.sized.roi !== null) cmp.push({ label: "Our bets, sized", sub: `${cash(b.sized.risked / b.n)} average`, v: b.sized.roi, tip: `<b>Our bets, sized</b><br>Same bets, with more on the bigger edges<br>${cash(b.sized.risked)} risked, ${usd(b.sized.units)} in all` });
   if (p.n) cmp.push({ label: "Every pick", sub: record(p), v: p.roi, tip: `<b>Every pick</b><br>Won ${record(p)} (${pct(p.win)})<br>${usd(p.units)} in all` });
   cmp.push({ label: "Random guess", sub: "", v: COIN, tip: "<b>Random guess</b><br>A win pays $91, a loss costs $100" });
   // Upcoming bets: one table, a header row per league on the All view.

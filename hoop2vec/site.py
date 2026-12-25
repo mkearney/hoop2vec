@@ -567,6 +567,9 @@ def bets_page(d: dict | None = None) -> str:
           line and odds posted then. They're never edited.</dd>
         <dt>Money</dt><dd>At typical odds, a $100 bet wins $91 or loses $100. So you need to win 52.4 percent of the
           time just to break even.</dd>
+        <dt>Sizes</dt><dd>The flat line puts $100 on every bet. The sized line risks more when our edge is bigger. It uses
+          the Kelly formula, which weighs the chance of winning against the odds, with a fixed $2,500 bankroll. We added
+          it on December 25, 2026, using the chance and odds already saved with each pick.</dd>
       </dl>
       <p class="rules-links"><a href="{BETS_LEDGER}">Ledger</a><a href="https://hike2vec.com/">Football forecasts</a></p>
     </section>

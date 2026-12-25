@@ -38,6 +38,22 @@ def test_payout_and_win_probability():
     assert B.win_prob(30, PRM["spread"]) == B.win_prob(8, PRM["spread"])           # capped
 
 
+def test_sized_stake_is_the_kelly_share_of_a_fixed_bankroll():
+    ev = lambda p, odds: p * B.payout(odds) - (1 - p)  # noqa: E731
+    assert B.stake({"ev": ev(0.54, -110), "odds": -110}) == pytest.approx(0.85)       # 3.4 percent of 25 units
+    assert B.stake({"ev": ev(0.57, -110), "odds": -110}) == pytest.approx(2.425)      # a bigger edge, a bigger bet
+    assert B.stake({"ev": ev(0.54, 120), "odds": 120}) == pytest.approx(25 * 0.188 / 1.2, abs=1e-3)
+    assert B.stake({"ev": -0.02, "odds": -110}) == 0.0
+
+
+def test_sized_record_makes_the_same_bets_with_different_stakes():
+    bet = lambda ev, units: {"ev": ev, "odds": -110.0, "units": units}  # noqa: E731
+    s = B._sized([bet(0.0909, 0.9091), bet(0.0091, -1.0)])       # won the big one, lost the small one
+    assert s["risked"] == pytest.approx(2.75, abs=0.01) and s["units"] == pytest.approx(2.02, abs=0.01)
+    assert s["roi"] == pytest.approx(0.7355, abs=1e-3)           # flat, the same two bets return -4.5 percent
+    assert B._sized([]) == {"risked": 0, "units": 0, "roi": None}
+
+
 def test_pick_takes_our_side_of_the_line_at_the_posted_price():
     p = B.make_pick(row(START - dt.timedelta(hours=3)), "spread", PRM)
     assert p["side"] == "home" and p["gap"] == 5.0 and p["line"] == -4.5 and p["odds"] == -110
@@ -101,7 +117,12 @@ def test_page_summary_and_round_trip(tmp_path):
     assert (top["league"], top["market"]) == ("all", "all")
     assert top["bets"]["w"] == 1 and top["bets"]["n"] == 1 and top["picks"]["n"] == 2
     assert top["bets"]["units"] == pytest.approx(0.91, abs=0.01) and top["bets"]["roi"] == pytest.approx(0.909, abs=1e-3)
-    assert pg["curves"] == {"all": [["2026-12-06", 0.91, 1]], "nba": [["2026-12-06", 0.91, 1]]}
+    z = B.stake(led["nba:7:spread"])
+    assert top["bets"]["sized"] == {"risked": round(z, 2), "units": round(z * led["nba:7:spread"]["units"], 2),
+                                    "roi": pytest.approx(0.909, abs=1e-3)}
+    day = ["2026-12-06", 0.91, 1, top["bets"]["sized"]["units"]]
+    assert pg["curves"] == {"all": [day], "nba": [day]}
+    assert pg["settled"][0]["stake"] == z and "sized" not in top["picks"]
     assert [b["away"] for b in pg["open"]] == ["PHX"] and pg["open"][0]["side"] == "away"   # game 8, still to play
     assert pg["settled"][0]["result"] == "win" and pg["picks"] == 4
 
