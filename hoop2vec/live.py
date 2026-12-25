@@ -5,7 +5,9 @@ the next one; see .github/workflows/live.yml):
 
 check     Standard library only (nothing to install): reads ESPN's scoreboard for yesterday and today (US Eastern)
           for every league in season and prints the leagues with a finished game that the last live publish had
-          not seen. A run with nothing new ends here, in a few seconds.
+          not seen. A run with nothing new ends here, in a few seconds. The pros also get a refresh shortly before
+          tip-off, and when a team's injury list changes in the hours before it (pregame_due), since who plays often
+          isn't known until then.
 run       ``python -m hoop2vec live --<league>``: the daily pipeline in its live form (pipeline.run("live")): only the
           new games are fetched, past seasons come from the cache, and slow pieces that a game doesn't move (NBA
           prospects, the model training) are skipped. Then the league's site data is kept under live/<league>/
@@ -29,10 +31,17 @@ from zoneinfo import ZoneInfo
 
 from .config import (ESPN_BASE, LEAGUE, LEAGUES, PRO_LEAGUE, ROOT, SITE_ROOT, USER_AGENT, current_season,
                      season_dates)
+from .news import team_changes
 
 LIVE = ROOT / "live"
 EASTERN = ZoneInfo("America/New_York")  # ESPN's scoreboard dates are US Eastern
 PRO_TYPES = {2, 3, 5}  # regular season, playoffs, NBA play-in (the same filter as the ingest)
+
+# Refreshes before a pro game, in minutes before tip-off. The two in PREGAME catch the day's injury reports (the NBA
+# posts one every 15 minutes) and the last of the game-time decisions. A forecast made up to SLACK minutes early counts.
+# NEWS is how early a change on either team's injury list starts to call for a refresh of its own. None starts with less
+# than LEAD minutes to go, because it takes about 5 to finish.
+PREGAME, SLACK, NEWS, LEAD = (75, 35), 10, 180, 12
 
 
 def state_dir(league: str = LEAGUE) -> Path:
@@ -88,8 +97,50 @@ def new_games() -> list[str]:
     return [g for g in done if g not in have]
 
 
+def refreshed() -> dt.datetime | None:
+    """When the last live publish of this league began. Anything that came out later isn't in it."""
+    try:
+        x = json.loads((state_dir() / "seen.json").read_text())
+        return _utc(x.get("from") or x["at"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _utc(s: str) -> dt.datetime:
+    """An ESPN time ("2026-12-25T23:00Z"), or one of ours ("2026-12-25 23:00 UTC")."""
+    return dt.datetime.fromisoformat(s.replace(" UTC", "Z").replace("Z", "+00:00"))
+
+
+def pregame_due(now: dt.datetime | None = None) -> list[str]:
+    """ESPN ids of today's games that need a new forecast before they start (pro leagues in season). A game does when a
+    PREGAME mark has passed since the last refresh, or when either team's injury list has changed since then."""
+    if not PRO_LEAGUE or not in_season():
+        return []
+    now = now or dt.datetime.now(dt.timezone.utc)
+    last = refreshed() or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    news = {t: _utc(v) for t, v in team_changes(now).get(LEAGUE, {}).items()}
+    out = []
+    for e in _scoreboard(now.astimezone(EASTERN).date()).get("events", []):
+        c = (e.get("competitions") or [{}])[0]
+        state = ((c.get("status") or e.get("status") or {}).get("type") or {}).get("state")
+        if state != "pre" or not e.get("date") or c.get("timeValid") is False or (
+                (e.get("season") or {}).get("type") not in PRO_TYPES):
+            continue
+        tip = _utc(e["date"])
+        left = (tip - now).total_seconds() / 60
+        if not LEAD <= left <= NEWS:
+            continue
+        marks = [tip - dt.timedelta(minutes=m) for m in PREGAME]
+        stale = any(now >= m and last < m - dt.timedelta(minutes=SLACK) for m in marks)
+        teams = [str((t.get("team") or {}).get("id")) for t in c.get("competitors", [])]
+        if stale or any(t in news and last < news[t] for t in teams):
+            out.append(str(e["id"]))
+    return out
+
+
 def check_all() -> tuple[list[str], bool]:
-    """Leagues with new finished games, and whether any league is in season (or couldn't be checked).
+    """Leagues that need a refresh (new finished games, or pro games about to start), and whether any league is in
+    season (or couldn't be checked).
 
     Each league is checked in its own process (config is per league)."""
     leagues, active = [], False
@@ -107,7 +158,8 @@ def check_all() -> tuple[list[str], bool]:
 
 def run():
     """Live refresh of this league; keeps the site data and the finished games it includes under live/."""
-    done = finished_games()  # before the refresh: a game that ends during the run is picked up next time
+    begun = _now_utc()       # both before the refresh: what happens during the run is picked up next time
+    done = finished_games()
     from .pipeline import run as pipeline_run
     pipeline_run("live")
     src = SITE_ROOT / LEAGUE / "data"
@@ -115,7 +167,7 @@ def run():
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(src, dst)
-    (state_dir() / "seen.json").write_text(json.dumps({"games": done, "at": _now_utc()}))
+    (state_dir() / "seen.json").write_text(json.dumps({"games": done, "from": begun, "at": _now_utc()}))
 
 
 def _now_utc() -> str:
@@ -155,12 +207,13 @@ def _github_output(**kv):
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "check-one":
-        n = new_games()
-        print(f"new {len(n)}" if n else ("none" if in_season() else "off-season"))
+        n, due = new_games(), pregame_due()
+        print(f"new {len(n)}" + (f", {len(due)} about to start" if due else "") if n or due else
+              ("none" if in_season() else "off-season"))
     elif cmd == "check":
         lg, active = check_all()
         print(json.dumps(lg))
-        _github_output(leagues=json.dumps(lg), active=str(active).lower())
+        _github_output(leagues=json.dumps(lg), active=str(active).lower(), news=json.dumps(team_changes()))
     elif cmd == "overlay":
         overlay()
     else:

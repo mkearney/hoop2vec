@@ -53,6 +53,21 @@ Every 6 hours a run also saves each league's futures prices (title, conference, 
 ESPN shows one sportsbook (DraftKings in 2026). Snapshots run about 2 KB to 10 KB each, so a year is a few hundred
 megabytes.
 
+### The injury news log
+
+A snapshot shows when a line moved, but not why. So the same check also logs injury news (`hoop2vec/news.py`). It reads
+ESPN's NBA, WNBA, and NFL injury lists and compares each with the last one it saw. Every change gets a row: the league,
+the team, the player, the old and new status, ESPN's own time and note, and the time we first saw it. A blank old status
+means the player just joined the list, and a blank new one means they dropped off.
+
+The rows go to `data/market/raw/news/changes/YYYY/MM/DD/HHMMSSZ.jsonl.gz`. A run with no changes writes no file. The
+last list seen is kept in `news/state/<league>.json`.
+
+No model reads the log yet. With enough of it, we can measure how far a line moves on a piece of news and how fast. The
+live check does use it for timing: a change on a team's list in the 3 hours before its game starts a refresh. College
+lists aren't logged, because ESPN's college football list is dead and its college basketball lists are empty. The NBA's
+official reports aren't either, because the league keeps past ones online.
+
 ## Where it goes
 
 The workflow pushes each run's files to `s3://$S3_BUCKET/hoop2vec/market/raw/` with `scripts/s3_data.sh push market`.
@@ -131,6 +146,16 @@ the edge model's expected return at that price is above zero. The second is the 
 the start, the line is saved again, so each pick has its closing line value. The third is the grade, when a snapshot
 has the final score. A bet risks 1 unit. A game with no final after 5 days is void.
 
+ESPN sometimes trades the home and away teams of a neutral-site game in the hours before it starts. The close and the
+grade follow the teams, so a traded game is read the right way around (`swapped`). While ESPN is making the trade, a
+row's spread can contradict its own label for a few minutes. Those rows are skipped (`crossed`).
+
+The first version didn't check for this. Through 2026-12-25 it had read 17 spread picks backward, and 12 of them got the
+wrong result. One of the 12 was a bet: Wisconsin plus 3.5 against Villanova on December 12, a loss that was graded as a
+win. We replayed every saved snapshot through the fixed code to get the right closes, scores, and results. They're in
+`hoop2vec/bets_corrections.json`, and the first run with the fix applies them. Each fixed record gets a `corrected`
+date, and the old version stays in the branch's history. The picks themselves don't change.
+
 The record is also kept with sized stakes: the same bets, with more on the bigger edges. Each stake is the Kelly
 share, the expected return divided by the payout, of a bankroll fixed at 25 units (`BANKROLL`). At -110, a 54 percent
 chance risks 0.85 units and a 57 percent chance risks 2.43. The stake comes from the chance and price saved with each
@@ -191,7 +216,9 @@ the result.
 
 ## Limits
 
-Our forecast only changes when the site publishes, which is overnight and as games finish. Injury news between
-publishes moves the line but not our number, so some line moves will look like they went against us when we just
-hadn't updated yet. The live chain also stops if no basketball league is in season, which leaves a short gap in early
-October if the WNBA finals end before the NBA starts.
+Our forecast only changes when the site publishes, which is overnight and as games finish. NBA and WNBA forecasts also
+refresh shortly before tip-off and on injury news close to a game. News at any other time moves the line but not our
+number, so some line moves will look like they went against us when we just hadn't updated yet. Those pregame
+refreshes started in late December 2026. Until then, the typical NBA forecast was about 13 hours old at tip-off. The
+live chain also stops if no basketball league is in season, which leaves a short gap in early October if the WNBA
+finals end before the NBA starts.

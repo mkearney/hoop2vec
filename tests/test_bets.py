@@ -98,6 +98,55 @@ def test_push_stale_snapshot_and_void():
     assert led["nba:7:spread"]["result"] == "void" and led["nba:7:spread"]["units"] == 0.0
 
 
+def test_a_neutral_game_whose_home_and_away_teams_are_traded_is_graded_by_team():
+    ids = {"home_id": "10", "away_id": "21"}
+    led = {}
+    apply(led, row(START - dt.timedelta(hours=5), **ids))                          # HOU -4.5, our side is HOU
+    turned = dict(home="PHX", away="HOU", home_id="21", away_id="10", home_spread_cur=6.0,
+                  home_spread_odds_cur=-102, away_spread_odds_cur=-118)
+    apply(led, row(START - dt.timedelta(minutes=15), **turned))
+    s = led["nba:7:spread"]
+    assert s["close"] == -6.0 and s["close_odds"] == -118 and B.clv(s) == 1.5       # still HOU's line and price
+    assert led["nba:7:total"]["close"] == 220.5 and led["nba:7:total"]["close_odds"] == -115
+    apply(led, {**final(START + dt.timedelta(hours=3), 100, 110), "home": "PHX", "away": "HOU", "home_id": "21",
+                "away_id": "10"})
+    assert s["result"] == "win" and (s["home_score"], s["away_score"]) == (110, 100)  # HOU by 10
+    assert led["nba:7:total"]["result"] == "win"                                     # 210 points, under 220.5
+    old = {k: v for k, v in s.items() if k not in ("home_id", "away_id")}
+    assert B.swapped(old, turned) and not B.swapped(old, row(START)) and not B.swapped(old, final(START, 1, 0))
+
+
+def test_a_line_that_contradicts_its_own_label_is_skipped():
+    r = row(START - dt.timedelta(hours=3), details="HOU -4.5")
+    assert not B.crossed(r) and B.crossed({**r, "home_spread_cur": 4.5})
+    assert not B.crossed({**r, "details": "PHX 4.5"}) and B.crossed({**r, "details": "PHX -4.5"})
+    assert not B.crossed({**r, "details": "EVEN", "home_spread_cur": 0.0}) and not B.crossed(row(START))
+    led = {}
+    assert apply(led, {**r, "home_spread_cur": 4.5}) == 0 and not led
+
+
+def test_past_grades_are_corrected_once_and_picks_stay_put(tmp_path):
+    rec = {"id": "x:1:spread", "league": "mens", "market": "spread", "start": "2026-12-12T17:00Z", "side": "home",
+           "line": 3.5, "odds": -110.0, "bet": True, "close": -3.5, "home_score": 60.0, "away_score": 52.0,
+           "result": "win", "units": 0.9091}
+    fixes = {"date": "2026-12-25", "picks": {"x:1:spread": {"close": 3.5, "home_score": 52.0, "away_score": 60.0,
+                                                            "result": "loss", "units": -1.0}, "x:2:spread": {}}}
+    led = {rec["id"]: dict(rec)}
+    assert B.correct(led, fixes) == 1 and B.correct(led, fixes) == 0
+    got = led["x:1:spread"]
+    assert got["result"] == "loss" and got["corrected"] == "2026-12-25" and (got["side"], got["line"]) == ("home", 3.5)
+    assert B.correct({"x:1:spread": {k: v for k, v in rec.items() if k != "result"}}, fixes) == 0   # not graded yet
+
+
+def test_the_committed_corrections_agree_with_themselves():
+    fixes = json.loads(B.CORRECTIONS.read_text())
+    assert len(fixes["picks"]) == 17
+    for rid, new in fixes["picks"].items():
+        assert rid.endswith(":spread") and set(new) == {"close", "close_at", "close_odds", "home_score", "away_score",
+                                                        "result", "units"}
+        assert (new["units"] > 0) == (new["result"] == "win")
+
+
 def test_football_window_is_longer():
     led = {}
     r = row(START - dt.timedelta(hours=40), league="nfl")

@@ -2,24 +2,26 @@
 
 Sources (in priority order):
 1. ``overrides/injuries.yaml`` — hand-maintained (team, player, status/availability, until)
-2. Men's college: Rotowire's public injury-report JSON feed and the Covers.com injury page.
-   NBA / WNBA: ESPN's public injury report. Women's college: no free feed (overrides + missed games only).
-3. Heuristic from recent missed games (applied later in players.py when nothing else known)
+2. NBA: the league's official report for today's games (sources/nba_official.py)
+3. NBA / WNBA: ESPN's public injury report. Men's college: the Covers.com injury page. Women's college: no free feed.
+4. Heuristic from recent missed games (applied later in players.py when nothing else known)
+
+A listing only counts until the player plays. When a box score dated after the listing has minutes for the player, the
+listing is dropped (played_since), so a page that stops updating can't keep a healthy player out. stale_warning() says
+when that happens: it prints a GitHub Actions warning once a list has had no new entry for STALE_DAYS in season.
 """
 from __future__ import annotations
 
 import datetime as dt
-import json
 import re
 import unicodedata
 
 import pandas as pd
 import yaml
 
-from ..config import OVERRIDES, RAW, today
+from ..config import EASTERN, OVERRIDES, today
 from ..http import get
 
-ROTOWIRE = "https://www.rotowire.com/cbasketball/tables/injury-report.php?team=ALL&pos=ALL"
 STATUS = {"out": 0.0, "out for season": 0.0, "suspended": 0.0, "doubtful": 0.2, "game time decision": 0.5,
           "questionable": 0.5, "day-to-day": 0.6, "probable": 0.9, "available": 1.0, "active": 1.0}
 
@@ -69,19 +71,24 @@ def team_matcher(meta: pd.DataFrame):
     return lambda name: keys.get(norm_team(name))
 
 
-def rotowire() -> pd.DataFrame:
-    try:
-        data = get(ROTOWIRE, timeout=30).json()
-    except Exception as e:
-        print("rotowire injuries unavailable:", e)
-        return pd.DataFrame(columns=["player", "team", "status", "injury"])
-    (RAW / "injuries").mkdir(parents=True, exist_ok=True)
-    (RAW / "injuries" / f"rotowire_{today():%Y%m%d}.json").write_text(json.dumps(data))
-    df = pd.DataFrame(data)
-    return df[["player", "team", "status", "injury"]] if not df.empty else df
-
-
 COVERS = "https://www.covers.com/sport/basketball/ncaab/injuries"
+FEED = ["player", "team", "status", "injury", "asof"]   # asof: the date the source posted the listing
+STALE_DAYS = 3
+
+
+def listing_date(text: str, now: dt.date | None = None) -> str | None:
+    """The date in a Covers listing ("Out - Knee (Tue, Dec 8)") as YYYY-MM-DD. The page leaves the year out, so it's
+    the latest one that isn't in the future."""
+    m = re.search(r"\(\s*[A-Za-z]{3},\s*([A-Za-z]{3})\s+(\d{1,2})\s*\)", text)
+    now = now or today()
+    for year in (now.year, now.year - 1) if m else ():
+        try:
+            d = dt.datetime.strptime(f"{m.group(1)} {m.group(2)} {year}", "%b %d %Y").date()
+        except ValueError:      # Feb 29 in the wrong year
+            continue
+        if d <= now + dt.timedelta(days=1):
+            return d.isoformat()
+    return None
 
 
 def covers() -> pd.DataFrame:
@@ -92,7 +99,7 @@ def covers() -> pd.DataFrame:
         html = get(COVERS, timeout=40).text
     except Exception as e:
         print("covers injuries unavailable:", e)
-        return pd.DataFrame(columns=["player", "team", "status", "injury"])
+        return pd.DataFrame(columns=FEED)
     soup = BeautifulSoup(html, "lxml")
     rows = []
     for cnt in soup.select("td.covers-CoversSeasonInjuries-injuryCountColumn"):
@@ -116,8 +123,9 @@ def covers() -> pd.DataFrame:
             b = tds[2].find("b")
             st = (b.get_text(" ", strip=True) if b else tds[2].get_text(" ", strip=True))
             status, _, injury = st.partition(" - ")
-            rows.append({"player": player, "team": team, "status": status.strip(), "injury": injury.strip()})
-    return pd.DataFrame(rows, columns=["player", "team", "status", "injury"])
+            rows.append({"player": player, "team": team, "status": status.strip(), "injury": injury.strip(),
+                         "asof": listing_date(tds[2].get_text(" ", strip=True))})
+    return pd.DataFrame(rows, columns=FEED)
 
 
 def espn() -> pd.DataFrame:
@@ -131,7 +139,7 @@ def espn() -> pd.DataFrame:
         id2team = dict(zip(d["espn_id"].astype(str), d["team"]))
     except Exception as e:
         print("  espn injuries:", e)
-        return pd.DataFrame(columns=["player", "team", "status", "injury"])
+        return pd.DataFrame(columns=FEED)
     rows = []
     for t in js.get("injuries", []):
         team = id2team.get(str(t.get("id")), t.get("displayName"))
@@ -140,8 +148,15 @@ def espn() -> pd.DataFrame:
             note = i.get("shortComment") or ""
             rows.append({"player": (i.get("athlete") or {}).get("displayName"), "team": team,
                          "status": i.get("status") or "", "injury": det.get("type") or body_part(note),
-                         "note": note, "ret": str(det.get("returnDate") or "")[:10] or None})
-    return pd.DataFrame(rows, columns=["player", "team", "status", "injury", "note", "ret"]).dropna(subset=["player"])
+                         "note": note, "ret": str(det.get("returnDate") or "")[:10] or None,
+                         "asof": _eastern_date(i.get("date"))})
+    return pd.DataFrame(rows, columns=[*FEED, "note", "ret"]).dropna(subset=["player"])
+
+
+def _eastern_date(stamp) -> str | None:
+    """An ESPN time ("2026-12-19T21:43Z") as a US Eastern date, the calendar games are dated by."""
+    t = pd.to_datetime(stamp, utc=True, errors="coerce") if stamp else pd.NaT
+    return None if pd.isna(t) else t.tz_convert(EASTERN).date().isoformat()
 
 
 def body_part(note: str) -> str:
@@ -166,42 +181,114 @@ def manual() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def availability(meta: pd.DataFrame, players: pd.DataFrame, rates: dict | None = None):
+def last_played(pg: pd.DataFrame | None) -> dict[int, str]:
+    """Player id -> the date (YYYY-MM-DD) of their last game with minutes. Completed seasons carry no dates."""
+    if pg is None or pg.empty or "date" not in pg.columns:
+        return {}
+    q = pg.loc[(pg["min"] > 0) & pg["pid"].notna() & pg["date"].notna(), ["pid", "date"]]
+    last = pd.to_datetime(q["date"]).groupby(q["pid"].astype(int)).max()
+    return last.dt.strftime("%Y-%m-%d").to_dict()
+
+
+def played_since(pid, asof, last: dict[int, str]) -> bool:
+    """Whether the player has logged minutes in a game after the day they were listed. A game on the listing's own day
+    doesn't count, since the listing may be about something that happened in it."""
+    return pid is not None and isinstance(asof, str) and last.get(int(pid), "") > asof
+
+
+def stale_warning(src: str, df: pd.DataFrame, now: dt.date | None = None) -> str | None:
+    """A warning when a feed's newest listing is STALE_DAYS or more old, or the feed came back empty. None in the
+    offseason, and when it's fine."""
+    from ..config import LEAGUE_NAME
+    from ..live import in_season
+    now = now or today()
+    if not in_season(dt.datetime.combine(now, dt.time(12), EASTERN)):
+        return None
+    new = df["asof"].dropna().max() if "asof" in df and len(df) else None
+    if not isinstance(new, str):
+        return f"{LEAGUE_NAME} injury list ({src}): no dated entries"
+    days = (now - dt.date.fromisoformat(new)).days
+    return f"{LEAGUE_NAME} injury list ({src}): no new entry since {new} ({days} days)" if days >= STALE_DAYS else None
+
+
+def feeds() -> list[tuple[str, pd.DataFrame]]:
+    """This league's injury lists, weakest first: a later list's word on a player replaces an earlier one's."""
+    from ..config import LEAGUE
+    out = []
+    if LEAGUE == "mens":
+        out.append(("covers", covers()))
+    elif LEAGUE in ("nba", "wnba"):
+        out.append(("espn", espn()))
+    for src, df in out:
+        if w := stale_warning(src, df):
+            print(f"::warning::{w}")
+    if LEAGUE == "nba":
+        from .nba_official import current
+        out.append(("nba", current()))
+    return out + [("manual", manual())]
+
+
+def availability(meta: pd.DataFrame, players: pd.DataFrame, rates: dict | None = None, pg: pd.DataFrame | None = None):
     """Return ({(team, pid): p_available}, report DataFrame).
 
     ``players``: current-season roster (team, pid, player). ``rates``: measured P(plays) by status
-    (status_rates), used in place of the fixed STATUS values where the archive has enough cases."""
+    (status_rates), used in place of the fixed STATUS values where the archive has enough cases. ``pg``: player games,
+    which retire a listing once the player has played (played_since)."""
     match_team = team_matcher(meta)
     roster = players.assign(nk=players["player"].map(norm_name))
     idx = {(t, k): p for t, n, p in zip(roster["team"], roster["player"], roster["pid"]) for k in name_keys(n)}
     roster["last"] = roster["nk"].str.split().str[-1]
     lastc = roster.groupby(["team", "last"])["pid"].agg(list)
+    first = dict(zip(roster["pid"], roster["nk"].str[:1]))
     by_last = {k: v[0] for k, v in lastc.items() if len(v) == 1}
-    out, rep = {}, []
-    from ..config import LEAGUE
-    feeds = {"womens": (("manual", manual()),),
-             "nba": (("espn", espn()), ("manual", manual())), "wnba": (("espn", espn()), ("manual", manual()))}.get(
-        LEAGUE, (("covers", covers()), ("rotowire", rotowire()), ("manual", manual())))
-    for src, df in feeds:
+    teams, last, now = set(roster["team"]), last_played(pg), today().isoformat()
+    # an official report covers one day's games, so its rows are spent once the team has played that day
+    now_team = dict(zip(roster["pid"], roster["team"]))
+    done = {now_team[p] for p, d in last.items() if d == now and p in now_team}
+    out, rep, over = {}, [], 0
+    for src, df in feeds():
         for r in df.itertuples():
-            team = match_team(r.team) or (r.team if r.team in set(roster["team"]) else None)
-            if team is None:
+            team = match_team(r.team) or (r.team if r.team in teams else None)
+            if team is None or (src == "nba" and team in done):
                 continue
             nk = norm_name(r.player)
             pid = idx.get((team, nk))
-            if pid is None and nk:
+            if pid is None and nk:   # "Nikolas Khamenia" is Nik Khamenia, but "Jordan Miller" isn't Baba Miller
                 pid = by_last.get((team, nk.split()[-1]))
-            st = str(r.status).strip().lower()
+                pid = pid if pid is not None and first[pid] == nk[0] else None
+            asof = getattr(r, "asof", None)
+            if played_since(pid, asof, last):
+                over += 1
+                continue
             a = getattr(r, "avail", None)
             a = float(a) if a is not None and not pd.isna(a) else status_value(r.status, rates)
-            rep.append({"team": team, "player": r.player, "pid": pid, "status": r.status,
-                        "injury": getattr(r, "injury", ""), "note": getattr(r, "note", None), "ret": getattr(r, "ret", None),
-                        "avail": a, "source": src})
+            row = {"team": team, "player": r.player, "pid": pid, "status": r.status,
+                   "injury": getattr(r, "injury", ""), "note": getattr(r, "note", None), "ret": getattr(r, "ret", None),
+                   "avail": a, "source": src, "asof": asof}
+            if src == "nba":
+                rep, row = _official_row(rep, row)
+            rep.append(row)
             if pid is not None:
                 out[(team, int(pid))] = a  # manual rows come last and win
+    if over:
+        print(f"  listings dropped because the player has played since: {over}")
     report = pd.DataFrame(rep)
     archive(report)
-    return out, report
+    if len(report):     # officially available: the model uses it, but there's nothing to tell a reader
+        report = report[~((report["source"] == "nba") & (report["status"].map(_status_key) == "available"))]
+    return out, report.reset_index(drop=True)
+
+
+def _official_row(rep: list[dict], row: dict) -> tuple[list[dict], dict]:
+    """Put the league's official status in place of ESPN's row for the same player. ESPN's injury and return date stay,
+    and so does its news line unless the two statuses disagree."""
+    old = next((r for r in rep if row["pid"] is not None and r["pid"] == row["pid"] and r["team"] == row["team"]), None)
+    if old is None:
+        return rep, row
+    unsure = {"day-to-day", "questionable", "doubtful", "probable"}
+    a, b = _status_key(old["status"]), _status_key(row["status"])
+    return [r for r in rep if r is not old], {**row, "injury": old["injury"] or row["injury"], "ret": old["ret"],
+                                              "note": old["note"] if a == b or {a, b} <= unsure else None}
 
 
 def archive(report: pd.DataFrame) -> None:
@@ -216,7 +303,7 @@ def archive(report: pd.DataFrame) -> None:
         snap = report.assign(date=today().isoformat(),
                              fetched=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
         snap["pid"] = pd.to_numeric(snap["pid"], errors="coerce").astype("Int64")
-        for c in ("team", "player", "status", "injury", "note", "ret", "source"):
+        for c in ("team", "player", "status", "injury", "note", "ret", "source", "asof"):
             if c in snap:
                 snap[c] = snap[c].astype("string")
         old = pd.read_parquet(f) if f.exists() else None
@@ -258,11 +345,34 @@ def _raw_archive() -> pd.DataFrame:
     return d
 
 
+def drop_outdated(d: pd.DataFrame, pg: pd.DataFrame | None) -> pd.DataFrame:
+    """The archive without listings the player had already outlived: they'd logged minutes after being listed and before
+    the report's date. Only rows from Covers can be that old. Rows saved before listings carried a date (``asof``) count
+    from the first day of an unbroken run of the same status."""
+    if d.empty or pg is None or pg.empty or "date" not in pg.columns:
+        return d
+    c = d[d["source"] == "covers"].sort_values(["team", "pid", "date"])
+    if c.empty:
+        return d
+    day = pd.to_datetime(c["date"])
+    new = (c["pid"].ne(c["pid"].shift()) | c["team"].ne(c["team"].shift()) | c["key"].ne(c["key"].shift())
+           | (day.diff().dt.days > 2))
+    first = c["date"].groupby(new.fillna(True).astype(int).cumsum()).transform("first")
+    if "asof" in c:
+        first = c["asof"].where(c["asof"].notna(), first)
+    q = pg.loc[(pg["min"] > 0) & pg["pid"].notna() & pg["date"].notna(), ["pid", "date"]]
+    games: dict[int, list[str]] = {}
+    for pid, date in zip(q["pid"].astype(int), pd.to_datetime(q["date"]).dt.strftime("%Y-%m-%d")):
+        games.setdefault(pid, []).append(date)
+    old = [any(str(a) < g < str(b) for g in games.get(p, ())) for p, a, b in zip(c["pid"], first, c["date"])]
+    return d.drop(index=c.index[old])
+
+
 def status_rates(pg: pd.DataFrame, archive: pd.DataFrame | None = None) -> dict:
     """P(plays) for each report status, measured from the archive: a report dated the day the player's team played,
     and whether the player logged minutes that day. Statuses with fewer than MIN_STATUS_CASES cases keep the fixed STATUS
     values. Hand-entered overrides are left out (they carry their own availability)."""
-    d = _raw_archive() if archive is None else archive
+    d = drop_outdated(_raw_archive(), pg) if archive is None else archive
     d = d[d["source"] != "manual"]
     if d.empty or pg is None or pg.empty or "date" not in pg.columns:  # completed seasons alone carry no dates
         return {}
@@ -291,7 +401,7 @@ def status_value(status, rates: dict | None = None) -> float:
 def load_archive(pg: pd.DataFrame | None = None) -> pd.DataFrame:
     """Archived reports as model input: (season, date, team, pid, avail), one row per player and date. Feed rows get
     the measured status rates where the archive has enough cases; hand-entered rows keep their own value."""
-    d = _raw_archive()
+    d = drop_outdated(_raw_archive(), pg)
     if d.empty:
         return pd.DataFrame(columns=["season", "date", "team", "pid", "avail"])
     rates = status_rates(pg, d) if pg is not None else {}

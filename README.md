@@ -110,9 +110,10 @@ every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's t
 team the day of the deal. Box scores that don't add up to the final score are fixed before anything reads them
 (`hoop2vec/boxes.py`).
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and drafts. Men's college
-injury reports come from Covers.com and Rotowire. Past NBA seasons from 2021–22 on use the league's official
-injury reports, the last one posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries 2022-2026
---nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
+injury reports come from Covers.com. A listing there ends once the player gets back on the floor, because the page can
+go days without an update. The NBA uses the league's official injury reports, with ESPN's list behind them. Past seasons
+from 2021–22 on take the last report posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries
+2022-2026 --nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
 gives coordinates for travel distance, and [OpenTopoData](https://www.opentopodata.org) gives each men's team's
 altitude for home court. Men's head coaches back to 1950 come from
 [Sports-Reference](https://www.sports-reference.com/cbb/)'s school pages (`python -m hoop2vec coaches`).
@@ -134,7 +135,7 @@ seconds apart, as their robots.txt files ask, and calls to sports-reference.com 
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 python -m hoop2vec daily       # refresh the season and rebuild the site data
-python -m hoop2vec live        # the same, as games finish
+python -m hoop2vec live        # the same, as games finish and before pro games start
 python -m hoop2vec train       # retrain the game models (and, NBA, in-game win probability)
 python -m hoop2vec backtest    # season-ahead backtest of every model
 python -m hoop2vec site        # page shells, team pages, and crawl files
@@ -148,7 +149,8 @@ Big downloads get a copy in our own S3 bucket, so a backfill reads from there be
 `scripts/s3_data.sh pull` and `push` do the copying, and `design/s3_data.md` has the details.
 
 Every live check also saves the betting lines and our published forecasts for all six leagues (basketball here,
-football from hike2vec) to the same bucket. `design/market.md` explains what's in each snapshot and how to use it.
+football from hike2vec) to the same bucket. It also logs each status change on the NBA, WNBA, and NFL injury lists, with
+the time we first saw it. `design/market.md` explains what's in both and how to use them.
 
 The same check keeps a public record of simulated bets, with no money involved. A small edge model
 (`hoop2vec/edge.py`) estimates how often our side of a line wins, from the gap between our forecast and the line. The
@@ -166,7 +168,8 @@ Site data changes several times a day, so it lives on the `site-data` branch ins
 run `scripts/site_data.sh pull`, then `python -m hoop2vec site`, then `cd docs && python -m http.server`.
 
 GitHub Actions handles the rest (`.github/workflows/`): the morning refresh, live updates every 10 minutes, a monthly
-retrain, tests, a browser smoke test, and the Pages deploy.
+retrain, tests, a browser smoke test, and the Pages deploy. A live update runs when games finish. NBA and WNBA forecasts
+also refresh about 75 and 35 minutes before tip-off, and when a team's injury list changes in the 3 hours before a game.
 
 ## Origin
 

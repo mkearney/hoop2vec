@@ -15,6 +15,9 @@ close   In the last CLOSE_MIN minutes before the start it stores the line again.
 grade   When the snapshot has the final score, the pick is graded at the line it was made at. A bet risks 1 unit. A
         game with no final VOID_DAYS after its start is void (stake back).
 
+ESPN sometimes trades the home and away teams of a neutral-site game after the pick. The close and the grade follow the
+teams, not the sides (swapped). Grades made before that rule existed are fixed once from bets_corrections.json.
+
 The edge model is the layer between our forecasts and the market. It predicts the residual, result minus line, from
 the gap between our forecast and the line: residual = b * gap. The game models never see a line. b and the
 residual's spread sd come from each league's season-ahead backtest against sportsbook closing lines
@@ -51,6 +54,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TICKS = ROOT / "data" / "market" / "raw" / "ticks"
 OUT = ROOT / "data" / "bets"
 LEDGER, PAGE, TRACK = "ledger.jsonl", "bets.json", "track.json"
+CORRECTIONS = Path(__file__).with_name("bets_corrections.json")   # grades to fix, once each (design/market.md)
 
 FOOTBALL = ("nfl", "cfb")
 LEAGUE_ORDER = ("mens", "womens", "nba", "wnba", "nfl", "cfb")
@@ -187,6 +191,25 @@ def make_pick(row: dict, market: str, prm: dict | None) -> dict | None:
     return rec
 
 
+def swapped(rec: dict, row: dict) -> bool:
+    """Whether ESPN has traded the home and away teams since the pick. It does that to some neutral-site games in the
+    hours before the start. The pick keeps the sides it was made with, so the row's line and score have to be turned
+    around to match."""
+    if rec.get("home_id") and row.get("home_id"):
+        return str(row["home_id"]) != str(rec["home_id"]) and str(row["home_id"]) == str(rec.get("away_id"))
+    return bool(row.get("home")) and row["home"] != rec.get("home") and row["home"] == rec.get("away")
+
+
+def crossed(row: dict) -> bool:
+    """Whether a row's spread favors one team and its own label ("ISU -30.5") the other. ESPN shows this for a few
+    minutes while it trades a game's home and away teams, and the line can't be trusted until it's done."""
+    line, words = _f(row.get("home_spread_cur")), str(row.get("details") or "").split()
+    n = _f(words[1]) if len(words) == 2 else None
+    if not line or not n or words[0] not in (row.get("home"), row.get("away")):
+        return False
+    return (n if words[0] == row.get("home") else -n) * line < 0
+
+
 def cover(rec: dict, home_score: float, away_score: float) -> float:
     """How far the pick beat its line, in points (negative: it lost; zero: a push)."""
     if rec["market"] == "spread":
@@ -257,14 +280,14 @@ def update(ledger: dict[str, dict], rows: list[dict], now: dt.datetime, get_para
             for market in MARKETS:
                 rec = ledger.get(f"{lg}:{row['event_id']}:{market}")
                 if rec and "result" not in rec:
-                    grade(rec, hs, as_)
+                    grade(rec, *((as_, hs) if swapped(rec, row) else (hs, as_)))
                     n += 1
             continue
         fresh = (now - ts).total_seconds() <= STALE_MIN * 60
         if row.get("state") != "pre" or row.get("book_rank", 0) not in (0, None) or start is None or not fresh:
             continue
         left = (start - ts).total_seconds() / 60.0
-        if left <= 0:
+        if left <= 0 or crossed(row):
             continue                             # listed as not started, but past its start time: no price to take
         for market, (line_k, _, hi_k, lo_k) in MARKETS.items():
             rid = f"{lg}:{row['event_id']}:{market}"
@@ -274,15 +297,31 @@ def update(ledger: dict[str, dict], rows: list[dict], now: dt.datetime, get_para
                     ledger[rid] = new
                     n += 1
             elif "result" not in rec and left <= CLOSE_MIN:
-                line = _f(row.get(line_k))
+                line, side, turn = _f(row.get(line_k)), rec["side"], market == "spread" and swapped(rec, row)
+                if turn and line is not None:
+                    line, side = -line + 0.0, "away" if side == "home" else "home"
                 if line is not None and (rec.get("close") != line or rec.get("close_at") is None):
                     rec["close"], rec["close_at"] = line, row.get("ts")
-                    rec["close_odds"] = _f(row.get(hi_k if rec["side"] in ("home", "over") else lo_k))
+                    rec["close_odds"] = _f(row.get(hi_k if side in ("home", "over") else lo_k))
                     n += 1
     for rec in ledger.values():                  # never played (postponed, cancelled): stake back
         start = _time(rec.get("start"))
         if "result" not in rec and start and now - start > dt.timedelta(days=VOID_DAYS):
             rec["result"], rec["units"] = "void", 0.0
+            n += 1
+    return n
+
+
+def correct(ledger: dict[str, dict], fixes: dict | None = None) -> int:
+    """Fix past closes and grades that were read with the teams the wrong way around (CORRECTIONS). Each record is
+    fixed once and keeps the date it was. The pick itself (side, line, price, forecast) never changes."""
+    if fixes is None:
+        fixes = json.loads(CORRECTIONS.read_text()) if CORRECTIONS.exists() else {"picks": {}}
+    n = 0
+    for rid, new in fixes["picks"].items():
+        rec = ledger.get(rid)
+        if rec and "result" in rec and "corrected" not in rec:
+            rec.update(new, corrected=fixes["date"])
             n += 1
     return n
 
@@ -417,7 +456,7 @@ def run(now: dt.datetime | None = None, rows: list[dict] | None = None, out: Pat
     now = now or dt.datetime.now(dt.timezone.utc)
     rows = newest_tick() if rows is None else rows
     ledger = load(out)
-    n = update(ledger, rows, now)
+    n = correct(ledger) + update(ledger, rows, now)
     if n or not ((out or OUT) / PAGE).exists():
         save(ledger, now, out)
     return n

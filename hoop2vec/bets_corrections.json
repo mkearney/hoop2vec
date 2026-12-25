@@ -1,0 +1,159 @@
+{
+ "why": "ESPN traded the home and away teams of these neutral-site games after our picks were locked, so the closing line and the final score were read backward. The picks themselves are unchanged. Rebuilt on 2026-12-25 by replaying every saved snapshot through the fixed code.",
+ "date": "2026-12-25",
+ "picks": {
+  "mens:401921688:spread": {
+   "close": 9.5,
+   "close_at": "2026-12-10T01:11:39Z",
+   "close_odds": -105.0,
+   "home_score": 43.0,
+   "away_score": 66.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "mens:401920897:spread": {
+   "close": 3.5,
+   "close_at": "2026-12-12T16:38:34Z",
+   "close_odds": -113.0,
+   "home_score": 52.0,
+   "away_score": 60.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "mens:401920205:spread": {
+   "close": 10.5,
+   "close_at": "2026-12-12T19:06:09Z",
+   "close_odds": -111.0,
+   "home_score": 71.0,
+   "away_score": 82.0,
+   "result": "win",
+   "units": 0.9434
+  },
+  "mens:401917571:spread": {
+   "close": -3.5,
+   "close_at": "2026-12-13T23:55:05Z",
+   "close_odds": -117.0,
+   "home_score": 75.0,
+   "away_score": 56.0,
+   "result": "win",
+   "units": 0.9091
+  },
+  "mens:401920802:spread": {
+   "close": -22.5,
+   "close_at": "2026-12-16T00:40:03Z",
+   "close_odds": -108.0,
+   "home_score": 87.0,
+   "away_score": 64.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "mens:401909780:spread": {
+   "close": 30.5,
+   "close_at": "2026-12-19T02:23:35Z",
+   "close_odds": -106.0,
+   "home_score": 55.0,
+   "away_score": 69.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "mens:401909540:spread": {
+   "close": -4.5,
+   "close_at": "2026-12-19T16:45:05Z",
+   "close_odds": -109.0,
+   "home_score": 60.0,
+   "away_score": 80.0,
+   "result": "win",
+   "units": 0.9174
+  },
+  "mens:401912714:spread": {
+   "close": -1.5,
+   "close_at": "2026-12-19T19:09:56Z",
+   "close_odds": -114.0,
+   "home_score": 105.0,
+   "away_score": 74.0,
+   "result": "win",
+   "units": 0.8065
+  },
+  "mens:401902286:spread": {
+   "close": 7.5,
+   "close_at": "2026-12-19T19:35:01Z",
+   "close_odds": -107.0,
+   "home_score": 68.0,
+   "away_score": 76.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "mens:401920081:spread": {
+   "close": -6.5,
+   "close_at": "2026-12-19T20:26:04Z",
+   "close_odds": -104.0,
+   "home_score": 66.0,
+   "away_score": 56.0,
+   "result": "win",
+   "units": 0.8929
+  },
+  "mens:401923266:spread": {
+   "close": 4.5,
+   "close_at": "2026-12-20T22:38:37Z",
+   "close_odds": -103.0,
+   "home_score": 74.0,
+   "away_score": 96.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "mens:401929397:spread": {
+   "close": -10.5,
+   "close_at": "2026-12-20T23:54:27Z",
+   "close_odds": -115.0,
+   "home_score": 63.0,
+   "away_score": 56.0,
+   "result": "win",
+   "units": 0.9434
+  },
+  "mens:401917677:spread": {
+   "close": 3.5,
+   "close_at": "2026-12-21T20:35:52Z",
+   "close_odds": -109.0,
+   "home_score": 48.0,
+   "away_score": 77.0,
+   "result": "win",
+   "units": 0.9174
+  },
+  "mens:401917583:spread": {
+   "close": -4.5,
+   "close_at": "2026-12-21T22:17:10Z",
+   "close_odds": -115.0,
+   "home_score": 75.0,
+   "away_score": 83.0,
+   "result": "win",
+   "units": 0.9709
+  },
+  "mens:401911216:spread": {
+   "close": 9.5,
+   "close_at": "2026-12-21T23:10:01Z",
+   "close_odds": -106.0,
+   "home_score": 78.0,
+   "away_score": 66.0,
+   "result": "win",
+   "units": 0.885
+  },
+  "mens:401909692:spread": {
+   "close": -3.5,
+   "close_at": "2026-12-21T23:35:06Z",
+   "close_odds": -112.0,
+   "home_score": 68.0,
+   "away_score": 48.0,
+   "result": "loss",
+   "units": -1.0
+  },
+  "womens:401929335:spread": {
+   "close": 8.5,
+   "close_at": "2026-12-21T17:54:34Z",
+   "close_odds": -118.0,
+   "home_score": 69.0,
+   "away_score": 61.0,
+   "result": "loss",
+   "units": -1.0
+  }
+ }
+}

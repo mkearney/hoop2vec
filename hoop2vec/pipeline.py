@@ -157,7 +157,7 @@ def stage_features(games, meta, pg, ps, conf):
                         on="pid", how="left")
         cur = cur.assign(team=cur["now"].fillna(cur["team"])).drop(columns="now")
     log("injury report")
-    avail, inj_report = INJ.availability(meta, cur, INJ.status_rates(pg))
+    avail, inj_report = INJ.availability(meta, cur, INJ.status_rates(pg), pg)
     log(f"  {len(inj_report)} injury rows, {len(avail)} matched to players")
     log("building point-in-time features")
     feat, snaps, live, extras = F.build(games, pg, ps, conf, availability=avail, rosters=rosters)
@@ -498,7 +498,7 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
         "updated": utcnow(), "season": season, "source": source, "torvik_through": espn_fallback.snapshot_date(season),
         "n_teams": int(len(st)), "n_games_train": int(feat["played"].sum()), "w_net": bundle["w_net"],
         "seasons": [int(feat["season"].min()), int(feat["season"].max())],
-        "injuries": records(inj_report.drop(columns=["pid"], errors="ignore")) if len(inj_report) else [],
+        "injuries": records(inj_report.drop(columns=["pid", "asof"], errors="ignore")) if len(inj_report) else [],
         "season_accuracy": acc,
     })
     log("publish done")
