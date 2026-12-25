@@ -418,7 +418,9 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     b2b = TR.has_b2b(models)
     z = norm(TR.team_matrix(vec_df, "a", smeans, b2b=b2b))
     raw = {t: {"k_o": _clean(st.at[t, "k_o"]), "k_d": _clean(st.at[t, "k_d"]), "k_t": _clean(st.at[t, "k_t"]),
-               "adjem": _clean(st.at[t, "adjem"]), "avail": _clean(st.at[t, "avail_delta"])} for t in state.index}
+               "adjem": _clean(st.at[t, "adjem"]), "avail": _clean(st.at[t, "avail_delta"]),
+               **({"lineup": _clean(st.at[t, "lineup"]), "games": _clean(st.at[t, "games"])} if PL.LINEUP else {})}
+           for t in state.index}
     write_json("vectors.json", {"features": TR.input_names(b2b), "teams": {t: [round(float(v), 4) for v in z[i]] for i, t in enumerate(state.index)},
                                 "raw": raw, "loc": {t: [_clean(st.at[t, "lat"]), _clean(st.at[t, "lon"])] for t in st.index},
                                 "conf": {t: st.at[t, "conf"] for t in st.index},

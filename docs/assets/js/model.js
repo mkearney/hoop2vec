@@ -59,12 +59,14 @@ function predict(A, B, opts) {
   const x = {
     k_margin: ((ra.k_o - ra.k_d) - (rb.k_o - rb.k_d)) * poss / 100, r_margin: ((ra.adjem ?? 0) - (rb.adjem ?? 0)) * poss / 100,
     loc: opts.loc, travel: Math.log1p(dist(B)) - Math.log1p(dist(A)), rest: 0, avail: ((ra.avail ?? 0) - (rb.avail ?? 0)) * poss / 100,
+    lineup: ((ra.lineup ?? 0) - (rb.lineup ?? 0)) * poss / 100,
   };
+  x.lineup_late = x.lineup * Math.max(0, Math.min(1, Math.min(ra.games ?? 0, rb.games ?? 0) / 60));  // linear.SEASON_IN
   const parts = { ratings: 0, site: 0, injuries: 0 };
   let muL = L.icpt || 0;
   L.cols.forEach((c, i) => {
     const v = L.coef[i] * (x[c] ?? 0); muL += v;
-    if (c === "k_margin" || c === "r_margin") parts.ratings += v; else if (c === "avail") parts.injuries += v; else parts.site += v;
+    if (c === "k_margin" || c === "r_margin" || c.startsWith("lineup")) parts.ratings += v; else if (c === "avail") parts.injuries += v; else parts.site += v;
   });
   const sgL = L.s0 * Math.sqrt(poss / 68);
   const w = MODEL.w_net;

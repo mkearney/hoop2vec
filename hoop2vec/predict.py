@@ -47,6 +47,8 @@ def team_state(snaps: pd.DataFrame, extras: dict, conf: pd.DataFrame, meta: pd.D
         st.loc[miss, "roster"] = st.loc[miss, "adjem"]
         st.loc[miss, "roster_o"] = st.loc[miss, "eff_o"] - st["mu"].mean()
         st.loc[miss, "roster_d"] = st["mu"].mean() - st.loc[miss, "eff_d"]
+        if "lineup" in TEAM_FEATS:
+            st.loc[miss, ["lineup", "lineup_o", "lineup_d"]] = st.loc[miss, ["roster", "roster_o", "roster_d"]].to_numpy()
         st.loc[miss, "avail_delta"] = 0.0
         for c in ("height", "experience", "star", "bench", "continuity"):
             st.loc[miss, c] = st[c].median() if st[c].notna().any() else np.nan

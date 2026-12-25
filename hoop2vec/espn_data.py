@@ -407,6 +407,29 @@ def _player_box(seasons, d: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
+def sat_out(seasons, games: pd.DataFrame) -> pd.DataFrame:
+    """Players the box scores list as not playing: one row per player and game (season, team, pid, muid). They tell the
+    pros' player features who was on which team, and that a player who sat got no minutes."""
+    from .ingest import season_dir
+    sides = pd.concat([games[["season", "a_id", "team_a"]].set_axis(["season", "id", "team"], axis=1),
+                       games[["season", "b_id", "team_b"]].set_axis(["season", "id", "team"], axis=1)]).dropna()
+    team = sides.assign(id=sides["id"].astype(str)).drop_duplicates(["season", "id"]).set_index(["season", "id"])["team"]
+    frames = []
+    for s in seasons:
+        f = season_dir(s) / "player_games.parquet"
+        if not f.exists():
+            continue
+        p = pd.read_parquet(f, columns=["game_id", "team_id", "athlete_id", "min", "dnp"])
+        p = p[~(p["min"] > 0) | p["dnp"].fillna(False).astype(bool)]
+        frames.append(pd.DataFrame({"season": s, "team": p["team_id"].astype(str).map(team.xs(s)).to_numpy(object),
+                                    "pid": pd.to_numeric(p["athlete_id"], errors="coerce").to_numpy(float),
+                                    "muid": ("E" + p["game_id"].astype(str)).to_numpy(object)}))
+    if not frames:
+        return pd.DataFrame(columns=["season", "team", "pid", "muid"])
+    out = pd.concat(frames, ignore_index=True).dropna()
+    return out.astype({"pid": int}).drop_duplicates().reset_index(drop=True)
+
+
 # Torvik's men's BPM (2022-26, players with 20+ mpg): correlation of the offensive / defensive parts with height
 HT_CORR_TARGET = {"obpm": 0.02, "dbpm": 0.43}
 

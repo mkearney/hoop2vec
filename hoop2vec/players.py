@@ -6,6 +6,8 @@ which approximates a team's net rating per 100 possessions.
 """
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pandas as pd
 
@@ -30,6 +32,17 @@ FULL_BOX = 0.9
 # shows up later counts from the next day on, and the ratings move the right way when he does. In the NBA they moved
 # the wrong way, and in the WNBA it made no difference, so the pros go by the first game (research/model_review.md).
 LATE_ARRIVALS = LEAGUE in ("mens", "womens")
+# Two changes to the NBA's player inputs that passed their test (research/lineup_rating.md) and aren't switched on yet.
+# The models have to be retrained in the same change that turns them on (model.train.load refuses a mismatch).
+# FOLLOW_TRADES: past games follow midseason trades the way the live state follows today's rosters (apply_rosters). A
+# player's season comes along to the new team, and the old team stops counting it.
+# LINEUP: the forecasts' roster strength is tonight's lineup, meaning player values weighted by the minutes each player is
+# expected to get tonight, not by the season's. Expected minutes keep EXP_KEEP of the old number after each box score
+# and take the rest from that game (0 for someone who sat out). They halve for every EXP_HALF_LIFE days since a
+# player's last box score, and then get multiplied by the chance of playing.
+FOLLOW_TRADES = LEAGUE == "nba" and os.environ.get("HOOP2VEC_FOLLOW_TRADES", "0") == "1"
+LINEUP = LEAGUE == "nba" and os.environ.get("HOOP2VEC_LINEUP", "0") == "1"
+EXP_KEEP, EXP_HALF_LIFE = 0.7, 21.0
 CLS_NUM = {"Fr": 1, "So": 2, "Jr": 3, "Sr": 4}
 # last season's value is shrunk toward replacement as if it were this many extra minutes; 125 in college (backtest
 # 2026-11-28: 250 shrank returning players too hard; 60 was no better)
@@ -389,7 +402,7 @@ def _fit_growth(b: pd.DataFrame, prog: dict) -> np.ndarray:
 
 def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataFrame,
                          availability: dict | None = None, reports: pd.DataFrame | None = None,
-                         rosters: pd.DataFrame | None = None):
+                         rosters: pd.DataFrame | None = None, sat: pd.DataFrame | None = None):
     """Point-in-time player-based features for every team-game, plus a live state.
 
     Returns (per_game DataFrame keyed by season/gid/team, live dict team->player table).
@@ -399,6 +412,7 @@ def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataF
     availability, in training and backtests alike.
     ``rosters``: today's rosters (team, pid), pros only. The live state and scheduled games follow them, so a traded
     player counts for his new team before he plays for it (apply_rosters).
+    ``sat``: pros, the players each box score lists as not playing (season, team, pid, muid; espn_data.sat_out).
     """
     from . import memo
     g = games[games["type"] != "nond1"]
@@ -411,12 +425,13 @@ def team_player_features(games: pd.DataFrame, pg: pd.DataFrame, priors: pd.DataF
         pr = priors.loc[priors["season"] == season, _PRI_COLS]
         rp = None if reports is None or reports.empty else reports[reports["season"] == season]
         rp = rp if rp is not None and len(rp) else None
+        so = None if sat is None else sat.loc[sat["season"] == season, _SAT_COLS]
         if season < cur:  # completed season: an earlier run's result for the same inputs (no live injuries apply)
-            parts = (gs, ps_, pr, _settings()) + ((rp,) if rp is not None else ())
+            parts = (gs, ps_, pr, _settings()) + ((rp,) if rp is not None else ()) + ((so,) if so is not None else ())
             frames.append(memo.cached(f"player-feats-{season}", parts, lambda: pd.DataFrame(
-                _season_player_features(gs, ps_, pr, {}, cur, rp)[0], columns=_PF_COLS)))
+                _season_player_features(gs, ps_, pr, {}, cur, rp, sat=so)[0], columns=_PF_COLS)))
         else:
-            rows, lv = _season_player_features(gs, ps_, pr, availability or {}, cur, rp, rosters)
+            rows, lv = _season_player_features(gs, ps_, pr, availability or {}, cur, rp, rosters, so)
             frames.append(pd.DataFrame(rows, columns=_PF_COLS))
             live.update(lv)
     return pd.concat(frames, ignore_index=True), live
@@ -428,14 +443,171 @@ def _settings() -> dict:
     from .config import LEAGUE
     return {"avail": _miss_probs(), "first_post": AVAIL_FIRST_POST.get(LEAGUE), "k_min": K_MIN, "k_new": K_NEW,
             "new_prior": NEW_PRIOR, "v_repl": V_REPL, "part_decay": PART_DECAY, "curve": MINUTES_CURVE,
-            "full_box": FULL_BOX}
+            "full_box": FULL_BOX, "trades": FOLLOW_TRADES, "lineup": (LINEUP, EXP_KEEP, EXP_HALF_LIFE)}
 
 
 _G_COLS = ["season", "date", "gid", "team_a", "team_b", "played", "minutes", "type"]
 _PG_COLS = ["season", "team", "pid", "muid", "min", "bpm", "obpm", "dbpm"]
 _PRI_COLS = ["season", "pid", "prior_v", "prior_o", "prior_d", "inches", "experience", "prev_team"]
+_SAT_COLS = ["season", "team", "pid", "muid"]
 _PF_COLS = ["season", "gid", "team", "roster", "roster_o", "roster_d", "avail_delta", "height", "experience",
-            "star", "bench", "continuity", "avail_delta_pre"]
+            "star", "bench", "continuity", "avail_delta_pre", "lineup", "lineup_o", "lineup_d"]
+
+
+def _lineup(w, V, VO, VD, else_):
+    """Tonight's lineup for each row of expected minutes ``w`` (rows x players): the average player value (total, offense,
+    defense) weighted by those minutes, times five players. ``else_``: the same three where nobody has any minutes."""
+    t = w.sum(1)
+    return tuple(np.where(t > 0, 5 * (w * v).sum(1) / np.where(t > 0, t, 1.0), e) for v, e in zip((V, VO, VD), else_))
+
+
+def _day(d) -> np.ndarray:
+    """Dates as whole days."""
+    return pd.to_datetime(d).to_numpy().astype("datetime64[D]").astype(float)
+
+
+class _Clock:
+    """One team's played games in order: ids, days, slot minutes (one player's share of a full game), which box scores are
+    full, and the slot minutes of the full ones before each game (``cg``)."""
+
+    def __init__(self, played: pd.DataFrame, pgt: pd.DataFrame | None):
+        self.gids = played["gid"].tolist()
+        self.gidx = {g: j for j, g in enumerate(self.gids)}
+        self.day = _day(played["date"])
+        self.gm = played["minutes"].to_numpy(float) / 5.0       # minutes per player-slot (40 or 45 ...)
+        tot = np.zeros(len(self.gids))
+        if pgt is not None:
+            sub = pgt[pgt["muid"].isin(self.gidx)]
+            np.add.at(tot, sub["muid"].map(self.gidx).to_numpy(int), sub["min"].to_numpy(float))
+        self.full = tot >= FULL_BOX * 5 * self.gm               # games whose box score says who sat out
+        self.cg = np.concatenate([[0], np.cumsum(self.gm * self.full)])
+
+
+def _team_log(g: pd.DataFrame, pgi: pd.DataFrame, sat: pd.DataFrame | None, reports: pd.DataFrame | None) -> dict:
+    """{pid: (days, teams)} for the players who changed teams this season, from the box scores (a game someone sat out
+    counts) and the injury reports. A box score tells us the team from the next day on, so it's stamped half a day late. A
+    report counts on its own day. A trade shows up at the player's first game or report with the new team."""
+    when = pd.Series(_day(g["date"]), index=g["gid"]).groupby(level=0).first()
+    box = pd.concat([x.loc[x["pid"].notna(), ["pid", "team", "muid"]] for x in (pgi, sat) if x is not None and len(x)])
+    ev = [pd.DataFrame({"pid": box["pid"].astype(int).to_numpy(), "team": box["team"].to_numpy(object),
+                        "day": box["muid"].map(when).to_numpy(float) + 0.5})]
+    if reports is not None and len(reports):
+        r = reports[reports["pid"].notna()]
+        ev.append(pd.DataFrame({"pid": r["pid"].astype(int).to_numpy(), "team": r["team"].to_numpy(object),
+                                "day": _day(r["date"])}))
+    ev = pd.concat(ev, ignore_index=True).dropna()
+    ev = ev[ev["pid"].isin(pgi["pid"].dropna().astype(int))]
+    ev = ev[ev.groupby("pid")["team"].transform("nunique") > 1].sort_values("day", kind="stable")
+    return {int(p): (x["day"].to_numpy(), x["team"].to_numpy(object)) for p, x in ev.groupby("pid")}
+
+
+def _expected_minutes(g: pd.DataFrame, pgi: pd.DataFrame, sat: pd.DataFrame | None, start: dict) -> dict:
+    """{pid: (days, minutes)}: each player's expected minutes (EXP_KEEP) after every box score of the season, on any team,
+    with the day it's from. ``start``: {pid: (day, minutes)} before the first one, from the preseason rotation. Everyone
+    fades at the same rate, so instead of shrinking old numbers with time, newer ones come out larger: only the ratios
+    between players matter."""
+    when = pd.Series(_day(g["date"]), index=g["gid"]).groupby(level=0).first()
+    rows = [pgi.loc[pgi["pid"].notna(), ["pid", "muid", "min"]]]
+    if sat is not None and len(sat):
+        rows.append(sat.loc[sat["pid"].notna(), ["pid", "muid"]].assign(min=0.0))
+    q = pd.concat(rows, ignore_index=True)
+    q = q.assign(pid=q["pid"].astype(int), day=q["muid"].map(when)).dropna(subset=["day"])
+    q = q.groupby(["pid", "day"], as_index=False)["min"].sum()
+    out = {p: ([d], [m]) for p, (d, m) in start.items()}
+    for p, d, m in zip(q["pid"].tolist(), q["day"].tolist(), q["min"].tolist()):
+        if p not in out:
+            out[p] = ([d], [m])
+            continue
+        days, em = out[p]
+        days.append(d)
+        em.append(EXP_KEEP * em[-1] + (1 - EXP_KEEP) * m)
+    day0 = when.min()
+    return {p: (np.array(d, float), np.array(m, float) * 2.0 ** ((np.array(d, float) - day0) / EXP_HALF_LIFE))
+            for p, (d, m) in out.items()}
+
+
+def _opening_minutes(pg_by: dict, clocks: dict, pri: dict) -> dict:
+    """{pid: (day, minutes)} for the players in each team's first full box score: a typical rotation by prior value
+    (expected_shares), dated the day before that team's first game."""
+    out = {}
+    for (season, team), x in pg_by.items():
+        c = clocks.get(team)
+        if c is None or not c.full.any():
+            continue
+        pids = sorted(x.loc[(x["muid"] == c.gids[int(np.argmax(c.full))]) & x["pid"].notna(), "pid"].astype(int).unique())
+        share = expected_shares(np.array([pri.get((season, p), _NOPRI)[0] for p in pids], float))
+        out.update({p: (c.day[0] - 1, GAME_MINUTES * f) for p, f in zip(pids, share)})
+    return out
+
+
+def _spells(q: pd.DataFrame, clocks: dict) -> dict:
+    """{pid: {team: (index of each game played, its day, running totals [minutes, box, box_o, box_d])}}."""
+    out = {}
+    q = q.dropna(subset=["pid"])
+    for (pid, team), x in q.groupby([q["pid"].astype(int), "team"]):
+        c = clocks.get(team)
+        if c is None:
+            continue
+        j = x["muid"].map(c.gidx)
+        x, j = x[j.notna()], j.dropna().to_numpy(int)
+        if not len(j):
+            continue
+        o = np.argsort(j, kind="stable")
+        m = x["min"].to_numpy(float)
+        tot = np.column_stack([m] + [m * x[b].fillna(0).to_numpy(float) for b in ("bpm", "obpm", "dbpm")])[o]
+        out.setdefault(int(pid), {})[team] = (j[o], c.day[j[o]], np.cumsum(tot, 0))
+    return out
+
+
+def _away(spells: dict, team: str, days: np.ndarray, clocks: dict) -> np.ndarray:
+    """A player's season on other teams before each of ``days``: rows x [minutes, box, box_o, box_d, games, slot minutes of
+    those teams' games from the player's first one there to the last, how many games that was]."""
+    out = np.zeros((len(days), 7))
+    for t, (j, d, tot) in spells.items():
+        if t == team:
+            continue
+        k = np.searchsorted(d, days) - 1
+        ok = k >= 0
+        last, cg = j[k[ok]], clocks[t].cg
+        out[ok, :4] += tot[k[ok]]
+        out[ok, 4] += k[ok] + 1
+        out[ok, 5] += cg[last + 1] - cg[j[0]]
+        out[ok, 6] += last - j[0] + 1
+    return out
+
+
+def _follow_trades(x: dict, on: np.ndarray, away: dict, here: dict, known: dict) -> dict:
+    """One team's rows of player numbers (``x``: arrays of games x players) with midseason trades followed as
+    apply_rosters does: a player on another team that day counts for nothing here, and one who came over brings the
+    season along. Then the team's minutes add up again (fill_minutes).
+
+    ``on``: whether each player was on the team at each row. ``away``: {column: rows x [minutes, box, box_o, box_d, games,
+    slot minutes, team games]} on other teams before each row. ``here``: the same totals on this team, as arrays, plus the
+    prior (``K``, ``pv``, ``po``, ``pd``) and ``played``, whether they had played here yet. ``known``: {(row, column):
+    chance of playing} for players who hadn't, from an injury report (1 without one)."""
+    x = {k: np.array(v, float) for k, v in x.items()}
+    total = x["F"].sum(1)
+    changed = (~on & (x["F"] > 0)).any(1)
+    for k in ("F", "SP", "part", "A", "Apre", "em"):
+        x[k][~on] = 0.0
+    for i, a in away.items():
+        r = on[:, i] & (a[:, 0] > 0)
+        if r.any():
+            t = a[r] + here["tot"][r, i]
+            mins, w = t[:, 0], here["K"][i] + t[:, 0]
+            for k, c, p in (("V", 1, "pv"), ("VO", 2, "po"), ("VD", 3, "pd")):
+                x[k][r, i] = (here[p][i] * here["K"][i] + t[:, c]) / w
+            x["F"][r, i] = np.where(t[:, 5] > 0, mins / np.maximum(t[:, 5], 1e-9), 0.0)
+            x["SP"][r, i] = mins / np.maximum(t[:, 4], 1.0) / GAME_MINUTES
+            x["part"][r, i] = np.where(t[:, 6] > 0, t[:, 4] / np.maximum(t[:, 6], 1e-9), 0.0)
+            x["ret"][r, i] = 0.0
+            changed |= r
+        for j in np.flatnonzero(on[:, i] & ~here["played"][:, i]):
+            x["Apre"][j, i] = known.get((j, i), 1.0)
+    x["A"][-1] = x["Apre"][-1]
+    for j in np.flatnonzero(changed):
+        x["F"][j] = fill_minutes(x["F"][j], total[j])
+    return x
 
 
 def _roster_feats(F, V, VO, VD, SP, inch, expn, ret):
@@ -461,7 +633,8 @@ def _roster_feats(F, V, VO, VD, SP, inch, expn, ret):
 
 
 def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataFrame, availability: dict, cur: int,
-                            reports: pd.DataFrame | None = None, rosters: pd.DataFrame | None = None):
+                            reports: pd.DataFrame | None = None, rosters: pd.DataFrame | None = None,
+                            sat: pd.DataFrame | None = None):
     """team_player_features for one season's games (D-I only), player games (min > 0) and priors: (rows, live)."""
     def num(col, fill=np.nan):  # nullable/NA-safe -> plain float64
         return pd.to_numeric(priors[col], errors="coerce").astype("float64").fillna(fill).to_numpy()
@@ -483,17 +656,27 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         for t, x in reports.groupby("team"):
             rep_by[t] = {(d, int(p)): float(v) for d, p, v in zip(pd.to_datetime(x["date"]).dt.strftime("%Y-%m-%d"),
                                                                   x["pid"], x["avail"])}
-    for (season, team), tg in long.groupby(["season", "team"]):
-        tg = tg.sort_values("date")
+    sched = {k: tg.sort_values("date") for k, tg in long.groupby(["season", "team"])}
+    moves, spells, minutes = {}, {}, {}
+    if FOLLOW_TRADES or LINEUP:
+        clocks = {t: _Clock(tg[tg["played"]], pg_by.get((s, t))) for (s, t), tg in sched.items()}
+    if FOLLOW_TRADES:
+        moves = _team_log(g, pgi, sat, reports)
+        spells = _spells(pgi[pgi["pid"].isin(moves)], clocks)
+    if LINEUP:
+        minutes = _expected_minutes(g, pgi, sat, _opening_minutes(pg_by, clocks, pri))
+    for (season, team), tg in sched.items():
         played = tg[tg["played"]]
         pgt = pg_by.get((season, team))
         gids = played["gid"].tolist()
         n = len(gids)
         if pgt is None or n == 0:
             for r in tg.itertuples():
-                out_rows.append((season, r.gid, team) + (np.nan,) * 10)
+                out_rows.append((season, r.gid, team) + (np.nan,) * (len(_PF_COLS) - 3))
             continue
-        pids = sorted(pgt["pid"].dropna().astype(int).unique())
+        mine = set(pgt["pid"].dropna().astype(int))
+        # with trades: also those who joined the team without playing for it yet
+        pids = sorted(mine | {p for p, (_, ts) in moves.items() if (ts == team).any()})
         pidx = {p: i for i, p in enumerate(pids)}
         gidx = {gg: j for j, gg in enumerate(gids)}
         M = np.zeros((n, len(pids)))
@@ -518,7 +701,7 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         # expected minute shares before the first game: a typical rotation curve assigned by prior value
         # rank (never this season's actual minutes, which would leak who turned out to be good), over the players in
         # the first game (rosters_known)
-        there = P[int(np.argmax(full))] > 0 if full.any() else np.ones(len(pids), bool)
+        there = P[int(np.argmax(full))] > 0 if full.any() else np.isin(pids, sorted(mine))
         f_season = np.zeros(len(pids))
         f_season[there] = expected_shares(pv[there])
 
@@ -545,25 +728,55 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
         VD = (pdd * K + cbd) / (K + cm)
         F = np.where(cg[:, None] > 0, cmf / np.maximum(cg[:, None], 1e-9), f_season[None, :])
         SP = np.where(cp > 0, cmf / np.maximum(cp, 1) / GAME_MINUTES, 0.0)
-        R, Ro, Rd, height, exper, star, bench, cont = _roster_feats(F, V, VO, VD, SP, inch, expn, ret)
         A = np.vstack([np.where(full[:, None], P, part[:n]), np.zeros((1, len(pids)))])
         A[n] = [availability.get((team, int(p)), _default_avail(P[full], i)) for i, p in enumerate(pids)]
-        delta = ((A - part) * SP * (V - V_REPL)).sum(1)
-        delta[0] = 0.0
         # pre-game knowable availability (recent missed games only) for honest backtests
         is_post = played["type"].isin(["post", "conftourney"]).to_numpy()
         Apre = _heuristic_avail_matrix(P, int(np.argmax(is_post)) if is_post.any() else None, full)
+        Apre[0] = 1.0                       # nobody has missed a game yet
         rt = rep_by.get(team)
+        when = pd.to_datetime(played["date"]).dt.strftime("%Y-%m-%d").tolist()
         if rt:  # an injury report from the morning of a game beats the missed-games guess
-            for j, d in enumerate(pd.to_datetime(played["date"]).dt.strftime("%Y-%m-%d")):
+            for j, d in enumerate(when):
                 for i, p in enumerate(pids):
                     a = rt.get((d, p))
                     if a is not None:
                         Apre[j, i] = a
-        delta_pre = ((Apre - part) * SP * (V - V_REPL)).sum(1)
+        Apre[n] = A[n]
+        days = np.r_[_day(played["date"]), np.inf]              # the last row is the live one
+        em = np.zeros((n + 1, len(pids)))
+        for i, p in enumerate(pids if LINEUP else ()):
+            at, m = minutes.get(p, (np.zeros(0), np.zeros(0)))
+            k = np.searchsorted(at, days) - 1                   # their latest box score before each game
+            em[k >= 0, i] = m[k[k >= 0]]
+        now = dict(F=F, V=V, VO=VO, VD=VD, SP=SP, part=part, A=A, Apre=Apre, em=em, ret=np.broadcast_to(ret, F.shape))
+        if any(p in moves for p in pids):
+            games = before(P)
+            first = np.where(P.any(0), P.argmax(0), n)
+            since = np.maximum(np.arange(n + 1)[:, None] - first, 0)
+            tot = np.stack([cm, cb, cbo, cbd, games, cg[:, None] - cg[np.minimum(first, np.arange(n + 1)[:, None])], since], 2)
+            on, away, known = np.ones(F.shape, bool), {}, {}
+            for i, p in enumerate(pids):
+                if p not in moves:
+                    continue
+                at, ts = moves[p]
+                k = np.searchsorted(at, days, side="right") - 1          # the latest word on their team before each game
+                on[:, i] = ts[np.maximum(k, 0)] == team
+                away[i] = _away(spells.get(p, {}), team, days, clocks)
+                known.update({(j, i): rt[(d, p)] for j, d in enumerate(when) if rt and (d, p) in rt})
+                known[(n, i)] = availability.get((team, p), 1.0)
+            now = _follow_trades(now, on, away, dict(tot=tot, K=K, pv=pv, po=po, pd=pdd, played=games > 0), known)
+        R, Ro, Rd, height, exper, star, bench, cont = _roster_feats(now["F"], now["V"], now["VO"], now["VD"], now["SP"],
+                                                                    inch, expn, now["ret"])
+        delta = ((now["A"] - now["part"]) * now["SP"] * (now["V"] - V_REPL)).sum(1)
+        delta[0] = 0.0
+        delta_pre = ((now["Apre"] - now["part"]) * now["SP"] * (now["V"] - V_REPL)).sum(1)
         delta_pre[0] = 0.0
         delta_pre[n] = delta[n]
-        feats_by_j = list(zip(R, Ro, Rd, delta, height, exper, star, bench, cont, delta_pre))
+        L = (np.full(n + 1, np.nan),) * 3
+        if LINEUP:
+            L = _lineup(now["em"] * now["Apre"], now["V"], now["VO"], now["VD"], (R, Ro, Rd))
+        feats_by_j = list(zip(R, Ro, Rd, delta, height, exper, star, bench, cont, delta_pre, *L))
         if season >= cur:
             first = np.array([int(np.nonzero(P[:, i])[0].min()) if P[:, i].any() else -1 for i in range(len(pids))])
             last = np.array([int(np.nonzero(P[:, i])[0].max()) if P[:, i].any() else -1 for i in range(len(pids))])
@@ -579,7 +792,8 @@ def _season_player_features(g: pd.DataFrame, pgi: pd.DataFrame, priors: pd.DataF
                 "stint_games": np.where(on, last - first + 1, 0), "since_games": np.where(on, n - first, 0),
                 "stint_slot": np.where(on, cg[last + 1] - cg[np.maximum(first, 0)], 0.0),
                 "since_slot": np.where(on, cg[n] - cg[np.maximum(first, 0)], 0.0),
-            })
+                "exp_minutes": em[n],
+            })[np.isin(pids, sorted(mine))].reset_index(drop=True)
         played_set = set(gids)
         for r in tg.itertuples():
             if r.gid in played_set:
@@ -669,8 +883,11 @@ def apply_rosters(rows: list, live: dict, rosters: pd.DataFrame, availability: d
         R, Ro, Rd, height, exper, star, bench, cont = _roster_feats(
             F, a("value"), a("o_value"), a("d_value"), a("share_play"), a("inches")[0], a("experience")[0],
             a("returning"))
+        L = (np.array([np.nan]),) * 3
+        if LINEUP:
+            L = _lineup(a("exp_minutes") * a("avail"), a("value"), a("o_value"), a("d_value"), (R, Ro, Rd))
         delta = float(((a("avail") - a("participation")) * a("share_play") * (a("value") - V_REPL)).sum())
-        feats[t] = (R[0], Ro[0], Rd[0], delta, height[0], exper[0], star[0], bench[0], cont[0], delta)
+        feats[t] = (R[0], Ro[0], Rd[0], delta, height[0], exper[0], star[0], bench[0], cont[0], delta, *(x[0] for x in L))
     return [r[:3] + feats[r[2]] if r[2] in feats and (r[1] == "__live__" or r[1] not in played) else r for r in rows]
 
 

@@ -20,7 +20,8 @@ CENTER_SEASON = ["eff_o", "eff_d"] + [f"{s}_{side}" for s in STYLE for side in (
 # Women's college trains for 20 epochs (research/wcbb.md, 2026-12-13): it has fewer seasons, so fewer steps per epoch,
 # and 20 cut the blend's log loss by about 0.0003 on two seeds. 30 was no better and 40 overfit.
 EPOCHS = 20 if LEAGUE == "womens" else 14
-ROSTER_COLS = ["roster", "roster_o", "roster_d", "avail_delta", "height", "experience", "star", "bench", "continuity"]
+ROSTER_COLS = [c for c in TEAM_FEATS if c.split("_")[0] in ("roster", "lineup")] + \
+    ["avail_delta", "height", "experience", "star", "bench", "continuity"]
 ROSTER_IDX = torch.tensor([TEAM_FEATS.index(c) for c in ROSTER_COLS])  # used only if ROSTER_DROPOUT > 0
 ROSTER_DROPOUT = 0.0  # tested 0.05-0.15: hurts accuracy; missing roster is imputed instead
 N_MODELS = 5
@@ -221,11 +222,15 @@ def log_loss(y, p):
 def save(models, norm, smeans, path):
     torch.save({"state": [m.state_dict() for m in models], "d_team": models[0].enc[0].in_features,
                 "h": models[0].enc[0].out_features, "e": models[0].enc[3].out_features,
-                "norm": norm.to_dict(), "smeans": smeans.reset_index().to_dict(orient="list")}, path)
+                "features": TEAM_FEATS, "norm": norm.to_dict(), "smeans": smeans.reset_index().to_dict(orient="list")}, path)
 
 
 def load(path):
     blob = torch.load(path, weights_only=False)
+    # networks saved before they carried their inputs' names took the season's roster strength
+    had = blob.get("features") or [c.replace("lineup", "roster") for c in TEAM_FEATS]
+    if had != TEAM_FEATS:
+        raise ValueError(f"{path} was trained on other inputs ({sorted(set(had) ^ set(TEAM_FEATS))}); retrain it")
     models = []
     for st in blob["state"]:
         m = MatchupNet(blob["d_team"], h=blob.get("h", 64), e=blob.get("e", 24))
