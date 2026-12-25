@@ -105,7 +105,7 @@ BRACKETS = _round_path(_LEFT) + _round_path(_RIGHT)
 HALF_W = RADII[5] - _LEFT[5][2][0]              # the rounded outer point: the mark is 2 x HALF_W wide, 100 tall
 MARK_VIEWBOX = f"{_n(-HALF_W)} -50 {_n(2 * HALF_W)} 100"
 
-BALL_R = 42                                    # the ball between the brackets
+BALL_R = 35.7                                  # the ball between the brackets
 
 
 # ------------------------------------------------------------------ the ball
