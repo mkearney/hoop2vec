@@ -22,6 +22,10 @@ residual's spread sd come from each league's season-ahead backtest against sport
 Phi(b * |gap| / sd). The gap is capped at "cap" points: a bigger gap usually means news our forecast hasn't seen,
 not a bigger edge. Past 2 * cap the pick is recorded but never flagged as a bet.
 
+The record is kept two ways. The flat one risks 1 unit on every bet. The sized one makes the same bets and risks more
+when the edge is bigger (stake(), the Kelly share of a fixed bankroll). It uses only the chance and price saved with
+each pick, so it can be worked out for every bet since the first one, and a past stake never changes.
+
 The record lives on the repository's `bets` branch (scripts/bets_data.sh), one commit per change, so every pick has
 a public commit time before its game started. ledger.jsonl is the full record, one pick per line. bets.json is the
 summary the site's page reads (docs/bets/).
@@ -58,6 +62,9 @@ STALE_MIN = 30          # a snapshot older than this isn't a price anyone could 
 VOID_DAYS = 5
 MIN_EV = 0.0            # a pick is a bet when its expected return per unit risked is above this
 DEFAULT_ODDS = -110.0   # when the snapshot has a line but no price
+# The sized record's bankroll, in units. It never grows or shrinks, and changing it would rewrite past stakes. At 25 the
+# average bet in the backtests (men's, NFL, and college football; design/market.md) risks about 1 unit, like a flat bet.
+BANKROLL = 25.0
 VERSION = 1
 # Each league's edge model is read from its repository's main branch: football's are fit in hike2vec. A local copy
 # (artifacts/<league>/edge.json in a full checkout) is used first; the check job's sparse checkout doesn't have one.
@@ -99,6 +106,12 @@ def params(league: str) -> dict | None:
 def payout(odds: float) -> float:
     """Profit per unit risked at an American price (-110 pays 0.909, +120 pays 1.2)."""
     return 100.0 / -odds if odds < 0 else odds / 100.0
+
+
+def stake(rec: dict) -> float:
+    """Units the sized record risks on a bet: the Kelly share, expected return over payout, of BANKROLL. At -110 a 54
+    percent chance risks 0.85 units and a 57 percent chance 2.43."""
+    return round(BANKROLL * max(rec["ev"], 0.0) / payout(rec["odds"]), 4)
 
 
 def win_prob(gap: float, m: dict) -> float:
@@ -290,15 +303,22 @@ def _record(recs: list[dict]) -> dict:
     return out
 
 
+def _sized(bets: list[dict]) -> dict:
+    """The same bets with sized stakes: units risked, units won or lost, and the return per unit risked."""
+    risked = sum(stake(r) for r in bets)
+    units = sum(stake(r) * r["units"] for r in bets)
+    return {"risked": round(risked, 2), "units": round(units, 2), "roi": round(units / risked, 4) if risked else None}
+
+
 def _slim(r: dict) -> dict:
     keep = ("league", "market", "start", "home", "away", "at", "line", "model", "side", "odds", "p", "ev", "close",
             "home_score", "away_score", "result", "units")
-    return {k: r[k] for k in keep if r.get(k) is not None}
+    return {k: r[k] for k in keep if r.get(k) is not None} | {"stake": stake(r)}
 
 
 def page(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
-    """bets.json: the record by league and market (bets, and every pick as the control), open bets, the latest
-    settled bets, and running units by day for each league."""
+    """bets.json: the record by league and market (bets, flat and sized, and every pick as the control), open bets, the
+    latest settled bets, and running units by day for each league: [day, flat, bets that day, sized]."""
     recs = list(ledger.values())
     done = [r for r in recs if r.get("result") in ("win", "loss", "push")]
     rows = []
@@ -306,20 +326,23 @@ def page(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
         for market in ("all",) + tuple(MARKETS):
             d = [r for r in done if lg in ("all", r["league"]) and market in ("all", r["market"])]
             if d:
-                rows.append({"league": lg, "market": market, "bets": _record([r for r in d if r["bet"]]),
+                bets = [r for r in d if r["bet"]]
+                rows.append({"league": lg, "market": market, "bets": _record(bets) | {"sized": _sized(bets)},
                              "picks": _record(d)})
     curves = {}
     for lg in ("all",) + LEAGUE_ORDER:           # running units by the day the game started
         days: dict[str, list[float]] = {}
         for r in done:
             if r["bet"] and lg in ("all", r["league"]):
-                d = days.setdefault((r["start"] or "")[:10], [0.0, 0])
+                d = days.setdefault((r["start"] or "")[:10], [0.0, 0, 0.0])
                 d[0] += r["units"]
                 d[1] += 1
-        total, pts = 0.0, []
-        for day, (u, k) in sorted(days.items()):
+                d[2] += stake(r) * r["units"]
+        total, sized, pts = 0.0, 0.0, []
+        for day, (u, k, z) in sorted(days.items()):
             total += u
-            pts.append([day, round(total, 2), k])
+            sized += z
+            pts.append([day, round(total, 2), k, round(sized, 2)])
         if pts:
             curves[lg] = pts
     openb = sorted((r for r in recs if r["bet"] and "result" not in r), key=lambda r: r["start"] or "")
@@ -327,7 +350,7 @@ def page(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
     first = min((r["at"] for r in recs if r.get("at")), default=None)
     return {"updated": _iso(now), "since": first, "picks": len(recs), "summary": rows, "curves": curves,
             "open": [_slim(r) for r in openb], "settled": [_slim(r) for r in settled[:recent]],
-            "rules": {"window_h": WINDOW_H, "min_ev": MIN_EV, "stake": 1}}
+            "rules": {"window_h": WINDOW_H, "min_ev": MIN_EV, "stake": 1, "bankroll": BANKROLL}}
 
 
 # ------------------------------------------------------------------------------------------------ the track record
@@ -406,7 +429,9 @@ def text_summary(ledger: dict[str, dict], now: dt.datetime) -> str:
         b, p = r["bets"], r["picks"]
         fmt = lambda x: (f"{x['w']}-{x['l']}-{x['push']}, {x['units']:+.2f} units"  # noqa: E731
                          + (f", CLV {x['clv']:+.2f} on {x['clv_n']}" if "clv" in x else ""))
-        lines.append(f"{r['league']:7s} {r['market']:7s} bets {fmt(b)} | every pick {fmt(p)}")
+        z = b["sized"]
+        lines.append(f"{r['league']:7s} {r['market']:7s} bets {fmt(b)} | sized {z['units']:+.2f} on {z['risked']:.2f} "
+                     f"| every pick {fmt(p)}")
     pending = sum("result" not in r for r in ledger.values())
     return "\n".join(lines + [f"{len(ledger)} picks, {pending} waiting on a result"])
 
