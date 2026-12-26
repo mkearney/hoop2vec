@@ -40,7 +40,8 @@ for (const d of await readdir(ROOT)) {
 }
 if (!leagues.length) { console.error(`no league data under ${ROOT}: run scripts/site_data.sh pull first`); process.exit(1); }
 
-const browser = await chromium.launch();
+// Letters rounded to whole pixels, the way some computers draw them. It's when names are hardest to fit.
+const browser = await chromium.launch({ args: ["--font-render-hinting=full"] });
 const failures = [];
 let checked = 0;
 
@@ -185,10 +186,11 @@ async function newRendered(page, view) {
   const text = await page.locator("#app").innerText();
   if (/Could not load data/.test(text)) throw new Error(`error: ${text.slice(0, 160)}`);
   await fits(page, "upright");
-  await page.setViewportSize({ width: 852, height: 393 });
-  // the margins an iPhone's camera needs in Safari, which this browser can't report
+  // The margins an iPhone's camera needs in Safari, which this browser can't report. A phone has them by the time it
+  // tells the page it turned, so they're set first: the page fits its names to the room it has at that moment.
   await page.evaluate(() => document.documentElement.style.setProperty("--clear", "59px"));
-  await page.waitForTimeout(200);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForTimeout(300);
   await fits(page, "sideways");
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
 }
@@ -203,7 +205,7 @@ async function fits(page, way) {
     if (off) return `${name(off)} hangs off the side`;
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
-    const cut = [...document.querySelectorAll("#app .solo .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
+    const cut = [...document.querySelectorAll("#app .lead .nm, #app .versus .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
     if (cut) return `${name(cut)} is cut off`;
     const out = [...document.querySelectorAll("#app .slab:not(.off)")].filter((el) => el.checkVisibility()).find((el) => {   // not in a closed fold
       const r = document.createRange(); r.selectNodeContents(el);
@@ -218,11 +220,13 @@ await visit("new look: home", `${base}/`, async (page) => {
   await newRendered(page, "home");
   const rows = await page.locator(".five tbody tr[data-row]").count();
   if (rows < 5 * leagues.length) throw new Error(`${rows} teams in the top fives`);
+  const { width } = await page.locator(".top .home svg").boundingBox();   // the bar has the mark, and no name beside it
+  if (width > 40) throw new Error(`the logo in the top bar is ${width} wide`);
 }, newLook());
 const BETS = await readFile(new URL("fixtures/bets.json", import.meta.url), "utf8").catch(() => null);
 if (BETS) await visit("new look: simulated bets", `${base}/bets/`, async (page) => {
   await newRendered(page, "bets");
-  if (!(await page.locator(".duel .big").count())) throw new Error("no totals");
+  if ((await page.locator(".run-now").count()) < 2) throw new Error("no totals");
   await page.locator(".fold summary").first().click();   // finished bets
   await page.waitForSelector(".fold[open] .slip");
   await fits(page, "a fold");
@@ -235,7 +239,7 @@ for (const lg of leagues) {
     if (v === "prospects") {   // the longest name still fits on its own page
       const who = data.players.reduce((a, p) => (p.name.length > a.name.length ? p : a));
       await visit(`${lg} new look: a prospect`, `${base}/${lg}/prospects/?player=${who.pid || who.id}`, async (page) => {
-        await page.waitForSelector(".solo", { timeout: 30000 });
+        await page.waitForSelector(".lead", { timeout: 30000 });
         await fits(page, "upright");
         await page.setViewportSize({ width: 852, height: 393 });
         await page.waitForTimeout(200);
@@ -265,13 +269,13 @@ for (const lg of leagues) {
   }, newLook());
   await visit(`${lg} new look: a player`, `${base}/${lg}/player/${slugOf(pl.team)}/${pl.pid || pl.id}/`, async (page) => {
     await newRendered(page, "player");
-    if (!/\d/.test(await page.locator(".solo .big").first().innerText())) throw new Error("no number under the name");
+    if (!/\d/.test(await page.locator(".lead .slab").first().innerText())) throw new Error("no number under the name");
   }, newLook());
   let feed = null;
   try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
   await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {
     await newRendered(page, "game");
-    const want = feed.header.competitions[0].competitors.map((c) => c.score).sort(), got = (await page.locator(".duel .big").allInnerTexts()).slice(0, 2).sort();
+    const want = feed.header.competitions[0].competitors.map((c) => c.score).sort(), got = (await page.locator(".versus .pts").allInnerTexts()).sort();
     if (String(want) !== String(got)) throw new Error(`score reads ${got}, not ${want}`);
     if (!(await page.locator(".fold").count())) throw new Error("no plays");
     try { await stat(join(ROOT, lg, "data", "live_model.json")); } catch { return; }   // no model: no chart

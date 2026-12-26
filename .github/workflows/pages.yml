@@ -45,7 +45,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: data/logos
-          key: hoop2vec-logos-v2   # v2: also the dark versions and the small site copies (hoop2vec/logos.py)
+          key: hoop2vec-logos-v3   # v3: also the 240-pixel copies for the top of a page (hoop2vec/logos.py)
+          restore-keys: hoop2vec-logos-   # a new version starts from the last one's downloads
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"

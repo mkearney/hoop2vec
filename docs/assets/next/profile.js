@@ -5,20 +5,29 @@ import { $, $$, esc, isNum, ord, clamp } from "../js/util.js";
 import { app } from "../js/league.js";
 import { showTip } from "../js/tooltip.js";
 import { logo } from "./colors.js";
-import { ICON, MINUS, say, hurt, slab, whole } from "./parts.js";
+import { ICON, MINUS, minus, say, curly, hurt, slab, whole } from "./parts.js";
 import { wide, follow } from "./shell.js";
 
 // ---------------------------------------------------------------- short facts
-// What doesn't get a big number of its own. rows: [name, what it is, a few words before that, tip], or nothing at all.
-const facts = (rows) => `<dl class="facts">${rows.filter(Boolean).map(([k, v, note, tip]) => `<div${say(tip)}><dt>${esc(k)}</dt><dd>${note ? `<small>${note}</small>` : ""}${v}</dd></div>`).join("")}</dl>`;
+// Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words before that,
+// tip], or nothing at all.
+const size = (html) => String(html ?? "").replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "-").length;
+const FITS = 150, long = (k, v, note) => 6.9 * size(k) + 7.6 * size(v) + (note ? 6 * size(note) + 16 : 8);   // half of a small phone, and about how wide one is, in pixels
+function facts(rows) {
+  const xs = rows.filter(Boolean).map(([k, v, note, tip]) => ({ k, v: minus(v), note, tip, wide: long(k, v, note) > FITS }));
+  let left = null;   // a short one that's still alone on its line
+  for (const x of xs) { if (x.wide) { if (left) left.wide = true; left = null; } else left = left ? null : x; }
+  if (left) left.wide = true;
+  return `<dl class="facts">${xs.map((x) => `<div${x.wide ? ` class="wide"` : ""}${say(x.tip)}><dt>${esc(x.k)}</dt><dd>${x.note ? `<small>${x.note}</small>` : ""}${x.v}</dd></div>`).join("")}</dl>`;
+}
 // what the colors on a shot chart mean. few: a third one, for shots that don't have a color
 const key = (good, bad, few) => `<p class="key"><span>${esc(good)}</span><span class="bad">${esc(bad)}</span>${few ? `<span class="few">${esc(few)}</span>` : ""}</p>`;
 
 // ---------------------------------------------------------------- who's hurt
 // The news about an injury, without who reported it
 const news = (s) => s.replace(/&#39;|'/g, "’").replace(/&amp;/g, "&").replace(/, (?:per|according to) [^,]+$/, ".").replace(/,? (?:per|according to) [A-Z][^,]*? of [A-Z][\w.]*(?: [A-Z][\w.]*)*/g, "").replace(/, (?:[A-Z]+ (?:reporter|writer) )?[A-Z][^,]*? reports(?=\.|$)/g, "").trim();
-// One line with the counts, which opens to a line for each player. A computer has room for them from the start. xs: { name, href, maybe: could still play, kind: "out",
-// what: a few words after the name, back: when, note }
+// One line with the counts, which opens to a line for each player. A computer has room for them from the start.
+// xs: { name, href, maybe: could still play, kind: "out", what: a few words after the name, back: when, note }
 function injuries(xs, title = "Injuries") {
   if (!xs.length) return "";
   const kinds = new Map();
@@ -42,6 +51,46 @@ function schedule(groups) {
   return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l"><b>${label}</b></th><th scope="col">${mid}</th><th scope="col" class="on"><span>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
 }
 
+// the months or weeks along the bottom of a chart. One that would touch the next gives way. xs: [where, name, centered]
+function along(xs, y, cls) {
+  let next = Infinity;
+  return xs.slice().reverse().map(([x, name, mid]) => {
+    const long = 6.4 * name.length, from = mid ? x - long / 2 : x;
+    if (from + long + 8 > next) return "";
+    next = from;
+    return `<text class="${cls}" x="${x.toFixed(1)}" y="${y}"${mid ? ` text-anchor="middle"` : ""}>${esc(name)}</text>`;
+  }).join("");
+}
+
+// ---------------------------------------------------------------- the season, game by game
+// A bar for every game, in order: up for a win in the team's color, down for a loss in gray, as long as the margin. The
+// games still to come are pale, as long as the margin we expect. games: { when, t: the other team, name, at: "at" or "vs",
+// done, v: the margin, score, p: the chance to win before the game, m: the margin we expected }. ticks: [game, label].
+function slate(el, games, ticks) {
+  const from = games.map((g) => g.done).lastIndexOf(true) + 1;
+  if (!el || games.length < 2) return;
+  const W = Math.round(el.clientWidth || 390), pad = parseFloat(getComputedStyle(el).getPropertyValue("--pad")) || 0, step = (W - 2 * pad) / games.length, few = step >= 18;
+  const top = Math.max(8, ...games.map((g) => g.v || 0)), low = Math.max(8, ...games.map((g) => -(g.v || 0)));
+  const H = W < 600 ? 172 : 220, foot = few ? 26 : 22, head = 18, k = (H - 2 * head) / (top + low), zero = head + top * k, n = (v) => v.toFixed(1), wide = Math.max(1.6, step - Math.max(1, Math.min(6, 0.26 * step)));
+  const x = (i) => pad + i * step + (step - wide) / 2;
+  const bar = (g, i) => { const h = Math.max(1.5, Math.abs(g.v || 0) * k); return `<rect class="${g.done ? "" : "next "}${g.v > 0 ? "up" : "down"}" x="${n(x(i))}" y="${n(g.v > 0 ? zero - h : zero)}" width="${n(wide)}" height="${n(h)}"/>`; };
+  const ahead = from < games.length ? from : -1, played = games.map((g, i) => [g, i]).filter(([g]) => g.done), best = played.slice().sort((a, b) => b[0].v - a[0].v)[0], worst = played.slice().sort((a, b) => a[0].v - b[0].v)[0];
+  const name = (g) => (g.t && g.t.abbr) || g.name, tag = ([g, i], up) => { const at = clamp(x(i) + wide / 2, pad + 30, W - pad - 30); return `<text class="slate-tag" x="${n(at)}" y="${n(up ? zero - g.v * k - 5 : zero - g.v * k + 13)}">${esc(name(g))} ${g.v > 0 ? "+" : MINUS}${Math.abs(g.v)}</text>`; };
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H + foot}" role="img" aria-label="Every game this season, by margin">
+    ${games.map(bar).join("")}<path class="slate-zero" d="M${pad} ${n(zero)}H${W - pad}"/>
+    ${ahead < 0 ? "" : `<text class="slate-m" x="${n(Math.min(pad + ahead * step + 1, W - pad - 48))}" y="${n(zero - Math.max(0, ...games.slice(ahead).map((g) => g.v || 0)) * k - (few ? 20 : 8))}">To come</text>`}
+    ${few ? games.map((g, i) => (g.v === null ? "" : `<text class="slate-n${g.done ? "" : " next"}" x="${n(x(i) + wide / 2)}" y="${n(g.v > 0 ? zero - Math.abs(g.v) * k - 4 : zero + Math.abs(g.v) * k + 12)}">${Math.round(Math.abs(g.v))}</text>`)).join("") : `${best && best[0].v > 0 ? tag(best, true) : ""}${worst && worst[0].v < 0 ? tag(worst, false) : ""}`}
+    ${few ? games.map((g, i) => (g.t && g.t.logo ? `<image href="${esc(logoSrcOf(g.t))}" x="${n(x(i) + wide / 2 - 8.5)}" y="${H + 4}" width="17" height="17"/>` : "")).join("") : along(ticks.map(([i, label]) => [x(i), label]), H + 15, "slate-m")}
+    <g class="slate-hover" visibility="hidden"><rect y="0" width="${n(step)}" height="${H}"/></g><rect class="run-hit" width="${W}" height="${H + foot}"/></svg>`;
+  const svg = $("svg", el), hit = $(".run-hit", el), hover = $(".slate-hover", el);
+  follow(hit, hover, (e) => {
+    const b = svg.getBoundingClientRect(), i = clamp(Math.floor((((e.clientX - b.left) / b.width) * W - pad) / step), 0, games.length - 1), g = games[i];
+    hover.setAttribute("visibility", "visible"); hover.setAttribute("transform", `translate(${n(pad + i * step)} 0)`);
+    showTip(`<b>${esc(g.when)}, ${g.at} ${esc(curly(g.name))}</b>${g.score ? `<span>${esc(g.score)}</span>` : ""}${isNum(g.m) ? `<span>${g.done ? "We had" : "We have"} them ${g.m > 0 ? "winning" : "losing"} by ${Math.abs(g.m).toFixed(1)}, ${whole(g.p)} percent to win</span>` : ""}`, e);
+  });
+}
+const logoSrcOf = (t) => { const m = /src="([^"]+)"/.exec(logo(t)); return m ? m[1] : ""; };
+
 // ---------------------------------------------------------------- a rating through the season
 // A line in the team's color above or below average, which is 0, with the latest number at its end. A second rating, when
 // there is one, is the thin gray line. names: one or two. rows: { when, v: [a number for each], rank: [the same], note: a
@@ -60,14 +109,21 @@ function season(el, { names, rows, ticks, zero = true, base = "Average", show = 
   if (ends.length > 1 && ends[1].at - ends[0].at < 36) { const mid = clamp((ends[0].at + ends[1].at) / 2, 32, H - 36); ends[0].at = mid - 18; ends[1].at = mid + 18; }
   for (const e of ends) e.at = clamp(e.at, 14, H - 18);
   const first = rows.findIndex((r) => isNum(r.v[on[0]])), wash = zero && on.length === 1 ? `<path class="run-wash" d="${runOf(on[0])}V${n(y(0))}H${n(x(first))}Z"/>` : "";
+  // The zero line's name goes at the first place along it that the lines leave clear, on the side they're not on.
+  const at = (j, px) => { const f = clamp((px - left) / (W - right - left), 0, 1) * (rows.length - 1), i = Math.floor(f), a = rows[i].v[j], b = (rows[i + 1] || rows[i]).v[j]; return isNum(a) && isNum(b) ? y(a + (f - i) * (b - a)) : NaN; };
+  const name = () => {
+    const long = 7 * base.length, clear = (px, py) => on.every((j) => { for (let d = -4; d <= long + 4; d += 4) if (Math.abs(at(j, px + d) - py + 4) < 9) return false; return true; });
+    for (let px = pad; px < W - right - long; px += 6) for (const d of on.some((j) => at(j, px + long) > y(0)) ? [-7, 16] : [16, -7]) if (clear(px, y(0) + d)) return [px, y(0) + d];
+    return [pad, y(0) + 16];
+  }, [bx, by] = zero ? name() : [];
   const step = [0.5, 1, 2, 5, 10, 20, 50].find((s) => (hi - lo + 2 * room) / s <= 4) || 100, marks = [];
   if (!zero) for (let v = Math.ceil((lo - room) / step) * step; y(v) > 14; v += step) if (y(v) < H - 4) marks.push(v);
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H + foot}" role="img" aria-label="${esc(on.map((j) => names[j]).join(" and "))} through the season. ${esc(ends.map((e) => `${names[e.j]} ${sign(e.v)} now`).join(", "))}.">
-    ${wash}${zero ? `<path class="run-zero" d="M0 ${n(y(0))}H${n(W - right)}"/><text class="run-avg" x="${pad}" y="${n(y(0) + (Math.abs(lo) > hi ? -7 : 16))}">${base}</text>`
+    ${wash}${zero ? `<path class="run-zero" d="M0 ${n(y(0))}H${n(W - right)}"/><text class="run-avg" x="${n(bx)}" y="${n(by)}">${base}</text>`
     : marks.map((v) => `<path class="run-grid" d="M${left} ${n(y(v))}H${n(W - right)}"/><text class="run-avg" x="${pad}" y="${n(y(v) + 4)}">${+v.toFixed(1)}</text>`).join("")}
     ${on.slice().reverse().map((j) => `<path class="run-line${j ? " also" : ""}" d="${runOf(j)}"/>`).join("")}
     ${ends.map((e) => `<circle class="run-dot${e.j ? " also" : ""}" cx="${n(x(e.i))}" cy="${n(y(e.v))}" r="${e.j ? 3.5 : 4.5}"/><text class="run-now${e.j ? " also" : ""}" x="${W - right + 11}" y="${n(e.at + 4)}">${sign(e.v)}</text><text class="run-as" x="${W - right + 11}" y="${n(e.at + 18)}">${esc(names[e.j])}${isNum(e.rank) ? `, ${ord(e.rank)}` : ""}</text>`).join("")}
-    ${ticks.map(([i, label]) => `<text class="run-as" x="${n(Math.max(x(i), pad))}" y="${H + 17}"${x(i) > pad + 12 ? ` text-anchor="middle"` : ""}>${esc(label)}</text>`).join("")}
+    ${along(ticks.map(([i, label]) => [Math.max(x(i), pad), label, x(i) > pad + 12]), H + 17, "run-as")}
     <g class="run-hover" visibility="hidden"><path d="M0 14V${H}"/><circle r="4.5"/></g><rect class="run-hit" width="${W}" height="${H + foot}"/></svg>`;
   const svg = $("svg", el), hit = $(".run-hit", el), hover = $(".run-hover", el);
   const move = (e) => {
@@ -99,4 +155,4 @@ function slides() {
   });
 }
 
-export { facts, key, injuries, schedule, season, ledger, slides };
+export { facts, key, injuries, schedule, season, slate, ledger, slides };

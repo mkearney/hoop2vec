@@ -5,16 +5,16 @@ import { esc } from "../js/util.js";
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
 
 // ---------------------------------------------------------------- logos
-// The site's own small copies (docs/logos), 64 pixels for rows and 160 for bigger spots, with a dark-background version
-// for a dark page. A logo the site doesn't have loads the original.
+// The site's own small copies (docs/logos), 64 pixels for rows and 240 for the top of a page, with a dark-background
+// version of each for a dark page. A logo the site doesn't have loads the original.
 const LOGO_URL = /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/([a-z]+)\/500\/([\w-]+)\.png$/;
-const logoSrc = (u, big, dark) => { const m = LOGO_URL.exec(u); return m ? `/logos/${m[1]}/${m[2]}${big ? "-lg" : ""}${dark ? "-dark" : ""}.webp` : u; };
-const LOGO_ERR = `onerror="this.removeAttribute('srcset');if(this.src!==this.dataset.logo){this.src=this.dataset.logo}else{this.style.visibility='hidden'}"`;
-// a logo on the page's own background
-const logo = (t, cls = "") => (t && t.logo ? `<img class="logo ${cls}" src="${esc(logoSrc(t.logo, false, isDark()))}" data-logo="${esc(t.logo)}" alt="" loading="lazy" ${LOGO_ERR}>` : `<span class="logo ${cls}"></span>`);
-// a logo on a field of team color: always the light-page version, cut out like a sticker with a thin white edge.
-// size "xl" is the big one on a team's page, sharp enough only as the original
-const badge = (t, size = "") => (t && t.logo ? `<img class="badge ${size}" src="${esc(logoSrc(t.logo, true, false))}"${size === "xl" ? ` srcset="${esc(logoSrc(t.logo, true, false))} 160w, ${esc(t.logo)} 500w" sizes="(min-width: 900px) 220px, 112px"` : ""} data-logo="${esc(t.logo)}" alt="" ${LOGO_ERR}>` : "");
+const logoSrc = (u, big) => { const m = LOGO_URL.exec(u); return m ? `/logos/${m[1]}/${m[2]}${big ? "-xl" : ""}${isDark() ? "-dark" : ""}.webp` : u; };
+const LOGO_ERR = `onerror="if(this.src!==this.dataset.logo){this.src=this.dataset.logo}else{this.style.visibility='hidden'}"`;
+const logo = (t, cls = "") => (t && t.logo ? `<img class="logo ${cls}" src="${esc(logoSrc(t.logo, false))}" data-logo="${esc(t.logo)}" alt="" loading="lazy" ${LOGO_ERR}>` : `<span class="logo ${cls}"></span>`);
+// the address of a team's big logo, for a drawing
+const logoUrl = (t) => (t && t.logo ? esc(logoSrc(t.logo, true)) : "");
+// the one at the top of a page
+const badge = (t) => (t && t.logo ? `<img class="badge" src="${logoUrl(t)}" data-logo="${esc(t.logo)}" alt="" ${LOGO_ERR}>` : "");
 
 // ---------------------------------------------------------------- team colors
 // Each team has a main color and an alternate. Pages draw with versions of them that show up on the current background
@@ -116,11 +116,6 @@ const gameVars = (a, b, home = "", min = FIELD) => {
 };
 // the same two colors for the trails on strips: the hues stay, and the lightness moves until they stand out
 const trailVars = (a, b, home = "") => { const c = gameVars(a, b, home); return gameVars({ color: c["--ta"] }, { color: c["--tb"] }, home, TRAIL); };
-// a team's own two colors side by side, for its page
-const bannerVars = (t) => {
-  const [m, a] = hexes(t).map(ok), show = (h) => fit(rgbOf(h), isDark(), FIELD).rgb;
-  return { ...vars("ta", show(m || a || "6b6a65")), ...vars("tb", show(m && a && a !== m ? a : "808080")) };
-};
 const css = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(";");
 
-export { isDark, logo, badge, teamVars, gameVars, trailVars, bannerVars, css, TRAIL, LINE };
+export { isDark, logo, badge, logoUrl, teamVars, gameVars, trailVars, css, TRAIL, LINE };

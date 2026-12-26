@@ -4,7 +4,7 @@
 
 import { $, $$, esc } from "../js/util.js";
 import { app } from "../js/league.js";
-import { tabs, gameRow, gameList, feature, fitNames, fitSides, ICON } from "./parts.js";
+import { tabs, gameRow, gameList, fitNames, fitSides, ICON } from "./parts.js";
 import { redraw, wide } from "./shell.js";
 
 // the best game: two highly ranked teams and a close call. A game that's on beats one that isn't.
@@ -18,8 +18,8 @@ const bestOf = (gs) => gs.filter((g) => g.state !== "post" && g.href).sort((x, y
 function board(make) {
   let b = make(), shown = null, mine = false, sig = "";   // shown: the game in the panel, mine once the reader picks one. sig: which games are where
   const games = () => (b.periods.find((p) => p.key === b.cur) || { games: [] }).games;
-  const groups = (skip) => {
-    const gs = games().filter((g) => g !== skip), out = [], add = (label, xs) => { if (xs.length) out.push([label, xs]); };
+  const groups = () => {
+    const gs = games(), out = [], add = (label, xs) => { if (xs.length) out.push([label, xs]); };
     add(`<span class="on-air">Live</span>`, gs.filter((g) => g.state === "in"));
     const times = new Map();
     for (const g of gs.filter((x) => x.state === "pre")) { const t = b.group(g); if (!times.has(t)) times.set(t, []); times.get(t).push(g); }
@@ -28,14 +28,13 @@ function board(make) {
     return out;
   };
   const top = () => bestOf(games());
-  const listed = () => groups(wide.matches ? null : top());   // on a phone the best game is only at the top
   const order = () => JSON.stringify(groups().map(([, gs]) => gs.map((g) => g.id + g.state)));
   const html = () => {
-    const best = top(), gs = listed();
+    const gs = groups();
     sig = order();
     return `<h1 class="sr">${esc(b.title)}</h1>${tabs("period", b.periods.map((p) => [p.key, p.label]), b.cur)}
       ${b.filters ? `<div class="filters">${b.filters}</div>` : ""}
-      <div class="split"><div>${best ? feature(best, ...b.line(best)) : ""}${gs.length ? gameList(b.columns, gs) : best ? "" : b.empty}
+      <div class="split"><div>${gs.length ? gameList(b.columns, gs) : b.empty}
       ${b.earlier ? `<button class="then" data-set="period" data-v="${esc(b.earlier.key)}">${esc(b.earlier.label)}${ICON.right}</button>` : ""}
       ${b.foot ? `<p class="acc">${b.foot}</p>` : ""}</div><aside class="peek"></aside></div>`;
   };
@@ -62,8 +61,6 @@ function board(make) {
       b = make();
       if (order() !== sig) { redraw(); return; }
       document.documentElement.classList.add("still");
-      const best = top(), f = $(".feature", app);
-      if (f && best && best.state === "in") f.outerHTML = feature(best, ...b.line(best));
       for (const g of games().filter((x) => x.state === "in")) {
         const el = $(`.game[data-game="${CSS.escape(g.id)}"]`, app);
         if (el) el.outerHTML = gameRow(g);

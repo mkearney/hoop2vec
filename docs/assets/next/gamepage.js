@@ -1,19 +1,19 @@
-// A game's own page, live or final, as both sites draw it: the score on the two teams' colors, cut at the chance to win,
-// then the win probability chart, the biggest swings, the numbers, and every play. Each site's game.js reads its feed
-// and hands over the parts that depend on the sport.
+// A game's own page, live or final, as both sites draw it: the two teams with the score and each one's chance to win,
+// then the win probability chart, the biggest swings, the numbers, and every play. Each site's game.js reads its feed and
+// hands over the parts that depend on the sport.
 
 import { $, esc, isNum, pct, clamp, slugify } from "../js/util.js";
 import { href } from "../js/league.js";
 import { showTip, hideTip } from "../js/tooltip.js";
 import { gameVars, css, logo } from "./colors.js";
-import { duel, tape, slab, whole, fitNames, ICON } from "./parts.js";
+import { versus, tape, slab, fitNames, ICON } from "./parts.js";
 import { redraw, follow } from "./shell.js";
 
 const HOME = (G) => (G.neutral ? "" : "b");   // the home team is on the right
 
 // ---------------------------------------------------------------- win probability through the game
-// The same picture as the field on top, spread over the whole game: the visitors' color above the line, the home team's
-// below it, so at any moment each color's share of the height is that team's chance to win.
+// The visitors' color above the line, the home team's below it, so at any moment each color's share of the height is that
+// team's chance to win.
 // plan: { total: seconds, marks: [where a period starts], labels: [[middle, name]], dots: [points to mark] }
 function chart(el, G, plan, about) {
   const pts = G.points;
@@ -73,10 +73,11 @@ const fold = (G, f, open, head) => {
 
 // ---------------------------------------------------------------- the page
 // site: { load(): the game from the feed, status(G), aside(G): what's next to it, title(G), forecast(G): { text, href },
-//   before(G): our score for a game that hasn't started, has(G): the id of the team with the ball, under(G, team): more
-//   beside its chance, periods: regulation's names, plan(G) and about(G, point) for the chart, swings(G), numbers(G): rows
-//   for a tape, players(G), folds(G), plays: what to call them, soon(G): rows for a tape before the game starts,
-//   where(G): the place and the weather under them, rowHead: what a play's two numbers are, when they need names }
+//   before(G): our score for a game that hasn't started, has(G): the id of the team with the ball, beside(G, team): more
+//   after its name, scene(G): a court or a field with the ball on it, periods: regulation's names, plan(G) and
+//   about(G, point) for the chart, swings(G), numbers(G): rows for a tape, players(G), folds(G), plays: what to call them,
+//   soon(G): rows for a tape before the game starts, where(G): the place and the weather under them, rowHead: what a
+//   play's two numbers are, when they need names }
 const POLL = { in: 20000, pre: 60000 };   // how often a live game and one about to start are read again
 async function gamePage(site) {
   let G = await site.load(), timer = 0, fails = 0, at = Date.now(), alive = true, fresh = {};
@@ -84,20 +85,20 @@ async function gamePage(site) {
   const isOpen = (f) => opened.get(f.key) ?? !!f.now;
   const side = (k) => {
     const t = k === "a" ? G.away : G.home, p = chance(G), mine = k === "a" ? 1 - p : p;
-    return { t, name: t.nick, url: t.site ? href("team", t.site.slug || slugify(t.site.team)) : "", big: G.state === "pre" ? site.before(G)[k] : t.score, fresh: fresh[k],
-      under: isNum(p) ? `${whole(mine)}%${site.under ? site.under(G, t) : ""}` : "", has: G.state === "in" && site.has(G) === t.id };
+    return { t, name: t.nick, url: t.site ? href("team", t.site.slug || slugify(t.site.team)) : "", num: G.state === "pre" ? site.before(G)[k] : t.score, fresh: fresh[k],
+      p: isNum(p) ? mine : null, more: site.beside ? site.beside(G, t) : "", has: G.state === "in" && site.has(G) === t.id };
   };
-  const chance = () => (G.state === "in" && isNum(G.wp) ? G.wp : G.pg ? G.pg.p_home : null);   // a final keeps the chance before the game, as in the list
+  const chance = () => (G.state === "in" && isNum(G.wp) ? G.wp : G.pg ? G.pg.p_home : null);
   const section = (title, body, right = "", cls = "") => (body ? `<section class="sec ${cls}"><div class="hd"><h2>${title}</h2>${right ? `<span>${right}</span>` : ""}</div>${body}</section>` : "");
   const html = () => {
-    const p = chance(), on = G.state !== "pre", xs = on ? site.swings(G) : [], rows = on ? site.numbers(G) : null, folds = on ? site.folds(G) : [];
+    const on = G.state !== "pre", xs = on ? site.swings(G) : [], rows = on ? site.numbers(G) : null, folds = on ? site.folds(G) : [];
     const f = site.forecast(G), said = f ? `<a href="${esc(f.href)}">${on ? "Forecast: " : ""}${f.text}${ICON.right}</a>` : "";
     return `<h1 class="sr">${esc(G.away.nick)} at ${esc(G.home.nick)}</h1><div class="live" style="${css(gameVars(G.away, G.home, HOME(G)))}">
-      ${duel(side("a"), side("b"), { p: isNum(p) ? 1 - p : 0.5, home: HOME(G), cls: "mu" })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
-      <div class="two"><div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div>
-      ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G))}<p class="acc">${esc(site.where(G))}</p></section>` : ""}</div>
-      <div class="two parts"><div>${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said) : ""}${section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays")}</div>
-      <div>${xs.length ? section("Biggest swings", swings(xs)) : ""}${rows ? section("The numbers", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div></div></div>`;
+      <div class="open"><div><div>${versus(side("a"), side("b"), { home: HOME(G), state: G.state })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
+        <div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div></div>
+        ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G))}<p class="acc">${esc(site.where(G))}</p></section>` : ""}
+        ${xs.length ? section("Biggest swings", swings(xs)) : ""}${rows ? section("The numbers", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
+      <div>${site.scene(G)}${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said, "chance") : ""}${section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays")}</div></div></div>`;
   };
   const after = () => { const el = $(".wp"); if (el) chart(el, G, site.plan(G), site.about); fitNames(); };
   const page = { get title() { return site.title(G); }, html, after };
@@ -109,7 +110,7 @@ async function gamePage(site) {
     } catch (e) { fails++; }
     if (!alive) return;
     document.title = page.title;
-    hideTip(); redraw("cut"); fresh = {}; wait();
+    hideTip(); redraw("roll"); fresh = {}; wait();
   };
   const wait = () => {
     clearTimeout(timer);

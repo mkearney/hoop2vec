@@ -1,12 +1,13 @@
 // Bracket (men's and women's): the tournament as the model picks it. Every team has a row, in the order they meet, and its
 // color runs as far as it's picked to go. js/bracketmodel.js has the math.
 
-import { $$, esc, isNum, fmt, slugify } from "../js/util.js";
+import { $$, esc, fmt, slugify } from "../js/util.js";
 import { app, ROUND_NAMES, href } from "../js/league.js";
 import { get, teams, TEAMS } from "../js/data.js";
 import { UPSET_LEVELS, bracketModel, upsetBracket, poolScore } from "../js/bracketmodel.js";
 import { logo, teamVars, css } from "./colors.js";
-import { tabs, pick, words, duel, share, nums, slab, sheet, fold, say, whole, curly, fitNames, fitSides } from "./parts.js";
+import { tabs, pick, words, versus, slab, sheet, fold, say, whole, curly, fitNames, fitSides } from "./parts.js";
+import { facts } from "./profile.js";
 import { keep, roomy } from "./shell.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
 
@@ -48,11 +49,11 @@ async function viewBracket(args, params) {
 
   const past = M ? Object.values(b.upsets.rounds).reduce((s, r) => s + r.mean, 0) : 0;
   function top(t) {
-    const [x, y] = sides(t), cx = (odds[x] || {}).champ || 0, cy = (odds[y] || {}).champ || 0, p = M ? M.prob(t, x, y) : cx / (cx + cy || 1), side = (name, q) => ({ t: TEAMS[name], name, url: url(name), big: share(q), under: `${seed(name)} seed` });
+    const [x, y] = sides(t), cx = (odds[x] || {}).champ || 0, cy = (odds[y] || {}).champ || 0, p = M ? M.prob(t, x, y) : cx / (cx + cy || 1), side = (name, q) => ({ t: TEAMS[name], name, url: url(name), p: q, more: `<small>${seed(name)} seed</small>` });
     const score = M ? poolScore(M, t) : (b.expected_points || {})[S.picks], all = M ? games(t).filter(upset).length : null;
-    const field = `${duel(side(x, p), side(y, 1 - p), { p })}<div class="line"><b${b.projected ? say(curly(b.note)) : ""}>${b.projected ? "Projected " : ""}${b.season} title game</b><span>${esc(t.site || "")}</span></div>`;
-    return `${field}<div class="both"><div>${nums([["Champion", `${whole((odds[t.pick] || {}).champ)}%`, "to win it all", `The chance that ${t.pick} wins the title.`], ["Pool score", fmt(score, 1), "of 192", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
-        ...(M ? [["Upsets", all, `usually ${fmt(past, 0)}`, `Wins by a team seeded ${gap} or more lines worse. Tournaments since ${b.upsets.seasons[0]} have averaged ${fmt(past, 1)}.`]] : [])])}</div>${finalFour(t)}</div>`;
+    return `<div class="open"><div><div>${versus(side(x, p), side(y, 1 - p), { own: true })}<div class="line"><b${b.projected ? say(curly(b.note)) : ""}>${b.projected ? "Projected " : ""}${b.season} title game</b><span>${esc(t.site || "")}</span></div></div>
+      ${facts([["Champion", `${whole((odds[t.pick] || {}).champ)}%`, "to win it all", `The chance that ${t.pick} wins the title.`], ["Pool points", fmt(score, 1), "192 possible", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
+        ...(M ? [["Upsets", all, `${fmt(past, 0)} is usual`, `Wins by a team seeded ${gap} or more lines worse. Tournaments since ${b.upsets.seasons[0]} have averaged ${fmt(past, 1)}.`]] : [])])}</div><div>${finalFour(t)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- upsets

@@ -5,7 +5,7 @@
 import { $, esc, isNum, fmt, sgn, pct, slugify } from "../js/util.js";
 import { app } from "../js/league.js";
 import { get } from "../js/data.js";
-import { tabs, nums, say, curly, fold } from "./parts.js";
+import { tabs, say, curly, fold } from "./parts.js";
 import { facts, slides } from "./profile.js";
 import { keep, wide } from "./shell.js";
 
@@ -20,9 +20,9 @@ const part = (name, inner, aside = "") => (inner || aside ? `<div><dt>${name}${a
 const says = (name, text) => part(name, text ? `<p>${esc(curly(text))}</p>` : "");
 function performance(p, testing) {
   const ev = p.eval, b = p.bench, st = p.stale, small = (x) => `<p class="small">${esc(curly(x))}</p>`;
-  const tiles = (p.groups || []).flatMap((g) => g.tiles.map((t) => [t.k, esc(t.v), PLAIN.has(g.g) ? "" : esc(g.g.toLowerCase()), curly(t.h || "")]));
+  const tests = (p.groups || []).flatMap((g) => g.tiles.map((t) => [t.k, esc(t.v), PLAIN.has(g.g) ? "" : esc(g.g.toLowerCase()), curly(t.h || "")]));
   const next = (r) => { const more = [r.ours && `ours ${esc(r.ours)}`, r.x && esc(r.x)].filter(Boolean).join(", "), long = r.v.length > 12; return [curly(r.k), `${esc(curly(r.v))}${long && more ? `<small class="under">${more}</small>` : ""}`, long ? "" : more]; };
-  const inner = `${tiles.length ? nums(tiles) : ""}
+  const inner = `${tests.length ? facts(tests) : ""}
     ${ev ? small([ev.method, ev.period, ev.n, ev.run && `run ${day(ev.run)}`].filter(Boolean).join(", ")) : ""}${p.text ? small(p.text) : ""}${(p.also || []).map(small).join("")}
     ${st ? small(`Run before ${st.name ? `${st.name} ` : ""}version ${st.v} came out (${day(st.date)}).`) : ""}
     ${b && b.rows && b.rows.length ? `<h3>Benchmarks${b.metric ? `, by ${esc(b.metric[0].toLowerCase() + b.metric.slice(1))}` : ""}</h3>${facts(b.rows.map(next))}` : ""}

@@ -35,7 +35,7 @@ const clearNames = () => $$("[style*='view-transition-name']").forEach((x) => (x
 let page = null, turn = 0;
 
 function paint() {
-  const old = $(".field", app), cut = old && old.style.getPropertyValue("--s");
+  const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
   const kept = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, [el.scrollLeft, el.open]]));
   const f = document.activeElement, key = f && f.dataset && f.dataset.set, val = f && f.dataset && f.dataset.v;
   app.innerHTML = page.html();
@@ -43,10 +43,10 @@ function paint() {
   fitSides();
   if (page.after) page.after();
   if (key) { const to = $$(`[data-set="${key}"]`, app).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
-  return cut;
+  return was;
 }
-// Draws the page again after its state changed. how: "glide" moves table rows to their new places, "cut" slides the
-// field's cut from where it was, "fade" fades, and nothing at all just redraws (live scores).
+// Draws the page again after its state changed. how: "glide" moves table rows to their new places, "roll" rolls
+// the ball on a court or a field from where it was, "fade" fades, and nothing at all just redraws (live scores).
 function redraw(how = "") {
   if (!page) return Promise.resolve();
   root.classList.add("still");   // slabs grow in when a page opens, not when it's redrawn
@@ -54,12 +54,12 @@ function redraw(how = "") {
     if (how === "glide") nameRows();
     return swap(() => { paint(); showTab(); if (how === "glide") nameRows(); }).then(clearNames);
   }
-  const cut = paint(), field = $(".field", app);
-  if (how === "cut" && cut && field && !calm.matches) {
-    const to = field.style.getPropertyValue("--s");
-    field.style.transition = "none"; field.style.setProperty("--s", cut);
-    void field.offsetWidth;                                                  // the browser takes the old cut first
-    field.style.transition = ""; field.style.setProperty("--s", to);
+  const was = paint(), ball = $$(".floor-ball, .floor-shadow", app);
+  if (how === "roll" && was && ball.length && !calm.matches) {
+    const to = ball[0].style.cssText;
+    ball.forEach((x) => { x.style.cssText = `${was};transition:none`; });
+    void ball[0].offsetWidth;                                                // the browser takes the old spot first
+    ball.forEach((x) => { x.style.cssText = to; });
   }
   return Promise.resolve();
 }
@@ -134,11 +134,11 @@ function keep(choices) {
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", () => route(true));
-// the color of the row a reader taps grows into the field at the top of the page it opens
+// the color of the row a reader taps grows into the one at the top of the page it opens
 function grow(el) {
   const s = el && $(".slab:not(.off), .far", el); if (!s) return;
-  $$(".field", app).forEach((f) => (f.style.viewTransitionName = "none"));
-  s.style.viewTransitionName = "field";
+  $$(".mark .slab, .versus .slab", app).forEach((x) => (x.style.viewTransitionName = "none"));
+  s.style.viewTransitionName = "main";
 }
 document.addEventListener("click", (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -290,17 +290,21 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------------------------------------------------------------- start
-// The logo comes from the page as built, since it holds the one copy of the ball (brand.py). Everything else in the
-// built page's top bar and footer gives way to these.
+// The logo comes from the page as built, since it holds the one copy of the ball (brand.py). The bar shows only its mark,
+// so the letters go, along with the room they took. Everything else in the built page's top bar and footer gives way to
+// these.
 function frame() {
-  const name = SITE.name, mark = $(".brand-logo");
+  const name = SITE.name, mark = $(".brand-logo"), [x, y, , h] = mark.getAttribute("viewBox").split(" ");
+  $$(":scope > path", mark).forEach((p) => p.remove());
+  ["width", "height"].forEach((k) => mark.removeAttribute(k));   // ui.css sizes it
+  mark.setAttribute("viewBox", `${x} ${y} ${2 * $(":scope > g", mark).transform.baseVal[0].matrix.e} ${h}`);
   const top = document.createElement("header");
   top.className = "top";
   top.innerHTML = `<a class="home" href="/" aria-label="${SITE.site} home"></a>
-    <button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
     <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-haspopup="true" aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true"><svg viewBox="${SITE.round ? "-100 -100 200 200" : "-56 -36 112 72"}"><use href="#h2v-dot"/></svg></span></div></nav>
-    <button class="icon search" aria-label="Search">${ICON.find}</button>`;
+    <div class="tools"><button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
+      <button class="icon search" aria-label="Search">${ICON.find}</button></div>`;
   $(".home", top).append(mark);
   $$(".topbar, .footer").forEach((x) => x.remove());
   document.body.prepend(top);
