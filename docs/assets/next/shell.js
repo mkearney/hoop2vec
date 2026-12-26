@@ -34,12 +34,29 @@ const clearNames = () => $$("[style*='view-transition-name']").forEach((x) => (x
 // for every choice on the page (data-set), after() runs once the HTML is in, and leave() stops anything still running.
 let page = null, turn = 0, here = "";   // here: the address of the page on screen
 
-// What the first page looks like until its data is here, in gray: the row of tabs or the name at its top, and lines of rows.
-const blank = (name) => `<div class="wait" aria-hidden="true">${/^(team|player)$/.test(name) ? "<header><b></b><i></i><i></i></header>" : /^(matchup|game)$/.test(name) ? "<p><b></b><i></i><i></i></p>".repeat(2) : "<nav><i></i><i></i><i></i></nav>"}${"<p><b></b><i></i><i></i></p>".repeat(14)}</div>`;
+// What the first page looks like until its data is here, in gray. A list has its tabs, or home's heading, and rows. A page
+// about one team, player, or game has its name, its chart or court, and rows, side by side on a computer.
+function blank(name) {
+  const rows = (n) => "<p><b></b><i></i><i></i></p>".repeat(n), who = /^(team|player)$/.test(name);
+  return who || /^(matchup|game)$/.test(name) ? `<div class="wait open" aria-hidden="true"><div>${who ? "<header><b></b><i></i></header>" : `<div>${rows(2)}</div>`}<div>${rows(9)}</div></div><div><figure></figure></div></div>`
+    : `<div class="wait" aria-hidden="true">${name === "home" ? "<h2></h2>" : "<nav><i></i><i></i><i></i></nav>"}${rows(14)}</div>`;
+}
 // A page whose data didn't come says so and offers to ask again. It asks by itself once the connection is back.
 const failed = (name) => ({ title: SITE.titles[name], failed: true, set: { again() { route(true); return false; } },
   html: () => `<h1 class="sr">${esc(SITE.titles[name])}</h1><div class="none"><p>${navigator.onLine === false ? "You’re offline." : "This page didn’t load."}</p><button class="btn" data-set="again">Try again</button></div>` });
 addEventListener("online", () => { if (page && page.failed) route(true); });
+
+// A page's main file, when some leagues don't have it: nothing if there isn't one, and an error if it couldn't be reached.
+const maybe = (name) => get(name).catch((e) => { if (/HTTP 404/.test(e.message)) return null; throw e; });
+// The first of these copies that answers. The last one is the site's own, so that's the one that says whether there's any.
+async function newest(...urls) {
+  let down = null;
+  for (const url of urls) {
+    try { const r = await fetch(url, { cache: "no-cache" }); if (r.ok) return await r.json(); down = null; } catch (e) { down = e; }
+  }
+  if (down) throw down;
+  return null;
+}
 
 function paint() {
   const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
@@ -324,7 +341,7 @@ function frame() {
   mark.setAttribute("viewBox", `${x} ${y} ${2 * $(":scope > g", mark).transform.baseVal[0].matrix.e} ${h}`);
   const top = document.createElement("header");
   top.className = "top";
-  top.innerHTML = `<a class="skip" href="#app">Skip to the page</a><a class="home" href="/" aria-label="${SITE.site} home"></a>
+  top.innerHTML = `<a class="skip" href="#app">Skip to content</a><a class="home" href="/" aria-label="${SITE.site} home"></a>
     <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true"><svg viewBox="${SITE.round ? "-100 -100 200 200" : "-56 -36 112 72"}"><use href="#h2v-dot"/></svg></span></div></nav>
     <div class="tools"><button class="league" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
@@ -363,4 +380,4 @@ function start(site) {
   return route(true);
 }
 
-export { start, open, keep, find, follow, redraw, swap, named, wide, roomy, calm };
+export { start, open, keep, maybe, newest, find, follow, redraw, swap, named, wide, roomy, calm };

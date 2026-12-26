@@ -7,7 +7,7 @@ import { app } from "../js/league.js";
 import { isDark } from "./colors.js";
 import { title, pick, slab, sheet, fold, say, MINUS } from "./parts.js";
 import { facts, season } from "./profile.js";
-import { keep } from "./shell.js";
+import { keep, newest } from "./shell.js";
 
 const FRESH = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/bets.json", LEDGER = "https://github.com/mkearney/hoop2vec/commits/bets/";
 const LEAGUES = [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "Men’s college"], ["womens", "Women’s college"], ["nfl", "NFL"], ["cfb", "College football"]];
@@ -68,10 +68,7 @@ const HOW = [["Picks", "A sportsbook posts a point spread for each game, its gue
 
 // ---------------------------------------------------------------- the page
 async function viewBets(_args, params) {
-  let d = null;
-  for (const url of [FRESH, "/bets/data/bets.json"]) {
-    try { const r = await fetch(url, { cache: "no-store" }); if (r.ok) { d = await r.json(); break; } } catch (e) { /* try the next copy */ }
-  }
+  const d = await newest(FRESH, "/bets/data/bets.json");
   if (!d) return { title: "Simulated bets", html: () => `${title("Simulated bets")}<p class="none">The first picks show up here once they’re saved.</p>` };
   const sum = (lg) => (d.summary || []).find((r) => r.league === lg && r.market === "all") || { bets: { n: 0 }, picks: { n: 0 } };
   const there = LEAGUES.filter(([k]) => (d.summary || []).some((r) => r.league === k) || (d.open || []).some((r) => r.league === k));

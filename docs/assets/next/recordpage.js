@@ -9,15 +9,9 @@ import { app, LEAGUE, href } from "../js/league.js";
 import { logo, teamVars, css, isDark } from "./colors.js";
 import { ICON, title, versus, slab, spread, signed, say, fitNames, fitSides } from "./parts.js";
 import { facts, season } from "./profile.js";
-import { keep } from "./shell.js";
+import { keep, newest } from "./shell.js";
 
 const FRESH = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/track.json", LEDGER = "https://github.com/mkearney/hoop2vec/commits/bets/";
-async function track(copy) {
-  for (const url of [FRESH, copy]) {
-    try { const r = await fetch(url, { cache: "no-store" }); if (r.ok) return await r.json(); } catch (e) { /* try the next copy */ }
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------- the lists
 // Two lines a game, as on the Games page. Our spread and the betting line each sit beside their favorite, and the side of
@@ -58,7 +52,7 @@ const SHOW = 25;
 //   locks, us: the ball's color, by day and by night, teamOf(id, abbr), season: every game so far, or nothing: { n, accuracy,
 //   mae, log_loss, line: { ours, line }, ats } }
 async function viewRecord({ copy, start, hours, us, teamOf, season: all }, params) {
-  const d = await track(copy), L = (d && d.leagues && d.leagues[LEAGUE]) || {}, s = L.summary || {}, open = L.open || [], done = L.graded || [], n = s.n || 0;
+  const d = await newest(FRESH, copy), L = (d && d.leagues && d.leagues[LEAGUE]) || {}, s = L.summary || {}, open = L.open || [], done = L.graded || [], n = s.n || 0;
   const every = (L.series || []).filter((p) => isNum(p[1]) && isNum(p[2])), later = every.filter((p) => p[3] >= 10), rows = later.length > 1 ? later : every;   // an average of a few games jumps around too much to draw
   const on = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   let whole = params.get("games") === "all";   // every result, or the latest ones

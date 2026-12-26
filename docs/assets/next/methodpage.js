@@ -7,7 +7,7 @@ import { app } from "../js/league.js";
 import { get } from "../js/data.js";
 import { tabs, say, curly, fold } from "./parts.js";
 import { facts, slides } from "./profile.js";
-import { keep, wide } from "./shell.js";
+import { keep, maybe, wide } from "./shell.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
@@ -67,7 +67,7 @@ function backtests(bt, { why, tables, bench = {}, apart = false, seasons }) {
 // ---------------------------------------------------------------- the page
 // /<league>/method/?card=<id> opens at that model
 async function viewMethod(params, show) {
-  const [mc, bt] = await Promise.all([get("models.json", true), get("backtest.json", true)]);
+  const [mc, bt] = await Promise.all([maybe("models.json"), get("backtest.json", true)]);
   if (!mc || !mc.models) return { title: "Method", html: () => `${tabs("part", [["", "Method"]], "")}<p class="none">The model cards for this league haven’t come out yet.</p>` };
   const parts = mc.groups.map((g) => [slugify(g), g]), asked = mc.models.find((m) => m.id === params.get("card"));
   let cur = asked ? slugify(asked.group) : parts.some(([k]) => k === params.get("part")) ? params.get("part") : parts[0][0], jump = asked && asked.id;

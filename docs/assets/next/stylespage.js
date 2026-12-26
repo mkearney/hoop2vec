@@ -23,8 +23,9 @@ async function viewStyles(site, params, guide = false) {
   const S = { side: has("side", site.sides.map((x) => x[0]), first), season: Number(has("season", site.seasons.map((x) => x[0]), site.current)), style: params.get("style") || "" };
   S.x = has("x", axes, `${S.side}.0`); S.y = has("y", axes, `${S.side}.1`);
   const offered = () => site.groups(S.season).flatMap((o) => (Array.isArray(o) ? [o[0]] : o.opts.map((x) => x[0])));
-  S.group = offered().includes(params.get("teams")) ? params.get("teams") : site.usual;
-  let all = await site.load(S.season);
+  let all = await site.load(S.season);   // the groups on offer come from its teams
+  const asked = params.get("teams") === "all" && !offered().includes("all") ? "" : params.get("teams");
+  S.group = offered().includes(asked) ? asked : site.usual;
   const M = () => site.model[S.side], scale = (key) => { const [side, i] = key.split("."); return { side, i: Number(i), ...site.model[side].scales[i] }; };
   if (!M().styles[S.style]) S.style = "";
   const at = (t, a) => (t.on[a.side] ? t.on[a.side].at[a.i] : null), mine = (t) => t.on[S.side] || {}, better = (a, b) => (a.rank ?? 1e4) - (b.rank ?? 1e4);

@@ -3,18 +3,18 @@
 
 import { $, esc, ord, sgn, art } from "../js/util.js";
 import { app, seasonLabel } from "../js/league.js";
-import { get, RATINGS, teams } from "../js/data.js";
+import { RATINGS, teams } from "../js/data.js";
 import { showTip, hideTip } from "../js/tooltip.js";
 import { SHORT, build } from "../js/comparemodel.js";
 import { title, pick, words } from "./parts.js";
-import { keep, wide, roomy } from "./shell.js";
+import { keep, maybe, wide, roomy } from "./shell.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
 import { teamRow, confPick, confAsked } from "./teams.js";
 
 const TOPS = [["25", "Top 25"], ["100", "Top 100"], ["all", "All"]], BALL = art("dot", "");
 
 async function viewCompare(args, params) {
-  const [cmp] = await Promise.all([get("compare.json", true), teams()]), name = "Ratings compared";
+  const [cmp] = await Promise.all([maybe("compare.json"), teams()]), name = "Ratings compared";
   if (!cmp || !cmp.sites || !cmp.sites.length) return { title: name, html: () => `${title(name)}<p class="none">Other sites’ ratings come in with the next daily update.</p>` };
   const { sites, rows } = build(cmp), others = sites.slice(1);
   const S = { top: TOPS.some((t) => t[0] === params.get("top")) ? params.get("top") : "25", conf: confAsked(params), site: others.some((s) => s.key === params.get("site")) ? params.get("site") : "", ...opened(params) };

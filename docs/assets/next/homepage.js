@@ -7,7 +7,7 @@ import { SB, sbTick } from "../js/scoreboard.js";
 import { logo, teamVars, css } from "./colors.js";
 import { pull } from "./board.js";
 import { ICON, say, curly, signed, slab, gameList, fitNames } from "./parts.js";
-import { named } from "./shell.js";
+import { named, newest } from "./shell.js";
 
 const at = (g) => { const t = Date.parse(g.start); return isNaN(t) ? Infinity : t; };
 const day = (g) => (at(g) === Infinity ? String(g.raw.date || "9999").slice(0, 10) : dayKey(new Date(at(g))));
@@ -28,7 +28,7 @@ function front(games) {
 // title: what the page is, for a screen reader. games(): the league's games in the shape parts.js lists, as of now.
 // columns: as on the Games page. record(t): a team's record. tip: what Power means.
 async function homePage({ title, games, columns, record, tip }) {
-  const d = await fetch("/home.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const d = await newest("/home.json");
   // the day goes in the heading when it's the same for every game, and beside each time when it isn't
   const now = () => {
     const best = front(games()), groups = new Map(), one = new Set(best.map(day)).size === 1, cap = (s) => s[0].toUpperCase() + s.slice(1);

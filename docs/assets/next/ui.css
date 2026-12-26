@@ -72,6 +72,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .link { font-weight: var(--mid); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-weight: var(--mid); } .none .btn { margin-top: 14px; }
 /* a link inside other words */
+:is(.hd, .lead p, .facts, .hurts, .sheet .l) a { position: relative; } :is(.hd, .lead p, .facts, .hurts, .sheet .l) a::after { content: ""; position: absolute; inset: -7px -4px; }
 :is(.lead p, .facts, .hurts, .sheet .l) a { text-decoration: underline; text-decoration-color: var(--ink-4); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 /* the top of a page takes the keyboard's place when the page opens, and doesn't need a ring */
 [tabindex="-1"]:focus-visible { outline: 0; }
@@ -80,9 +81,10 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 /* The outline of the first page. A page that loads quickly never shows it. */
 .wait { padding: 0 var(--pad); animation: wait .2s .3s both; } @keyframes wait { from { opacity: 0; } }
 .wait :is(i, b) { flex: none; width: 34%; height: 9px; border-radius: 2px; background: var(--soft); } .wait b { width: 22px; height: 22px; border-radius: 50%; }
+.wait h2 { width: 120px; height: 14px; margin: 26px 0 20px; border-radius: 2px; background: var(--soft); } .wait figure { height: 168px; margin: 12px 0; background: var(--soft); }
 .wait nav { display: flex; align-items: center; gap: 24px; height: var(--tabs); margin-bottom: 32px; border-bottom: 1px solid var(--line); } .wait nav i { width: 52px; }
 .wait p { display: flex; align-items: center; gap: 9px; height: 34px; } .wait p:nth-child(3n) i { width: 26%; } .wait p :last-child { width: 48px !important; margin-left: auto; }
-.wait header { display: flex; align-items: center; gap: 14px; padding: 12px 0 32px; } .wait header b { width: 64px; height: 64px; } .wait header i { height: 16px; } .wait header i + i { display: none; }
+.wait header { display: flex; align-items: center; gap: 14px; padding: 12px 0; } .wait header b { width: 64px; height: 64px; } .wait header i { height: 16px; }
 
 /* the logo and every ball, drawn once in the page (brand.py) */
 .f-ball { fill: var(--brand); } .f-seam { fill: var(--seam, none); } .f-ink { fill: var(--ink); } .f-brand { fill: var(--brand); }
@@ -207,7 +209,7 @@ a.who { color: inherit; }
   .games .in :is(.pts, .p) { order: 1; } .games .tm .clock { width: auto; }   /* and before the score here, so every score is in one column */
 }
 /* Track record: our spread, the betting line, and the side of it we took. The heavier one was closer. */
-.graded { --c: 46px; --last: calc(58px + var(--end)); } .graded .tm .v:not(.pts) { font-weight: var(--read); color: var(--ink-2); } .graded .tm .v.near { font-weight: var(--bold); color: var(--ink); } .graded .slab { --least: var(--last); }
+.graded { --c: 46px; --last: calc(66px + var(--end)); } .graded .tm .v:not(.pts) { font-weight: var(--read); color: var(--ink-2); } .graded .tm .v.near { font-weight: var(--bold); color: var(--ink); } .graded .slab { --least: calc(var(--last) - 8px); }
 .then { display: flex; align-items: center; gap: 7px; padding: 16px var(--pad); font-weight: var(--mid); } .then .ico { width: 13px; height: 13px; }
 .acc { padding: 8px var(--pad) 0; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .acc .link { white-space: nowrap; } .acc + .wt { margin-top: 10px; } .acc b { font-weight: var(--bold); color: var(--ink); } .both + .acc { padding-top: 24px; }
 
@@ -455,9 +457,9 @@ a.who { color: inherit; }
 /* a phone on its side, a tablet, or a computer: parts of a page sit side by side */
 @media (width >= 640px) {
   .open { display: grid; grid-template-columns: minmax(290px, 5fr) minmax(0, 7fr); gap: 0 32px; align-items: start; padding: 0 var(--pad); }
-  .open > div { --pad: 0px; --end: 12px; display: block; min-width: 0; } .tabs ~ .lead { grid-template: "pic id mark" / auto auto auto; justify-content: start; align-items: center; padding-bottom: 12px; } .tabs ~ .lead .mark { margin: 0 0 0 24px; } .open .games { --c: 58px; --last: 92px; } .open .n3 { --c: 46px; --last: 84px; } .open .graded { --c: 50px; --last: 80px; }
+  .open > div { --pad: 0px; --end: 12px; display: block; min-width: 0; } .tabs ~ .lead { grid-template: "pic id mark" / auto auto auto; justify-content: start; align-items: center; padding-bottom: 12px; } .tabs ~ .lead .mark { margin: 0 0 0 24px; } .open .games { --c: 58px; --last: 92px; } .open .n3 { --c: 46px; --last: 84px; } .open .graded { --c: 50px; --last: 88px; }
   .both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-items: start; padding: 0 var(--pad); } .both > * { --pad: 0px; --end: 12px; min-width: 0; } .both > :only-child { grid-column: 1 / -1; }
-  :is(.both, .open) .strips:not(.two-up) { display: block; } .both .games { --c: 58px; --last: 92px; } .both .n3 { --c: 46px; --last: 84px; } .both .graded { --c: 50px; --last: 80px; }
+  .strips.two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(190px, 50% - 32px), 1fr)); column-gap: 32px; } .both .games { --c: 58px; --last: 92px; } .both .n3 { --c: 46px; --last: 84px; } .both .graded { --c: 50px; --last: 88px; }
   .model { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; } .model > div { min-width: 0; } .model > :first-child { margin-right: calc(-1 * var(--pad)); } .model > :last-child { margin-left: calc(-1 * var(--pad)); }
   .map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding-right: var(--pad); } .map > div { position: sticky; top: var(--tabs); } .map .sec { --pad: 0px; padding: 0 0 0 32px; } .kinds li.on { margin-inline: -12px; padding-inline: 12px; } .plot-in { height: max(236px, min(46vw, 100svh - 250px)); }
   .scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 36px; padding: 0 var(--pad); } .scale { padding-inline: 0; } .last-fold .prose { max-width: none; } .last-fold .prose > p { max-width: 66ch; } .mixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; }
@@ -471,7 +473,6 @@ a.who { color: inherit; }
   .rounds:not(:has(.n3)) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; padding: 0 var(--pad); } .rounds:not(:has(.n3)) > * { --pad: 0px; --end: 12px; --last: 104px; }   /* a series has room beside another */
 }
 @media (640px <= width < 900px) or ((width >= 640px) and (height < 480px)) {
-  .strips { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
   .courts { grid-template-columns: 1fr 1fr; gap: 28px 32px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
 }
 
@@ -481,7 +482,6 @@ a.who { color: inherit; }
   .home svg { height: 22px; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 24px; } .tabs > div > :hover, .words button:hover { color: var(--ink); } :is(.then, .hd a, .line a):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-  .strips.two-up { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
 
   .slips { --c: 92px; }
   .open { gap: 0 56px; padding-top: 20px; } .tabs + .open, .tabs ~ .open { padding-top: 12px; }
