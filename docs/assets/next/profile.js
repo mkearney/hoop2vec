@@ -12,7 +12,7 @@ import { wide, follow } from "./shell.js";
 // Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words before that,
 // tip], or nothing at all.
 const size = (html) => String(html ?? "").replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "-").length;
-const FITS = 150, long = (k, v, note) => 6.9 * size(k) + 7.6 * size(v) + (note ? 6 * size(note) + 16 : 8);   // half of a small phone, and about how wide one is, in pixels
+const FITS = 150, long = (k, v, note) => 7.4 * size(k) + 8.1 * size(v) + (note ? 6 * size(note) + 16 : 8);   // half of a small phone, and about how wide one is, in pixels
 function facts(rows) {
   const xs = rows.filter(Boolean).map(([k, v, note, tip]) => ({ k, v: minus(v), note, tip, wide: long(k, v, note) > FITS }));
   let left = null;   // a short one that's still alone on its line
@@ -26,14 +26,14 @@ const key = (good, bad, few) => `<p class="key"><span>${esc(good)}</span><span c
 // ---------------------------------------------------------------- who's hurt
 // The news about an injury, without who reported it
 const news = (s) => s.replace(/&#39;|'/g, "’").replace(/&amp;/g, "&").replace(/, (?:per|according to) [^,]+$/, ".").replace(/,? (?:per|according to) [A-Z][^,]*? of [A-Z][\w.]*(?: [A-Z][\w.]*)*/g, "").replace(/, (?:[A-Z]+ (?:reporter|writer) )?[A-Z][^,]*? reports(?=\.|$)/g, "").trim();
-// One line with the counts, which opens to a line for each player. A computer has room for them from the start.
+// One line with the counts, which opens to a line for each player. A short list is open from the start on a computer.
 // xs: { name, href, maybe: could still play, kind: "out", what: a few words after the name, back: when, note }
 function injuries(xs, title = "Injuries") {
   if (!xs.length) return "";
   const kinds = new Map();
   for (const x of xs) kinds.set(x.kind, (kinds.get(x.kind) || 0) + 1);
   const line = (x) => `<li><div>${hurt(x.maybe, x.kind)}${x.href ? `<a href="${esc(x.href)}">${esc(x.name)}</a>` : `<b>${esc(x.name)}</b>`}<small>${esc(x.what || "")}</small><span>${esc(x.back || "")}</span></div>${x.note ? `<p>${esc(news(x.note))}</p>` : ""}</li>`;
-  return `<details class="fold" data-keep="injuries"${wide.matches ? " open" : ""}><summary><span><b>${esc(title)}</b><small>${[...kinds].map(([k, n]) => `${n} ${esc(k)}`).join(", ")}</small></span>${ICON.down}</summary><ul class="hurts">${xs.map(line).join("")}</ul></details>`;
+  return `<details class="fold" data-keep="injuries"${wide.matches && xs.length <= 5 ? " open" : ""}><summary><span><b>${esc(title)}</b><small>${[...kinds].map(([k, n]) => `${n} ${esc(k)}`).join(", ")}</small></span>${ICON.down}</summary><ul class="hurts">${xs.map(line).join("")}</ul></details>`;
 }
 
 // ---------------------------------------------------------------- one team's games, a line each
@@ -42,11 +42,10 @@ function injuries(xs, title = "Injuries") {
 // team's chance to win before the game }. The chance is on the team's color when it's the favorite, and on gray when
 // the favorite lost.
 function schedule(groups) {
-  let i = 0;
   const row = (g) => {
     const up = isNum(g.p) && g.p >= 0.5, tag = g.href ? "a" : "span", mark = [g.away ? "@" : "", g.rank].filter(Boolean).join(" ");
     return `<tr data-row="g-${esc(g.id)}" class="${g.won === true ? "won" : g.won === false ? "lost" : ""}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</${tag}></td>
-      <td>${g.res}</td><td class="sl">${isNum(g.p) ? slab(whole(g.p), 2 * g.p - 1, i++, !up ? "off" : g.won === false ? "miss" : "") : ""}</td></tr>`;
+      <td>${g.res}</td><td class="sl">${isNum(g.p) ? slab(whole(g.p), 2 * g.p - 1, !up ? "off" : g.won === false ? "miss" : "") : ""}</td></tr>`;
   };
   return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l"><b>${label}</b></th><th scope="col">${mid}</th><th scope="col" class="on"><span>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
 }
@@ -78,7 +77,7 @@ function slate(el, games, ticks) {
   const name = (g) => (g.t && g.t.abbr) || g.name, tag = ([g, i], up) => { const at = clamp(x(i) + wide / 2, pad + 30, W - pad - 30); return `<text class="slate-tag" x="${n(at)}" y="${n(up ? zero - g.v * k - 5 : zero - g.v * k + 13)}">${esc(name(g))} ${g.v > 0 ? "+" : MINUS}${Math.abs(g.v)}</text>`; };
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H + foot}" role="img" aria-label="Every game this season, by margin">
     ${games.map(bar).join("")}<path class="slate-zero" d="M${pad} ${n(zero)}H${W - pad}"/>
-    ${ahead < 0 ? "" : `<text class="slate-m" x="${n(Math.min(pad + ahead * step + 1, W - pad - 48))}" y="${n(zero - Math.max(0, ...games.slice(ahead).map((g) => g.v || 0)) * k - (few ? 20 : 8))}">To come</text>`}
+    ${ahead < 0 ? "" : `<text class="slate-m" x="${n(Math.min(pad + ahead * step + 1, W - pad - 48))}" y="${n(zero - Math.max(0, ...games.slice(ahead).map((g) => g.v || 0)) * k - (few ? 20 : 8))}">Upcoming</text>`}
     ${few ? games.map((g, i) => (g.v === null ? "" : `<text class="slate-n${g.done ? "" : " next"}" x="${n(x(i) + wide / 2)}" y="${n(g.v > 0 ? zero - Math.abs(g.v) * k - 4 : zero + Math.abs(g.v) * k + 12)}">${Math.round(Math.abs(g.v))}</text>`)).join("") : `${best && best[0].v > 0 ? tag(best, true) : ""}${worst && worst[0].v < 0 ? tag(worst, false) : ""}`}
     ${few ? games.map((g, i) => (g.t && g.t.logo ? `<image href="${esc(logoSrcOf(g.t))}" x="${n(x(i) + wide / 2 - 8.5)}" y="${H + 4}" width="17" height="17"/>` : "")).join("") : along(ticks.map(([i, label]) => [x(i), label]), H + 15, "slate-m")}
     <g class="slate-hover" visibility="hidden"><rect y="0" width="${n(step)}" height="${H}"/></g><rect class="run-hit" width="${W}" height="${H + foot}"/></svg>`;

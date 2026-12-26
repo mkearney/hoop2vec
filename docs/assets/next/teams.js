@@ -1,12 +1,11 @@
 // Teams: every team and its numbers, with a tab for each set of columns. The address and the data call this page
 // "ratings".
 
-import { isNum } from "../js/util.js";
 import { IS_PRO, LG, GAME_MIN, href } from "../js/league.js";
 import { teams, RATINGS, style, arch } from "../js/data.js";
-import { tabs, pick, say } from "./parts.js";
+import { ICON, tabs, pick } from "./parts.js";
 import { keep } from "./shell.js";
-import { col, table, settle, sortBy, opened } from "./table.js";
+import { col, table, settle, sortBy, opened, moved } from "./table.js";
 
 // ---------------------------------------------------------------- the columns
 const inches = (v) => `${Math.floor(Math.round(v) / 12)}'${Math.round(v) % 12}"`;
@@ -19,7 +18,7 @@ const VIEWS = {
   ratings: { label: "Ratings", main: "power", cols: [record, off, def, power,
     col("adjem", "Net", 1, 1, "Off minus Def: how many points per 100 possessions this team would beat an average team by.", { sign: true }),
     col("adjt", "Tempo", 1, 0, `Possessions per ${GAME_MIN} minutes against an average opponent.`),
-    col("sos", "Sched", 1, 1, `Strength of schedule: the average Power of the opponents faced. 0 is an average ${LG} schedule.`, { sign: true }), roster,
+    col("sos", "Schedule", 1, 1, `Strength of schedule: the average Power of the opponents faced. 0 is an average ${LG} schedule.`, { sign: true }), roster,
     col("injury_pts", "Injuries", 1, 1, "Points the next game’s forecast gains or loses from who’s expected to play, compared with recent games. A minus means a regular is likely out.", { sign: true }),
     col("k_em", "Dynamic", 1, 1, "A rating that updates after every game and starts each season from the roster. Offense minus defense, in points per 100 possessions.", { sign: true })] },
   offense: { label: "Offense", main: "eff_o", cols: [
@@ -43,8 +42,8 @@ const VIEWS = {
     col("bench", "Bench", "%", 0, "Share of minutes that go to players outside the top five."),
     col("elo", "Elo", 0, 1, "Elo rating: it rises with wins and falls with losses, more when the result is a surprise."),
     col("form", "Form", 1, 1, "Last five games: how much better or worse the team played than its ratings expected, in points per 100 possessions.", { sign: true })] },
-  identity: { label: "Identity", main: "power", cols: [
-    kind("o", "offense", "Offense", "The offense this team plays most like, from its stats. The Styles page describes each one."),
+  identity: { label: "Styles", main: "power", cols: [
+    kind("o", "offense", "Offense", "The offense this team plays most like, from its stats."),
     kind("d", "defense", "Defense", "The defense this team plays most like, from its stats."), power,
     kind("r", "roster", "Roster", "How the roster is built: who gets the shots, how deep the rotation goes, and how big the lineup is.")] },
 };
@@ -63,8 +62,6 @@ const FULL = { E: "East", W: "West" }, confs = () => [...new Set(RATINGS.teams.m
 const confPick = (cur) => pick("conf", [["", "All teams"], ...confs().map((c) => [c, FULL[c] || c])], cur, "Conference");
 const confAsked = (params) => (confs().includes(params.get("conf")) ? params.get("conf") : "");
 const teamRow = (t) => ({ id: t.slug, href: href("team", t.slug), team: t, name: t.team });
-// how far a team moved since yesterday
-const moved = (t) => { const by = isNum(t.rank_prev) ? t.rank_prev - t.rank : 0; return by ? `<small class="moved"${say(`${by > 0 ? "Up" : "Down"} ${Math.abs(by)} since yesterday`)}>${by > 0 ? "▲" : "▼"}${Math.abs(by)}</small>` : ""; };
 
 async function viewTeams(args, params) {
   await Promise.all([teams(), style()]);
@@ -72,8 +69,8 @@ async function viewTeams(args, params) {
   const html = () => {
     const V = VIEWS[S.view], byPower = V.main === "power";
     return `<h1 class="sr">Teams</h1>${teamTabs(S.view, S.conf)}
-      ${table({ id: S.view, all: RATINGS.teams, rows: RATINGS.teams.filter((t) => !S.conf || t.conf === S.conf), cols: V.cols, main: V.main, state: S, first: confPick(S.conf), who: teamRow, rank: byPower ? (t) => t.rank : null, under: byPower ? moved : null })}
-      ${S.view === "identity" ? `<p class="acc">The <a class="link" href="${href("styles")}">Styles</a> page describes each of these.</p>` : ""}`;
+      ${table({ id: S.view, all: RATINGS.teams, rows: RATINGS.teams.filter((t) => !S.conf || t.conf === S.conf), cols: V.cols, main: V.main, state: S, first: confPick(S.conf), who: teamRow, rank: byPower ? (t) => t.rank : null, under: byPower ? moved("yesterday", RATINGS.teams.length) : null })}
+      ${S.view === "identity" ? `<a class="then" href="${href("styles")}">What each style means${ICON.right}</a>` : ""}`;
   };
   const set = (f, how = "glide") => (v) => { f(v); keep({ view: S.view === "ratings" ? "" : S.view, conf: S.conf, sort: S.sort, flip: S.flip }); return how; };
   return { title: "Teams", html, after: settle, set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)), view: set((v) => { S.view = v; S.sort = ""; S.flip = false; }, "fade") } };

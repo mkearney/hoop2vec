@@ -20,8 +20,8 @@ const moved = (t) => {
 const r = await fetch("../data/ratings.json", { cache: "no-cache" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
 if (r) {
   const top = r.teams.slice().sort((a, b) => a.rank - b.rank).slice(0, 25), from = day(r.updated);
-  const row = (t, i) => `<li style="${css(teamVars(t))}"><i>${t.rank}</i><a class="who" href="../team/${esc(t.slug)}/">${logo(t)}<span class="nm">${esc(curly(t.team))}</span>${moved(t)}</a>
-    <span>${record(t)}</span>${slab(signed(t.power), t.power / top[0].power, i)}</li>`;
+  const row = (t) => `<li style="${css(teamVars(t))}"><i>${t.rank}</i><a class="who" href="../team/${esc(t.slug)}/">${logo(t)}<span class="nm">${esc(curly(t.team))}</span>${moved(t)}</a>
+    <span>${record(t)}</span>${slab(signed(t.power), t.power / top[0].power)}</li>`;
   main.innerHTML = `<header><a class="home" href="../" aria-label="Teams"></a><p><b>${esc(curly(name))}</b>${from}</p></header>
     <div class="t25-h"><h1>Top 25</h1><span>W-L</span><span>Power</span></div><ol>${top.map(row).join("")}</ol>`;
   $(".home", main).append(mark);

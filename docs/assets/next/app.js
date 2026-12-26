@@ -25,13 +25,11 @@ import { viewBracket } from "./bracket.js";
 import { viewCompare } from "./compare.js";
 import { viewBets } from "./bets.js";
 
-async function search() {
-  const [, d] = await Promise.all([teams(), get("players.json", true)]);
-  return {
-    teams: Object.values(TEAMS).sort((a, b) => a.rank - b.rank).map((t) => ({ name: t.team, also: t.abbr, href: href("team", t.slug || slugify(t.team)), team: t, note: ord(t.rank) })),
-    players: (d ? d.players : []).filter((p) => p.pid).map((p) => ({ name: p.name, href: href("player", slugify(p.team), p.pid), team: TEAMS[p.team], note: p.team })),
-  };
-}
+// what search looks through: each list comes when its file does
+const search = () => ({
+  teams: teams().then(() => Object.values(TEAMS).sort((a, b) => a.rank - b.rank).map((t) => ({ name: t.team, also: t.abbr, href: href("team", t.slug || slugify(t.team)), team: t, note: ord(t.rank) }))),
+  players: Promise.all([get("players.json", true), teams()]).then(([d]) => (d ? d.players : []).filter((p) => p.pid).map((p) => ({ name: p.name, href: href("player", slugify(p.team), p.pid), team: TEAMS[p.team], note: p.team }))),
+});
 
 // The page's structured data follows the data that loaded, since the HTML can be a day old and data/*.json never is.
 async function structured() {

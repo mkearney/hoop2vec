@@ -1,5 +1,5 @@
 // A game's own page, live or final, as both sites draw it: the two teams with the score and each one's chance to win,
-// then the win probability chart, the biggest swings, the numbers, and every play. Each site's game.js reads its feed and
+// then the win probability chart, the biggest swings, the team stats, and every play. Each site's game.js reads its feed and
 // hands over the parts that depend on the sport.
 
 import { $, esc, isNum, pct, clamp, slugify } from "../js/util.js";
@@ -48,13 +48,13 @@ function lines(G, names) {
   const n = Math.max(G.home.lines.length, G.away.lines.length, names.length);
   if (!G.home.lines.length) return "";
   const cols = Array.from({ length: n }, (_, k) => k), nameOf = (k) => names[k] || (k === names.length ? "OT" : `${k - names.length + 1}OT`);
-  const row = (t) => `<tr><th scope="row">${logo(t)}${esc(t.abbr)}${t.record ? `<small>${esc(t.record.replace(/-/g, "–"))}</small>` : ""}</th>${cols.map((k) => `<td>${esc(t.lines[k] ?? "")}</td>`).join("")}<td><b>${t.score}</b></td></tr>`;
-  return `<table class="lines"><thead><tr><th><span class="sr">Team</span></th>${cols.map((k) => `<th scope="col">${esc(nameOf(k))}</th>`).join("")}<th scope="col">Total</th></tr></thead><tbody>${row(G.away)}${row(G.home)}</tbody></table>`;
+  const row = (t) => `<tr><th scope="row">${logo(t)}${esc(t.abbr)}${t.record ? `<small>${esc(t.record.replace(/-/g, "–"))}</small>` : ""}</th>${cols.map((k) => `<td>${esc(t.lines[k] ?? "")}</td>`).join("")}</tr>`;
+  return `<table class="lines"><thead><tr><th><span class="sr">Team</span></th>${cols.map((k) => `<th scope="col">${esc(nameOf(k))}</th>`).join("")}</tr></thead><tbody>${row(G.away)}${row(G.home)}</tbody></table>`;
 }
 // xs: [{ d, when, text }], the change in the home team's chance, when, and what happened (HTML)
 function swings(xs) {
   const top = Math.max(...xs.map((x) => Math.abs(x.d)));
-  return `<ol class="swings">${xs.map((x, i) => `<li class="${x.d > 0 ? "for-b" : "for-a"}"><div><small>${x.when}</small><p>${x.text}</p></div>${slab(point(x.d), Math.abs(x.d) / top, i)}</li>`).join("")}</ol>`;
+  return `<ol class="swings">${xs.map((x) => `<li class="${x.d > 0 ? "for-b" : "for-a"}"><div><small>${x.when}</small><p>${x.text}</p></div>${slab(point(x.d), Math.abs(x.d) / top)}</li>`).join("")}</ol>`;
 }
 // one play: { clk, team, text, note, score, d, big, helped }. d is the change for the play's team, and a big change gets
 // the color of the team it helped ("a" or "b"). Rows of plays that all belong to one team leave the team out.
@@ -97,7 +97,7 @@ async function gamePage(site) {
       <div class="open"><div><div>${versus(side("a"), side("b"), { home: HOME(G), state: G.state })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
         <div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div></div>
         ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G))}<p class="acc">${esc(site.where(G))}</p></section>` : ""}
-        ${xs.length ? section("Biggest swings", swings(xs)) : ""}${rows ? section("The numbers", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
+        ${xs.length ? section("Biggest swings", swings(xs)) : ""}${rows ? section("Team stats", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
       <div>${site.scene(G)}${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said, "chance") : ""}${section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays")}</div></div></div>`;
   };
   const after = () => { const el = $(".wp"); if (el) chart(el, G, site.plan(G), site.about); fitNames(); };

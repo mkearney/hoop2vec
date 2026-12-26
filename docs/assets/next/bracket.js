@@ -52,16 +52,15 @@ async function viewBracket(args, params) {
     const [x, y] = sides(t), cx = (odds[x] || {}).champ || 0, cy = (odds[y] || {}).champ || 0, p = M ? M.prob(t, x, y) : cx / (cx + cy || 1), side = (name, q) => ({ t: TEAMS[name], name, url: url(name), p: q, more: `<small>${seed(name)} seed</small>` });
     const score = M ? poolScore(M, t) : (b.expected_points || {})[S.picks], all = M ? games(t).filter(upset).length : null;
     return `<div class="open"><div><div>${versus(side(x, p), side(y, 1 - p), { own: true })}<div class="line"><b${b.projected ? say(curly(b.note)) : ""}>${b.projected ? "Projected " : ""}${b.season} title game</b><span>${esc(t.site || "")}</span></div></div>
-      ${facts([["Champion", `${whole((odds[t.pick] || {}).champ)}%`, "to win it all", `The chance that ${t.pick} wins the title.`], ["Pool points", fmt(score, 1), "192 possible", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
+      ${facts([["Pool points", fmt(score, 1), "192 possible", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
         ...(M ? [["Upsets", all, `${fmt(past, 0)} is usual`, `Wins by a team seeded ${gap} or more lines worse. Tournaments since ${b.upsets.seasons[0]} have averaged ${fmt(past, 1)}.`]] : [])])}</div><div>${finalFour(t)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- upsets
   function upsets(t) {
     const all = games(t).filter(upset), rounds = [1, 2, 3, 4, 5, 6], U = b.upsets.rounds;
-    let i = 0;
     const list = rounds.filter((r) => all.some((n) => n.round === r)).map((r) => `<div class="ups"><div class="ups-h"><b>${ROUND_NAMES[r]}</b><span>Over</span><span${say("The model’s chance for this upset if the two teams meet.")}>Chance</span></div>${
-      all.filter((n) => n.round === r).map((n) => ({ w: n.pick, l: loser(n), p: M.prob(n, n.pick, loser(n)) })).sort((x, y) => y.p - x.p).map((x) => `<a class="ups-r" href="${url(x.w)}" data-field style="${css(teamVars(TEAMS[x.w]))}"><i>${seed(x.w)}</i><span class="who">${logo(TEAMS[x.w])}<span class="nm">${esc(curly(x.w))}</span></span><i>${seed(x.l)}</i><span class="who"><span class="nm">${esc(curly(x.l))}</span></span>${slab(whole(x.p), Math.min(1, 2 * x.p), i++)}</a>`).join("")}</div>`).join("");
+      all.filter((n) => n.round === r).map((n) => ({ w: n.pick, l: loser(n), p: M.prob(n, n.pick, loser(n)) })).sort((x, y) => y.p - x.p).map((x) => `<a class="ups-r" href="${url(x.w)}" data-field style="${css(teamVars(TEAMS[x.w]))}"><i>${seed(x.w)}</i><span class="who">${logo(TEAMS[x.w])}<span class="nm">${esc(curly(x.w))}</span></span><i>${seed(x.l)}</i><span class="who"><span class="nm">${esc(curly(x.l))}</span></span>${slab(whole(x.p), Math.min(1, 2 * x.p))}</a>`).join("")}</div>`).join("");
     return `<div class="both"><section class="sec"><h2>Upset picks</h2>${list || `<p class="none">None at this level.</p>`}</section>
       <section class="sec"><h2>Upsets by round</h2>${sheet(["", "Picked", "Model", "Past"], rounds.map((r) => [ROUND_NAMES[r], all.filter((n) => n.round === r).length, fmt(M.expected[r], 1), fmt((U[r] || {}).mean, 1)]))}
         <p class="acc">Model is how many it expects in this bracket. Past is the average since ${b.upsets.seasons[0]}.</p></section></div>`;
@@ -69,18 +68,17 @@ async function viewBracket(args, params) {
 
   // ---------------------------------------------------------------- odds
   const step = Object.fromEntries(STEPS.map(([k, label, what]) => [k, col(k, label, "%", 1, `Chance to ${what}.`)]));
-  const opens = col("open", "Opening", "%", 0, "Chance to win the opening round game, for teams that have to play one.", { val: (a) => (a.main < 0.999 ? a.main : null) });
   const seeds = col("seed", "Seed", 0, -1, "Seed in the region, 1 to 16."), where = col("region", "Region", "word", 0, "Where the first four rounds lead.");
   // in the order of the tournament where there's room for it all, and on a phone with what matters most first
-  const cols = () => (roomy.matches ? [seeds, where, opens, ...STEPS.map(([k]) => step[k])] : [seeds, step.f4, step.final, step.champ, step.e8, step.s16, step.r32, where, opens]);
+  const cols = () => (roomy.matches ? [seeds, where, ...STEPS.map(([k]) => step[k])] : [seeds, step.f4, step.final, step.champ, step.e8, step.s16, step.r32, where]);
   const oddsTable = () => table({ id: "odds", all: b.advancement, rows: b.advancement.filter((a) => !S.region || a.region === S.region), cols: cols(), main: "champ", state: S, first: pick("region", [["", "All regions"], ...b.regions.map((r) => [r, r])], S.region, "Region"),
     who: (a) => ({ id: a.slug || slugify(a.team), href: url(a.team), team: TEAMS[a.team], name: a.team }) });
 
   // ---------------------------------------------------------------- the page
-  const how = () => fold("How the picks are made", `<p>Pool-optimal starts with the likeliest champion, then takes the likeliest team to reach each game given those picks. Every favorite takes the better chance in every game. The pool score is what a set of picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 points for each game, round by round.</p>
+  const how = () => fold("How the picks are made", `<p>Best for a pool starts with the likeliest champion, then takes the likeliest team to reach each game given those picks. Every favorite takes the better chance in every game. Pool points are what a set of picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 points for each game, round by round.</p>
     ${M ? `<p>An upset is a win by a team seeded ${gap} or more lines worse. Past tournaments set how many there are in each round, and the model picks which games. ${UPSET_LEVELS.map(([name, , what]) => `${name}: ${what[0].toLowerCase()}${what.slice(1)}`).join(" ")} Version 1 takes the underdogs the model likes best. The others draw at random, weighted by the model’s odds.</p>` : ""}
     ${b.projected ? `<p>${esc(curly(b.note))}</p>` : ""}`);
-  const filters = () => (S.view === "upsets" ? words("level", UPSET_LEVELS.map(([name], i) => [i, name]), S.level) + pick("version", [1, 2, 3, 4, 5].map((v) => [v, `Version ${v}`]), S.version, "Version") : words("picks", [["pool", "Pool-optimal"], ["likely", "Every favorite"]], S.picks));
+  const filters = () => (S.view === "upsets" ? words("level", UPSET_LEVELS.map(([name], i) => [i, name]), S.level) + pick("version", [1, 2, 3, 4, 5].map((v) => [v, `Version ${v}`]), S.version, "Version") : words("picks", [["pool", "Best for a pool"], ["likely", "Every favorite"]], S.picks));
   const html = () => {
     const head = `<h1 class="sr">${b.season} bracket</h1>${tabs("view", views, S.view)}`;
     if (S.view === "odds") return head + oddsTable() + how();

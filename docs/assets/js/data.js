@@ -31,8 +31,9 @@ async function get(name, optional = false) {
   try {
     return await (loading[name] ||= load(name).finally(() => delete loading[name]));
   } catch (e) {
-    if (optional) return (cache[name] = null);
-    throw e;
+    if (!optional) throw e;
+    if (/HTTP 404/.test(e.message)) cache[name] = null;   // there isn't one. After any other failure it's asked for again.
+    return null;
   }
 }
 const locWord = (l) => (l > 0 ? "vs" : l < 0 ? "@" : "N");

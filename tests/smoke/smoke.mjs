@@ -183,8 +183,7 @@ const newLook = (feed) => async (page) => {
 };
 async function newRendered(page, view) {
   await page.waitForSelector(`#app[data-view="${view}"] h1`, { state: "attached", timeout: 30000 });
-  const text = await page.locator("#app").innerText();
-  if (/Could not load data/.test(text)) throw new Error(`error: ${text.slice(0, 160)}`);
+  if (await page.locator('#app [data-set="again"]').count()) throw new Error("the page says it didn't load");
   await fits(page, "upright");
   // The margins an iPhone's camera needs in Safari, which this browser can't report. A phone has them by the time it
   // tells the page it turned, so they're set first: the page fits its names to the room it has at that moment.
@@ -193,6 +192,12 @@ async function newRendered(page, view) {
   await page.waitForTimeout(300);
   await fits(page, "sideways");
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
+  const tie = await page.evaluate(() => {
+    const cells = [...document.querySelectorAll("#app .tape > *")];
+    const i = cells.findIndex((c, n) => n % 3 === 0 && c.textContent === cells[n + 2].textContent && (c.className || cells[n + 2].className));
+    return i < 0 ? "" : cells[i + 1].textContent;
+  });
+  if (tie) throw new Error(`${tie} reads the same for both teams, but one is marked as better`);
 }
 // An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
 // number has to stay on its color.
@@ -227,8 +232,10 @@ const BETS = await readFile(new URL("fixtures/bets.json", import.meta.url), "utf
 if (BETS) await visit("new look: simulated bets", `${base}/bets/`, async (page) => {
   await newRendered(page, "bets");
   if ((await page.locator(".run-now").count()) < 2) throw new Error("no totals");
-  await page.locator(".fold summary").first().click();   // finished bets
-  await page.waitForSelector(".fold[open] .slip");
+  const { open, settled } = JSON.parse(BETS), slips = await page.locator(".slip").count();
+  if (slips !== open.length + Math.min(settled.length, 25)) throw new Error(`${slips} bets listed`);
+  await page.locator(".fold summary").first().click();   // how it works
+  await page.waitForSelector(".fold[open] p");
   await fits(page, "a fold");
 }, async (page) => { await newLook()(page); await page.route(/\/bets\.json$/, (r) => r.fulfill({ contentType: "application/json", body: BETS })); });
 for (const lg of leagues) {

@@ -31,14 +31,9 @@ const percent = (p) => pct(p).replace("%", " percent");
 // has a plus when that team is the underdog.
 const spread = (m) => (!isNum(m) ? "–" : Math.abs(m) < 0.05 ? "0" : `${MINUS}${Math.abs(m).toFixed(1)}`);
 const signed = (m) => (isNum(m) && m >= 0.05 ? `+${m.toFixed(1)}` : spread(m));
-// Good numbers are set heavier and weak ones lighter, in ten steps (h0 to h9): the type is the heat map. p is the share
-// of the field a number beats, 0 to 1.
-const heft = (p) => `h${Math.round(9 * clamp(p, 0, 1))}`;
-
 // ---------------------------------------------------------------- choices
 // Everything a reader can pick carries data-set, the name of the choice, and the shell hands it to the page (shell.js).
-// The big words at the top of a page: its title and its menu at once. items: [value, label, address], a link when it has
-// an address of its own.
+// A page's views, a tab for each. items: [value, label, address], a link when it has an address of its own.
 const tabs = (key, items, cur) => `<div class="tabs"><div role="group" data-keep="tabs">${items.map(([v, l, url]) => {
   const on = v === cur;
   return url ? `<a href="${esc(url)}" class="${on ? "on" : ""}"${on ? ` aria-current="page"` : ""}>${esc(l)}</a>`
@@ -62,8 +57,9 @@ const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+
 
 // ---------------------------------------------------------------- the slab
 // The one number in a row that gets the team's color. Its length is the number (g: 0 to 1). cls "off" is plain text, for
-// a number below average, and "miss" is gray, for a favorite that lost.
-const slab = (text, g, i = 0, cls = "") => `<span class="slab ${cls}" style="--n:${+runs(text).toFixed(1)};--g:${clamp(g || 0, 0, 1).toFixed(3)};--i:${i}">${text}</span>`;
+// a number below average, and "miss" is gray, for a favorite that lost. room: how many digits to leave room for, which a
+// column of them shares, so a small number with more digits ("<1%") is never the longer one.
+const slab = (text, g, cls = "", room = runs(text)) => `<span class="slab ${cls}" style="--n:${+room.toFixed(1)};--g:${clamp(g || 0, 0, 1).toFixed(3)}">${text}</span>`;
 
 // ---------------------------------------------------------------- the top of a page
 // The top of a team's or a player's page is the row a reader tapped to get there, set bigger: the logo, the name, and the
@@ -80,7 +76,7 @@ function versus(a, b, { home = "", menus, own, state = "pre" } = {}) {
   return `<div class="versus ${state}"${own ? "" : ` style="${css(gameVars(a.t, b.t, home))}"`}>${[a, b].map((x) => {
     const tag = x.url ? "a" : "div", cls = x === up ? "" : "off", fresh = x.fresh ? " fresh" : "";
     return `<div class="tm ${own ? "" : x === a ? "for-a" : "for-b"}${x === lead ? " fav" : ""}"${own ? ` style="${css(teamVars(x.t))}"` : ""}>${x.mark || badge(x.t)}<${tag} class="nm-row"${x.url ? ` href="${esc(x.url)}"` : ""}><span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${x.more || ""}${menus ? ICON.down : ""}</${tag}>
-    ${over || x.num === undefined ? "" : `<span class="pts${fresh}">${x.num}</span>`}<span class="p${over ? fresh : ""}">${over ? slab(x.num, 1, 0, cls) : isNum(x.p) ? slab(`${whole(x.p)}%`, 1, 0, cls) : ""}</span></div>`;
+    ${over || x.num === undefined ? "" : `<span class="pts${fresh}">${x.num}</span>`}<span class="p${over ? fresh : ""}">${over ? slab(x.num, 1, cls) : isNum(x.p) ? slab(`${whole(x.p)}%`, 1, cls) : ""}</span></div>`;
   }).join("")}</div>`;
 }
 
@@ -94,14 +90,14 @@ function versus(a, b, { home = "", menus, own, state = "pre" } = {}) {
 // The numbers sit on one line, our favorite's. An upright phone has room for the ones a game is about: the spreads
 // before it, and the score once it starts. The rest wait for a wider screen, or a tap (ui.css).
 const cell = (cls, text) => `<span class="v ${cls}">${text}</span>`;
-function gameRow(g, i = 0) {
+function gameRow(g) {
   const up = g.p >= 0.5 ? "a" : "b", miss = g.state === "post" && g.won !== up;
   const side = (k) => {
     const x = g[k], fav = k === up, first = (g.pre >= 0.5) === (k === "a");
     const strong = g.state === "post" ? g.won === k : g.state === "in" ? x.pts > g[k === "a" ? "b" : "a"].pts : fav;
     const p = Math.max(g.p, 1 - g.p), mark = [k === "b" && g.home ? "@" : "", x.rank].filter(Boolean).join(" ");
     return `<span class="tm${strong ? " fav" : ""}"><span class="who">${logo(x.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${x.note ? `<small>${x.note}</small>` : ""}</span>${cell("pts", x.pts)}${
-      g.state === "in" && g.clock ? cell("clock", k === "a" ? esc(g.clock) : "") : g.spreads.map((s) => cell("", first ? s : "")).join("")}<span class="p">${fav ? slab(whole(p), 2 * p - 1, i, miss ? "miss" : "") : ""}</span></span>`;
+      g.state === "in" && g.clock ? cell("clock", k === "a" ? esc(g.clock) : "") : g.spreads.map((s) => cell("", first ? s : "")).join("")}<span class="p">${fav ? slab(whole(p), 2 * p - 1, miss ? "miss" : "") : ""}</span></span>`;
   };
   const tag = g.href ? "a" : "div";
   return `<${tag} class="game ${g.state}"${g.href ? ` href="${esc(g.href)}" data-field` : ""} data-game="${esc(g.id)}" style="${css(teamVars(g[up].t))}">${g.tag ? `<span class="tag">${esc(g.tag)}</span>` : ""}${side("a")}${side("b")}</${tag}>`;
@@ -110,19 +106,29 @@ function gameRow(g, i = 0) {
 // names only the columns that aren't what the group above it had. score is the first column's name once a game starts.
 const gameList = (columns, groups, score = "Score") => {
   const had = [], end = columns.length - 1;
-  let i = 0;
   return `<div class="games n${end}">${groups.map(([label, gs]) => {
     const state = gs[0].state, names = columns.map((c, j) => (j === end || state === "pre" ? c : !j ? score : state === "in" ? "" : c));
     const heads = names.map((c, j) => { const same = had[j] === c; had[j] = c; return `<span class="${j === end ? "p" : j ? "v" : "v pts"}">${same ? "" : c}</span>`; });
-    return `<div class="cols ${state}"><b>${label}</b>${heads.join("")}</div>${gs.map((g) => gameRow(g, i++)).join("")}`;
+    return `<div class="cols ${state}"><b>${label}</b>${heads.join("")}</div>${gs.map(gameRow).join("")}`;
   }).join("")}</div>`;
 };
+// the top of the panel beside a list of games: the game, which opens its page, and what we said before it once it starts
+function panelTop(g) {
+  const f = g.pre >= 0.5 ? g.a : g.b, name = `${esc(curly(g.a.name))} ${g.home ? "at" : "vs."} ${esc(curly(g.b.name))}`;
+  return `<div class="hd"><h2>${g.href ? `<a href="${esc(g.href)}">${name}${ICON.right}</a>` : name}</h2></div>${
+    g.state === "in" ? `<div class="line"><span>Before the game</span><b>${esc(f.t.abbr || f.name)} ${spread(g.m)}, ${whole(Math.max(g.pre, 1 - g.pre))}%</b></div>` : ""}`;
+}
+
 // ---------------------------------------------------------------- strips and the tape
-// One row of a court or a field: what it's about, the number at the end if there is one, and the drawing (court.js,
-// field.js). tip says more (see say).
-const strip = (label, art, right = null, tip = "") => `<div class="strip"${say(tip)}><span>${esc(label)}</span>${right === null ? "" : `<b>${right}</b>`}${art}</div>`;
-// The same numbers for two teams, with the better one heavier. rows: [label, a, b, which is better ("a", "b", or ""), tip]
-const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) => `<span class="${better === "a" ? "up" : better === "b" ? "dn" : ""}">${a}</span><span${say(tip)}>${esc(l)}</span><span class="${better === "b" ? "up" : better === "a" ? "dn" : ""}">${b}</span>`).join("")}</div>`;
+// One row of a court or a field: what it's about, what it comes to, and the drawing (court.js, field.js). tip says more
+// (see say). note: a few words before the number.
+const strip = (label, art, right, tip = "", note = "") => `<div class="strip"${say(tip)}><span>${esc(label)}</span><b>${note ? `<small>${note}</small>` : ""}${right}</b>${art}</div>`;
+// The same numbers for two teams, with the better one heavier unless both read the same. rows: [label, a, b, which is
+// better ("a", "b", or ""), tip]
+const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) => {
+  const best = `${a}` === `${b}` ? "" : better, how = (k) => (best ? (best === k ? "up" : "dn") : "");
+  return `<span class="${how("a")}">${a}</span><span${say(tip)}>${esc(l)}</span><span class="${how("b")}">${b}</span>`;
+}).join("")}</div>`;
 
 // A small table that doesn't sort: the names of its columns, and rows of cells. The first column is words.
 const minus = (x) => String(x).replace(/(^|>)-(?=\d)/g, `$1${MINUS}`);
@@ -158,4 +164,4 @@ function fitSides() {
   for (const [n] of long) for (let px = parseFloat(getComputedStyle(n).fontSize); n.scrollWidth > n.clientWidth && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, n.clientWidth / n.scrollWidth)).toFixed(1)}px`;
 }
 
-export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, heft, runs, tabs, title, pick, words, slab, versus, lead, gameRow, gameList, strip, tape, sheet, fold, fitNames, fitSides };
+export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, runs, tabs, title, pick, words, slab, versus, lead, gameRow, gameList, panelTop, strip, tape, sheet, fold, fitNames, fitSides };

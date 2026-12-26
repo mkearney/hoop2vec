@@ -7,7 +7,7 @@ import { MODEL, VEC, loadModel, predict } from "../js/model.js";
 import { strip as court, floor } from "../js/court.js";
 import { teamShotChart } from "../js/shots.js";
 import { logo, logoUrl, trailVars, gameVars, css } from "./colors.js";
-import { versus, pick, words, strip, tape, whole, spread } from "./parts.js";
+import { versus, pick, words, strip, tape, spread, panelTop, sheet, curly } from "./parts.js";
 import { redraw, find, keep } from "./shell.js";
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -15,13 +15,15 @@ const short = (t) => t.abbr || t.team;
 const favored = (a, b, m) => (Math.abs(m) < 0.05 ? "Even" : `${esc(short(m > 0 ? a : b))} ${spread(m)}`);
 
 // ---------------------------------------------------------------- the strips
-// The ball rolls from half court toward the team each part favors. Numbers stay in the hover text.
-const lane = (label, f, tip) => strip(label, court(47, 47 - f * 42, f > 0.04 ? "a" : f < -0.04 ? "b" : ""), null, tip);
+// The ball rolls from half court toward the team each part favors, whose name is at the end of the line, with how many
+// points the part is worth when it's a part of the forecast.
+const lane = (label, f, who, tip) => strip(label, court(47, 47 - f * 42, f > 0.04 ? "a" : f < -0.04 ? "b" : ""), who, tip);
+const worth = (a, b, v) => (Math.abs(v) < 0.05 ? "Even" : `${esc(short(v > 0 ? a : b))} +${fmt(Math.abs(v))}`);
 // the parts of the forecast margin, (1 - w) x the linear parts + w x the network's
 function forecastStrips(a, b, r) {
   const parts = [["Team strength", r.parts.ratings, "Ratings from every game this season"], ["Site and travel", r.parts.site, "Home court, travel, and rest"],
-    ["Injuries", r.parts.injuries, "Players out, or back, compared with each team’s usual lineup"], ["Matchup", MODEL.w_net * (r.muN - r.muL), "How the neural network’s read of these two styles moves the line"]];
-  return parts.map(([label, v, why]) => lane(label, Math.abs(v) < 0.3 ? 0 : clamp1(v / 10), `${why}. ${Math.abs(v) < 0.05 ? "No edge" : `${(v > 0 ? a : b).team} +${fmt(Math.abs(v))} points`}.`)).join("");
+    ["Injuries", r.parts.injuries, "Players out, or back, compared with each team’s recent games"], ["Matchup", MODEL.w_net * (r.muN - r.muL), "How the neural network’s read of these two styles moves the line"]];
+  return parts.map(([label, v, why]) => lane(label, Math.abs(v) < 0.3 ? 0 : clamp1(v / 10), worth(a, b, v), `${why}, in points.`)).join("");
 }
 // Each factor counts both ends of the floor: one team's offense against the other's defense, and the other way.
 // [name, offense stat, 1 if higher is better, defense stat, the same]
@@ -34,7 +36,8 @@ function floorStrips(a, b) {
   return FACTORS.map(([label, ko, so, kd, sd]) => {
     const edge = (o, d) => good(ko, o[ko], so) - good(kd, d[kd], sd), f = (edge(a, b) - edge(b, a)) / 2;   // over 0 favors a
     const line = (o, d) => `${o.team} offense ${ord(rankOf(ko, o[ko], so))}, ${d.team} defense ${ord(rankOf(kd, d[kd], sd))}`;
-    return lane(label, Math.abs(f) < 0.06 ? 0 : clamp1(f * 2.4), `${line(a, b)}. ${line(b, a)}. Ranks of ${n}.`);
+    const even = Math.abs(f) < 0.06;
+    return lane(label, even ? 0 : clamp1(f * 2.4), even ? "Even" : esc(short(f > 0 ? a : b)), `${line(a, b)}. ${line(b, a)}. Ranks of ${n}.`);
   }).join("");
 }
 
@@ -76,13 +79,11 @@ function series(A, B, type) {
   const plan = VEC.playoff_format || {}, lengths = [...new Set(plan.rounds || [7])].sort((x, y) => x - y);
   const homes = (n) => (plan.patterns || {})[n] || [1, 1, 0, 0, 1, 0, 1].slice(0, n), t = type === "reg" ? "ncaa" : type;
   const home = predict(A, B, { loc: 1, type: t, venue: null }).p, road = predict(A, B, { loc: -1, type: t, venue: null }).p;
-  const row = (label, x, y) => `<tr><td class="l">${label}</td><td>${pct(x)}</td><td>${pct(y)}</td></tr>`;
-  return `<section class="sec"><h2>In the playoffs</h2><table class="tbl plain three"><thead><tr><th class="l">${esc(A)} win</th><th>Home court</th><th>Without it</th></tr></thead><tbody>
-    ${row("One game", home, road)}${lengths.filter((n) => n > 1).map((n) => row(`Best of ${n}`, seriesProb(home, road, n, homes(n)), 1 - seriesProb(1 - road, 1 - home, n, homes(n)))).join("")}</tbody></table></section>`;
+  const rows = [["One game", home, road], ...lengths.filter((n) => n > 1).map((n) => [`Best of ${n}`, seriesProb(home, road, n, homes(n)), 1 - seriesProb(1 - road, 1 - home, n, homes(n))])];
+  return `<section class="sec"><h2>In the playoffs</h2>${sheet([`${curly(A)} win`, "Home court", "Without it"], rows.map(([label, x, y]) => [label, pct(x), pct(y)]))}</section>`;
 }
 
 // ---------------------------------------------------------------- the page
-const S = { chart: "loc", styles: false };
 // the game on the schedule between these two at this site, if there is one, so this page and Games show the same forecast
 const onSchedule = (games, st) => (games ? games.upcoming : []).find((x) => st.type === "reg" && x.loc !== 0 && ((x.team_a === st.a && x.team_b === st.b && st.site === (x.loc > 0 ? "a" : "b")) || (x.team_a === st.b && x.team_b === st.a && st.site === (x.loc > 0 ? "b" : "a"))));
 function forecast(st, games) {
@@ -97,6 +98,7 @@ async function viewMatchup(args, params) {
   const st = { a: of("a") || names.find((n) => n !== of("b")), site: params.get("site") || (IS_PRO ? "b" : "neutral"), type: params.get("type") || (IS_PRO ? "reg" : "ncaa") };
   st.b = of("b") && of("b") !== st.a ? of("b") : names.find((n) => n !== st.a);
   if (st.site.startsWith("v") && !VEC.venues[+st.site.slice(1)]) st.site = "neutral";
+  const S = { chart: params.get("chart") === "zones" ? "zones" : "loc", styles: params.get("styles") === "all" };
   let more = {};   // both teams' files and styles, which land after the forecast is up
   const [games, ids, lg] = await Promise.all([get("games.json", true), identities(), get("shots_league.json", true)]);
   const load = async () => {
@@ -127,7 +129,7 @@ async function viewMatchup(args, params) {
         <section class="sec"><h2>On the floor</h2><div class="strips wood">${floorStrips(a, b)}</div></section></div></div>
       ${has ? `<section class="sec"><div class="hd"><h2>Shots</h2>${words("chart", [["loc", "Shots"], ["zones", "Zones"]], S.chart)}</div><div class="courts">${chart(more.fa.shots, a, "o")}${chart(more.fb.shots, b, "d")}${chart(more.fb.shots, b, "o")}${chart(more.fa.shots, a, "d")}</div></section>` : ""}</div>`;
   };
-  const moved = () => { keep(st); return "roll"; };
+  const own = () => keep({ ...st, chart: S.chart === "zones" ? "zones" : "", styles: S.styles ? "all" : "" }), moved = () => { own(); return "roll"; };
   // picking the other side's team trades places
   const team = (k) => (n) => {
     const other = k === "a" ? "b" : "a";
@@ -135,7 +137,7 @@ async function viewMatchup(args, params) {
     load().then(() => redraw());
     return moved();
   };
-  const page = { title: "Matchups", html, set: { a: team("a"), b: team("b"), site(v) { st.site = v; return moved(); }, type(v) { st.type = v; return moved(); }, chart(v) { S.chart = v; return ""; }, styles(v) { S.styles = v === "1"; return ""; } } };
+  const page = { title: "Matchups", html, set: { a: team("a"), b: team("b"), site(v) { st.site = v; return moved(); }, type(v) { st.type = v; return moved(); }, chart(v) { S.chart = v; own(); return ""; }, styles(v) { S.styles = v === "1"; own(); return ""; } } };
   const ask = (e) => { const x = e.target.closest("[data-team]"); if (x) find((n) => { page.set[x.dataset.team](n); redraw("roll"); }); };
   app.addEventListener("click", ask);
   page.leave = () => app.removeEventListener("click", ask);
@@ -143,13 +145,11 @@ async function viewMatchup(args, params) {
 }
 
 // ---------------------------------------------------------------- the panel beside the list of games on a wide screen
+// What the game's row has no room for: where our spread comes from, and once it's on, what the spread was
 function gamePanel(g) {
-  const side = (k) => ({ t: g[k].t, name: g[k].name, num: g[k].pts, p: k === "a" ? g.p : 1 - g.p, has: g[k].has });
-  const known = MODEL && g.state === "pre" && VEC.teams[g.a.name] && VEC.teams[g.b.name];
-  const f = g.pre >= 0.5 ? g.a : g.b, before = `${esc(short(f.t))} ${isNum(g.m) ? spread(g.m) : ""}, ${whole(Math.max(g.pre, 1 - g.pre))}% before the game`;
-  const strips = known ? `<div class="wood" style="${css(gameVars(g.a.t, g.b.t, g.home))}">${floor(clamp1(-g.m / 10), logoUrl(g.a.t), logoUrl(g.b.t))}</div><div class="strips wood">${forecastStrips(g.a.t, g.b.t, predict(g.a.name, g.b.name, { loc: g.home ? -1 : 0, type: "reg", venue: null }))}</div>` : "";
-  return `<div style="${css(trailVars(g.a.t, g.b.t, g.home))}">${versus(side("a"), side("b"), { home: g.home, state: g.state })}
-    <div class="line"><b>${g.state === "pre" ? favored(g.a.t, g.b.t, g.m) : g.state === "in" ? esc(g.clock) : "Final"}</b><span>${g.state !== "pre" ? before : g.home ? `at ${esc(g.b.name)}` : esc(g.tag || "Neutral site")}</span></div>${strips}</div>`;
+  const known = MODEL && VEC.teams[g.a.name] && VEC.teams[g.b.name];
+  return panelTop(g) + (known ? `<div style="${css(trailVars(g.a.t, g.b.t, g.home))}"><div class="wood" style="${css(gameVars(g.a.t, g.b.t, g.home))}">${floor(clamp1(-g.m / 10), logoUrl(g.a.t), logoUrl(g.b.t))}</div>
+    <div class="strips wood">${forecastStrips(g.a.t, g.b.t, predict(g.a.name, g.b.name, { loc: g.home ? -1 : 0, type: "reg", venue: null }))}</div></div>` : "");
 }
 
 export { viewMatchup, gamePanel };

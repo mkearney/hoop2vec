@@ -5,14 +5,14 @@
 import { $, esc, isNum } from "../js/util.js";
 import { app } from "../js/league.js";
 import { logo, teamVars, css } from "./colors.js";
-import { heft, say, slab, whole, runs, curly, fitNames, MINUS } from "./parts.js";
+import { say, slab, whole, runs, curly, fitNames, MINUS } from "./parts.js";
 import { wide } from "./shell.js";
 
 // ---------------------------------------------------------------- columns
 // d is how many digits follow the point, "%" for a chance, or "word". up is 1 when more is better, -1 when less is, and
 // 0 when it's neither. more can hold: sign (it counts from zero, so it shows + and −), val(r) and show(r) when the value
-// or its text isn't just r[k], mid (what counts as average), weigh(r) when a number's weight isn't the share of the field
-// it beats, and wide (it needs a wide screen). A column can also be a drawing: draw(r), under head, width pixels wide.
+// or its text isn't just r[k], mid (what counts as average), best(r) when what makes a number stand out isn't being among
+// the best few, and wide (it needs a wide screen). A column can also be a drawing: draw(r), under head, width pixels wide.
 const col = (k, label, d, up, tip = "", more = {}) => ({ k, label, d, up, tip, ...more });
 const value = (c, r) => (c.val ? c.val(r) : r[c.k]);
 const has = (v) => (typeof v === "string" ? v !== "" : isNum(v));
@@ -59,15 +59,19 @@ function sortBy(state, k, main) {
 }
 // how a table was left, from the page's address, with enough rows to get back to where the reader was
 const opened = (params) => ({ sort: params.get("sort") || "", flip: params.has("flip"), drawn: Math.ceil(((history.state && history.state.y) || 0) / 34) + 40 });
-// the share of the field a number beats, 0 to 1
-function beats(c, rows) {
-  const s = c.up < 0 ? -1 : 1, xs = rows.map((r) => value(c, r)).filter(isNum).map((v) => s * v).sort((a, b) => a - b);
-  return (v) => {
-    let lo = 0, hi = xs.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m] < s * v) lo = m + 1; else hi = m; }
-    return lo / Math.max(1, xs.length - 1);
-  };
+// Which numbers in a column stand out: the top 25 of a long list, the top 5 of a league, or the top 3 of a roster. When too
+// many are tied for the last of those places, none of them has it.
+function bestFew(c, rows) {
+  const few = rows.length > 60 ? 25 : rows.length > 20 ? 5 : rows.length > 8 ? 3 : 0, s = c.up < 0 ? -1 : 1;
+  const xs = rows.map((r) => value(c, r)).filter(isNum).map((v) => s * v).sort((a, b) => b - a), last = xs[few - 1];
+  if (!few || xs.length <= few) return () => false;
+  return xs.lastIndexOf(last) < 1.5 * few ? (v) => s * v >= last : (v) => s * v > last;
 }
+
+// How many places a team has moved in the rankings since the last update. Under its rank in a list, only a move of some
+// size shows, since most teams shift a place most days. since: "yesterday" or "last week". n: how many teams there are.
+const step = (t) => (isNum(t.rank_prev) ? t.rank_prev - t.rank : 0);
+const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < Math.max(2, n / 50) ? "" : `<small class="moved${by > 0 ? "" : " dn"}"${say(`${by > 0 ? "Up" : "Down"} ${Math.abs(by)} since ${since}`)}><span class="sr">${by > 0 ? "up" : "down"} </span>${Math.abs(by)}</small>`; };
 
 // ---------------------------------------------------------------- the table
 // spec: { id: which table this is, rows, all: everyone they're ranked against (rows, when left out), cols, main: the
@@ -86,20 +90,22 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // how long each slab is: from average, which gets no color, to the best
   const s = seat.up < 0 ? -1 : 1, nums = all.map((r) => value(seat, r)).filter(isNum).map((v) => s * v).sort((a, b) => a - b), top = nums[nums.length - 1];
   // (zero, unless hardly anyone here is above it: football's second level is measured from its own middle)
-  const mid = seat.mid !== undefined ? s * seat.mid : seat.sign && nums[Math.floor(0.9 * nums.length)] > 0 ? 0 : seat.d === "%" ? 0.005 : nums[nums.length >> 1];
+  const mid = seat.mid !== undefined ? s * seat.mid : seat.sign && nums[Math.floor(0.9 * nums.length)] > 0 ? 0 : seat.d === "%" ? 0.01 : nums[nums.length >> 1];
   const long = (v) => (isNum(v) && top > mid ? Math.max(0, (s * v - mid) / (top - mid)) : 0);
 
   // The widths. On a phone the name gets what's left beside as many whole columns as fit. When they all fit, or on a
   // computer, every column gets an even part of what's left, up to a point: numbers too far apart are hard to follow.
   const pad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pad")) || 16, count = String(all.length).length;
   const w = plain.map((c) => widthOf(c, all, big)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
-  const k = big ? 24 + 9 * count : pad + 7 + 7 * count, sl = big ? 170 : 84 + pad;
-  let nm = 240;
+  const k = big ? 24 + 9 * count : pad + 7 + 7 * count;
+  let nm = 240, sl = big ? 170 : 84 + pad, rest = 0;   // rest: what's left at the end of a row that every column fits in with room to spare
   if (big) {
     w[w.length - 1] += 12;
-    const extra = Math.max(0, app.clientWidth - 2 * pad - k - nm - sl - sum(w)) / w.length;
-    w.forEach((x, i) => (w[i] = Math.max(x, Math.min(x + extra, plain[i].d === "word" ? 220 : 130))));
-    const spare = app.clientWidth - 2 * pad - k - nm - sl - sum(w); if (spare > 0 && spare < 120) nm += spare;   // so the lines end where the page does
+    const spare = () => Math.floor(app.clientWidth - 2 * pad - k - nm - sl - sum(w));
+    nm -= Math.min(50, Math.max(0, -spare())); sl -= Math.min(40, Math.max(0, -spare()));   // a small window takes room from the name and the slab before a column slides off
+    const extra = Math.max(0, spare()) / w.length;
+    w.forEach((x, i) => (w[i] = Math.floor(Math.max(x, Math.min(x + extra, plain[i].d === "word" ? 220 : 130)))));
+    const left = spare(); if (left > 0) { if (left < 120) nm += left; else rest = left; }   // the lines end where the page does
   } else {
     const left = (n) => app.clientWidth - k - sl - sum(w.slice(0, n));
     let n = w.length;
@@ -107,21 +113,22 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
     if (n === w.length) { const extra = Math.min(26, Math.max(0, left(n) - 1.4 * least) / n); w.forEach((x, i) => (w[i] = x + extra)); }
     nm = left(n);
   }
-  const px = (x) => `<col style="width:${x.toFixed(1)}px">`, group = `<colgroup>${px(k)}${px(nm)}${big ? px(sl) : ""}${w.map(px).join("")}${big ? "" : px(sl)}</colgroup>`;
+  const px = (x) => `<col style="width:${x.toFixed(1)}px">`, group = `<colgroup>${px(k)}${px(nm)}${big ? px(sl) : ""}${w.map(px).join("")}${big ? "" : px(sl)}${rest ? px(rest) : ""}</colgroup>`, gap = (cell) => (rest ? `<${cell} aria-hidden="true"></${cell}>` : "");
 
   const head = (c, on) => c.draw ? `<th scope="col" class="drawn">${c.head}</th>` : `<th scope="col" class="${on ? "on" : ""}${c === by && !on ? "by" : ""}${c.d === "word" ? " t" : ""}" aria-sort="${c !== by ? "none" : (c.up < 0 || c.d === "word") === !state.flip ? "ascending" : "descending"}"><button data-set="sort" data-v="${esc(c.k)}"${say(c.tip)}>${esc(c.label)}${c === by && state.flip ? " ↑" : ""}</button></th>`;
-  const share = new Map(plain.filter((c) => c.up).map((c) => [c, beats(c, all)]));
+  const best = new Map(plain.filter((c) => c.up && !c.best).map((c) => [c, bestFew(c, all)]));
   const cell = (c, r) => {
     if (c.draw) return `<td class="drawn">${c.draw(r)}</td>`;
     const v = value(c, r);
-    return `<td${c.d === "word" ? ` class="t"` : c.up && isNum(v) ? ` class="${heft(c.weigh ? c.weigh(r) : share.get(c)(v))}"` : ""}>${textOf(c, r)}</td>`;
+    return `<td${c.d === "word" ? ` class="t"` : isNum(v) && (c.best ? c.best(r) : c.up && best.get(c)(v)) ? ` class="best"` : ""}>${textOf(c, r)}</td>`;
   };
-  const line = (r, i) => {
+  const digits = Math.max(1, ...list.slice(0, 400).filter((r) => long(value(seat, r)) > 0).map((r) => runs(textOf(seat, r))));   // every slab leaves room for as many
+  const line = (r) => {
     const x = who(r), tag = x.href ? "a" : "span", v = value(seat, r), g = long(v), at = !has(v) ? "" : seat === lead && rank ? rank(r) : place.get(r) || "";
-    const best = `<td class="sl">${slab(textOf(seat, r), g, i, g > 0 ? "" : "off")}</td>`;
-    return `<tr data-row="${esc(x.id)}" style="${css(teamVars(x.team))}"><td class="k">${at}${seat === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${big ? best : ""}${plain.map((c) => cell(c, r)).join("")}${big ? "" : best}</tr>`;
+    const main = `<td class="sl">${slab(textOf(seat, r), g, g > 0 ? "" : "off", digits)}</td>`;
+    return `<tr data-row="${esc(x.id)}" style="${css(teamVars(x.team))}"><td class="k">${at}${seat === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${big ? main : ""}${plain.map((c) => cell(c, r)).join("")}${big ? "" : main}${gap("td")}</tr>`;
   };
-  const lines = (from, to) => list.slice(from, to).map((r, i) => line(r, from ? 0 : i)).join("");
+  const lines = (from, to) => list.slice(from, to).map(line).join("");
   let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0));
   if (drawn < list.length) more = () => {
     const from = drawn, body = $(".wt tbody", app);
@@ -133,9 +140,9 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // The names of the columns sit in a table of their own, so they can stay at the top of the screen while the rows
   // slide sideways (settle, below). The rows keep a hidden copy for screen readers.
   const names = big ? [seat, ...plain] : [...plain, seat];
-  return `<div class="wt" style="--k:${k}px;--nm:${nm.toFixed(1)}px;--w:${(k + nm + sl + sum(w)).toFixed(1)}px">
-    <div class="head"><table class="tbl">${group}<thead><tr><th class="l" colspan="2">${first}</th>${names.map((c) => head(c, c === seat)).join("")}</tr></thead></table></div>
-    <div class="body" data-keep="table-${esc(id)}"><table class="tbl">${group}<thead><tr>${["Rank", "Name", ...names.map((c) => c.label)].map((x) => `<th scope="col"><span class="sr">${esc(x)}</span></th>`).join("")}</tr></thead><tbody>${lines(0, drawn)}</tbody></table></div>
+  return `<div class="wt" style="--k:${k}px;--nm:${nm.toFixed(1)}px;--sl:${sl}px;--w:${(k + nm + sl + sum(w) + rest).toFixed(1)}px">
+    <div class="head"><table class="tbl">${group}<thead><tr><th class="l" colspan="2">${first}</th>${names.map((c) => head(c, c === seat)).join("")}${gap("th")}</tr></thead></table></div>
+    <div class="body" data-keep="table-${esc(id)}"><table class="tbl">${group}<thead><tr>${["Rank", "Name", ...names.map((c) => c.label)].map((x) => `<th scope="col"><span class="sr">${esc(x)}</span></th>`).join("")}${gap("th")}</tr></thead><tbody>${lines(0, drawn)}</tbody></table></div>
     </div>${more ? `<div class="rest"></div>` : ""}${list.length ? "" : empty}`;
 }
 
@@ -151,4 +158,4 @@ function settle() {
   const rest = $(".rest", app); if (rest) eye.observe(rest);
 }
 
-export { col, textOf, table, settle, sortBy, opened };
+export { col, textOf, table, settle, sortBy, opened, step, moved };

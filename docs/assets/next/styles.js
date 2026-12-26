@@ -1,8 +1,9 @@
 // Styles: this site's side of stylespage.js.
 
 import { LG, IS_PRO, BLOCKS, seasonLabel, href } from "../js/league.js";
-import { get, teams, RATINGS, BY_ESPN, STYLE, style, identities } from "../js/data.js";
+import { get, teams, BY_ESPN, STYLE, style, identities } from "../js/data.js";
 import * as page from "./stylespage.js";
+import { maybe } from "./shell.js";
 
 const FULL = { E: "East", W: "West" };
 const model = () => Object.fromEntries(BLOCKS.map(([side]) => [side, {
@@ -11,7 +12,7 @@ const model = () => Object.fromEntries(BLOCKS.map(([side]) => [side, {
 }]));
 
 async function open(params, guide) {
-  const [seasons] = await Promise.all([get("seasons.json"), style(), teams()]);
+  const [seasons] = await Promise.all([get("seasons.json"), maybe("style.json").then(style), teams()]);
   if (!STYLE) return { title: "Styles", html: () => `<h1 class="sr">Styles</h1><p class="none">The style models for this league haven’t run yet.</p>` };
   let of = [];   // the season's teams
   const confs = () => [...new Set(of.map((t) => t.conf).filter(Boolean))].sort().map((c) => [c, FULL[c] || c]);
