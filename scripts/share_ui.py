@@ -14,7 +14,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SHARED = ["cards.py", "fonts/archivo.woff2", "fonts/archivo-ext.woff2", "fonts/OFL.txt"] + [
+SHARED = ["cards.py", "teamcolors.py", "fonts/archivo.woff2", "fonts/archivo-ext.woff2", "fonts/OFL.txt"] + [
     f"next/{f}" for f in ("ui.css", "colors.js", "parts.js", "shell.js", "table.js", "board.js", "homepage.js", "gamepage.js", "profile.js", "recordpage.js",
                           "methodpage.js", "stylespage.js", "plot.js", "top25.js")]
 

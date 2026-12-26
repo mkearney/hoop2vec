@@ -10,8 +10,9 @@ import numpy as np
 import pandas as pd
 
 from . import geo, history
-from .config import ARTIFACTS, FIRST_SEASON, PRO_LEAGUE, PROC, RAW, current_season, today
+from .config import ARTIFACTS, FIRST_SEASON, LEAGUE, PRO_LEAGUE, PROC, RAW, current_season, today
 from .sources import espn, torvik
+from .teamcolors import college_colors
 
 
 # --------------------------------------------------------------------------- games
@@ -196,13 +197,17 @@ def build_crosswalk(tg: pd.DataFrame, eg: pd.DataFrame) -> pd.DataFrame:
     return cw[(cw["votes"] >= 3) & (cw["share"] >= 0.6)].reset_index(drop=True)
 
 
-def team_meta(cw: pd.DataFrame, eg: pd.DataFrame) -> pd.DataFrame:
-    """Logos/colors + home city (mode of non-neutral home venues) + lat/lon."""
-    try:
-        et = espn.teams()
-    except Exception as e:  # pragma: no cover
-        print("espn teams failed:", e)
-        et = pd.DataFrame(columns=["espn_id"])
+def team_meta(cw: pd.DataFrame, eg: pd.DataFrame, teams: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Logos/colors + home city (mode of non-neutral home venues) + lat/lon. teams: every team (espn_data
+    team_directory), for the pros, since ESPN's own list drops a franchise once it moves."""
+    if teams is not None:
+        et = teams.drop(columns="team")
+    else:
+        try:
+            et = espn.teams()
+        except Exception as e:  # pragma: no cover
+            print("espn teams failed:", e)
+            et = pd.DataFrame(columns=["espn_id"])
     meta = cw.merge(et, on="espn_id", how="left")
     # fallback names from scoreboards
     names = (eg[["home_id", "home_location", "home_name", "home_abbr"]]
@@ -212,8 +217,11 @@ def team_meta(cw: pd.DataFrame, eg: pd.DataFrame) -> pd.DataFrame:
     for c in ("location", "name", "abbr"):
         meta[c] = meta[c].fillna(meta[f"{c}_sb"])
     meta = meta.drop(columns=[c for c in meta.columns if c.endswith("_sb")])
-    meta["logo"] = meta["logo"].fillna(
-        "https://a.espncdn.com/i/teamlogos/ncaa/500/" + meta["espn_id"].astype(str) + ".png")
+    file = LEAGUE + "/500/" + meta["abbr"].str.lower() if PRO_LEAGUE else "ncaa/500/" + meta["espn_id"].astype(str)
+    meta["logo"] = meta["logo"].fillna("https://a.espncdn.com/i/teamlogos/" + file + ".png")
+    if not PRO_LEAGUE:
+        c = [college_colors(*x) for x in zip(meta["espn_id"], meta["color"], meta["alt_color"])]
+        meta["color"], meta["alt_color"] = [x[0] for x in c], [x[1] for x in c]
 
     recent = eg[(eg["neutral"].astype(str) == "False")]
     recent = recent.sort_values("season")
