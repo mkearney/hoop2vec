@@ -58,7 +58,7 @@ async function viewPlayoffs(args, params) {
   const html = () => `<h1 class="sr">Playoffs</h1>${teamTabs("playoffs", S.conf)}
     ${won ? lead(TEAMS[won.team], { tag: "h2", name: won.team, sub: `${esc(seasonLabel(d.season))} champions`, num: `${whole(chance(won))}%`, cap: `Our chance going in, ${ord(1 + rows.filter((t) => chance(t) > chance(won)).length)}` }) : ""}
     ${table({ id: "playoffs", all: rows, rows: rows.filter((t) => !S.conf || TEAMS[t.team].conf === S.conf), cols: columns(d, before), main: "title", state: S, first: confPick(S.conf), who: (t) => teamRow(TEAMS[t.team]) })}
-    <p class="acc">${before ? "These are the odds from before the playoffs." : `From ${d.n_sims.toLocaleString()} simulated ${d.phase === "regular" ? `seasons, with ${d.remaining_games.toLocaleString()} games left` : "playoffs"}.`}</p>
+    ${before ? `<p class="acc">These are the odds from before the playoffs.</p>` : ""}
     ${d.series.length ? `<section class="sec"><h2>Series</h2>${seriesList(d)}</section>` : ""}
     <section class="sec">${method(d)}</section>`;
   const set = (f) => (v) => { f(v); keep({ conf: S.conf, sort: S.sort, flip: S.flip }); return "glide"; };

@@ -10,10 +10,10 @@ import { FEW, teamShotChart } from "../js/shots.js";
 import { teamVars, css, TRAIL, LINE } from "./colors.js";
 import { ICON, lead, gameList, strip, words, hurt } from "./parts.js";
 import { facts, key, injuries, schedule, season, slate } from "./profile.js";
-import { toGame } from "./games.js";
+import { toGame, COLUMNS } from "./games.js";
 import { playerHref, injury, injuryText } from "./player.js";
 import { redraw, keep } from "./shell.js";
-import { col, table, settle, sortBy, opened } from "./table.js";
+import { col, table, settle, sortBy, opened, step } from "./table.js";
 
 // ---------------------------------------------------------------- the two ends of the floor
 // One strip of court for each part of the game. The ball rolls further for a better rank.
@@ -52,7 +52,7 @@ async function viewTeam([slug], params) {
   if (!t) return { title: "Team not found", html: () => `<h1 class="sr">Team not found</h1><p class="none">There’s no team at this address. <a class="link" href="${href("ratings")}">All teams</a></p>` };
   const [d, games, odds, ids] = await Promise.all([get(`teams/${slug}.json`), get("games.json", true), IS_PRO ? get("playoffs.json", true) : null, identities(Number(params.get("season")) || 0), style(), LIVE_ON ? liveModel() : null]);
   const lg = d.shots ? await get("shots_league.json", true) : null, name = t.team, all = Object.values(T);
-  const S = { chart: "loc", all: false, ...opened(params) };
+  const S = { chart: params.get("chart") === "zones" ? "zones" : "loc", all: params.get("games") === "all", ...opened(params) };
 
   // the next game, or the one that's on: the Games page's own record of it when it has one, since that knows when it starts
   const next = () => {
@@ -60,15 +60,14 @@ async function viewTeam([slug], params) {
     const far = near ? null : d.schedule.find((g) => !g.played && g.date >= dayKey(new Date()));
     return near || (far ? toGame({ ...far, team_a: name, team_b: far.opp, p_a: far.p }) : null);
   };
-  // the number beside offense, defense, and tempo: a pro team's chance at the title until someone wins it
-  const run = odds && !odds.champion && odds.teams.find((x) => x.team === name), beat = pct(t.win_vs_top25), tough = `Chance to beat an average top ${TOPN} team on a neutral floor.`;
+  // a pro team's chances, until someone wins the title
+  const run = odds && !odds.champion && odds.teams.find((x) => x.team === name), by = step(t);
   const card = ids && t.espn_id ? ids.byId[String(t.espn_id)] : null, chart = d.shots && lg && lg.seasons[String(lg.season)] ? { shots: d.shots, lg } : null;
-  const lineup = Math.abs(t.injury_pts || 0) < 0.1 ? "Usual" : sgn(t.injury_pts);
   const about = facts([["Offense", fmt(t.eff_o), ord(t.eff_o_rank), "Points scored per 100 possessions against an average defense."], ["Defense", fmt(t.eff_d), ord(t.eff_d_rank), "Points allowed per 100 possessions against an average offense. Lower is better."],
-    ["Tempo", fmt(t.adjt), ord(t.adjt_rank), `Possessions per ${GAME_MIN} minutes against an average opponent.`], run && ["Title", pct(run.p_title), `${Math.round(run.proj_w)} wins`, `Chance to win the ${LG} title, and the wins we expect by the end of the season.`],
-    [`Vs top ${TOPN}`, beat, "", tough], ["Roster", sgn(t.roster), ord(t.roster_rank), "Strength from the players alone: each player’s Value times the player’s share of minutes, added up. Points per 100 possessions."],
-    ["Lineup", lineup, "", "Points the next game’s forecast gains or loses from who’s expected to play, compared with recent games."],
-    ["Schedule", sgn(t.sos), ord(t.sos_rank), "The average Power of the opponents faced so far. 1st is the hardest."],
+    ["Tempo", fmt(t.adjt), ord(t.adjt_rank), `Possessions per ${GAME_MIN} minutes against an average opponent.`], ["Schedule", sgn(t.sos), ord(t.sos_rank), "The average Power of the opponents faced so far. 1st is the hardest."], ["Roster", sgn(t.roster), ord(t.roster_rank), "Strength from the players alone: each player’s Value times the player’s share of minutes, added up. Points per 100 possessions."],
+    ["Injuries", Math.abs(t.injury_pts || 0) < 0.1 ? "No change" : sgn(t.injury_pts), "", "Points the next game’s forecast gains or loses from who’s expected to play, compared with recent games."],
+    run && ["Projected wins", Math.round(run.proj_w), "", "The wins we expect by the end of the season."], run && ["Playoffs", pct(run.p_round[0]), "", "Chance to make the playoffs."], run && ["Title", pct(run.p_title), "", `Chance to win the ${LG} title.`],
+    [`Beats a top-${TOPN} team`, pct(t.win_vs_top25), "", `Chance to beat an average top ${TOPN} team on a neutral floor.`],
     ...(card && STYLE ? BLOCKS.map(([b, label]) => { const a = arch(b, card.blocks[b].primary); return a && [`${b === "roster" ? "Roster" : label} style`, esc(a.name), "", a.desc]; }) : [])]);
 
   const fixture = (g, i) => {
@@ -80,14 +79,14 @@ async function viewTeam([slug], params) {
   const hurting = d.roster.filter((p) => p.status).map((p) => { const x = injury(p); return { name: p.player, href: p.pid ? playerHref(name, p.pid) : "", maybe: x.maybe, kind: x.kind, what: x.part, back: x.back >= dayKey(new Date()) ? `Back around ${dateOf(x.back)}` : "", note: x.note }; });
   const html = () => {
     const g = next(), few = S.all ? list.length : NEAR;
-    return `<div class="open"><div>${lead(t, { name, sub: esc([IS_PRO ? t.location : "", `${t.wins}–${t.losses}`, FULL[t.conf] || t.conf].filter(Boolean).join(", ")), num: sgn(t.power), cap: `Power, ${ord(t.rank)} of ${all.length}` })}
+    return `<div class="open"><div>${lead(t, { name, sub: esc([IS_PRO ? t.location : "", `${t.wins}–${t.losses}`, FULL[t.conf] || t.conf].filter(Boolean).join(", ")), num: sgn(t.power), cap: `Power, ${ord(t.rank)} of ${all.length}${by ? `, ${by > 0 ? "up" : "down"} ${Math.abs(by)} today` : ""}` })}
         ${about}</div>
       <div><div class="slate" style="${css(teamVars(t, TRAIL))}"></div>
-        ${g ? `<section class="sec"><div class="hd"><h2>${g.state === "in" ? "On now" : "Next"}</h2><a href="${href("matchup")}?a=${encodeURIComponent(name)}">Other matchups ${ICON.right}</a></div>${gameList(["Proj", "Spread", "Win %"], [[tipOff(g), [g]]])}</section>` : ""}${injuries(hurting)}</div></div>
+        ${g ? `<section class="sec"><div class="hd"><h2>${g.state === "in" ? "On now" : "Next"}</h2><a href="${href("matchup")}?a=${encodeURIComponent(name)}">Other matchups ${ICON.right}</a></div>${gameList(COLUMNS, [[tipOff(g), [g]]])}</section>` : ""}${injuries(hurting)}</div></div>
       <div class="both">${end(t, "o", chart && { ...chart, mode: S.chart })}${end(t, "d", chart && { ...chart, mode: S.chart })}</div>
-      <section class="sec"><div class="hd"><h2>Players</h2><a href="${href("players")}?team=${encodeURIComponent(name)}">All their numbers ${ICON.right}</a></div>
+      <section class="sec"><div class="hd"><h2>Players</h2><a href="${href("players")}?team=${encodeURIComponent(name)}">All player stats ${ICON.right}</a></div>
         ${table({ id: "roster", rows: d.roster, cols: ROSTER, main: "value", state: S, least: 142, first: `<b>${d.roster.length} players</b>`, who: (p) => ({ id: `p-${p.pid || p.player}`, href: p.pid ? playerHref(name, p.pid) : "", team: t, bare: true, name: p.player, mark: p.status ? hurt(injury(p).maybe, injuryText(p)) : "" }) })}</section>
-      <div class="both"><section class="sec" style="${css(teamVars(t))}"><h2>Schedule</h2>${schedule([["To come", "Spread", left.slice(0, few)], ["Results", "Score", done.slice(0, few)]])}
+      <div class="both"><section class="sec" style="${css(teamVars(t))}"><h2>Schedule</h2>${schedule([["Upcoming", "Spread", left.slice(0, few)], ["Results", "Score", done.slice(0, few)]])}
         ${list.length > left.slice(0, NEAR).length + done.slice(0, NEAR).length ? `<button class="then" data-set="all" data-v="${S.all ? "" : 1}">${S.all ? "Fewer games" : `All ${list.length} games`}</button>` : ""}</section>
       ${d.history.length > 1 ? `<section class="sec"><h2>Through the season</h2><div class="run" style="${css(teamVars(t, LINE))}"></div></section>` : ""}</div>`;
   };
@@ -98,7 +97,8 @@ async function viewTeam([slug], params) {
   const days = d.history.filter((h) => isNum(h.adjem) || isNum(h.power)), months = days.map((h, i) => [i, h.date.slice(0, 7), dateOf(h.date, { day: undefined })]).filter(([i, m], j, xs) => !j || m !== xs[j - 1][1]);
   const ticks = months.filter(([i], j) => !j || j === months.length - 1 || i - months[j - 1][0] > days.length / 12).map(([i, , m]) => [i, m]);
   const after = () => { settle(); slate($(".slate"), every, starts); season($(".run"), { names: ["Power", "Net"], rows: days.map((h, i) => ({ when: dateOf(h.date), v: i === days.length - 1 ? [t.power, t.adjem] : [h.power, h.adjem], rank: [h.power_rank, h.rank] })), ticks }); };
-  const page = { title: name, html, after, set: { chart(v) { S.chart = v; return ""; }, all(v) { S.all = !!v; return ""; }, sort(k) { sortBy(S, k, "value"); keep({ sort: S.sort, flip: S.flip, season: params.get("season") }); return "glide"; } } };
+  const own = () => keep({ season: params.get("season"), chart: S.chart === "zones" ? "zones" : "", games: S.all ? "all" : "", sort: S.sort, flip: S.flip });
+  const page = { title: name, html, after, set: { chart(v) { S.chart = v; own(); return ""; }, all(v) { S.all = !!v; own(); return ""; }, sort(k) { sortBy(S, k, "value"); own(); return "glide"; } } };
   // while the next game is on, its score comes from the scoreboard
   if (LIVE_ON) {
     const score = () => { const g = next(); return g ? [g.state, g.a.pts, g.b.pts, g.clock].join() : ""; };

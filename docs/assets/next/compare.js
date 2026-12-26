@@ -1,7 +1,7 @@
 // Ratings Compared (men's): our Power next to other sites' ratings. Every team gets a line with a dot for each site and
 // the ball for us, all on Power's scale (js/comparemodel.js), and then its rank on each site.
 
-import { $, $$, esc, isNum, ord, sgn, art } from "../js/util.js";
+import { $, esc, ord, sgn, art } from "../js/util.js";
 import { app, seasonLabel } from "../js/league.js";
 import { get, RATINGS, teams } from "../js/data.js";
 import { showTip, hideTip } from "../js/tooltip.js";
@@ -32,7 +32,7 @@ async function viewCompare(args, params) {
       head: `<span class="spots">${ticks.filter((v) => at(v) > 5 && at(v) < 95).map((v) => `<em style="left:${at(v)}%">${v ? sgn(v, 0) : 0}</em>`).join("")}</span>`, width };
   }
   const cols = (list) => [drawing(list),
-    ...sites.map((s) => col(s.key, roomy.matches ? s.name : SHORT[s.key] || s.name, 0, -1, `The rank on ${s.key === "power" ? "hoop2vec" : s.name}${s.top ? `, which only shows its top ${s.top}` : ""}. Heavier when it’s higher on a team than the others are.`, { val: (r) => (r.by[s.key] || {}).rank, weigh: (r) => 0.5 + (r.by[s.key].v - r.avg) / 6 })),
+    ...sites.map((s) => col(s.key, roomy.matches ? s.name : SHORT[s.key] || s.name, 0, -1, `The rank on ${s.key === "power" ? "hoop2vec" : s.name}${s.top ? `, which only shows its top ${s.top}` : ""}. Darker when it’s at least 2 points higher on a team than the average.`, { val: (r) => (r.by[s.key] || {}).rank, best: (r) => r.by[s.key].v - r.avg >= 2 })),
     col("spread", "Spread", 1, 0, "The gap between the highest and lowest site, in points per 100 possessions."),
     col("avg", "Average", 1, 1, "The average of every site, ours included, on Power’s scale: points per 100 possessions better than an average team.", { sign: true })];
 
@@ -40,7 +40,7 @@ async function viewCompare(args, params) {
     const list = shown();
     return `${title(name)}<div class="filters">${words("top", TOPS, S.top)}${pick("site", [["", "Every site"], ...others.map((s) => [s.key, s.name])], S.site, "Site to point out")}</div>
       ${table({ id: "compare", all: rows, rows: list, cols: cols(list), main: "avg", state: S, first: confPick(S.conf), who: (r) => teamRow(r.t), rank: (r) => r.rank, least: 110 })}
-      <p class="acc">Every site has its own scale, so each one’s best team sits where our best team does, its second-best where our second-best does, and so on. The ball is us.</p>`;
+      <p class="acc">The ball is us. Every site has its own scale, so we line them up by rank: each site’s best team sits where our best team does.</p>`;
   };
   function after() {
     settle();

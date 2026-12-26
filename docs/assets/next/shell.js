@@ -32,7 +32,14 @@ const clearNames = () => $$("[style*='view-transition-name']").forEach((x) => (x
 // ---------------------------------------------------------------- pages
 // A page is { title, html, set, after, leave }: html() draws all of it from the page's own state, set holds a function
 // for every choice on the page (data-set), after() runs once the HTML is in, and leave() stops anything still running.
-let page = null, turn = 0;
+let page = null, turn = 0, here = "";   // here: the address of the page on screen
+
+// What the first page looks like until its data is here, in gray: the row of tabs or the name at its top, and lines of rows.
+const blank = (name) => `<div class="wait" aria-hidden="true">${/^(team|player)$/.test(name) ? "<header><b></b><i></i><i></i></header>" : /^(matchup|game)$/.test(name) ? "<p><b></b><i></i><i></i></p>".repeat(2) : "<nav><i></i><i></i><i></i></nav>"}${"<p><b></b><i></i><i></i></p>".repeat(14)}</div>`;
+// A page whose data didn't come says so and offers to ask again. It asks by itself once the connection is back.
+const failed = (name) => ({ title: SITE.titles[name], failed: true, set: { again() { route(true); return false; } },
+  html: () => `<h1 class="sr">${esc(SITE.titles[name])}</h1><div class="none"><p>${navigator.onLine === false ? "You’re offline." : "This page didn’t load."}</p><button class="btn" data-set="again">Try again</button></div>` });
+addEventListener("online", () => { if (page && page.failed) route(true); });
 
 function paint() {
   const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
@@ -49,7 +56,7 @@ function paint() {
 // the ball on a court or a field from where it was, "fade" fades, and nothing at all just redraws (live scores).
 function redraw(how = "") {
   if (!page) return Promise.resolve();
-  root.classList.add("still");   // slabs grow in when a page opens, not when it's redrawn
+  root.classList.add("still");   // a chart's points move from where they were, but not when its page opens (plot.js)
   if (how === "glide" || how === "fade") {
     if (how === "glide") nameRows();
     return swap(() => { paint(); showTab(); if (how === "glide") nameRows(); }).then(clearNames);
@@ -98,22 +105,34 @@ async function route(back = false) {
   const section = SITE.section[name] || name;
   roll(section);
   const slow = setTimeout(() => root.classList.add("busy"), 250);   // the ball spins while a page loads
+  if (!page) app.innerHTML = blank(name);
+  app.setAttribute("aria-busy", "true");
   let next;
   try {
     next = await SITE.routes[name](args, new URLSearchParams(location.search));
   } catch (e) {
     console.error(e);
-    next = { title: SITE.titles[name], html: () => `<p class="none">Could not load data (${esc(e.message)}). The daily update may not have run yet.</p>` };
+    next = failed(name);
   }
   clearTimeout(slow);
   if (me !== turn) { if (next && next.leave) next.leave(); return; }   // the reader has moved on
-  root.classList.remove("busy");
-  const first = !page;
+  root.classList.remove("busy"); app.removeAttribute("aria-busy");
+  const first = !page, from = here;
+  here = location.pathname + location.search;
   page = next; app.dataset.view = name;
   document.title = [page.title || SITE.titles[name], location.pathname in SITE.outside ? "" : SITE.name, SITE.site].filter(Boolean).join(" · ");
-  const draw = () => { root.classList.remove("still"); paint(); showTab(true); scrollTo(0, (back && history.state && history.state.y) || 0); };
+  const draw = () => {
+    root.classList.remove("still"); paint(); showTab(true); scrollTo(0, (back && history.state && history.state.y) || 0);
+    if (!first && from !== here) land(back && $$("a[href]", app).find((a) => a.getAttribute("href") === from));
+  };
   if (first) draw(); else await swap(draw);
   clearNames();
+}
+// The keyboard and a screen reader follow the reader to the top of a new page, or back to the link they left by.
+function land(link) {
+  const to = link || $("h1", app) || app;
+  if (!link) to.tabIndex = -1;
+  to.focus({ preventScroll: true });
 }
 // a tab that comes back to the front shows what's new since it was last seen
 document.addEventListener("visibilitychange", async () => {
@@ -142,7 +161,7 @@ function grow(el) {
 }
 document.addEventListener("click", (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  const row = e.target.closest("tr[data-row]"), a = e.target.closest("a[href]") || (row && !e.target.closest("button, select") && $("a[href]", row));
+  const row = e.target.closest("tr[data-row]"), a = e.target.closest("a[href]") || (row && !e.target.closest("button, select") && document.getSelection().type !== "Range" && $("a[href]", row));   // selecting a row's text doesn't open it
   if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
   const u = new URL(a.href, location.href);
   if (u.origin !== location.origin || !inApp(u.pathname)) { stay(); if (row && !e.target.closest("a")) location.href = a.href; return; }
@@ -200,7 +219,7 @@ function leagueMenu(btn) {
 const themeNow = () => root.dataset.theme || "auto";
 async function moreMenu(btn) {
   const meta = await get("meta.json", true);
-  drop(btn, `<nav aria-label="More">${SITE.more.map(([k, l]) => `<a href="${href(k)}"${k === parts(location.pathname)[0] ? ` class="on"` : ""}>${esc(l)}</a>`).join("")}</nav>
+  drop(btn, `<nav aria-label="More">${SITE.more.map(([k, l]) => `<a href="${href(k)}"${k === parts(location.pathname)[0] ? ` class="on" aria-current="page"` : ""}>${esc(l)}</a>`).join("")}</nav>
     <div class="set"><span>Theme</span>${words("theme", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], themeNow())}</div>
     <p>${meta && meta.updated ? `Updated ${esc(etTime(meta.updated))}` : ""}<span>${SITE.links.map(([l, u]) => `<a href="${esc(u)}">${esc(l)}</a>`).join("")}</span></p>`, "more");
 }
@@ -251,29 +270,34 @@ function follow(hit, marker, move) {
 // ---------------------------------------------------------------- search
 // Opens on the / key, or the button in the top bar. With a function, it lists teams only and hands that function the
 // name of the one picked (Matchups).
-async function find(then) {
+function find(then) {
   const choose = typeof then === "function" ? then : null;
   shut();
   let d = $("#find");
   if (!d) { d = document.createElement("dialog"); d.id = "find"; d.className = "find"; document.body.append(d); }
-  d.innerHTML = `<form method="dialog"><input type="search" enterkeyhint="go" placeholder="${choose ? "Team" : "Team or player"}" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="${choose ? "Pick a team" : "Search teams and players"}">
-    <button type="button" class="icon" aria-label="Close">${ICON.close}</button></form><div class="found"></div>`;
-  const input = $("input", d), out = $(".found", d);
-  let all = null, on = 0;
+  d.innerHTML = `<form method="dialog"><input type="search" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" enterkeyhint="go" placeholder="${choose ? "Team" : "Team or player"}" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="${choose ? "Pick a team" : "Search teams and players"}">
+    <button type="button" class="icon" aria-label="Close">${ICON.close}</button></form><div class="found" id="found" role="listbox" aria-label="Results"></div>`;
+  const input = $("input", d), out = $(".found", d), all = {};   // all: teams, then players, whose file is a lot bigger
+  let on = -1;
   const flat = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();   // Doncic finds Dončić
+  const mark = (i) => {
+    on = i;
+    $$("a", out).forEach((x, j) => { x.classList.toggle("on", j === on); x.setAttribute("aria-selected", j === on); });
+    if (on < 0) input.removeAttribute("aria-activedescendant"); else input.setAttribute("aria-activedescendant", `found-${on}`);
+  };
   const draw = () => {
-    if (!all) return;
-    const q = flat(input.value.trim()), hit = (x) => flat(x.name).includes(q) || (x.also && flat(x.also).includes(q));
+    const { teams = [], players = [] } = all, q = flat(input.value.trim()), hit = (x) => flat(x.name).includes(q) || (x.also && flat(x.also).includes(q));
     const starts = (x) => (flat(x.name).startsWith(q) || flat(x.name).includes(" " + q) ? 0 : 1);
     const top = (list, n) => list.filter(hit).sort((a, b) => starts(a) - starts(b)).slice(0, n);
-    const xs = choose ? (q ? top(all.teams, 40) : all.teams.slice(0, 40)) : q ? [...top(all.teams, 6), ...top(all.players, 14)] : all.teams.slice(0, 12);
-    on = 0;
-    out.innerHTML = xs.map((x, i) => `<a href="${esc(x.href)}" class="${q && !i ? "on" : ""}">${logo(x.team)}<b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></a>`).join("") || `<p class="none">Nothing by that name.</p>`;
+    const xs = choose ? (q ? top(teams, 40) : teams.slice(0, 40)) : q ? [...top(teams, 6), ...top(players, 14)] : teams.slice(0, 12);
+    out.innerHTML = xs.map((x, i) => `<a href="${esc(x.href)}" id="found-${i}" role="option" tabindex="-1">${logo(x.team)}<b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></a>`).join("")
+      || (all.teams && (choose || all.players) ? `<p class="none">Nothing by that name.</p>` : q ? `<p class="none">Loading players</p>` : "");
+    mark(q && xs.length ? 0 : -1);   // return opens the best match
   };
-  const step = (by) => { const xs = $$("a", out); if (!xs.length) return; on = (on + by + xs.length) % xs.length; xs.forEach((x, i) => x.classList.toggle("on", i === on)); xs[on].scrollIntoView({ block: "nearest" }); };
+  const step = (by) => { const xs = $$("a", out); if (!xs.length) return; mark(on < 0 ? (by > 0 ? 0 : xs.length - 1) : (on + by + xs.length) % xs.length); xs[on].scrollIntoView({ block: "nearest" }); };
   input.addEventListener("input", draw);
   input.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowDown" ? 1 : -1); } });
-  $("form", d).addEventListener("submit", (e) => { e.preventDefault(); const a = $("a.on", out) || $("a", out); if (a) a.click(); });
+  $("form", d).addEventListener("submit", (e) => { e.preventDefault(); const a = $("a.on", out); if (a) a.click(); });
   out.addEventListener("click", (e) => {
     const a = e.target.closest("a"); if (!a) return;
     if (choose) { e.preventDefault(); choose($("b", a).textContent); }
@@ -282,7 +306,7 @@ async function find(then) {
   $(".icon", d).addEventListener("click", () => d.close());
   d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
   d.showModal(); input.focus();
-  all = await SITE.search(); draw();
+  for (const [k, list] of Object.entries(SITE.search())) list.then((xs) => { all[k] = xs; draw(); }).catch(() => {});
 }
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target.tagName || ""));
@@ -300,12 +324,13 @@ function frame() {
   mark.setAttribute("viewBox", `${x} ${y} ${2 * $(":scope > g", mark).transform.baseVal[0].matrix.e} ${h}`);
   const top = document.createElement("header");
   top.className = "top";
-  top.innerHTML = `<a class="home" href="/" aria-label="${SITE.site} home"></a>
-    <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-haspopup="true" aria-expanded="false">More</button>
+  top.innerHTML = `<a class="skip" href="#app">Skip to the page</a><a class="home" href="/" aria-label="${SITE.site} home"></a>
+    <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true"><svg viewBox="${SITE.round ? "-100 -100 200 200" : "-56 -36 112 72"}"><use href="#h2v-dot"/></svg></span></div></nav>
-    <div class="tools"><button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
+    <div class="tools"><button class="league" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
       <button class="icon search" aria-label="Search">${ICON.find}</button></div>`;
   $(".home", top).append(mark);
+  $(".skip", top).addEventListener("click", (e) => { e.preventDefault(); land(); });
   $$(".topbar, .footer").forEach((x) => x.remove());
   document.body.prepend(top);
   $(".league", top).addEventListener("click", (e) => leagueMenu(e.currentTarget));

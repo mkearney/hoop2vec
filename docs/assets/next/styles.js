@@ -1,7 +1,7 @@
 // Styles: this site's side of stylespage.js.
 
 import { LG, IS_PRO, BLOCKS, seasonLabel, href } from "../js/league.js";
-import { get, teams, RATINGS, BY_ESPN, STYLE, style, identities } from "../js/data.js";
+import { get, teams, BY_ESPN, STYLE, style, identities } from "../js/data.js";
 import * as page from "./stylespage.js";
 
 const FULL = { E: "East", W: "West" };

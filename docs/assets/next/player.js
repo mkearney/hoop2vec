@@ -29,15 +29,10 @@ const injuryText = (p) => { const x = injury(p); return `${x.kind[0].toUpperCase
 // ---------------------------------------------------------------- where the player ranks
 // One strip of court for each number, further for a better one, among everyone who plays 15 minutes a game.
 // [field, name, digits, whether it counts from zero]
-const PROFILE = [["value", "Value", 1, 1], ["impact", "Impact", 1, 1], ["wpa", "WPA", 2, 1], ["wpa_g", `WPA per ${GAME_MIN} minutes`, 1, 1], ["ppg", "Points", 1], ["ts", "True shooting", 1], ["usg", "Usage", 1],
+const PROFILE = [["value", "Value", 1, 1], ["wpa", "WPA", 2, 1], ["wpa_g", `WPA per ${GAME_MIN} minutes`, 1, 1], ["ts", "True shooting", 1], ["usg", "Usage", 1],
   ["ast_pct", "Assist rate", 1], ["orb_pct", "Offensive rebounds", 1], ["drb_pct", "Defensive rebounds", 1], ["stl_pct", "Steals", 1], ["blk_pct", "Blocks", 1]];
-function profile(p, all) {
-  const pool = all.filter((x) => x.mpg >= 15);
-  return PROFILE.filter(([k]) => isNum(p[k])).map(([k, label, d, plus]) => {
-    const r = pctRank(pool.map((x) => x[k]).filter(isNum), p[k]);
-    return strip(label, court(0, 1.5 + 91 * Math.min(1, r)), (plus ? sgn : fmt)(p[k], d), `${ord(Math.max(1, Math.min(99, 100 * r)))} percentile among ${LG} players with 15 or more minutes a game. ${PDEF[k] || ""}`);
-  }).join("");
-}
+const place = (pool, p, k) => { const xs = pool.map((x) => x[k]).filter(isNum); return { p: Math.min(1, pctRank(xs, p[k])), at: ord(Math.min(xs.length, 1 + xs.filter((v) => v > p[k]).length)) }; };
+const profile = (p, pool) => PROFILE.filter(([k]) => isNum(p[k])).map(([k, label, d, plus]) => { const x = place(pool, p, k); return strip(label, court(0, 1.5 + 91 * x.p), x.at, PDEF[k], (plus ? sgn : fmt)(p[k], d)); }).join("");
 
 // ---------------------------------------------------------------- every season
 // [field, name, digits, tip, how a career adds up: "sum", "g" (by games), "min" (by minutes), or nothing]
@@ -68,8 +63,8 @@ async function viewPlayer([slug, id], params) {
   // each season with shots, then its playoffs
   const seasons = (r) => [...new Set([...Object.keys(r.zones || {}), ...Object.keys(r.shots || {})])].map(Number);
   const charts = [...seasons(rec).map((s) => [s, rec]), ...seasons(post).map((s) => [s, post])].sort((a, b) => b[0] - a[0]), nameOf = ([s, r]) => `${s}${r === post ? "p" : ""}`;
-  const asked = charts.find((c) => nameOf(c) === params.get("season")) || charts.find((c) => c[1] === rec) || charts[0];
-  const S = { season: asked ? nameOf(asked) : "", chart: params.get("view") === "zones" ? "zones" : "loc", phase: "" };
+  const usual = charts.find((c) => c[1] === rec) || charts[0], asked = charts.find((c) => nameOf(c) === params.get("season")) || usual;
+  const S = { season: asked ? nameOf(asked) : "", chart: params.get("view") === "zones" ? "zones" : "loc", phase: params.get("phase") === "post" && post.career.length ? "post" : "" };
 
   const shots = () => {
     const at = charts.find((c) => nameOf(c) === S.season);
@@ -82,15 +77,15 @@ async function viewPlayer([slug, id], params) {
   };
   const html = () => {
     const at = t ? `<a href="${href("team", slugify(team))}">${esc(team)}</a>` : esc(team || ""), who = p ? [DOES[p.role] || DOES[p.pos], p.ht ? feet(p.ht) : "", YEAR[p.cls] || (p.cls ? `${ord(Number(p.cls))} year` : "")] : [], n = d.players.filter((x) => isNum(x.impact)).length;
-    const rank = p ? profile(p, d.players) : "", x = p && p.status ? injury(p) : null;
+    const pool = d.players.filter((x) => x.mpg >= 15), rank = p ? profile(p, pool) : "", stat = (label, k) => [label, fmt(p[k]), isNum(p[k]) ? place(pool, p, k).at : "", PDEF[k]], x = p && p.status ? injury(p) : null;
     return `<div class="open"><div><div>${lead(t, { name, sub: [at, ...who.filter(Boolean).map(esc)].join(", "), num: sgn(p ? p.impact : last.val), cap: p ? `Impact${isNum(p.impact_rank) ? `, ${ord(p.impact_rank)} of ${n.toLocaleString()}` : ""}` : `Value in ${seasonLabel(last.season)}` })}
       ${x ? `<div class="line"><b>${hurt(x.maybe)} ${esc(injuryText(p))}</b></div>` : ""}
-      ${p ? facts([["Points", fmt(p.ppg), "", PDEF.ppg], ["Rebounds", fmt(p.rpg), "", PDEF.rpg], ["Assists", fmt(p.apg), "", PDEF.apg], ["Minutes", fmt(p.mpg), `${p.g} games`, PDEF.mpg]]) : ""}</div>
-        ${rank ? `<section class="sec"><div class="hd"><h2>Ranks</h2><span>Among players with 15+ minutes</span></div><div class="strips wood" style="${css(teamVars(t, TRAIL))}">${rank}</div></section>` : ""}</div>
+      ${p ? facts([stat("Points", "ppg"), stat("Rebounds", "rpg"), stat("Assists", "apg"), ["Minutes", fmt(p.mpg), `${p.g} games`, PDEF.mpg]]) : ""}</div>
+        ${rank ? `<section class="sec"><div class="hd"><h2>Ranks</h2><span>${p.mpg >= 15 ? "Among" : "Against"} ${pool.length.toLocaleString()} players with 15+ minutes</span></div><div class="strips wood two-up" style="${css(teamVars(t, TRAIL))}">${rank}</div></section>` : ""}</div>
       <div>${shots()}</div></div>
       <section class="sec"><div class="hd"><h2>Career</h2>${post.career.length ? words("phase", [["", "Regular season"], ["post", "Playoffs"]], S.phase) : ""}</div>${career((S.phase ? post : rec).career)}</section>`;
   };
-  const set = (k) => (v) => { S[k] = v; if (k !== "phase") keep({ season: charts[0] && S.season === nameOf(charts[0]) ? "" : S.season, view: S.chart === "zones" ? "zones" : "" }); return ""; };
+  const set = (k) => (v) => { S[k] = v; keep({ season: usual && S.season === nameOf(usual) ? "" : S.season, view: S.chart === "zones" ? "zones" : "", phase: S.phase }); return ""; };
   return { title: [name, team].filter(Boolean).join(", "), html, after: slides, set: { season: set("season"), chart: set("chart"), phase: set("phase") } };
 }
 

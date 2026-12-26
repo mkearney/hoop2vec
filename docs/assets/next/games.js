@@ -1,15 +1,15 @@
 // Games: the day's games with our forecasts, live scores, and results.
 
-import { esc, isNum, fmt, inTZ, timeFmt, dayKey, gameDay, boardDay, ord } from "../js/util.js";
+import { isNum, inTZ, dayKey, gameDay, boardDay, ord } from "../js/util.js";
 import { LEAGUE, IS_PRO, href } from "../js/league.js";
 import { get, teams, TEAMS, labHref } from "../js/data.js";
 import { LIVE_ON, REG, HALVES, isOT, liveModel, aIsHome } from "../js/live.js";
 import { SB, boardWP, boardFor, sbTick } from "../js/scoreboard.js";
 import { loadModel } from "../js/model.js";
 import { board } from "./board.js";
-import { pick, spread, whole } from "./parts.js";
+import { pick, spread } from "./parts.js";
 import { gamePanel } from "./matchup.js";
-import { wide } from "./shell.js";
+import { keep, wide } from "./shell.js";
 
 // ---------------------------------------------------------------- one game, in the shape the lists use
 // the clock as briefly as it reads: "3rd 4:12", "Half", "End 3rd", "OT 1:20"
@@ -42,19 +42,15 @@ function toGame(x) {
 }
 
 // ---------------------------------------------------------------- the page
-// college picks: games with a top-25 team, or one conference's. They stick between visits.
+// college picks: games with a top-25 team, or one conference's. They stick between visits, and the address has them too.
 const KEY = `hoop2vec-games-${LEAGUE}`, S = { top: true, conf: "", day: "" };
 try { const v = JSON.parse(localStorage.getItem(KEY) || "{}"); if (typeof v.top === "boolean") S.top = v.top; if (typeof v.conf === "string") S.conf = v.conf; } catch (e) { /* storage blocked */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ top: S.top, conf: S.conf })); } catch (e) { /* ignore */ } };
 const clockTime = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? inTZ(d, { hour: "numeric", minute: "2-digit" }) : "Time not set"; };
 const tip = (x) => { const t = x.start ? Date.parse(x.start) : NaN; return isNaN(t) ? Infinity : t; };
-const short = (x) => esc(x.t.abbr || x.name);
-const COLUMNS = ["Proj", "Spread", "Win %"];
-// under the best game: the clock or the start, then our forecast
-const line = (g) => { const f = g.m > 0 ? g.a : g.b; return g.state === "in" ? [esc(g.clock), `${short(g.pre >= 0.5 ? g.a : g.b)} ${whole(Math.max(g.pre, 1 - g.pre))}% at tip-off`]
-  : [timeFmt(g.start), `${Math.abs(g.m) < 0.05 ? "Even" : `${short(f)} ${spread(g.m)}`}, ${g.a.pts}–${g.b.pts}`]; };
+const COLUMNS = ["Projected", "Spread", "Win %"];
 
-async function viewGames() {
+async function viewGames(args, params) {
   const [d] = await Promise.all([get("games.json"), teams(), LIVE_ON ? liveModel() : null, wide.matches ? loadModel().catch(() => {}) : null]);
   const same = (x) => `${x.date}|${x.team_a}|${x.team_b}`, today = boardDay(), rk = (n) => (TEAMS[n] || {}).rank || 999, conf = (n) => (TEAMS[n] || {}).conf;
   const over = d.recent.map((x) => ({ ...x, final: true })), done = new Set(over.map(same)), byDay = {};
@@ -62,26 +58,29 @@ async function viewGames() {
   for (const x of [...over, ...d.upcoming.filter((x) => !done.has(same(x)) && gameDay(x) >= today)]) (byDay[gameDay(x)] ||= []).push(x);
   const days = Object.keys(byDay).sort(), top = Object.keys(TEAMS).length > 100 ? 25 : 10;
   const confs = [...new Set(Object.values(TEAMS).map((t) => t.conf).filter(Boolean))].sort();
+  if (params.has("show") || params.has("conf")) { S.conf = params.get("conf") || ""; S.top = !S.conf && params.get("show") !== "all"; }
   if (S.conf && !confs.includes(S.conf)) S.conf = "";
-  if (!days.includes(S.day)) S.day = days.includes(today) ? today : days.find((x) => x > today) || days[days.length - 1] || "";
+  const fits = (x) => IS_PRO || ((!S.conf || conf(x.team_a) === S.conf || conf(x.team_b) === S.conf) && (!S.top || rk(x.team_a) <= top || rk(x.team_b) <= top || !!x.id));
+  // the page opens on the first day from today on with a game to show
+  const usual = () => { const ahead = days.filter((x) => x >= today); return ahead.find((x) => byDay[x].some(fits)) || ahead[0] || days[days.length - 1] || ""; };
+  S.day = days.includes(params.get("day")) ? params.get("day") : usual();
+  const saved = () => { save(); keep({ day: S.day === usual() ? "" : S.day, show: S.top || S.conf ? "" : "all", conf: S.conf }); };
   const near = (by) => dayKey(new Date(Date.parse(today + "T12:00:00") + by * 864e5)), names = { [today]: "Today", [near(1)]: "Tomorrow", [near(-1)]: "Yesterday" };
   const name = (day) => {
     if (names[day]) return names[day];
     const x = new Date(day + "T12:00:00"), far = Math.abs(x - Date.now()) > 6.5 * 864e5;
     return `${x.toLocaleDateString(undefined, far ? { month: "short" } : { weekday: "short" })} ${x.getDate()}`;
   };
-  const keep = (x) => IS_PRO || ((!S.conf || conf(x.team_a) === S.conf || conf(x.team_b) === S.conf) && (!S.top || rk(x.team_a) <= top || rk(x.team_b) <= top || !!x.id));
   const rank = (g) => g.a.t.rank + g.b.t.rank;
   const page = board(() => {
-    const all = byDay[S.day] || [], before = days[days.indexOf(S.day) - 1], acc = d.season_accuracy;
-    const games = all.filter(keep).map(toGame).sort((x, y) => tip(x) - tip(y) || rank(x) - rank(y));
+    const all = byDay[S.day] || [], before = days[days.indexOf(S.day) - 1];
+    const games = all.filter(fits).map(toGame).sort((x, y) => tip(x) - tip(y) || rank(x) - rank(y));
     return {
-      title: "Games", periods: days.map((day) => ({ key: day, label: name(day), games: day === S.day ? games : [] })), cur: S.day, pick: (v) => { S.day = v; },
-      columns: COLUMNS, group: (g) => clockTime(g.start), line,
+      title: "Games", periods: days.map((day) => ({ key: day, label: name(day), games: day === S.day ? games : [] })), cur: S.day, pick: (v) => { S.day = v; saved(); },
+      columns: COLUMNS, group: (g) => clockTime(g.start),
       filters: IS_PRO ? "" : pick("show", [["1", `Top ${top}`], ["0", "All games"]], S.top ? "1" : "0", "Which games") + pick("conf", [["", "All conferences"], ...confs.map((c) => [c, c])], S.conf, "Conference"),
-      set: { show(v) { S.top = v === "1"; if (S.top) S.conf = ""; save(); }, conf(v) { S.conf = v; if (v) S.top = false; save(); } },   // a conference means all its games
+      set: { show(v) { S.top = v === "1"; if (S.top) S.conf = ""; saved(); }, conf(v) { S.conf = v; if (v) S.top = false; saved(); } },   // a conference means all its games
       earlier: before && S.day >= today ? { key: before, label: `${names[before] === "Yesterday" ? "Yesterday’s" : name(before)} results` } : null,
-      foot: acc && acc.n ? `<b>${Math.round(100 * acc.accuracy)} percent</b> of winners picked in ${acc.n.toLocaleString()} games this season. The average miss is ${fmt(acc.mae)} points.` : "",
       empty: `<p class="none">${all.length ? `No games for these picks. <button class="link" data-set="show" data-v="0">Show all ${all.length}</button>` : "No games scheduled."}</p>`,
       peek: gamePanel,
     };
@@ -94,4 +93,4 @@ async function viewGames() {
   return page;
 }
 
-export { viewGames, toGame, COLUMNS, line };
+export { viewGames, toGame, COLUMNS };
