@@ -17,6 +17,11 @@ import { viewPlayoffs } from "./playoffs.js";
 import { viewPlayers } from "./players.js";
 import { viewPlayer } from "./player.js";
 import { viewProspects } from "./prospects.js";
+import { viewRecord } from "./record.js";
+import { viewMethod } from "./method.js";
+import { viewStyles, viewGuide } from "./styles.js";
+import { viewBracket } from "./bracket.js";
+import { viewCompare } from "./compare.js";
 
 async function search() {
   const [, d] = await Promise.all([teams(), get("players.json", true)]);
@@ -49,8 +54,8 @@ start({
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
   section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles" },
   common: ["games", "players", "matchup", "record", "styles", "method"],   // every league has these
-  routes: { games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, team: viewTeam, players: viewPlayers, player: viewPlayer, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects }) },
-  titles: { games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects" },
+  routes: { games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, team: viewTeam, players: viewPlayers, player: viewPlayer, record: viewRecord, method: viewMethod, styles: viewStyles, guide: viewGuide, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects, bracket: viewBracket }), ...(LEAGUE === "mens" ? { compare: viewCompare } : {}) },
+  titles: { games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
   links: [["Simulated bets", "/bets/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away

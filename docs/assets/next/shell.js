@@ -135,7 +135,7 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", () => route(true));
 // the color of the row a reader taps grows into the field at the top of the page it opens
 function grow(el) {
-  const s = el && $(".slab:not(.off)", el); if (!s) return;
+  const s = el && $(".slab:not(.off), .far", el); if (!s) return;
   $$(".field", app).forEach((f) => (f.style.viewTransitionName = "none"));
   s.style.viewTransitionName = "field";
 }

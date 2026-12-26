@@ -106,7 +106,7 @@ also supplies women's recruiting ranks, play-by-play, lineups, shot locations, s
 the newest men's games.
 Completed NBA seasons use the league's own play-by-play, from the public
 [nba_data](https://github.com/shufinskiy/nba_data) archive. ESPN's is missing plays, and its box scores are blank for
-every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to his new
+every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to the new
 team the day of the deal. Box scores that don't add up to the final score are fixed before anything reads them
 (`hoop2vec/boxes.py`).
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and drafts. Men's college

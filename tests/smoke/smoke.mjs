@@ -173,8 +173,8 @@ for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
 
 // The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone, upright and on its
 // side, with nothing hanging off, and a live game draws its score, chart, and plays from the recorded feed.
-const NEXT = ["games", "matchup", "ratings", "players", "playoffs", "prospects"], TABLES = NEXT.slice(2);
-const NEEDS = { playoffs: "playoffs.json", prospects: "prospects.json" };   // not every league has these
+const TABLES = ["ratings", "players", "playoffs", "prospects", "compare"], NEXT = ["games", "matchup", ...TABLES, "bracket", "record", "styles", "method"];
+const NEEDS = { playoffs: "playoffs.json", prospects: "prospects.json", compare: "compare.json", bracket: "bracket.json" };   // not every league has these
 const newLook = (feed) => async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("look", "new"));

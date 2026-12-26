@@ -5,13 +5,14 @@
 import { $, esc, isNum } from "../js/util.js";
 import { app } from "../js/league.js";
 import { logo, teamVars, css } from "./colors.js";
-import { heft, say, slab, whole, runs, fitNames, MINUS } from "./parts.js";
+import { heft, say, slab, whole, runs, curly, fitNames, MINUS } from "./parts.js";
 import { wide } from "./shell.js";
 
 // ---------------------------------------------------------------- columns
 // d is how many digits follow the point, "%" for a chance, or "word". up is 1 when more is better, -1 when less is, and
 // 0 when it's neither. more can hold: sign (it counts from zero, so it shows + and −), val(r) and show(r) when the value
-// or its text isn't just r[k], mid (what counts as average), and wide (it needs a wide screen).
+// or its text isn't just r[k], mid (what counts as average), weigh(r) when a number's weight isn't the share of the field
+// it beats, and wide (it needs a wide screen). A column can also be a drawing: draw(r), under head, width pixels wide.
 const col = (k, label, d, up, tip = "", more = {}) => ({ k, label, d, up, tip, ...more });
 const value = (c, r) => (c.val ? c.val(r) : r[c.k]);
 const has = (v) => (typeof v === "string" ? v !== "" : isNum(v));
@@ -30,6 +31,7 @@ function textOf(c, r) {
 }
 // how wide a column has to be, in pixels, for its name and its longest value
 function widthOf(c, rows, big) {
+  if (c.draw) return c.width;
   const xs = rows.map((r) => value(c, r)), nums = xs.filter((v) => typeof v === "number" && !Number.isNaN(v));
   // the widest number is the largest or the smallest one; anything with its own text gets a look at the first few hundred
   const ends = nums.length && !c.show ? [rows[xs.indexOf(Math.max(...nums))], rows[xs.indexOf(Math.min(...nums))]] : rows.slice(0, 400);
@@ -76,14 +78,15 @@ const STEP = 100;   // long tables grow by this many rows as the reader nears th
 let more = null;
 function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, empty = "" }) {
   more = null;
-  const big = wide.matches, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k), lead = find(main);
+  const big = wide.matches, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
   const by = find(state.sort) || lead, seat = by.d === "word" ? lead : by;   // the slab needs a number, so sorting by words leaves it be
   const plain = shown.filter((c) => c !== lead).map((c) => (c === seat ? lead : c));   // the main number takes the seat of the one that took its own
   const list = rows.slice().sort(order(by, state.flip)), place = new Map(all.slice().sort(order(seat)).map((r, i) => [r, i + 1]));
 
   // how long each slab is: from average, which gets no color, to the best
   const s = seat.up < 0 ? -1 : 1, nums = all.map((r) => value(seat, r)).filter(isNum).map((v) => s * v).sort((a, b) => a - b), top = nums[nums.length - 1];
-  const mid = seat.mid !== undefined ? s * seat.mid : seat.sign ? 0 : seat.d === "%" ? 0.005 : nums[nums.length >> 1];
+  // (zero, unless hardly anyone here is above it: football's second level is measured from its own middle)
+  const mid = seat.mid !== undefined ? s * seat.mid : seat.sign && nums[Math.floor(0.9 * nums.length)] > 0 ? 0 : seat.d === "%" ? 0.005 : nums[nums.length >> 1];
   const long = (v) => (isNum(v) && top > mid ? Math.max(0, (s * v - mid) / (top - mid)) : 0);
 
   // The widths. On a phone the name gets what's left beside as many whole columns as fit. When they all fit, or on a
@@ -106,13 +109,17 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   }
   const px = (x) => `<col style="width:${x.toFixed(1)}px">`, group = `<colgroup>${px(k)}${px(nm)}${big ? px(sl) : ""}${w.map(px).join("")}${big ? "" : px(sl)}</colgroup>`;
 
-  const head = (c, on) => `<th scope="col" class="${on ? "on" : ""}${c === by && !on ? "by" : ""}${c.d === "word" ? " t" : ""}" aria-sort="${c !== by ? "none" : (c.up < 0 || c.d === "word") === !state.flip ? "ascending" : "descending"}"><button data-set="sort" data-v="${esc(c.k)}"${say(c.tip)}>${esc(c.label)}${c === by && state.flip ? " ↑" : ""}</button></th>`;
+  const head = (c, on) => c.draw ? `<th scope="col" class="drawn">${c.head}</th>` : `<th scope="col" class="${on ? "on" : ""}${c === by && !on ? "by" : ""}${c.d === "word" ? " t" : ""}" aria-sort="${c !== by ? "none" : (c.up < 0 || c.d === "word") === !state.flip ? "ascending" : "descending"}"><button data-set="sort" data-v="${esc(c.k)}"${say(c.tip)}>${esc(c.label)}${c === by && state.flip ? " ↑" : ""}</button></th>`;
   const share = new Map(plain.filter((c) => c.up).map((c) => [c, beats(c, all)]));
-  const cell = (c, r) => { const v = value(c, r); return `<td${c.d === "word" ? ` class="t"` : c.up && isNum(v) ? ` class="${heft(share.get(c)(v))}"` : ""}>${textOf(c, r)}</td>`; };
+  const cell = (c, r) => {
+    if (c.draw) return `<td class="drawn">${c.draw(r)}</td>`;
+    const v = value(c, r);
+    return `<td${c.d === "word" ? ` class="t"` : c.up && isNum(v) ? ` class="${heft(c.weigh ? c.weigh(r) : share.get(c)(v))}"` : ""}>${textOf(c, r)}</td>`;
+  };
   const line = (r, i) => {
     const x = who(r), tag = x.href ? "a" : "span", v = value(seat, r), g = long(v), at = !has(v) ? "" : seat === lead && rank ? rank(r) : place.get(r) || "";
     const best = `<td class="sl">${slab(textOf(seat, r), g, i, g > 0 ? "" : "off")}</td>`;
-    return `<tr data-row="${esc(x.id)}" style="${css(teamVars(x.team))}"><td class="k">${at}${seat === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm">${esc(x.name)}</span>${x.mark || ""}</${tag}></td>${big ? best : ""}${plain.map((c) => cell(c, r)).join("")}${big ? "" : best}</tr>`;
+    return `<tr data-row="${esc(x.id)}" style="${css(teamVars(x.team))}"><td class="k">${at}${seat === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${big ? best : ""}${plain.map((c) => cell(c, r)).join("")}${big ? "" : best}</tr>`;
   };
   const lines = (from, to) => list.slice(from, to).map((r, i) => line(r, from ? 0 : i)).join("");
   let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0));

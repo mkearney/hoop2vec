@@ -18,6 +18,9 @@ const HAS_BALL = art("dot", "poss") + `<span class="sr"> has the ball</span>`;
 // a line that explains something, for an attribute: it shows under a mouse or a tapping finger (shell.js)
 const say = (text) => (text ? ` data-tip="${esc(text)}" aria-description="${esc(text)}"` : "");
 
+// the data has straight apostrophes and quotes
+const curly = (s) => String(s ?? "").replace(/'(?=\d\d)|(?<=\w)'(?=\w|\s|$)/g, "’").replace(/"([^"]*)"/g, "“$1”");
+
 // ---------------------------------------------------------------- numbers
 const MINUS = "−";
 // a chance without its percent sign: 57, >99, <1. No game is a sure thing, even when the model rounds to one.
@@ -41,6 +44,8 @@ const tabs = (key, items, cur) => `<div class="tabs"><div role="group" data-keep
   return url ? `<a href="${esc(url)}" class="${on ? "on" : ""}"${on ? ` aria-current="page"` : ""}>${esc(l)}</a>`
     : `<button data-set="${key}" data-v="${esc(v)}" class="${on ? "on" : ""}" aria-pressed="${on}">${esc(l)}</button>`;
 }).join("")}</div></div>`;
+// a page with one view: its name, where the tabs would be
+const title = (name) => `<div class="tabs"><div><h1 class="on">${esc(name)}</h1></div></div>`;
 // A menu that looks like a word: the current pick and a small arrow, with the phone's own list behind it. opts:
 // [value, label, shorter label for the word], or { label, opts } for a group.
 const pick = (key, opts, cur, label) => {
@@ -71,7 +76,7 @@ function field(c, p, cls, inner) {
 // link), has (the ball), and fresh (the number just changed). menus: the names open a menu.
 const duel = (a, b, { p, home = "", cls = "", menus }) => field(gameVars(a.t, b.t, home), p, cls, `<div class="duel">${[[a, ""], [b, " r"]].map(([x, cls]) => {
   const tag = x.url ? "a" : "div";
-  return `<div class="side${cls}"><${tag} class="who${x.name.length > 10 ? " long" : ""}"${x.url ? ` href="${esc(x.url)}"` : ""}>${badge(x.t)}<span class="nm">${esc(x.name)}</span>${x.has ? HAS_BALL : ""}${menus ? ICON.down : ""}</${tag}>
+  return `<div class="side${cls}"><${tag} class="who${x.name.length > 10 ? " long" : ""}"${x.url ? ` href="${esc(x.url)}"` : ""}>${badge(x.t)}<span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${menus ? ICON.down : ""}</${tag}>
     <div class="big${x.fresh ? " fresh" : ""}">${x.big}</div>${x.under ? `<div class="under">${x.under}</div>` : ""}</div>`;
 }).join("")}</div>`);
 const share = (p) => `${whole(p)}<sup>%</sup>`;
@@ -99,7 +104,7 @@ function gameRow(g, i = 0) {
     const x = g[k], fav = k === up, first = (g.pre >= 0.5) === (k === "a");
     const strong = g.state === "post" ? g.won === k : g.state === "in" ? x.pts > g[k === "a" ? "b" : "a"].pts : fav;
     const p = Math.max(g.p, 1 - g.p), mark = [k === "b" && g.home ? "@" : "", x.rank].filter(Boolean).join(" ");
-    return `<span class="tm${strong ? " fav" : ""}"><span class="who">${logo(x.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(x.name)}</span>${x.has ? HAS_BALL : ""}${x.note ? `<small>${x.note}</small>` : ""}</span>${cell("pts", x.pts)}${
+    return `<span class="tm${strong ? " fav" : ""}"><span class="who">${logo(x.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${x.note ? `<small>${x.note}</small>` : ""}</span>${cell("pts", x.pts)}${
       g.state === "in" && g.clock ? cell("clock", k === "a" ? esc(g.clock) : "") : g.spreads.map((s) => cell("", first ? s : "")).join("")}<span class="p">${fav ? slab(whole(p), 2 * p - 1, i, miss ? "miss" : "") : ""}</span></span>`;
   };
   const tag = g.href ? "a" : "div";
@@ -164,4 +169,4 @@ function fitSides() {
   for (const [n, px] of still) n.style.fontSize = `${px.toFixed(1)}px`;
 }
 
-export { ICON, MINUS, say, hurt, whole, percent, spread, signed, heft, runs, tabs, pick, words, slab, duel, share, banner, stack, nums, gameRow, gameList, feature, strip, tape, sheet, fold, fitNames, fitSides };
+export { ICON, MINUS, say, curly, hurt, whole, percent, spread, signed, heft, runs, tabs, title, pick, words, slab, duel, share, banner, stack, nums, gameRow, gameList, feature, strip, tape, sheet, fold, fitNames, fitSides };
