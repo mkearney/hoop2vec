@@ -6,8 +6,8 @@ import { LEAGUE, app, href } from "../js/league.js";
 import { SB, sbTick } from "../js/scoreboard.js";
 import { logo } from "./colors.js";
 import { pull } from "./board.js";
-import { ICON, say, curly, signed, gameList, fitNames } from "./parts.js";
-import { named, newest } from "./shell.js";
+import { ICON, say, curly, signed, gameList, across, fitNames } from "./parts.js";
+import { named, newest, room, wide } from "./shell.js";
 
 const at = (g) => { const t = Date.parse(g.start); return isNaN(t) ? Infinity : t; };
 const day = (g) => (at(g) === Infinity ? String(g.raw.date || "9999").slice(0, 10) : dayKey(new Date(at(g))));
@@ -33,7 +33,7 @@ async function homePage({ title, games, spreads, record, tip }) {
   const now = () => {
     const best = front(games()), groups = new Map(), one = new Set(best.map(day)).size === 1, cap = (s) => s[0].toUpperCase() + s.slice(1);
     for (const g of best) { const label = g.state === "in" ? `<span class="on-air">Live</span>` : esc(one ? time(g) : `${cap(date(g))} ${time(g)}`); if (!groups.has(label)) groups.set(label, []); groups.get(label).push(g); }
-    return groups.size ? `<div class="hd"><h2><a href="${href("games")}">${esc(`${named(LEAGUE)} games${one ? ` ${date(best[0])}` : ""}`)}${ICON.right}</a></h2></div>${gameList(spreads, [...groups])}` : "";
+    return groups.size ? `<div class="hd"><h2><a href="${href("games")}">${esc(`${named(LEAGUE)} games${one ? ` ${date(best[0])}` : ""}`)}${ICON.right}</a></h2></div>${gameList(spreads, [...groups], { big: wide.matches ? null : across(room(), spreads, [...groups]) })}` : "";
   };
   const five = ({ league, top }) => `<section class="sec"><div class="hd"><h2><a href="/${league}/">${esc(named(league))}${ICON.right}</a></h2><span${say(tip)}>Power</span></div>
     <table class="tbl plain five"><colgroup><col><col><col></colgroup><tbody>${top.map((t) => `<tr data-row="${esc(t.slug)}" class="go"><td class="k">${t.rank}</td>

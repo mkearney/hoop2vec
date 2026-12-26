@@ -1,10 +1,9 @@
 // The Games page both sites share: one day or week at a time, live games first, then the rest by start time, and finals
-// last. A computer also has a column for each part of the forecast, and when every game is over there are two lists side by
-// side instead. Each site's games.js turns its own data into the shape parts.js lists (see gameRow) and hands it over.
+// last. When every game is over, a computer has two lists side by side. Each site's games.js turns its own data into the shape parts.js lists (see gameRow) and hands it over.
 
 import { $, esc } from "../js/util.js";
 import { app } from "../js/league.js";
-import { tabs, gameRow, gameList, worth, runs, fitNames, ICON } from "./parts.js";
+import { tabs, gameRow, gameList, across, fitNames, ICON } from "./parts.js";
 import { redraw, room, wide } from "./shell.js";
 
 // how good a game is: two highly ranked teams and a close call. A game that's on beats one that isn't.
@@ -15,7 +14,7 @@ const pull = (g) => g.a.t.rank + g.b.t.rank + 14 * Math.abs(g.p - 0.5) - (g.stat
 //     under, filters, set: what the filters do, earlier: { key, label } for the last period's results, empty, parts(g):
 //     what the forecast is made of, [name, tip, points for the visitor] for each part, or nothing for a game that's over }
 function board(make) {
-  let b = make(), sig = "", big = null;   // sig: which games are where. big: how a computer's table is laid out
+  let b = make(), sig = "", big = null;   // sig: which games are where. big: how a wide table is laid out
   const games = () => (b.periods.find((p) => p.key === b.cur) || { games: [] }).games;
   const groups = () => {
     const gs = games(), out = [], add = (label, xs) => { if (xs.length) out.push([label, xs]); };
@@ -26,22 +25,16 @@ function board(make) {
     add("Final", gs.filter((g) => g.state === "post"));
     return out;
   };
-  // A computer's table has a column for each part of the forecast that counts for something in any of these games, when they
-  // all fit. A name needs 186 pixels and a number 60, and every number gets the same bit of what's left.
-  const layout = (gs) => {
-    const rows = new Map(games().map((g) => [g.id, b.parts(g)]).filter(([, xs]) => xs)), first = [...rows.values()][0] || [];
-    const used = first.map((_, i) => i).filter((i) => [...rows.values()].some((xs) => Math.abs(xs[i][2]) >= 0.05)), words = new Map(games().map((g) => [g.id, rows.has(g.id) && used.map((i) => worth(g.a.t, g.b.t, rows.get(g.id)[i][2]))]));
-    const numbers = b.spreads.length + 2, time = 16 + 7 * Math.max(...gs.map(([label]) => runs(label))), part = 10 + 6.6 * Math.max(9.5, ...[...words.values()].flatMap((xs) => xs || []).map(runs));
-    const left = room() - time - 20 - 60 * numbers - part * used.length, fits = left >= 2 * 186, name = fits ? Math.min(206, left / 2) : 206;
-    return { time, name, part: part + (left - 2 * name) / (numbers + used.length), heads: fits ? used.map((i) => first[i]) : [], of: (g) => fits && words.get(g.id) };
-  };
   const order = () => JSON.stringify(groups().map(([, gs]) => gs.map((g) => g.id + g.state)));
   const html = () => {
-    const gs = groups(), over = wide.matches && gs.length === 1 && gs[0][0] === "Final" && gs[0][1].length > 1, half = over ? Math.ceil(gs[0][1].length / 2) : 0;
-    sig = order(); big = wide.matches && !over && gs.length ? layout(gs) : null;
+    const gs = groups(), over = gs.length === 1 && gs[0][0] === "Final", half = wide.matches && over ? Math.ceil(gs[0][1].length / 2) : 0;
+    sig = order(); big = gs.length && !over ? across(room(), b.spreads, gs, b.parts) : null;
+    // Every bowl has a line of its own for its name. When start times don't get a column, they go on that line.
+    const soon = big ? [] : gs.filter(([, xs]) => xs[0].state === "pre"), bowls = soon.length > 1 && soon.every(([, xs]) => xs.every((g) => g.tag)) && soon.flatMap(([when, xs]) => xs.map((g) => ({ ...g, when })));
+    const list = bowls ? gs.filter((x) => !soon.includes(x) || x === soon[0]).map((x) => (x === soon[0] ? ["Upcoming", bowls] : x)) : gs;
     return `<h1 class="sr">${esc(b.title)}</h1>${tabs("period", b.periods.map((p) => [p.key, p.label]), b.cur)}
       ${b.filters ? `<div class="filters">${b.filters}</div>` : ""}
-      ${over ? `<div class="finals">${[gs[0][1].slice(0, half), gs[0][1].slice(half)].map((xs) => gameList(b.spreads, [["Final", xs]])).join("")}</div>` : gs.length ? gameList(b.spreads, gs, { big }) : b.empty}
+      ${half ? `<div class="finals">${[gs[0][1].slice(0, half), gs[0][1].slice(half)].filter((xs) => xs.length).map((xs) => gameList(b.spreads, [["Final", xs]])).join("")}</div>` : gs.length ? gameList(b.spreads, list, { big }) : b.empty}
       ${b.earlier ? `<button class="then" data-set="period" data-v="${esc(b.earlier.key)}">${esc(b.earlier.label)}${ICON.right}</button>` : ""}`;
   };
   const again = (f) => (v) => { f(v); b = make(); return "fade"; };

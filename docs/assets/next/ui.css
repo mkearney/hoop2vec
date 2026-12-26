@@ -236,11 +236,15 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .gt .nm { font-weight: var(--read); } .gt .fav .nm { font-weight: var(--bold); } .gt td.at { font-size: var(--t2); text-align: left; color: var(--ink-3); }
 .gt .v b:not(.clock) { font-weight: var(--bold); color: var(--ink); }
 .gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
-.tag { display: block; width: max-content; max-width: 100cqw; margin-bottom: -5px; padding-top: 6px; overflow: hidden; text-overflow: ellipsis; font-size: var(--t1); line-height: 1.3; white-space: nowrap; color: var(--ink-3); }
-.two .id { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 5px; } .two :is(.nm:first-child, .under) { grid-column: 1 / -1; } .under { line-height: 1.2; }   /* football: the quarterback under the team */
-.gt th.last { width: 52px; } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
+.tag { display: block; width: 100cqw; margin-bottom: -5px; padding-top: 6px; font-size: var(--t1); line-height: 1.3; white-space: normal; text-wrap: pretty; color: var(--ink-3); } .tag b { margin-right: 7px; font-weight: var(--mid); color: var(--ink-2); }
+.two .id { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 5px; } .two :is(.nm:first-child, .under) { grid-column: 1 / -1; } .under { overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }   /* football: the quarterback under the team, and the ball under the score */
+.two .who { position: relative; } .two .poss { position: absolute; right: 0; bottom: 7px; } .two .pts { align-self: start; margin-top: 4px; }
+.gt th.last { width: 52px; } .timed th:nth-last-child(2) { width: max(62px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
 @container (width >= 460px) { .gt { --v: 60px; } .gt th.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
-@container (width >= 620px) { .gt { --v: 84px; } .gt th.made { width: 92px; } .gt:not(.big) .two { --high: var(--row); } .gt:not(.big) .two .id { display: flex; } }
+@container (width >= 620px) { .gt { --v: 84px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } .two .id { display: flex; } .two .poss { position: static; } .two .pts { align-self: auto; margin-top: 0; } }
+/* with a column of start times (across in parts.js), the names of the columns stay in reach */
+.big .gt { --at: 20px; } .big th.l { width: var(--name); color: var(--ink-3); } .big th.time { width: var(--time); } .big th.part { width: var(--part); } .big th:is(.v, .made) { width: auto; } .big thead th { position: sticky; top: var(--tabs); z-index: 2; height: 34px; } .big td.l { padding-right: 12px; }
+.big td.time { text-align: left; font-size: var(--t2); font-stretch: 100%; } .big .clock { font-size: inherit; } .big .tag { width: calc(100cqw - var(--time)); }
 .poss { width: 13px; height: 13px; } [data-site="hike2vec"] .poss { width: 17px; height: 11px; }
 .on-air { color: var(--bad); } .on-air::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
 
@@ -355,7 +359,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 /* seeds, one list or two side by side */
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: var(--t3); font-weight: var(--bold); }
 .seeds { margin: 0; padding: 0; list-style: none; } .seeds li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; height: 34px; border-top: 1px solid var(--line); } .seeds i { font-style: normal; font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); }
-.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 7px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
+.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 7px; padding-right: 6px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
 
 /* matchups */
 .hold { position: relative; } .tap { position: absolute; inset: 0 0 50%; width: 100%; height: 50%; opacity: 0; font-size: var(--t3); cursor: pointer; } .tap.b { inset: 50% 0 0; }
@@ -416,7 +420,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 }
 
 /* ================================================================ less room: the narrowest phones */
-@media (width < 370px) { .sheet :is(th, td):not(:first-child) { padding-left: 9px; } .sheet .l small, .under { font-stretch: var(--narrow); } }
+@media (width < 370px) { .sheet :is(th, td):not(:first-child) { padding-left: 9px; } .sheet .l small { font-stretch: var(--narrow); } }
 @media (640px <= width < 760px) and (height < 480px) { .league i { display: none; } }
 @media (width < 370px) or (640px <= width < 760px) { .bk { --c: 38px; } }
 @media (width < 345px) { .hd, .words { gap: 10px; } .picks { gap: 13px; } }
@@ -475,9 +479,6 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
   .bk { --c: 58px; --row: 34px; } .bks { gap: 6px 56px; }
   .pair, .rounds { column-gap: 56px; } .rounds { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
 
-  /* games: every number at once, with the names of the columns in reach, or two lists of finals */
-  .big .gt { --at: 20px; } .big th.l { width: var(--name); color: var(--ink-3); } .big th.time { width: var(--time); } .big th.part { width: var(--part); } .big th:is(.v, .made) { width: auto; } .big thead th { position: sticky; top: var(--tabs); z-index: 2; height: 38px; } .big td.l { padding-right: 12px; }
-  .big td.time { text-align: left; font-size: var(--t2); font-stretch: 100%; } .big .tag { max-width: calc(100cqw - var(--time)); }
   .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .finals > * { --pad: 0px; }
 
   /* tables: words get a line each, and the row under the pointer stands out a little past the text */

@@ -7,7 +7,7 @@ import { MODEL, VEC, loadModel, predict } from "../js/model.js";
 import { strip as court, floor } from "../js/court.js";
 import { teamShotChart } from "../js/shots.js";
 import { logo, logoUrl, trailVars, gameVars, css } from "./colors.js";
-import { versus, pick, words, strip, tape, spread, sheet, curly, worth } from "./parts.js";
+import { versus, pick, words, strip, tape, spread, sheet, curly, worth, tenths } from "./parts.js";
 import { redraw, find, keep } from "./shell.js";
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -19,8 +19,11 @@ const favored = (a, b, m) => (Math.abs(m) < 0.05 ? "Even" : `${esc(short(m > 0 ?
 // points the part is worth when it's a part of the forecast.
 const lane = (label, f, who, tip) => strip(label, court(47, 47 - f * 42, f > 0.04 ? "a" : f < -0.04 ? "b" : ""), who, tip);
 // The parts of the forecast margin, (1 - w) x the linear parts + w x the network's: [name, a shorter one, points for a, why]
-const partsOf = (r) => [["Team strength", "Strength", r.parts.ratings, "Ratings from every game this season, in points."], ["Site, travel, and rest", "Site, rest", r.parts.site, "Home court, travel, and days off, in points."],
-  ["Injuries", "Injuries", r.parts.injuries, "Players out, or back, compared with each team’s recent games, in points."], ["Matchup", "Matchup", MODEL.w_net * (r.muN - r.muL), "How the neural network’s read of these two styles moves the line, in points."]];
+function partsOf(r) {
+  const [ratings, site, injuries, net] = tenths([r.parts.ratings, r.parts.site, r.parts.injuries, MODEL.w_net * (r.muN - r.muL)], r.mu);
+  return [["Team strength", "Strength", ratings, "Ratings from every game this season, in points."], ["Site, travel, and rest", "Site, rest", site, "Home court, travel, and days off, in points."],
+    ["Injuries", "Injuries", injuries, "Players out, or back, compared with each team’s recent games, in points."], ["Matchup", "Matchup", net, "How the neural network’s read of these two styles moves the line, in points."]];
+}
 // The model here gives both teams the same days off. The forecast of a game on the schedule has the real ones, so what it
 // has on top of this one goes with them, and the parts add up to the spread we list.
 const listed = (r, mu) => (isNum(mu) ? { ...r, mu, parts: { ...r.parts, site: r.parts.site + mu - r.mu } } : r);
