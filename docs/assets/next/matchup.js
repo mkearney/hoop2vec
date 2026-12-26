@@ -1,14 +1,14 @@
 // Matchups: any two teams, anywhere, with what moves the forecast.
 
 import { $, esc, isNum, fmt, sgn, pct, ord, slugify, pctRank } from "../js/util.js";
-import { LEAGUE, IS_PRO, BLOCKS, href, app } from "../js/league.js";
+import { LEAGUE, IS_PRO, BLOCKS, app } from "../js/league.js";
 import { get, teams, TEAMS, STYLE, style, identities, arch } from "../js/data.js";
 import { MODEL, VEC, loadModel, predict } from "../js/model.js";
 import { strip as court } from "../js/court.js";
 import { teamShotChart } from "../js/player.js";
 import { logo, trailVars, css } from "./colors.js";
 import { duel, pick, words, strip, tape, whole, spread } from "./parts.js";
-import { redraw, find } from "./shell.js";
+import { redraw, find, keep } from "./shell.js";
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 const short = (t) => t.abbr || t.team;
@@ -126,7 +126,7 @@ async function viewMatchup(args, params) {
         ${STYLE && ca && cb ? `<section class="sec"><div class="hd"><h2>Styles</h2>${words("styles", [["0", "Biggest gaps"], ["1", "All"]], S.styles ? "1" : "0")}</div>${styleTape(ca, cb, S.styles)}</section>` : ""}</div></div>
       ${has ? `<section class="sec"><div class="hd"><h2>Shots</h2>${words("chart", [["loc", "Shots"], ["zones", "Zones"]], S.chart)}</div><div class="courts">${chart(more.fa.shots, a, "o")}${chart(more.fb.shots, b, "d")}${chart(more.fb.shots, b, "o")}${chart(more.fa.shots, a, "d")}</div></section>` : ""}</div>`;
   };
-  const moved = () => { history.replaceState(history.state, "", `${href("matchup")}?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`); return "cut"; };
+  const moved = () => { keep(st); return "cut"; };
   // picking the other side's team trades places
   const team = (k) => (n) => {
     const other = k === "a" ? "b" : "a";

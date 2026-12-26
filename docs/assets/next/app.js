@@ -11,6 +11,10 @@ import { start } from "./shell.js";
 import { viewGames } from "./games.js";
 import { viewGame } from "./game.js";
 import { viewMatchup } from "./matchup.js";
+import { viewTeams } from "./teams.js";
+import { viewPlayoffs } from "./playoffs.js";
+import { viewPlayers } from "./players.js";
+import { viewProspects } from "./prospects.js";
 
 async function search() {
   const [, d] = await Promise.all([teams(), get("players.json", true)]);
@@ -39,12 +43,12 @@ start({
   site: "hoop2vec", round: true, themeKey: "hoop2vec-theme",
   leagues: [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "Men’s college"], ["womens", "Women’s college"]],
   main: [["games", "Games"], ["ratings", "Teams"], ["players", "Players"], ["matchup", "Matchups"]],
-  more: [...(IS_PRO ? [["playoffs", "Playoffs"]] : [["bracket", "Bracket"], ["prospects", "Prospects"]]), ["record", "Track record"], ["styles", "Styles"],
+  more: [...(IS_PRO ? [] : [["bracket", "Bracket"], ["prospects", "Prospects"]]), ["record", "Track record"], ["styles", "Styles"],
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
-  section: { team: "ratings", player: "players", game: "games", guide: "styles" },
+  section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles" },
   common: ["games", "players", "matchup", "record", "styles", "method"],   // every league has these
-  routes: { games: viewGames, game: viewGame, matchup: viewMatchup },
-  titles: { games: "Games", game: "Game", matchup: "Matchups" },
+  routes: { games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, players: viewPlayers, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects }) },
+  titles: { games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", playoffs: "Playoffs", players: "Players", prospects: "Prospects" },
   links: [["Simulated bets", "/bets/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away

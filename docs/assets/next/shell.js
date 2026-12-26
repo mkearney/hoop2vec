@@ -9,7 +9,8 @@ import { showTip, hideTip } from "../js/tooltip.js";
 import { ICON, words, fitSides } from "./parts.js";
 
 const root = document.documentElement;
-const wide = matchMedia("(width >= 900px) and (height >= 480px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+// wide: a computer. roomy: that, a tablet, or a phone on its side.
+const wide = matchMedia("(width >= 900px) and (height >= 480px)"), roomy = matchMedia("(width >= 640px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 let SITE = null;   // what start() was given
 
 // ---------------------------------------------------------------- motion
@@ -73,8 +74,8 @@ function choose(key, value) {
   const f = page && page.set && page.set[key]; if (!f) return;
   const how = f(value);
   if (how === false) return;
-  // a new tab starts at its top, with the tabs themselves still in view
-  if (how === "fade") { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
+  // a new tab, or a table in a new order, starts at its top with the tabs still in view
+  if (how === "fade" || how === "glide") { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
   redraw(how);
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); if (b && app.contains(b)) choose(b.dataset.set, b.dataset.v); });
@@ -123,6 +124,12 @@ function open(url, replace = false) {
     history.pushState(null, "", url);
   }
   return route();
+}
+// Keeps a page's choices in its address, so a reload, the back button, and a shared link all come back to them. The usual
+// choice for each is left out, as "" or false.
+function keep(choices) {
+  const q = String(new URLSearchParams(Object.entries(choices).filter(([, v]) => v || v === 0).map(([k, v]) => [k, v === true ? "1" : v])));
+  history.replaceState(history.state, "", location.pathname + (q ? `?${q}` : ""));
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", () => route(true));
@@ -315,4 +322,4 @@ function start(site) {
   return route(true);
 }
 
-export { start, open, find, redraw, swap, wide, calm };
+export { start, open, keep, find, redraw, swap, wide, roomy, calm };

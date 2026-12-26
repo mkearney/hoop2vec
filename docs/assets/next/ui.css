@@ -15,6 +15,8 @@
 /* the two numbers that move: where a field is cut (its win chance), and how long a slab is */
 @property --s { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
 @property --g { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* the page's side margins, a length so table.js can read what it comes to */
+@property --pad { syntax: "<length>"; inherits: true; initial-value: 16px; }
 
 /* ================================================================ tokens */
 :root {
@@ -113,10 +115,11 @@ h1, h2, h3, p, figure { margin: 0; }
 .tabs > div::-webkit-scrollbar { display: none; }
 .tabs > div > * { flex: none; padding: 10px 0; font-size: 24px; line-height: 1; font-stretch: var(--wide); font-weight: 760; letter-spacing: -.028em; color: var(--tab); transition: color .2s; }
 .tabs .on { color: var(--ink); }
-.filters { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 2px var(--pad) 10px; }
+.filters { display: flex; gap: 18px; height: 32px; padding: 2px var(--pad) 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; mask: linear-gradient(90deg, transparent, #000 var(--pad) calc(100% - var(--pad)), transparent); } .filters::-webkit-scrollbar { display: none; }
+.filters > * { flex: none; height: 24px; align-items: center; font-size: 13px; }
 /* a word with an arrow, with the phone's own list behind it */
 .pick { position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 640; white-space: nowrap; } .pick .ico { width: 9px; height: 9px; }
-.pick select { position: absolute; inset: -9px -6px; width: calc(100% + 12px); opacity: 0; font-size: 16px; cursor: pointer; }
+.pick select { position: absolute; inset: -9px -6px; width: calc(100% + 12px); height: calc(100% + 18px); opacity: 0; font-size: 16px; cursor: pointer; }
 .pick:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
 .words { display: inline-flex; gap: 14px; font-size: 13px; font-weight: 560; color: var(--ink-3); } .words button { padding: 8px 0; margin: -8px 0; } .words .on { font-weight: 720; color: var(--ink); }
 
@@ -139,13 +142,20 @@ h1, h2, h3, p, figure { margin: 0; }
 .big sup { font-size: .42em; line-height: 0; vertical-align: .98em; margin-left: .06em; letter-spacing: 0; font-weight: 700; }
 a.who { color: inherit; }
 .under { font-size: 21px; line-height: 1; font-stretch: var(--wide); font-weight: 760; letter-spacing: -.03em; }
+/* one team, on its own two colors */
+.hero { --h: 248px; } .solo { position: relative; display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); padding: 15px var(--pad) 14px; }
+.solo .nm { font-size: clamp(30px, 10.4vw, 46px); line-height: .96; white-space: nowrap; font-stretch: 122%; font-weight: 790; letter-spacing: -.04em; } .solo .sub { margin-top: 6px; font-size: 14px; font-weight: 560; }
+.solo .big { align-self: end; font-size: 108px; line-height: .72; font-stretch: 73%; font-weight: 790; letter-spacing: -.04em; } .solo .cap { margin-top: 11px; font-size: 13px; font-weight: 600; }
+.solo .badge { position: absolute; right: 18px; bottom: 26px; width: 112px; height: 112px; }
+.nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; padding: 16px var(--pad) 4px; }
+.nums span { display: block; margin-bottom: 5px; font-size: 12px; color: var(--ink-3); } .nums b { display: block; font-size: 27px; line-height: 1; font-stretch: 75%; font-weight: 700; letter-spacing: -.01em; } .nums i { display: block; margin: 4px 0 -4px; font-style: normal; font-size: 12px; color: var(--ink-2); }
 .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px var(--pad) 9px; font-size: 14px; } .line b { font-weight: 720; } .line > span { display: flex; gap: 16px; color: var(--ink-2); } .line .pick { color: var(--ink); }
 
 /* ================================================================ a list of games */
 /* each game is two lines, set close, with room around them instead of a rule */
 .games { --c: 48px; --last: calc(76px + var(--end)); }   /* a spread's column, and the chance's */
 .games :is(.cols, .tm) { display: flex; align-items: center; padding-left: var(--pad); }
-.games .cols { align-items: baseline; height: 30px; padding-top: 10px; font-size: 12px; color: var(--ink-3); } .cols b { font-size: 13px; font-weight: 680; color: var(--ink); }
+.games .cols { align-items: baseline; height: 30px; padding-top: 10px; font-size: 12px; color: var(--ink-3); } .cols b { font-size: 13px; font-weight: 680; color: var(--ink); } .cols small { font-size: 12px; font-weight: 440; color: var(--ink-3); }
 .games :is(b, .who) { flex: 1; min-width: 0; } .games :is(.v, .p) { flex: none; width: var(--c); text-align: right; white-space: nowrap; } .games .p { width: var(--last); } .cols .p { padding-right: var(--end); }
 .game { display: block; position: relative; padding: 9px 0; }
 .tag { display: block; padding: 0 var(--pad) 2px; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -175,17 +185,20 @@ a.who { color: inherit; }
 .slab.miss { background: var(--soft); color: var(--ink-2); }
 
 /* ================================================================ tables */
-.tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.tbl th { height: 32px; padding: 0; font-size: 12px; font-weight: 460; color: var(--ink-3); text-align: right; background: var(--bg); }
-.tbl th button { width: 100%; height: 32px; text-align: right; } .tbl th.on { font-weight: 680; color: var(--ink); } .tbl th:last-child :is(button, span) { padding-right: var(--end); }
-.tbl td { height: 34px; padding: 0; font-size: 15.5px; font-stretch: var(--narrow); text-align: right; border-top: 1px solid var(--line); } .tbl :is(th, td).l { text-align: left; font-stretch: 100%; }
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.tbl th { height: 32px; padding: 0; font-size: 12px; font-weight: 460; color: var(--ink-3); text-align: right; white-space: nowrap; background: var(--bg); }
+.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: 680; color: var(--ink); } .tbl th:last-child :is(button, span:not(.sr)) { padding-right: var(--end); }
+.tbl td { height: 34px; padding: 0; font-size: 15.5px; font-stretch: var(--narrow); text-align: right; color: var(--ink-2); border-top: 1px solid var(--line); } .tbl :is(th, td).l { text-align: left; font-stretch: 100%; color: var(--ink); }
 .tbl td.k { padding-left: var(--pad); font-size: 14.5px; line-height: 1; font-weight: 560; text-align: left; color: var(--ink-3); }
+.tbl :is(th, td).t { padding-left: 12px; text-align: left; } .tbl td.t { font-size: 12px; line-height: 1.15; font-stretch: 94%; text-wrap: balance; } .one { white-space: nowrap; }   /* words */
 .tbl .who { gap: 8px; } .tbl .logo { width: 21px; height: 21px; } .tbl .nm { font-size: 14.5px; font-weight: 640; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; }
 .tbl td.l { padding-right: 4px; }
 .tbl .slab { --high: 33px; --least: calc(var(--end) + 16px + 8.4px * var(--n, 4)); --long: calc(var(--least) + (var(--end) + 80px - var(--least)) * var(--g)); font-size: 18px; } .tbl .slab.off { font-size: 16px; }
 .tbl tr[data-row] { cursor: pointer; }
 .moved { display: block; margin-top: 1px; font-size: 8.5px; font-stretch: 85%; font-weight: 600; }
 .hurt { flex: none; width: 9px; height: 9px; margin-left: -2px; overflow: visible; fill: var(--bad); } .hurt.maybe path { fill: none; stroke: var(--bad); stroke-width: 1.2; }
+.sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td.l { font-size: 14px; } .sheet td b { font-weight: 680; color: var(--ink); }
+.sheet small { display: inline-block; margin-inline: 0 7px; font-size: 12px; font-stretch: 94%; color: var(--ink-3); } .sheet .l small { margin: 0; } .sheet .l :has(+ small) { margin-right: 7px; }
 .plain :is(th, td) { padding-inline: 0; } .plain tr > :first-child { padding-left: var(--pad); } .plain tr > :last-child { padding-right: var(--pad); } .plain :is(td.sl, th.on) { padding-right: 0; }
 /* better numbers are heavier and darker, in ten steps */
 .h0 { font-weight: 400; color: color-mix(in oklab, var(--ink) 25%, var(--ink-3)); } .h1 { font-weight: 415; color: color-mix(in oklab, var(--ink) 36%, var(--ink-3)); }
@@ -193,12 +206,14 @@ a.who { color: inherit; }
 .h4 { font-weight: 510; color: color-mix(in oklab, var(--ink) 69%, var(--ink-3)); } .h5 { font-weight: 555; color: color-mix(in oklab, var(--ink) 81%, var(--ink-3)); }
 .h6 { font-weight: 600; color: color-mix(in oklab, var(--ink) 92%, var(--ink-3)); } .h7 { font-weight: 655; } .h8 { font-weight: 710; } .h9 { font-weight: 770; }
 
-/* On a phone a table keeps its rank, name, and slab in place, and the columns between them slide. The column names sit
-   in their own table above it, which follows along, so they can also stay at the top of the screen (table.js). */
-.wt .tbl { width: var(--w); min-width: 100%; }
+/* The big tables (table.js). The rank, the name, and the slab stay in place, and the columns between them slide. The
+   column names sit in their own table above, which follows along, so they can also stay at the top of the screen. */
+.wt .tbl { width: var(--w); }
 .wt .head { position: sticky; top: var(--tabs); z-index: 9; overflow: hidden; background: var(--bg); }
-.wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; }
-.wt :is(td, th):is(.k, .l, .sl, .on) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td, th).k { left: 0; } .wt :is(td, th).l { left: 36px; } .wt :is(td.sl, th.on) { right: 0; }
+.wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; }
+.wt :is(td.k, td.l, th.l, td.sl, th.on) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt :is(td.sl, th.on) { right: 0; }
+.wt th.l { padding-left: var(--pad); } .wt th.l b { font-weight: 640; font-size: 13px; }
+.wt + .rest { height: 1px; }
 .wt th.on::before { content: "›"; position: absolute; left: 12px; top: 50%; transform: translateY(-54%); font-size: 15px; font-weight: 500; line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.on::before { opacity: 0; }
 
 /* ================================================================ strips, courts, and charts */
@@ -248,6 +263,11 @@ a.who { color: inherit; }
 .tape > :nth-child(3n+2) { justify-content: center; padding: 0 10px; font-size: 13px; font-stretch: 100%; color: var(--ink-2); text-align: center; } .tape > :nth-child(3n) { justify-content: flex-end; text-align: right; } .tape .up { font-weight: 760; } .tape .dn { color: var(--ink-3); }
 .sec.first { padding-top: 14px; } .sec.first h2 { position: absolute; clip-path: inset(50%); }
 
+/* seeds, one list or two side by side */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: 14px; font-weight: 700; }
+.seeds { margin: 0; padding: 0; list-style: none; } .seeds li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; height: 34px; border-top: 1px solid var(--line); } .seeds i { font-style: normal; font-size: 14px; font-stretch: var(--narrow); font-weight: 560; color: var(--ink-3); }
+.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 7px; } .seeds .nm { font-size: 14px; font-weight: 640; letter-spacing: -.01em; } .seeds small { font-size: 12px; font-stretch: 90%; color: var(--ink-3); white-space: nowrap; }
+
 /* matchups */
 .mu { --h: 288px; } .mu .duel { padding-block: 16px; } .mu .badge { width: 46px; height: 46px; } .mu .big { font-size: 126px; } [data-site="hoop2vec"] .mu .big { font-size: 104px; } .mu .under { font-size: 25px; margin-block: 3px; }
 .hold { position: relative; } .tap { position: absolute; top: 0; left: 0; width: 50%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; } .tap.b { left: 50%; }
@@ -279,6 +299,7 @@ a.who { color: inherit; }
 
 .fold { border-top: 1px solid var(--line); }
 .fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 var(--pad); list-style: none; cursor: pointer; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:first-of-type { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fold summary small { font-stretch: 86%; } .fold summary b { font-weight: 680; margin-right: 8px; } .fold summary .logo { width: 21px; height: 21px; }
+.prose { max-width: calc(66ch + 2 * var(--pad)); padding: 2px var(--pad) 20px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; } .prose > * + * { margin-top: .8em; } .prose h3 { padding-top: 10px; font-size: 15px; font-weight: 700; color: var(--ink); } .prose .tbl { --pad: 0px; }
 .fold .ico { color: var(--ink-3); transition: rotate .2s; } .fold[open] .ico { rotate: 180deg; }
 .play { display: grid; grid-template-columns: 40px 18px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 7px var(--pad); font-size: 14px; line-height: 1.3; border-top: 1px solid var(--line); } .play .logo { width: 18px; height: 18px; }
 .play:not(:has(.logo)) { grid-template-columns: 44px minmax(0, 1fr) auto; } .heads { padding-block: 5px; } .heads .then-it { grid-column: 3; font-size: 12px; } .heads .chg { font-size: 12px; font-weight: 440; }   /* a drive is one team's, so its plays carry no logo */
@@ -296,7 +317,7 @@ a.who { color: inherit; }
   .busy .nav .ball svg { animation: spin .7s linear infinite; }
 }
 /* pages cross-fade, table rows glide, and the menu stays put while its ball rolls */
-.top { view-transition-name: top; } .nav { view-transition-name: nav; } .tabs { view-transition-name: tabs; } .field { view-transition-name: field; } .peek .field { view-transition-name: none; } .wt .head, .pg thead { view-transition-name: head; }
+.top { view-transition-name: top; } .nav { view-transition-name: nav; } .tabs { view-transition-name: tabs; } .field { view-transition-name: field; } .peek .field { view-transition-name: none; } .wt .head { view-transition-name: head; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
 ::view-transition-group(*) { animation-duration: .4s; animation-timing-function: var(--ease); }
 ::view-transition-old(nav), ::view-transition-old(top) { display: none; } ::view-transition-new(nav), ::view-transition-new(top) { animation: none; }
@@ -328,10 +349,16 @@ a.who { color: inherit; }
   .side, .side.r { place-self: center start; display: grid; grid-template: "who big" "under big" / minmax(0, auto) auto; align-items: center; gap: 0 18px; max-width: calc(50% - 6px); } .side.r { place-self: center end; grid-template: "big who" "big under" / auto minmax(0, auto); }
   .duel .who { grid-area: who; min-width: 0; } .duel .long .nm { font-stretch: 90%; letter-spacing: -.02em; } .duel .badge, .mu .badge { width: 36px; height: 36px; }
   .big, .mu .big, [data-site="hoop2vec"] .mu .big { grid-area: big; font-size: 76px; } .under, .mu .under { grid-area: under; margin: -3px 45px 0; font-size: 15px; } .side.r .under { justify-self: end; } .side:not(:has(.under)) .who { grid-row: 1 / 3; }
+  /* one team or player: the name, then the number beside the cut, then the logo */
+  .solo { grid-template: auto auto / minmax(0, 1fr) auto; align-content: center; gap: 7px 24px; padding-block: 0; padding-right: calc(28% + var(--lean) + 12px); } .solo .nm:not(.two) br { display: none; }
+  .solo .nm { font-size: 32px; } .solo .sub { grid-area: 2 / 1; margin: 0; font-size: 13px; } .solo .big { grid-area: 1 / 2; place-self: end; font-size: 68px; } .solo .cap { grid-area: 2 / 2; justify-self: end; max-width: 240px; margin: 0; text-align: right; }
+  .solo .badge { right: calc(14% - 40px); bottom: auto; top: 12px; width: 80px; height: 80px; }
 }
 
 /* a phone on its side or a tablet: every number in a list, and courts, fields, and shot charts two across */
-@media (width >= 640px) { .games { --c: clamp(64px, 11.5vw, 88px); --last: calc(104px + var(--end)); } }
+@media (width >= 640px) { .games { --c: clamp(64px, 11.5vw, 88px); --last: calc(104px + var(--end)); } .nums { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .rounds:not(:has(.n3)) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; padding: 0 var(--pad); } .rounds:not(:has(.n3)) > * { --pad: 0px; --end: 12px; --last: 104px; }   /* a series has room beside another */
+}
 @media (640px <= width < 900px) or ((width >= 640px) and (height < 480px)) {
   .strips { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
   .courts { grid-template-columns: 1fr 1fr; gap: 28px 32px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
@@ -344,7 +371,10 @@ a.who { color: inherit; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 26px; padding-top: 6px; } .tabs > div > * { font-size: 32px; } .tabs > div > :not(.on):hover { color: var(--ink-2); }
 
-  .field { --h: 260px; } .mu { --h: 360px; }
+  .field { --h: 260px; } .mu { --h: 360px; } .hero { --h: 340px; }
+  .solo .nm { font-size: 66px; } .solo .big { font-size: 150px; } .solo .badge { width: 220px; height: 220px; right: calc(var(--pad) + 10px); bottom: 50px; } .solo :is(.sub, .cap) { font-size: 16px; }
+  .pair { gap: 0 56px; } .rounds:has(.n3), .rounds:not(:has(.n3)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px 56px; padding: 0 var(--pad); } .rounds:has(.n3) { grid-template-columns: 1fr 1fr; } .rounds > * { --pad: 0px; --end: 12px; --c: 60px; --last: 104px; }
+  .nums { grid-template-columns: repeat(auto-fill, 136px); gap: 18px 10px; padding-top: 26px; } .nums b { font-size: 36px; }
   .big { font-size: 150px; } .duel .who { font-size: 26px; } .duel .badge { width: 52px; height: 52px; } .mu .big, [data-site="hoop2vec"] .mu .big { font-size: 190px; } .mu .under { font-size: 34px; }
 
   /* games: the list, and the matchup of the one you point at */
@@ -353,12 +383,13 @@ a.who { color: inherit; }
   .peek { --pad: 24px; position: sticky; top: calc(var(--tabs) + 10px); } .peek .field { --h: 280px; } .peek .line { padding-inline: 0; } .peek .strips { padding-inline: 0; }
   .peek .big, [data-site="hoop2vec"] .peek .big { font-size: 112px; } .peek .who { font-size: 20px; } .peek .badge { width: 38px; height: 38px; } .peek .under { font-size: 24px; }
 
-  /* tables: one table, with the slab beside the name */
-  .pg { padding: 0 var(--pad); } .pg .tbl { --pad: 0px; } .pg thead th { position: sticky; top: var(--tabs); z-index: 9; height: 36px; }
-  .tbl td { height: 40px; font-size: 16px; } .tbl .nm { font-size: 15px; } .tbl .logo { width: 23px; height: 23px; } .tbl .slab { --high: 39px; --least: calc(35px + 9px * var(--n, 4)); font-size: 20px; }
+  /* tables: the slab sits beside the name and points the other way */
+  .wt { margin: 0 var(--pad); } .wt > * { --pad: 0px; --end: 12px; } .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; }
+  .tbl td { height: 40px; font-size: 16px; } .tbl td.t { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tbl .nm { font-size: 15px; } .tbl .logo { width: 23px; height: 23px; } .tbl .slab { --high: 39px; --least: calc(35px + 9px * var(--n, 4)); font-size: 20px; }
   .tbl tr[data-row]:hover td { background: var(--soft); }
-  .pg .slab { --long: calc(var(--least) + 8px + 70px * var(--g)); justify-content: flex-start; margin-left: 0; padding: 0 0 0 14px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--high) * var(--cut)) 100%, 0 100%); }
-  .pg th.on, .pg th.on button { text-align: left; } .pg th.on button { padding: 0 0 0 14px; }
+  .wt :is(td.sl, th.on) { right: auto; left: calc(var(--k) + var(--nm)); } .wt td:last-child { padding-right: var(--end); } .wt th.on::before { content: none; }
+  .wt .slab { --least: calc(35px + 9px * var(--n, 4)); --long: calc(var(--least) + 8px + 70px * var(--g)); justify-content: flex-start; margin-left: 0; padding: 0 0 0 14px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--high) * var(--cut)) 100%, 0 100%); }
+  .wt th.on { text-align: left; } .wt th.on button { padding: 0 0 0 14px; }
 
   .parts > div { display: block; } .lines { margin: 14px 0 0; } .live .line { padding-top: 22px; align-items: flex-start; font-size: 16px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; padding: 0 var(--pad); } .two > * { --pad: 0px; --end: 12px; min-width: 0; } .two .fold summary, .two .play { padding-inline: 4px; } .two .chg:is(.a, .b) { margin-right: -4px; padding-right: 8px; }

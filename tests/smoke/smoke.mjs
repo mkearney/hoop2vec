@@ -173,7 +173,8 @@ for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
 
 // The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone, upright and on its
 // side, with nothing hanging off, and a live game draws its score, chart, and plays from the recorded feed.
-const NEXT = ["games", "matchup"];
+const NEXT = ["games", "matchup", "ratings", "players", "playoffs", "prospects"], TABLES = NEXT.slice(2);
+const NEEDS = { playoffs: "playoffs.json", prospects: "prospects.json" };   // not every league has these
 const newLook = (feed) => async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("look", "new"));
@@ -189,6 +190,7 @@ async function newRendered(page, view) {
   await page.evaluate(() => document.documentElement.style.setProperty("--clear", "59px"));
   await page.waitForTimeout(200);
   await fits(page, "sideways");
+  if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
 }
 // An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
 // number has to stay on its color.
@@ -199,6 +201,8 @@ async function fits(page, way) {
     const name = (el) => `${el.tagName.toLowerCase()}.${el.getAttribute("class") || ""} "${(el.textContent || "").trim().slice(0, 24)}"`;
     const off = [...document.querySelectorAll("#app *")].find((el) => { const b = el.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !inBox(el); });
     if (off) return `${name(off)} hangs off the side`;
+    const cut = [...document.querySelectorAll("#app .solo .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
+    if (cut) return `${name(cut)} is cut off`;
     const out = [...document.querySelectorAll("#app .slab:not(.off)")].find((el) => {
       const r = document.createRange(); r.selectNodeContents(el);
       const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -209,7 +213,21 @@ async function fits(page, way) {
   if (bad) throw new Error(`${way}: ${bad}`);
 }
 for (const lg of leagues) {
-  for (const v of NEXT) await visit(`${lg} new look: ${v}`, `${base}/${lg}/${v}/`, (page) => newRendered(page, v), newLook());
+  for (const v of NEXT) {
+    let data = null;
+    if (NEEDS[v]) try { data = JSON.parse(await readFile(join(ROOT, lg, "data", NEEDS[v]), "utf8")); } catch { continue; }
+    await visit(`${lg} new look: ${v}`, `${base}/${lg}/${v === "ratings" ? "" : `${v}/`}`, (page) => newRendered(page, v), newLook());
+    if (v === "prospects") {   // the longest name still fits on its own page
+      const who = data.players.reduce((a, p) => (p.name.length > a.name.length ? p : a));
+      await visit(`${lg} new look: a prospect`, `${base}/${lg}/prospects/?player=${who.pid || who.id}`, async (page) => {
+        await page.waitForSelector(".solo", { timeout: 30000 });
+        await fits(page, "upright");
+        await page.setViewportSize({ width: 852, height: 393 });
+        await page.waitForTimeout(200);
+        await fits(page, "sideways");
+      }, newLook());
+    }
+  }
   let feed = null;
   try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
   await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {

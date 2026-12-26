@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = ["fonts/archivo.woff2", "fonts/archivo-ext.woff2", "fonts/OFL.txt"] + [
-    f"next/{f}" for f in ("ui.css", "colors.js", "parts.js", "shell.js", "board.js", "gamepage.js")]
+    f"next/{f}" for f in ("ui.css", "colors.js", "parts.js", "shell.js", "table.js", "board.js", "gamepage.js")]
 
 
 def hashes(repo: Path) -> dict[str, str]:
