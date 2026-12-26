@@ -43,7 +43,7 @@ function card(m, { versioning, testing }) {
 
 // ---------------------------------------------------------------- the backtests
 // A table that slides under a thumb when it doesn't fit, with its first column in place. rows: cells, the first one words.
-const grid = (names, rows) => `<div class="slide"><table class="tbl plain sheet ledger"><thead><tr>${names.map(([x, tip], i) => `<th scope="col"${i ? "" : ` class="l"`}><span${say(tip)}>${esc(x)}</span></th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => `<td${i ? "" : ` class="l"`}>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const grid = (names, rows) => `<div class="slide"><table class="tbl sheet ledger"><thead><tr>${names.map(([x, tip], i) => `<th scope="col"${i ? "" : ` class="l"`}><span${say(tip)}>${esc(x)}</span></th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => `<td${i ? "" : ` class="l"`}>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 // bt: backtest.json. show: { why: what the numbers are, tables: [[subset, title, note]], bench: { key: name } for rows that
 // aren't our models, apart: true to show each model's gap to the linear one, seasons: [title, rows, keys, extra columns] }
 function backtests(bt, { why, tables, bench = {}, apart = false, seasons }) {

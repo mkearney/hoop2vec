@@ -1,10 +1,10 @@
 /* The look hoop2vec and hike2vec share. Both repos keep the same copy of this file (tests/test_shared.py).
 
    Content runs edge to edge on white by day and true black at night, with no boxes around it. One typeface does
-   everything, in three widths: wide for titles, normal for names and text, narrow for numbers. Color belongs to the
-   teams, and each row of a list gets one colored number, cut on the logo's slant.
+   everything, in three widths: wide for titles, normal for names and text, narrow for numbers. Every list is a plain
+   table. Color belongs to the teams: their logos, their charts, and the one number at the top of a page of theirs.
 
-   In order: tokens, base, frame, choices, the top of a page, games, tables, strips and charts, pages, motion, more room
+   In order: tokens, base, frame, choices, the top of a page, tables, games, strips and charts, pages, motion, more room
    (a phone on its side, then a computer). */
 
 @font-face { font-family: Archivo; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("../fonts/archivo.woff2") format("woff2");
@@ -12,8 +12,6 @@
 @font-face { font-family: Archivo; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("../fonts/archivo-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
-/* the number that moves: how long a slab is */
-@property --g { syntax: "<number>"; inherits: true; initial-value: 0; }
 /* the page's side margins, a length so table.js can read what it comes to */
 @property --pad { syntax: "<length>"; inherits: true; initial-value: 16px; }
 
@@ -34,8 +32,8 @@
   --ball-hi: light-dark(#cc7434, #dc8c4c); --ball-mid: light-dark(#a5501d, #bd672c); --ball-lo: light-dark(#702a07, #984616);
   --pad: max(16px, var(--clear));             /* the page's side margins */
   --clear: 0px;                               /* what a phone's camera takes from each side (see .bleed) */
-  --end: var(--pad);                          /* the space after a number at the end of a row */
-  --bar: 48px; --tabs: 44px; --nav: 48px;
+  --end: var(--pad);                          /* the space after the number in a slab */
+  --bar: 48px; --tabs: 44px; --nav: 48px; --row: 34px;   /* --row: a line of a list */
   /* type: six sizes, three weights, and two widths besides the normal one */
   --t1: 12px; --t2: 13px;                     /* column names and notes; filters and second lines */
   --t3: 15px; --t4: 17px;                     /* names, numbers, and text; the name of a section */
@@ -155,15 +153,15 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .lead { display: grid; grid-template: "pic id" 1fr "pic mark" auto / auto minmax(0, 1fr); gap: 0 14px; padding: 12px 0 0 var(--pad); }
 .lead .badge { grid-area: pic; align-self: center; width: 64px; height: 64px; } .lead .face { grid-area: pic; align-self: end; width: 92px; height: 84px; margin-left: -10px; object-fit: cover; object-position: 50% 100%; } .badge:has(+ .face) { display: none; }
 .nm-box { grid-area: id; min-width: 0; padding-right: var(--pad); } .lead .nm { font-size: var(--t5); line-height: 1.05; white-space: nowrap; font-stretch: var(--wide); font-weight: var(--bold); letter-spacing: -.02em; } .lead p { margin-top: 4px; font-size: var(--t2); color: var(--ink-2); }
-.mark { --last: calc(96px + var(--end)); grid-area: mark; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; font-size: var(--t2); text-align: right; text-wrap: balance; color: var(--ink-3); } .mark .slab { --high: 34px; margin: 0; font-size: var(--t5); }
+.mark { grid-area: mark; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; font-size: var(--t2); text-align: right; text-wrap: balance; color: var(--ink-3); } .mark .slab { flex: none; width: calc(96px + var(--end)); }
 
 /* two teams at the top of a page, a line each */
-.versus { padding: 8px 0 2px; } .versus .tm { --last: calc(76px + var(--end)); display: flex; align-items: center; height: 44px; padding-left: var(--pad); }
+.versus { padding: 8px 0 2px; } .versus .tm { display: flex; align-items: center; height: 44px; padding-left: var(--pad); }
 .versus .badge { width: 34px; height: 34px; margin-right: 12px; } .versus .nm-row { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; } .versus .nm-row .ico { color: var(--ink-3); }
 .versus .tm .nm { flex: 0 1 auto; min-width: 0; font-size: var(--t5); line-height: 1.2; font-stretch: var(--wide); font-weight: var(--bold); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; } .versus .tm:not(.fav) .nm { font-weight: var(--mid); }
 .versus .tm .pts { flex: none; margin: 0 14px 0 10px; font-size: var(--t6); line-height: 1; font-stretch: var(--narrow); font-weight: var(--bold); color: var(--ink); } .versus .tm:not(.fav) .pts { font-weight: var(--read); color: var(--ink-2); }
 .versus .nm-row small { flex: none; font-size: var(--t2); color: var(--ink-3); }
-.versus .p { flex: none; width: var(--last); } .versus .slab { --high: 34px; --long: var(--last); font-size: var(--t5); }
+.versus .p { flex: none; width: calc(76px + var(--end)); }
 
 /* the whole floor (court.js) */
 .floor { position: relative; margin-top: 6px; container-type: inline-size; } .floor svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -183,73 +181,68 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .slate text { font-size: var(--t1); fill: var(--ink-3); } .slate .slate-tag { font-size: var(--t1); font-weight: var(--mid); text-anchor: middle; fill: var(--ink); } .slate .slate-n { font-size: var(--t1); font-stretch: var(--narrow); font-weight: var(--mid); text-anchor: middle; fill: var(--ink-2); } .slate .slate-n.next { fill: var(--ink-3); font-weight: var(--read); }
 .slate-hover rect { fill: var(--ink); opacity: .1; }
 
-a.who { color: inherit; }
-.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px var(--pad) 9px; font-size: var(--t3); } .line b { font-weight: var(--bold); white-space: nowrap; } .line > span { display: flex; gap: 16px; color: var(--ink-2); } .line .pick { color: var(--ink); }
+/* The slab: the one number a page is about, on its team's color. It runs through the page's margin to the edge of the screen. */
+.slab { --high: 34px; display: flex; align-items: center; justify-content: flex-end; height: var(--high); padding-right: var(--end); background: var(--tc); color: var(--tc-on);
+  font-size: var(--t5); line-height: 1; font-stretch: var(--narrow); font-weight: var(--bold); clip-path: polygon(calc(var(--high) * var(--cut)) 0, 100% 0, 100% 100%, 0 100%); }
+.slab.off { clip-path: none; background: none; color: var(--ink-3); font-weight: var(--read); }
 
-/* ================================================================ a list of games */
-/* each game is two lines, set close, with room around them instead of a rule */
-.games { --c: 48px; --last: calc(76px + var(--end)); }   /* a spread's column, and the chance's */
-.games :is(.cols, .tm) { display: flex; align-items: center; padding-left: var(--pad); }
-.games .cols { align-items: baseline; height: 30px; padding-top: 10px; font-size: var(--t1); color: var(--ink-3); } .cols b { font-size: var(--t2); font-weight: var(--mid); color: var(--ink-2); } .cols small { font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); }
-.games :is(b, .who) { flex: 1; min-width: 0; } .games :is(.v, .p) { flex: none; width: var(--c); text-align: right; white-space: nowrap; } .games .p { width: var(--last); } .cols .p { padding-right: var(--end); }
-.game { display: block; position: relative; padding: 9px 0; }
-.tag { display: block; padding: 0 var(--pad) 2px; font-size: var(--t1); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tm { height: 29px; } .games .slab { --long: calc(var(--least) + (var(--last) - 12px - var(--least)) * var(--g)); }
-.who { display: flex; align-items: center; gap: 9px; min-width: 0; white-space: nowrap; overflow: hidden; }
-.tm .logo { width: 23px; height: 23px; } .tm .nm { font-size: var(--t3); font-weight: var(--read); flex: none; } .tm.fav .nm { font-weight: var(--bold); }
-.who i { flex: none; position: relative; top: .8px; margin-right: -4px; font-style: normal; font-size: var(--t2); color: var(--ink-3); }
-.who small { position: relative; top: 1.2px; font-size: var(--t1); color: var(--ink-3); margin-left: -4px; overflow: hidden; text-overflow: ellipsis; }
-.tm .v { font-stretch: var(--narrow); color: var(--ink-2); } .tm.fav .v { font-weight: var(--mid); color: var(--ink); } .tm .v:not(.pts) + .v { font-weight: var(--read); color: var(--ink-2); }   /* our number, then the betting line */
-.poss { width: 13px; height: 13px; flex: none; } [data-site="hike2vec"] .poss { width: 17px; height: 11px; }
-.finals > :last-child .cols { display: none; }   /* a day of finals is one list, or two where there's room, each with the names of its columns */
-.on-air { color: var(--bad); } .on-air::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
-.games .tm .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); } .n3 .tm .clock { width: calc(2 * var(--c)); }   /* where the spreads were */
-@media (width < 640px) {
-  .games :is(.pre .pts, .post .v:not(.pts), .cols.in .v:not(.pts)) { display: none; }
-  .games .in :is(.pts, .p) { order: 1; } .games .tm .clock { width: auto; }   /* and before the score here, so every score is in one column */
-}
-/* Track record: our spread, the betting line, and the side of it we took. The heavier one was closer. */
-.graded { --c: 46px; --last: calc(66px + var(--end)); } .graded .tm .v:not(.pts) { font-weight: var(--read); color: var(--ink-2); } .graded .tm .v.near { font-weight: var(--bold); color: var(--ink); } .graded .slab { --least: calc(var(--last) - 8px); }
-.then { display: flex; align-items: center; gap: 7px; padding: 16px var(--pad); font-weight: var(--mid); } .then .ico { width: 13px; height: 13px; }
+.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px var(--pad) 9px; font-size: var(--t3); } .line b { font-weight: var(--bold); white-space: nowrap; } .line > span { display: flex; gap: 16px; color: var(--ink-2); } .line .pick { color: var(--ink); }
+.then { display: flex; align-items: center; gap: 7px; padding: 16px var(--pad); font-size: var(--t3); font-weight: var(--mid); } .then .ico { width: 13px; height: 13px; }
 .acc { padding: 8px var(--pad) 0; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .acc .link { white-space: nowrap; } .acc + .wt { margin-top: 10px; } .acc b { font-weight: var(--bold); color: var(--ink); } .both + .acc { padding-top: 24px; }
 
-/* The slab: the one number in a row that gets its team's color. Its length is the number, --g, from 0 to 1. It runs
-   through the page's margin to the edge of the screen. */
-.slab { --high: 29px; --least: calc(var(--end) + 15px + 8.6px * var(--n, 2)); --long: calc(var(--least) + (var(--last) - var(--least)) * var(--g)); display: flex; align-items: center; justify-content: flex-end; width: var(--long); height: var(--high); margin-left: auto; padding-right: var(--end);
-  background: var(--tc); color: var(--tc-on); font-size: var(--t4); line-height: 1; font-stretch: var(--narrow); font-weight: var(--bold); 
-  clip-path: polygon(calc(var(--high) * var(--cut)) 0, 100% 0, 100% 100%, 0 100%); }
-.slab.off { clip-path: none; background: none; color: var(--ink-3); font-weight: var(--read); }
-.slab.miss { background: var(--soft); color: var(--ink-2); }
-
 /* ================================================================ tables */
-.tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
-.tbl th { height: 32px; padding: 0; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); text-align: right; white-space: nowrap; background: var(--bg); }
-.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: var(--bold); color: var(--ink); } .tbl:not(.ledger) th:last-child :is(button, span:not(.sr)) { padding-right: var(--end); }
-.tbl td { height: 34px; padding: 0; font-size: var(--t3); font-stretch: var(--narrow); text-align: right; color: var(--ink-2); border-top: 1px solid var(--line); } .tbl :is(th, td).l { text-align: left; font-stretch: 100%; color: var(--ink); }
-.tbl td.k { padding-left: var(--pad); font-size: var(--t3); line-height: 1; font-weight: var(--mid); text-align: left; color: var(--ink-3); }
+/* Every list is one of these. Its lines start and end at the page's margins, like every line in a page. Names are in ink, numbers are in gray at the
+   right, and the number a list goes by is in bold (.main). */
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; } .plain { width: calc(100% - 2 * var(--pad)); margin-inline: var(--pad); }
+.tbl th { height: 32px; padding: 0; font-size: var(--t1); font-weight: var(--read); text-align: right; white-space: nowrap; color: var(--ink-3); background: var(--bg); }
+.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: var(--bold); color: var(--ink); }
+.tbl td { height: var(--row); padding: 0; font-size: var(--t3); font-stretch: var(--narrow); text-align: right; color: var(--ink-2); border-top: 1px solid var(--line); }
+.tbl :is(th, td).l { text-align: left; font-stretch: 100%; color: var(--ink); } .tbl td.l { padding-right: 5px; }
+.tbl td.k { line-height: 1; font-weight: var(--mid); text-align: left; color: var(--ink-3); }   /* a rank, a seed, or a date */
 .tbl :is(th, td).t { padding-left: 12px; text-align: left; } .tbl td.t { font-size: var(--t1); line-height: 1.15; text-wrap: balance; } .one { white-space: nowrap; }   /* words */
-.tbl .who { gap: 8px; } .tbl .logo { width: 21px; height: 21px; } .tbl .nm { font-size: var(--t3); font-weight: var(--mid); overflow: hidden; text-overflow: ellipsis; }
-.tbl td.l { padding-right: 4px; }
-.tbl .slab { --high: 33px; --least: calc(var(--end) + 16px + 8.4px * var(--n, 4)); --long: calc(var(--least) + (var(--end) + 80px - var(--least)) * var(--g)); font-size: var(--t4); } .tbl .slab.off { font-size: var(--t3); }
-.tbl tr[data-row] { cursor: pointer; }
+.tbl td.main { font-size: var(--t4); font-weight: var(--bold); color: var(--ink); } .tbl .best { font-weight: var(--mid); }   /* .best: the best few in a column (bestFew in table.js) */
+.tbl .go { cursor: pointer; }
+/* the first line of a group: its name, and the names of the numbers under it */
+.tbl .cols > :is(th, td) { height: 32px; padding-bottom: 6px; border: 0; vertical-align: bottom; font-size: var(--t1); font-stretch: 100%; line-height: 1.2; white-space: nowrap; color: var(--ink-3); } .tbl .cols > :first-child { font-size: var(--t2); font-weight: var(--mid); color: var(--ink-2); } .tbl tbody + tbody .cols > * { height: 42px; }
+
+/* a team or a player: the logo, then the name, with a few words before or after it */
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; color: inherit; } .who > :not(.nm, .id) { flex: none; } .who .logo { width: 21px; height: 21px; }
+.id { display: flex; align-items: baseline; gap: 5px; min-width: 0; } .id > * { flex: none; } .id i { font-style: normal; font-size: var(--t2); color: var(--ink-3); } .id small { color: var(--ink-3); }
+.who .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: var(--t3); font-weight: var(--mid); }
 .moved { display: flex; align-items: center; gap: 2px; margin-top: 1px; line-height: 1; font-stretch: var(--narrow); } .moved::before { content: ""; width: 7px; height: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .moved.dn::before { rotate: 180deg; }
 .hurt { flex: none; width: 9px; height: 9px; margin-left: -2px; overflow: visible; fill: var(--bad); } .hurt.maybe path { fill: none; stroke: var(--bad); stroke-width: 1.2; }
-.sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td.l { font-size: var(--t3); } .sheet td b { font-weight: var(--bold); color: var(--ink); } .sheet td:not(.l) :is(b, small) { white-space: nowrap; }
-.sheet small { display: inline-block; margin-inline: 0 7px; font-size: var(--t1); color: var(--ink-3); } .sheet .l small { margin: 0; } .sheet .l :has(+ small) { margin-right: 7px; }
-.plain :is(th, td) { padding-inline: 0; } .plain tr > :first-child { padding-left: var(--pad); } .plain tr > :last-child { padding-right: var(--pad); } .plain :is(td.sl, th.on) { padding-right: 0; }
-.sheet { width: calc(100% - 2 * var(--pad)); margin-inline: var(--pad); } .sheet tr > :first-child { padding-left: 0; } .sheet tr > :last-child { padding-right: 0; }   /* its lines start and end with the ones above and below it */
-/* the best few in a column stand out (bestFew in table.js) */
-.best { font-weight: var(--mid); color: var(--ink); }
 
-/* The big tables (table.js). The rank, the name, and the slab stay in place, and the columns between them slide. The
-   column names sit in their own table above, which follows along, so they can also stay at the top of the screen. */
-.wt .tbl { width: var(--w); }
+/* a small table of words and numbers, as wide as what's in it */
+.sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td b { font-weight: var(--bold); color: var(--ink); } .sheet td:not(.l) :is(b, small) { white-space: nowrap; }
+.sheet small { display: inline-block; margin-inline: 0 7px; font-size: var(--t1); color: var(--ink-3); } .sheet .l small { margin: 0; } .sheet .l :has(+ small) { margin-right: 7px; }
+
+/* The big tables (table.js). On a phone the rank, the name, and the main number stay in place while the columns between them
+   slide. The column names sit in their own table above, which follows along, so they can also stay at the top of the
+   screen. */
+.wt { margin: 0 var(--pad); } .wt .tbl { width: var(--w); }
 .wt .head { position: sticky; top: var(--tabs); z-index: 9; overflow: hidden; background: var(--bg); }
 .wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; } .wt .body .sr { left: 0; }
-.wt :is(td.k, td.l, th.l, td.sl, th.on) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt :is(td.sl, th.on) { right: 0; }
-.wt th.l { padding-left: var(--pad); } .wt th.l b { font-weight: var(--mid); font-size: var(--t2); }
+.wt :is(td.k, td.l, th.l, .pin) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt .pin { right: 0; }
+.wt th.l b { font-weight: var(--mid); font-size: var(--t2); }
 .wt + .rest { height: 1px; }
-.wt th.on::before { content: "›"; position: absolute; left: 12px; top: 50%; transform: translateY(-54%); font-size: var(--t3); font-weight: var(--read); line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.on::before { opacity: 0; }
+.wt th.pin::before { content: "›"; position: absolute; left: 6px; top: 50%; transform: translateY(-54%); font-size: var(--t3); font-weight: var(--read); line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.pin::before { opacity: 0; }
+
+/* ================================================================ a list of games */
+/* A line for each game: the visitor, the home team, and numbers about the one in bold (gameRow in parts.js). The table goes
+   by its own width, so it shows what it has room for wherever it is on a page. */
+.games { margin: 0 var(--pad); container-type: inline-size; }
+.gt { --at: 16px; --v: 41px; } .gt th.at { width: var(--at); } .gt th.v { width: var(--v); } .gt .made { display: none; } .gt thead th { height: 0; }
+.gt tr { --high: var(--row); } .gt .two { --high: 46px; } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: 6px; height: calc(var(--high) - 1px); line-height: 1.25; }
+.gt .nm { font-weight: var(--read); } .gt .fav .nm { font-weight: var(--bold); } .gt td.at { font-size: var(--t2); text-align: left; color: var(--ink-3); }
+.gt .v b:not(.clock) { font-weight: var(--bold); color: var(--ink); }
+.gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
+.tag { display: block; width: max-content; max-width: 100cqw; margin-bottom: -5px; padding-top: 6px; overflow: hidden; text-overflow: ellipsis; font-size: var(--t1); line-height: 1.3; white-space: nowrap; color: var(--ink-3); }
+.two .id { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 5px; } .two :is(.nm:first-child, .under) { grid-column: 1 / -1; } .under { line-height: 1.2; }   /* football: the quarterback under the team */
+.gt th.last { width: 52px; } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
+@container (width >= 460px) { .gt { --v: 60px; } .gt th.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
+@container (width >= 620px) { .gt { --v: 84px; } .gt th.made { width: 92px; } .gt:not(.big) .two { --high: var(--row); } .gt:not(.big) .two .id { display: flex; } }
+.poss { width: 13px; height: 13px; } [data-site="hike2vec"] .poss { width: 17px; height: 11px; }
+.on-air { color: var(--bad); } .on-air::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
 
 /* ================================================================ strips, courts, and charts */
 .strips { padding: 6px var(--pad) 0; }
@@ -303,16 +296,15 @@ a.who { color: inherit; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(152px, calc((100% - 21px) / 2)), 1fr)); gap: 0 20px; margin: 0 var(--pad); } .facts > div { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 5px; border-top: 1px solid var(--line); font-size: var(--t3); } .facts dd a { white-space: nowrap; } .facts > .wide { grid-column: 1 / -1; } .facts dt { flex: 1; color: var(--ink-2); } .facts :not(.wide) > dt { white-space: nowrap; } .facts dd { margin: 0; text-align: right; font-weight: var(--mid); } .facts small { margin-right: 8px; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); }
 .key { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 9px var(--pad) 4px; font-size: var(--t1); color: var(--ink-2); } .key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); } .key .bad::before { background: var(--bad); } .key .few::before { background: var(--shot-few); }
 .picks { display: flex; gap: 18px; } .hd .pick { font-size: var(--t2); }
-.hurts { list-style: none; margin: 0; padding: 0 0 8px; } .hurts li { padding: 7px var(--pad); } .hurts div { display: flex; align-items: center; gap: 8px; font-size: var(--t3); } .hurts :is(a, b) { font-weight: var(--mid); } .hurts small { font-size: var(--t1); color: var(--ink-3); } .hurts div > span { margin-left: auto; font-size: var(--t1); color: var(--ink-2); white-space: nowrap; } .hurts p { margin: 3px 0 0 17px; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .hurts .hurt { margin: 0; }
-.sched col:first-child { width: calc(50px + var(--pad)); } .sched col:nth-child(3) { width: 82px; } .sched col:last-child { width: calc(80px + var(--end)); } .sched .cols th { height: 30px; } .sched .cols b { font-size: var(--t2); font-weight: var(--bold); } .sched tbody + tbody .cols th { height: 44px; padding-top: 14px; }
-.tbl .who i { margin-right: -3px; } .won td:nth-child(3) { font-weight: var(--bold); color: var(--ink); } .lost td:nth-child(3) { color: var(--ink-3); } button.then { font-size: var(--t3); }
+.hurts { list-style: none; margin: 0; padding: 0 0 8px; } .hurts li { padding: 7px 0; } .hurts div { display: flex; align-items: center; gap: 8px; font-size: var(--t3); } .hurts :is(a, b) { font-weight: var(--mid); } .hurts small { font-size: var(--t1); color: var(--ink-3); } .hurts div > span { margin-left: auto; font-size: var(--t1); color: var(--ink-2); white-space: nowrap; } .hurts p { margin: 3px 0 0 17px; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .hurts .hurt { margin: 0; }
+.sched col:first-child { width: 52px; } .sched col:nth-child(3) { width: 82px; } .sched col:last-child { width: 56px; } .won .main { color: var(--ink); } .tbl .lost .main { font-weight: var(--read); color: var(--ink-3); }
 .run svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .run-line { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .run-line.also { stroke: var(--ink-4); stroke-width: 1.5; } .run-wash { fill: var(--tc); opacity: .12; } .run-zero { stroke: var(--ink-4); stroke-dasharray: 5 4; }
 .as-line { fill: none; stroke: var(--ink-4); stroke-width: 3; }
 .run-grid { stroke: var(--line); } .run-dot { fill: var(--tc); stroke: var(--bg); stroke-width: 2; } .run-dot.also { fill: var(--ink-3); } .run text { font-size: var(--t1); fill: var(--ink-3); } .run .run-now { font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); fill: var(--ink); } .run .run-now.also { font-weight: var(--mid); fill: var(--ink-2); }
 .run-hover path { stroke: var(--ink-3); } .run-hover circle { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .run-hit { fill: transparent; }
-.slide { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .slide::-webkit-scrollbar { display: none; } .slide.more { mask: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
-.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding-right: 2px; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); }
+.slide { margin: 0 var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .slide::-webkit-scrollbar { display: none; } .slide.more { mask: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding: 0 2px 0 0; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); }
 #app:not(:has(.tabs)) .wt .head { top: 0; }
 
 /* a chart with a team at every point (plot.js) */
@@ -323,51 +315,42 @@ a.who { color: inherit; }
 .pt { position: absolute; left: calc(var(--at) / -2); top: calc(var(--at) / -2); width: var(--at); height: var(--at); } .pt .logo { display: block; width: 100%; height: 100%; transition: scale .15s; } .pt.on { z-index: 2; } .pt.on .logo { scale: 1.4; }
 .still .pt, .still .plot circle { transition: transform .65s var(--ease); }
 .logos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; } .logos > * { display: block; } .logos .logo { display: block; width: 25px; height: 25px; }
-.kinds { list-style: none; margin: 0; padding: 0; } .kinds li { padding: 11px var(--pad) 13px; border-top: 1px solid var(--line); } .kinds li.on { background: var(--soft); } .kinds button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; text-align: left; } .kinds button b { font-size: var(--t3); font-weight: var(--bold); } .kinds button span { font-size: var(--t1); color: var(--ink-3); }
+.kinds { list-style: none; margin: 0; padding: 0; } .kinds li { margin: 0 var(--pad); padding: 11px 0 13px; border-top: 1px solid var(--line); } .kinds li.on { margin-inline: calc(var(--pad) - 12px); padding-inline: 12px; background: var(--soft); } .kinds button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; text-align: left; } .kinds button b { font-size: var(--t3); font-weight: var(--bold); } .kinds button span { font-size: var(--t1); color: var(--ink-3); }
 .kinds p { margin-top: 2px; font-size: var(--t2); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; } .kinds .small { margin-top: 9px; font-size: var(--t1); color: var(--ink-3); } .most { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 8px; } .most a { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; } .most .logo { width: 21px; height: 21px; } .most .nm { font-size: var(--t2); font-weight: var(--mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.scale { padding: 11px var(--pad); border-top: 1px solid var(--line); } .scale h3 { margin-bottom: 2px; font-size: var(--t3); font-weight: var(--bold); } .scale > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 35px; } .scale p { font-size: var(--t3); color: var(--ink-2); text-wrap: balance; } .scale .logos { flex: none; flex-wrap: nowrap; margin: 0; }
-.last-fold { margin-top: 26px; border-bottom: 1px solid var(--line); } .mixes .facts { --pad: 0px; margin-top: 6px; } .mixes .facts > div { min-height: 30px; font-size: var(--t2); } .mixes section { margin-top: 18px; } .mixes h3 { padding: 0; } .mixes p { font-size: var(--t2); }
+.scale { margin: 0 var(--pad); padding: 11px 0; border-top: 1px solid var(--line); } .scale h3 { margin-bottom: 2px; font-size: var(--t3); font-weight: var(--bold); } .scale > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 35px; } .scale p { font-size: var(--t3); color: var(--ink-2); text-wrap: balance; } .scale .logos { flex: none; flex-wrap: nowrap; margin: 0; }
+.last-fold { margin-top: 26px; } .last-fold .fold { border-bottom: 1px solid var(--line); } .mixes .facts { --pad: 0px; margin-top: 6px; } .mixes .facts > div { min-height: 30px; font-size: var(--t2); } .mixes section { margin-top: 18px; } .mixes h3 { padding: 0; } .mixes p { font-size: var(--t2); }
 
 /* home: the day's best games, and the top five in every league */
-.now > .hd { padding-top: 14px; padding-bottom: 0; } .fives .hd { align-items: center; } .five col:first-child { width: calc(24px + var(--pad)); } .five col:last-child { width: calc(80px + var(--end)); }
+.now > .hd { padding-top: 14px; padding-bottom: 0; } .fives .hd { align-items: center; } .five col:first-child { width: 24px; } .five col:last-child { width: 72px; }
 
 /* The top 25: a page of its own that fits one phone screen, so the rows split what the heading leaves (top25.js) */
-.t25 { --pad: 16px; --end: 16px; --hd: 88px; --row: clamp(17px, calc((100svh - var(--hd) - 8px) / 25), 34px); max-width: 460px; min-height: 0; margin: 0 auto; padding: 0; } .t25:not([data-view]) > * { visibility: hidden; }
+.t25 { --pad: 16px; --hd: 88px; --row: clamp(17px, calc((100svh - var(--hd) - 8px) / 25), 34px); max-width: 460px; min-height: 0; margin: 0 auto; padding: 0; } .t25:not([data-view]) > * { visibility: hidden; }
 .t25 header { display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 var(--pad); } .t25 header p { font-size: var(--t1); line-height: 1.35; text-align: right; color: var(--ink-3); } .t25 header b { display: block; font-weight: var(--bold); color: var(--ink); }
-.t25-h, .t25 li { --last: calc(70px + var(--end)); display: grid; grid-template-columns: 24px minmax(0, 1fr) 46px var(--last); align-items: center; padding-left: var(--pad); }
-.t25-h { align-items: end; height: calc(var(--hd) - 46px); padding-bottom: 7px; } .t25-h h1 { grid-column: 1 / 3; font-size: var(--t5); line-height: .9; font-stretch: var(--wide); font-weight: var(--bold); letter-spacing: -.038em; } .t25-h span { font-size: var(--t1); line-height: 1; text-align: right; color: var(--ink-3); } .t25-h span:last-child { padding-right: var(--end); }
-.t25 ol { list-style: none; margin: 0; padding: 0; } .t25 li { height: var(--row); border-top: 1px solid var(--line); font-size: clamp(11.5px, calc(var(--row) * .54), 16px); } .t25 li > i { font-style: normal; font-size: .93em; font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); } .t25 li > span:not(.slab) { font-stretch: var(--narrow); text-align: right; color: var(--ink-2); }
-.t25 .who { gap: .5em; } .t25 .logo { width: 1.45em; height: 1.45em; } .t25 .nm { font-weight: var(--mid); overflow: hidden; text-overflow: ellipsis; } .t25 em { flex: none; font-style: normal; font-size: .68em; font-weight: var(--mid); } .t25 .up { color: var(--good); } .t25 .dn { color: var(--bad); }
-.t25 .slab { --high: calc(var(--row) - 1px); --least: calc(var(--end) + var(--high) * .6 + .5em * var(--n, 4)); font-size: 1.16em; }
+.t25-h, .t25 li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 46px 64px; align-items: center; margin: 0 var(--pad); }
+.t25-h { align-items: end; height: calc(var(--hd) - 46px); padding-bottom: 7px; } .t25-h h1 { grid-column: 1 / 3; font-size: var(--t5); line-height: .9; font-stretch: var(--wide); font-weight: var(--bold); letter-spacing: -.038em; } .t25-h span { font-size: var(--t1); line-height: 1; text-align: right; color: var(--ink-3); }
+.t25 ol { list-style: none; margin: 0; padding: 0; } .t25 li { height: var(--row); border-top: 1px solid var(--line); font-size: clamp(11.5px, calc(var(--row) * .54), 16px); } .t25 li > i { font-style: normal; font-size: .93em; font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); } .t25 li > :is(span, b) { font-stretch: var(--narrow); text-align: right; color: var(--ink-2); } .t25 li > b { font-size: 1.13em; font-weight: var(--bold); color: var(--ink); }
+.t25 .who { gap: .5em; } .t25 .who .logo { width: 1.45em; height: 1.45em; } .t25 .nm { font-size: inherit; } .t25 em { flex: none; font-style: normal; font-size: .68em; font-weight: var(--mid); } .t25 .up { color: var(--good); } .t25 .dn { color: var(--bad); }
 
 /* simulated bets: a pick, its game under it, and its numbers */
 .money .run-line.also { stroke: var(--ink-2); stroke-width: 2; } .money .run-dot.also { fill: var(--ink-2); }
-.slips { --c: 76px; --last: calc(72px + var(--end)); } .slip, .slips .cols { display: flex; align-items: center; padding-left: var(--pad); } .slip { min-height: 47px; border-top: 1px solid var(--line); } .slips .cols { align-items: baseline; padding-block: 16px 6px; font-size: var(--t1); color: var(--ink-3); } .slips .cols:first-child { padding-top: 0; }
-.slips .cols b, .slip > :first-child { flex: 1; min-width: 0; } .slip b { display: block; font-size: var(--t3); font-weight: var(--mid); } .slip small { display: block; margin-top: 1px; font-size: var(--t1); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slips .v { flex: none; width: var(--c); text-align: right; white-space: nowrap; } .slip .v { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .slips .end { width: var(--last); padding-right: var(--end); } .slip .end { font-weight: var(--bold); color: var(--ink); } .slip .end:has(.slab) { padding: 0; }
-.slip .slab { --tc: var(--good); --tc-on: #fff; --long: calc(var(--last) - 6px); } .slip .slab.off { font-size: var(--t3); }
+.slips { --row: 47px; } .slips .l :is(b, small) { display: block; } .slips .l b { font-weight: var(--mid); } .slips .l small { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); } .slips col { width: 74px; } .slips col:first-child { width: auto; } .slips col.more { width: 108px; }
 @media (width < 900px) or (height < 480px) { .slips .more { display: none; } }
 
-/* Bracket: a row for every team in the order they meet, and its color runs as far as it's picked to go */
-.bk { --c: 43px; padding-top: 28px; } .bks { padding-bottom: 6px; } .bk-h { display: flex; align-items: baseline; padding: 0 0 4px var(--pad); } .bk-h h2 { flex: 1; min-width: 0; }
-.bk-n { position: relative; display: flex; flex: none; align-items: center; align-self: stretch; padding-right: var(--pad); } .bk-n > span { position: relative; width: var(--c); text-align: center; } .bk-h .bk-n { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
-.bk-r { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; height: 32px; padding-left: var(--pad); } :is(.bk-r, .ups-r) > i { font-style: normal; font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); } :is(.bk-r, .ups-r) .who { gap: 7px; padding-right: 9px; } :is(.bk-r, .ups-r) .logo { width: 21px; height: 21px; } :is(.bk-r, .ups-r) .nm { font-size: var(--t3); font-weight: var(--mid); overflow: hidden; }
-.bk-r .bk-n { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-3); } .bk-r .in { font-weight: var(--bold); color: var(--tc-on); } .bk-r.out .nm { font-weight: var(--read); color: var(--ink-2); }
-.far { position: absolute; inset: 1px auto 1px -6px; width: calc(var(--go) * var(--c) + 12px); background: var(--tc); clip-path: polygon(19.5px 0, 100% 0, calc(100% - 19.5px) 100%, 0 100%); } .far.all { width: auto; right: 0; clip-path: polygon(19.5px 0, 100% 0, 100% 100%, 0 100%); }
-.pod > p { padding: 9px var(--pad) 4px; font-size: var(--t1); color: var(--ink-3); } .pod > div { padding: 2px 0; border-top: 1px solid var(--line); }
-.ups-h, .ups-r { display: grid; grid-template-columns: 22px minmax(0, 1.15fr) 18px minmax(0, 1fr) calc(62px + var(--end)); align-items: center; padding-left: var(--pad); } .ups-h { align-items: baseline; height: 32px; padding-top: 11px; font-size: var(--t1); color: var(--ink-3); } .ups-h b { grid-column: 1 / 3; font-size: var(--t2); font-weight: var(--bold); color: var(--ink); } .ups-h span:nth-of-type(1) { grid-column: 3 / 5; } .ups-h span:last-child { padding-right: var(--end); text-align: right; }
-.ups-r { height: 34px; border-top: 1px solid var(--line); } .ups-r .who + i + .who .nm { font-weight: var(--read); color: var(--ink-2); } .ups-r .slab { --high: 33px; --last: calc(62px + var(--end)); }
+/* Bracket: a row for every team in the order they meet, with its chance to reach each round, in bold as far as it's picked to go */
+.bk { --c: 43px; --row: 32px; padding-top: 28px; } .bks { padding-bottom: 6px; } .bk h2 { position: relative; height: 32px; margin-bottom: -32px; padding: 6px var(--pad) 0; } .bk th.k { width: 23px; } .bk th.r { width: var(--c); }
+.bk .in { font-weight: var(--bold); color: var(--ink); } .bk .next td { border-color: transparent; } .bk .site td { height: 30px; vertical-align: bottom; padding-bottom: 4px; font-size: var(--t1); color: var(--ink-3); border: 0; }
+.ups col:nth-child(odd) { width: 23px; } .ups col:nth-child(2) { width: 54%; } .ups col:last-child { width: 58px; } .ups .l + .k + .l .nm { font-weight: var(--read); color: var(--ink-2); }
 
 /* Ratings Compared: a line for every team, with a dot for each site and the ball for us */
 .tbl .drawn { padding: 0 10px 0 6px; vertical-align: top; } .spots { display: block; position: relative; height: 100%; min-height: 28px; } .spots > * { position: absolute; top: 50%; translate: -50% -50%; } .spots u { top: 0; bottom: -1px; width: 1px; translate: 0; background: var(--line); }
 .spots s { height: 2px; translate: 0 -50%; background: var(--ink-4); opacity: .55; } .spots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-4); } .spots i.on { width: 10px; height: 10px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); } .spots b { width: 15px; height: 15px; border-radius: 50%; background: var(--bg); } .spots b svg { display: block; width: 100%; height: 100%; } .spots em { font-style: normal; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); }
 
 /* Method: one model after another, each with the same five parts */
-.model { scroll-margin-top: var(--tabs); padding: 26px 0 6px; } .model + .model { border-top: 1px solid var(--line); } .model .hd { padding-bottom: 10px; }
+.model { scroll-margin-top: var(--tabs); margin: 0 var(--pad); padding: 26px 0 6px; } .model > * { --pad: 0px; } .model + .model { border-top: 1px solid var(--line); } .model .hd { padding-bottom: 10px; }
 .model dl { margin: 0; } .model dl:not(.facts) > div { padding: 0 var(--pad) 12px; } .model dt { font-size: var(--t1); color: var(--ink-3); } .model dl:not(.facts) > div > dt { margin-bottom: 3px; } .model dt span { margin-left: 10px; font-weight: var(--mid); color: var(--ink); } .model dd { margin: 0; }
-.model dd p { font-size: var(--t3); line-height: 1.45; text-wrap: pretty; } .model dd .small { margin-top: 6px; font-size: var(--t2); color: var(--ink-2); } .model .facts { --pad: 0px; } .model h3 { padding: 14px 0 6px; font-size: var(--t2); font-weight: var(--bold); }
+.model dd p { font-size: var(--t3); line-height: 1.45; text-wrap: pretty; } .model dd .small { margin-top: 6px; font-size: var(--t2); color: var(--ink-2); } .model h3 { padding: 14px 0 6px; font-size: var(--t2); font-weight: var(--bold); }
 .model .facts > div { padding: 7px 0; } .model .facts dt { font-size: var(--t2); color: var(--ink-2); } .model .facts dd { max-width: 58%; font-size: var(--t2); text-wrap: balance; } .model .facts .under { display: block; margin: 0; } .model .hd > span { white-space: nowrap; } .model .acc { padding-top: 0; } .model .fold { margin-top: 10px; border: 0; }
-.model .fold li { padding: 5px 0; font-size: var(--t3); } .model .fold li b { font-weight: var(--bold); color: var(--ink); } .tests { border-top: 1px solid var(--line); } .prose .slide { margin: 0; }
+.model .fold li { padding: 5px 0; font-size: var(--t3); } .model .fold li b { font-weight: var(--bold); color: var(--ink); }
 
 /* seeds, one list or two side by side */
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: var(--t3); font-weight: var(--bold); }
@@ -382,9 +365,9 @@ a.who { color: inherit; }
 .left { display: inline-flex; flex: none; gap: 3px; margin-left: 2px; color: var(--ink-2); } .left i { width: 9px; height: 4px; background: currentColor; opacity: .3; } .left .on { opacity: 1; }   /* football: timeouts left */
 .fresh { animation: fresh .5s var(--ease); }
 .line.in b { color: var(--bad); }
-.lines { width: 100%; margin-top: 4px; border-collapse: collapse; table-layout: fixed; font-size: var(--t3); font-stretch: var(--narrow); }
+.lines { width: calc(100% - 2 * var(--pad)); margin: 4px var(--pad) 0; border-collapse: collapse; table-layout: fixed; font-size: var(--t3); font-stretch: var(--narrow); }
 .lines :is(th, td) { height: 30px; padding: 0; text-align: right; font-weight: var(--read); color: var(--ink-2); border-top: 1px solid var(--line); } .lines thead th { height: 22px; border: 0; font-size: var(--t1); font-stretch: 100%; color: var(--ink-3); }
-.lines small { margin-left: 6px; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .lines tr > :first-child { width: 128px; padding-left: var(--pad); white-space: nowrap; text-align: left; font-stretch: 100%; font-size: var(--t3); font-weight: var(--mid); color: var(--ink); } .lines tr > :last-child { padding-right: var(--pad); } .lines .logo { width: 19px; height: 19px; margin-right: 8px; vertical-align: -4px; }
+.lines small { margin-left: 6px; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .lines tr > :first-child { width: 112px; white-space: nowrap; text-align: left; font-stretch: 100%; font-size: var(--t3); font-weight: var(--mid); color: var(--ink); } .lines .logo { width: 19px; height: 19px; margin-right: 8px; vertical-align: -4px; }
 
 /* win probability: the visitors' color above the line, the home team's below */
 .wp svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -394,23 +377,22 @@ a.who { color: inherit; }
 .wp-dot, .wp-hover circle { fill: var(--bg); } .wp-now { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .wp-hover path { stroke: var(--ink); } .wp-hover circle { stroke: var(--ink); stroke-width: 2.5; }
 .tooltip { position: fixed; z-index: 50; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-size: var(--t2); line-height: 1.35; opacity: 0; transition: opacity .1s; pointer-events: none; } .tooltip.show { opacity: 1; } .tooltip p { opacity: .85; }
 
-.for-a { --tc: var(--ta); --tc-on: var(--ta-on); } .for-b { --tc: var(--tb); --tc-on: var(--tb-on); }   /* a slab in the color its team has on this page */
+.for-a { --tc: var(--ta); --tc-on: var(--ta-on); } .for-b { --tc: var(--tb); --tc-on: var(--tb-on); }   /* the slab in the color its team has on this page */
 .live .open > div > .lines { order: 1; } .live .open > div > .chance { order: 2; } .live .open > div > .sec:not(.first, .chance) { order: 3; } .live .open > div > .plays { order: 4; }   /* on a phone, the score by quarter goes above the chart, and every play goes last */
 
 .swings, .fold ol { list-style: none; margin: 0; padding: 0; }
-.swings li { --last: calc(76px + var(--end)); display: grid; grid-template-columns: minmax(0, 1fr) var(--last); gap: 14px; align-items: center; padding: 9px 0 9px var(--pad); border-top: 1px solid var(--line); } .swings small, .fold small { font-size: var(--t1); color: var(--ink-3); } .swings p { line-height: 1.3; text-wrap: pretty; }
-.box th { width: 34px; } .box th:first-child { width: auto; } .box th:last-child { width: calc(72px + var(--end)); } .box .slab { --long: calc(var(--least) + (var(--end) + 66px - var(--least)) * var(--g)); }
+.swings li { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--pad); padding: 9px 0; border-top: 1px solid var(--line); } .swings small, .fold small { font-size: var(--t1); color: var(--ink-3); } .swings p { line-height: 1.3; text-wrap: pretty; } .swings b { flex: none; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); }
+.box th { width: 36px; } .box th:first-child { width: auto; } .box th:last-child { width: 48px; }
 
-.fold { border-top: 1px solid var(--line); }
-.fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 var(--pad); list-style: none; cursor: pointer; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:not(.logo, .chg) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fold summary small { font-stretch: var(--narrow); } .fold summary b { font-weight: var(--bold); margin-right: 8px; } .fold summary .logo { width: 21px; height: 21px; }
+.fold { margin: 0 var(--pad); border-top: 1px solid var(--line); } .fold > * { --pad: 0px; }
+.fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; list-style: none; cursor: pointer; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:not(.logo, .chg) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fold summary small { font-stretch: var(--narrow); } .fold summary b { font-weight: var(--bold); margin-right: 8px; } .fold summary .logo { width: 21px; height: 21px; }
 .prose { max-width: calc(66ch + 2 * var(--pad)); padding: 2px var(--pad) 20px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; } .prose > * + * { margin-top: .8em; } .prose h3 { padding-top: 10px; font-size: var(--t3); font-weight: var(--bold); color: var(--ink); } .prose .tbl { --pad: 0px; }
 .fold .ico { color: var(--ink-3); transition: rotate .2s; } .fold[open] .ico { rotate: 180deg; }
-.play { display: grid; grid-template-columns: 40px 18px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 7px var(--pad); font-size: var(--t3); line-height: 1.3; border-top: 1px solid var(--line); } .play .logo { width: 18px; height: 18px; }
+.play { display: grid; grid-template-columns: 40px 18px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 7px 0; font-size: var(--t3); line-height: 1.3; border-top: 1px solid var(--line); } .play .logo { width: 18px; height: 18px; }
 .play:not(:has(.logo)) { grid-template-columns: 44px minmax(0, 1fr) auto; } .heads { padding-block: 5px; } .heads .then-it { grid-column: 3; font-size: var(--t1); } .heads .chg { font-size: var(--t1); font-weight: var(--read); }   /* a drive is one team's, so its plays carry no logo */
 .at { font-size: var(--t3); font-stretch: var(--narrow); color: var(--ink-3); } .at small { display: block; font-size: var(--t1); } .then-it { min-width: 46px; text-align: right; font-size: var(--t3); font-stretch: var(--narrow); color: var(--ink-3); }
 .scored .did { font-weight: var(--bold); } .scored .then-it { color: var(--ink); font-weight: var(--mid); } .quiet { color: var(--ink-3); }
-.chg { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-2); white-space: nowrap; } .then-it .chg { display: block; color: var(--ink-3); }
-.chg:is(.a, .b) { --high: 20px; height: var(--high); margin: 2px calc(-1 * var(--pad)) 0 0; padding: 0 var(--pad) 0 18px; line-height: var(--high); font-weight: var(--bold); background: var(--ta); color: var(--ta-on); clip-path: polygon(calc(var(--high) * var(--cut)) 0, 100% 0, 100% 100%, 0 100%); } .chg.b { background: var(--tb); color: var(--tb-on); }
+.chg { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-2); white-space: nowrap; } .then-it .chg { display: block; color: var(--ink-3); } .then-it .big { font-weight: var(--bold); color: var(--ink); }
 
 /* ================================================================ motion */
 @keyframes fresh { from { translate: 0 .16em; opacity: 0; } }
@@ -419,7 +401,7 @@ a.who { color: inherit; }
   .busy .nav .ball svg { animation: spin .7s linear infinite; }
 }
 /* pages cross-fade, table rows glide, and the menu stays put while its ball rolls */
-.top { view-transition-name: top; } .nav { view-transition-name: nav; } .tabs { view-transition-name: tabs; } .mark .slab, .versus .slab:not(.off) { view-transition-name: main; } .wt .head { view-transition-name: head; }
+.top { view-transition-name: top; } .nav { view-transition-name: nav; } .tabs { view-transition-name: tabs; } .wt .head { view-transition-name: head; }
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
 ::view-transition-group(*) { animation-duration: .22s; animation-timing-function: var(--ease); }
@@ -434,9 +416,9 @@ a.who { color: inherit; }
 }
 
 /* ================================================================ less room: the narrowest phones */
-@media (width < 370px) { .sheet :is(th, td):not(:first-child) { padding-left: 9px; } .sheet .l small { font-stretch: var(--narrow); } }
+@media (width < 370px) { .sheet :is(th, td):not(:first-child) { padding-left: 9px; } .sheet .l small, .under { font-stretch: var(--narrow); } }
 @media (640px <= width < 760px) and (height < 480px) { .league i { display: none; } }
-@media (width < 370px) or (640px <= width < 760px) { .bk { --c: 36px; } .bk-h h2 { white-space: nowrap; } }
+@media (width < 370px) or (640px <= width < 760px) { .bk { --c: 38px; } }
 @media (width < 345px) { .hd, .words { gap: 10px; } .picks { gap: 13px; } }
 
 /* ================================================================ more room */
@@ -458,20 +440,20 @@ a.who { color: inherit; }
 /* a phone on its side, a tablet, or a computer: parts of a page sit side by side */
 @media (width >= 640px) {
   .open { display: grid; grid-template-columns: minmax(290px, 5fr) minmax(0, 7fr); gap: 0 32px; align-items: start; padding: 0 var(--pad); }
-  .open > div { --pad: 0px; --end: 12px; display: block; min-width: 0; } .tabs ~ .lead { grid-template: "pic id mark" / auto auto auto; justify-content: start; align-items: center; padding-bottom: 12px; } .tabs ~ .lead .mark { margin: 0 0 0 24px; } .open .games { --c: 58px; --last: 92px; } .open .n3 { --c: 46px; --last: 84px; } .open .graded { --c: 50px; --last: 88px; }
-  .both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-items: start; padding: 0 var(--pad); } .both > * { --pad: 0px; --end: 12px; min-width: 0; } .both > :only-child { grid-column: 1 / -1; }
-  .strips.two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(190px, 50% - 32px), 1fr)); column-gap: 32px; } .both .games { --c: 58px; --last: 92px; } .both .n3 { --c: 46px; --last: 84px; } .both .graded { --c: 50px; --last: 88px; }
-  .model { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; } .model > div { min-width: 0; } .model > :first-child { margin-right: calc(-1 * var(--pad)); } .model > :last-child { margin-left: calc(-1 * var(--pad)); }
-  .map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding-right: var(--pad); } .map > div { position: sticky; top: var(--tabs); } .map .sec { --pad: 0px; padding: 0 0 0 32px; } .kinds li.on { margin-inline: -12px; padding-inline: 12px; } .plot-in { height: max(236px, min(46vw, 100svh - 250px)); }
-  .scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 36px; padding: 0 var(--pad); } .scale { padding-inline: 0; } .last-fold .prose { max-width: none; } .last-fold .prose > p { max-width: 66ch; } .mixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; }
+  .open > div { --pad: 0px; --end: 12px; display: block; min-width: 0; } .tabs ~ .lead { grid-template: "pic id mark" / auto auto auto; justify-content: start; align-items: center; padding-bottom: 12px; } .tabs ~ .lead .mark { margin: 0 0 0 24px; }
+  .both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-items: start; padding: 0 var(--pad); } .both > * { --pad: 0px; min-width: 0; } .both > :only-child { grid-column: 1 / -1; }
+  .strips.two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(190px, 50% - 32px), 1fr)); column-gap: 32px; }
+  .model { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; } .model > div { min-width: 0; }
+  .map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding-right: var(--pad); } .map > div { position: sticky; top: var(--tabs); } .map .sec { --pad: 0px; padding: 0 0 0 32px; } .plot-in { height: max(236px, min(46vw, 100svh - 250px)); }
+  .scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 36px; padding: 0 var(--pad); } .scales > * { --pad: 0px; } .last-fold .prose { max-width: none; } .last-fold .prose > p { max-width: 66ch; } .mixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; }
   .tests .prose { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 580px), 1fr)); gap: 6px 40px; align-items: start; max-width: none; } .tests .prose > * { min-width: 0; margin: 0; } .tests .prose > p { grid-column: 1 / -1; max-width: 66ch; }
 }
 
-/* a phone on its side or a tablet: every number in a list, and courts, fields, and shot charts two across */
-@media (width >= 640px) { .games { --c: clamp(64px, 11.5vw, 88px); --last: calc(104px + var(--end)); }
-  .bks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding-inline: var(--pad); } .bks > * { --pad: 0px; min-width: 0; } .open .bk { padding-top: 16px; } .play-in > .pods { columns: 2; column-gap: 32px; padding-inline: var(--pad); } .play-in .pod { --pad: 0px; break-inside: avoid; }
-  .front { padding-inline: var(--pad); } .front > * { --pad: 0px; --end: 12px; } .fives { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; } .fives > * { min-width: 0; }
-  .rounds:not(:has(.n3)) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; padding: 0 var(--pad); } .rounds:not(:has(.n3)) > * { --pad: 0px; --end: 12px; --last: 104px; }   /* a series has room beside another */
+/* a phone on its side or a tablet: lists two across, and courts, fields, and shot charts too */
+@media (width >= 640px) {
+  .bks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding-inline: var(--pad); } .bks > * { --pad: 0px; min-width: 0; } .open .bk { padding-top: 16px; }
+  .front { padding-inline: var(--pad); } .front > * { --pad: 0px; } .fives { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; } .fives > * { min-width: 0; }
+  .rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px 32px; padding: 0 var(--pad); } .rounds > * { --pad: 0px; }
 }
 @media (640px <= width < 900px) or ((width >= 640px) and (height < 480px)) {
   .open.pic { grid-template-columns: 1fr 1fr; }
@@ -480,40 +462,34 @@ a.who { color: inherit; }
 
 /* a computer: a list sits beside what it opens */
 @media (width >= 900px) and (height >= 480px) {
-  :root { --pad: max(32px, calc((100vw - 1240px) / 2)); --bar: 56px; --tabs: 48px; --t5: 26px; --t6: 40px; }
+  :root { --pad: max(32px, calc((100vw - 1240px) / 2)); --bar: 56px; --tabs: 48px; --row: 40px; --t5: 26px; --t6: 40px; }
   .home svg { height: 22px; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 24px; } .tabs > div > :hover, .words button:hover { color: var(--ink); } :is(.then, .hd a, .line a):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
-  .slips { --c: 92px; }
   .open { gap: 0 56px; padding-top: 20px; } .tabs + .open, .tabs ~ .open { padding-top: 12px; }
   .lead { gap: 0 16px; } .lead .badge { width: 76px; height: 76px; } .lead .face { width: 112px; height: 103px; } .lead p { font-size: var(--t3); }
-  .mark { --last: calc(108px + var(--end)); } .mark .slab { --high: 40px; }
-  .versus .tm { --last: calc(96px + var(--end)); height: 54px; } .versus .badge { width: 42px; height: 42px; margin-right: 14px; } .versus .tm .pts { margin-right: 20px; } .versus .slab { --high: 44px; }
+  .mark .slab { --high: 40px; width: calc(108px + var(--end)); }
+  .versus .tm { height: 54px; } .versus .p { width: calc(96px + var(--end)); } .versus .badge { width: 42px; height: 42px; margin-right: 14px; } .versus .tm .pts { margin-right: 20px; } .versus .slab { --high: 44px; }
   .fives { column-gap: 44px; padding-top: 14px; }
-  .bk { --c: 58px; } .bk-r { height: 34px; } .bks { gap: 6px 56px; } .play-in > .pods { column-gap: 56px; }
-  .pair { gap: 0 56px; } .rounds:has(.n3), .rounds:not(:has(.n3)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px 56px; padding: 0 var(--pad); } .rounds:has(.n3) { grid-template-columns: 1fr 1fr; } .rounds > * { --pad: 0px; --end: 12px; --c: 60px; --last: 104px; }
+  .bk { --c: 58px; --row: 34px; } .bks { gap: 6px 56px; }
+  .pair, .rounds { column-gap: 56px; } .rounds { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
 
-  /* games: the list, and the matchup of the one you point at */
-  .split { display: grid; grid-template-columns: minmax(0, 1fr) 500px; gap: 56px; align-items: start; padding: 0 var(--pad); } .split > div { --pad: 0px; --end: 12px; }
-  .split .games { --c: 68px; --last: 112px; } .split .game:is(:hover, .on) { background: var(--soft); box-shadow: -12px 0 0 var(--soft); }
-  .peek { --pad: 0px; --end: 12px; position: sticky; top: calc(var(--tabs) + 10px); } .peek .hd { padding-top: 11px; }
-  .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; align-items: start; padding: 0 var(--pad); } .finals > * { --pad: 0px; --end: 12px; --c: 62px; --last: 104px; } .finals > :last-child .cols { display: flex; } .finals > :last-child .cols b { visibility: hidden; }
+  /* games: every number at once, with the names of the columns in reach, or two lists of finals */
+  .big .gt { --at: 20px; } .big th.l { width: var(--name); color: var(--ink-3); } .big th.time { width: var(--time); } .big th.part { width: var(--part); } .big th:is(.v, .made) { width: auto; } .big thead th { position: sticky; top: var(--tabs); z-index: 2; height: 38px; } .big td.l { padding-right: 12px; }
+  .big td.time { text-align: left; font-size: var(--t2); font-stretch: 100%; } .big .tag { max-width: calc(100cqw - var(--time)); }
+  .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .finals > * { --pad: 0px; }
 
-  /* tables: the slab sits beside the name and points the other way */
-  .wt, .slide { margin: 0 var(--pad); } :is(.wt, .slide) > * { --pad: 0px; --end: 12px; } .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; }
-  .tbl td { height: 40px; font-size: var(--t3); } .tbl :is(th, td).t { padding-left: 26px; } .tbl td.t { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tbl .nm { font-size: var(--t3); } .tbl .logo { width: 23px; height: 23px; } .tbl .slab { --high: 39px; --least: calc(35px + 9px * var(--n, 4)); font-size: var(--t4); }
-  .tbl tr[data-row]:hover td { background: var(--soft); }
-  .wt :is(td.sl, th.on) { right: auto; left: calc(var(--k) + var(--nm)); } .wt td:last-child { padding-right: var(--end); } .wt th.on::before { content: none; }
-  .wt .slab { --least: calc(35px + 9px * var(--n, 4)); --long: calc(var(--least) + 8px + (var(--sl) - 100px) * var(--g)); justify-content: flex-start; margin-left: 0; padding: 0 0 0 14px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--high) * var(--cut)) 100%, 0 100%); }
-  .wt th.on { text-align: left; } .wt th.on button { padding: 0 0 0 14px; }
+  /* tables: words get a line each, and the row under the pointer stands out a little past the text */
+  .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; } .wt.fits .body { overflow: visible; }
+  .tbl :is(th, td).t { padding-left: 26px; } .tbl td.t { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .who .logo { width: 23px; height: 23px; }
+  .tbl .go:hover td { background: var(--soft); } .tbl .go:hover td:first-child { box-shadow: -12px 0 var(--soft); } .tbl .go:hover td:last-child { box-shadow: 12px 0 var(--soft); } .tbl tr:not(.go) a.who:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; padding: 0 var(--pad); } .two > * { --pad: 0px; --end: 12px; min-width: 0; } .two .fold summary, .two .play { padding-inline: 4px; } .two .chg:is(.a, .b) { margin-right: -4px; padding-right: 8px; }
   .courts { grid-template-columns: 1fr 1fr; gap: 36px 56px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
 }
 
 /* home, where there's room: the day's games beside the top fives */
 @media (width >= 900px) and (height >= 480px) {
-  .front:not(:has(.now:empty)) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 56px; } .front .fives { padding-top: 0; } .front .now > .hd { padding-top: 32px; } .front .games { --c: 58px; --last: 92px; }
+  .front:not(:has(.now:empty)) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 56px; } .front .fives { padding-top: 0; } .front .now > .hd { padding-top: 32px; }
 }
 @media (width >= 1180px) and (height >= 480px) { .front:not(:has(.now:empty)) { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); } }

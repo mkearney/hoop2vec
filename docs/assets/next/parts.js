@@ -1,5 +1,5 @@
-// The pieces every page is built from: icons, the big tabs, menus that look like words, the slab, the top of a page, and a
-// list of games.
+// The pieces every page is built from: icons, the big tabs, menus that look like words, the top of a page, and a list of
+// games.
 
 import { $, $$, esc, isNum, pct, clamp, art } from "../js/util.js";
 import { app } from "../js/league.js";
@@ -55,17 +55,13 @@ const words = (key, opts, cur) => `<span class="words" role="group">${opts.map((
 // How many digits a text is as wide as, to size what holds it before it's drawn
 const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "<")].reduce((t, x) => t + (/[.,:'’ il]/.test(x) ? 0.5 : /[%A-Zmw]/.test(x) ? 1.5 : 1), 0);
 
-// ---------------------------------------------------------------- the slab
-// The one number in a row that gets the team's color. Its length is the number (g: 0 to 1). cls "off" is plain text, for
-// a number below average, and "miss" is gray, for a favorite that lost. room: how many digits to leave room for, which a
-// column of them shares, so a small number with more digits ("<1%") is never the longer one.
-const slab = (text, g, cls = "", room = runs(text)) => `<span class="slab ${cls}" style="--n:${+room.toFixed(1)};--g:${clamp(g || 0, 0, 1).toFixed(3)}">${text}</span>`;
-
 // ---------------------------------------------------------------- the top of a page
+// The slab: the one number a page is about, on its team's color. off: plain, for the side that isn't ahead.
+const slab = (text, off = false) => `<span class="slab${off ? " off" : ""}">${text}</span>`;
 // The top of a team's or a player's page is the row a reader tapped to get there, set bigger: the logo, the name, and the
 // one number on the team's color. photo: a cutout of the player that takes the logo's place, unless it doesn't load
 const lead = (t, { name, sub, num, cap, photo = "", tag = "h1" }) => `<header class="lead${photo ? " posed" : ""}" style="${css(teamVars(t))}">${badge(t)}${photo ? `<img class="face" src="${esc(photo)}" alt="" onerror="this.parentElement.classList.remove('posed');this.remove()">` : ""}
-  <div class="nm-box"><${tag} class="nm">${esc(curly(name))}</${tag}><p>${sub}</p></div><div class="mark"><span>${cap}</span>${slab(num, 1)}</div></header>`;
+  <div class="nm-box"><${tag} class="nm">${esc(curly(name))}</${tag}><p>${sub}</p></div><div class="mark"><span>${cap}</span>${slab(num)}</div></header>`;
 // Two teams at the top of a page, a line each, the way a list of games has them. The better chance is on that team's color,
 // and after a final the winning score is. Each side: { t: team, name, num: its score, p: its chance to win, and if they
 // apply url (the name is a link), has (the ball), more (after the name), mark (instead of a logo), and fresh (the number
@@ -74,49 +70,57 @@ const lead = (t, { name, sub, num, cap, photo = "", tag = "h1" }) => `<header cl
 function versus(a, b, { home = "", menus, own, state = "pre" } = {}) {
   const more = (k) => (a[k] === b[k] ? null : a[k] > b[k] ? a : b), over = state === "post", up = over ? more("num") : more("p") || a, lead = state === "pre" ? up : more("num");
   return `<div class="versus ${state}"${own ? "" : ` style="${css(gameVars(a.t, b.t, home))}"`}>${[a, b].map((x) => {
-    const tag = x.url ? "a" : "div", cls = x === up ? "" : "off", fresh = x.fresh ? " fresh" : "";
+    const tag = x.url ? "a" : "div", off = x !== up, fresh = x.fresh ? " fresh" : "";
     return `<div class="tm ${own ? "" : x === a ? "for-a" : "for-b"}${x === lead ? " fav" : ""}"${own ? ` style="${css(teamVars(x.t))}"` : ""}>${x.mark || badge(x.t)}<${tag} class="nm-row"${x.url ? ` href="${esc(x.url)}"` : ""}><span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${x.more || ""}${menus ? ICON.down : ""}</${tag}>
-    ${over || x.num === undefined ? "" : `<span class="pts${fresh}">${x.num}</span>`}<span class="p${over ? fresh : ""}">${over ? slab(x.num, 1, cls) : isNum(x.p) ? slab(`${whole(x.p)}%`, 1, cls) : ""}</span></div>`;
+    ${over || x.num === undefined ? "" : `<span class="pts${fresh}">${x.num}</span>`}<span class="p${over ? fresh : ""}">${over ? slab(x.num, off) : isNum(x.p) ? slab(`${whole(x.p)}%`, off) : ""}</span></div>`;
   }).join("")}</div>`;
 }
 
 // ---------------------------------------------------------------- a list of games
-// Every page that lists games uses the same shape, made by each site's games.js:
-//   { id, href, a, b, home, p, pre, m, spreads, state, clock, won, tag }
-// a is the visitor and b the home team (home is "b", or "" on a neutral site), each { t: team, name, rank, note, pts,
-// has }. p is a's chance to win now and pre its chance before the game, m its margin in our forecast, spreads what goes
-// beside our favorite, state "pre", "in" or "post", won "a" or "b" after a final, and tag a short line about the game (a
-// bowl, a neutral site).
-// The numbers sit on one line, our favorite's. An upright phone has room for the ones a game is about: the spreads
-// before it, and the score once it starts. The rest wait for a wider screen, or a tap (ui.css).
-const cell = (cls, text) => `<span class="v ${cls}">${text}</span>`;
-function gameRow(g) {
-  const up = g.p >= 0.5 ? "a" : "b", miss = g.state === "post" && g.won !== up;
-  const side = (k) => {
-    const x = g[k], fav = k === up, first = (g.pre >= 0.5) === (k === "a");
-    const strong = g.state === "post" ? g.won === k : g.state === "in" ? x.pts > g[k === "a" ? "b" : "a"].pts : fav;
-    const p = Math.max(g.p, 1 - g.p), mark = [k === "b" && g.home ? "@" : "", x.rank].filter(Boolean).join(" ");
-    return `<span class="tm${strong ? " fav" : ""}"><span class="who">${logo(x.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${x.note ? `<small>${x.note}</small>` : ""}</span>${cell("pts", x.pts)}${
-      g.state === "in" && g.clock ? cell("clock", k === "a" ? esc(g.clock) : "") : g.spreads.map((s) => cell("", first ? s : "")).join("")}<span class="p">${fav ? slab(whole(p), 2 * p - 1, miss ? "miss" : "") : ""}</span></span>`;
+// Every page that lists games uses the same table, a line for each one. Each site's games.js makes a game:
+//   { id, href, a, b, home, p, spreads, made, state, clock, won, tag, end, near }
+// a is the visitor and b the home team (home is "b", or "" on a neutral site), each { t: team, name, rank, note, under,
+// pts, has, href }: note is a few words after the name, and under goes below the name where a line is short. The whole line
+// is one link to the game's href. Without one, each name can have its own. p is a's chance to win, spreads a's margin in our
+// forecast and by the betting line, made our score for the game, state "pre", "in" or "post", won "a" or "b" after a final,
+// and tag a short line about the game (a bowl, a neutral site). end takes the place of the chance in a list that's about
+// something else, and near says which of the spreads was closer.
+// One of the two names is in bold, and the numbers are that team's: our favorite, or the winner once it's over.
+const CHANCE = ["Win %", "The chance of the team in bold. During a game it’s the chance right now, and after one it’s what we said beforehand."];
+const OURS = "Our spread for the team in bold, which is our favorite, or the winner once a game is over. At −4.5 we had it winning by 4.5 points, and at +4.5 losing by that many.";
+// what a part of a forecast is worth, as the team it helps and by how many points
+const worth = (a, b, v) => (Math.abs(v) < 0.05 ? "Even" : `${esc((v > 0 ? a : b).abbr || (v > 0 ? a : b).team)} +${Math.abs(v).toFixed(1)}`);
+// made: whether the table has a column for our score. big: how a computer's table is laid out (see gameList). time: when the
+// game starts, for the first column of that one.
+function gameRow(g, { made = true, big = null, time = "" } = {}) {
+  const k = g.won || (g.p >= 0.5 ? "a" : "b"), p = k === "a" ? g.p : 1 - g.p, two = g.a.under || g.b.under, bold = g.state === "pre" ? 0 : g.near;
+  const side = (s) => {
+    const x = g[s], line = s === "a" && g.href, url = line ? g.href : g.href ? "" : x.href, tag = url ? "a" : "span";
+    return `<td class="l${s === k ? " fav" : ""}">${s === "a" && g.tag ? `<span class="tag">${esc(g.tag)}</span>` : ""}<${tag} class="who"${url ? ` href="${esc(url)}"` : ""}${line ? ` aria-label="${esc(curly(`${g.a.name} ${g.home ? "at" : "vs."} ${g.b.name}`))}"` : ""}>${logo(x.t)}<span class="id">${
+      x.rank ? `<i>${x.rank}</i>` : ""}<span class="nm" data-abbr="${esc(x.t.abbr || "")}">${esc(curly(x.name))}</span>${x.note ? `<small>${x.note}</small>` : ""}${two ? `<small class="under">${x.under || "&nbsp;"}</small>` : ""}</span>${x.has ? HAS_BALL : ""}${g.state === "pre" ? "" : `<b class="pts">${x.pts}</b>`}</${tag}></td>`;
   };
-  const tag = g.href ? "a" : "div";
-  return `<${tag} class="game ${g.state}"${g.href ? ` href="${esc(g.href)}" data-field` : ""} data-game="${esc(g.id)}" style="${css(teamVars(g[up].t))}">${g.tag ? `<span class="tag">${esc(g.tag)}</span>` : ""}${side("a")}${side("b")}</${tag}>`;
+  const clock = g.clock ? `<b class="clock">${esc(g.clock)}</b>` : "", spreads = g.spreads.map((m, i) => `<td class="v${i === bold ? " main" : ""}">${isNum(m) ? signed(k === "a" ? -m : m) : ""}</td>`).join("");
+  return `<tr data-row="g-${esc(g.id)}" data-game="${esc(g.id)}" class="${g.state}${g.href ? " go" : ""}${two ? " two" : ""}">${big ? `<td class="time">${clock || time}</td>` : ""}${side("a")}<td class="at">${g.home ? "@" : ""}</td>${side("b")}${made ? `<td class="made">${g.made || ""}</td>` : ""}${
+    clock && !big && spreads ? `<td class="v" colspan="${g.spreads.length}">${clock}</td>` : spreads}<td class="v">${g.end ?? `${whole(p)}%`}</td>${big ? (big.of(g) || big.heads.map(() => "")).map((x) => `<td class="part">${x}</td>`).join("") : ""}</tr>`;
 }
-// columns: the projected score's name, each spread's, and the chance's. groups: [start time, games in one state]. A group
-// names only the columns that aren't what the group above it had. score is the first column's name once a game starts.
-const gameList = (columns, groups, score = "Score") => {
-  const had = [], end = columns.length - 1;
-  return `<div class="games n${end}">${groups.map(([label, gs]) => {
-    const state = gs[0].state, names = columns.map((c, j) => (j === end || state === "pre" ? c : !j ? score : state === "in" ? "" : c));
-    const heads = names.map((c, j) => { const same = had[j] === c; had[j] = c; return `<span class="${j === end ? "p" : j ? "v" : "v pts"}">${same ? "" : c}</span>`; });
-    return `<div class="cols ${state}"><b>${label}</b>${heads.join("")}</div>${gs.map(gameRow).join("")}`;
-  }).join("")}</div>`;
-};
-// the top of the panel beside a list of games: the game, which opens its page, and what we said before it once it starts
-function panelTop(g) {
-  const f = g.pre >= 0.5 ? g.a : g.b, name = `${esc(curly(g.a.name))} ${g.home ? "at" : "vs."} ${esc(curly(g.b.name))}`;
-  return `<div class="hd"><h2>${g.href ? `<a href="${esc(g.href)}">${name}${ICON.right}</a>` : name}</h2></div>${
-    g.state === "in" ? `<div class="line"><span>Before the game</span><b>${esc(f.t.abbr || f.name)} ${spread(g.m)}, ${whole(Math.max(g.pre, 1 - g.pre))}%</b></div>` : ""}`;
+// spreads: [name, tip] for each spread's column. groups: [start time, games in one state]. end: the last column, when it
+// isn't the chance. short: initials instead of names where the table is narrow. big: a computer's table, which has a column
+// of start times and can have one for each part of a forecast: { heads: [name, tip] for each part, of(g): what they're
+// worth in a game, or nothing, time, name, part: how wide those columns are, in pixels }.
+function gameList(spreads, groups, { end = CHANCE, short = false, big = null } = {}) {
+  const made = groups.some(([, gs]) => gs.some((g) => g.made)), cls = `tbl gt${short ? " short" : ""}`;
+  const numbers = [...(made ? [["Projected", "Our forecast of the final score.", "made"]] : []), ...spreads.map(([name, tip]) => [name, tip, "v"]), [...end, end === CHANCE ? "v" : "v last"], ...(big ? big.heads.map(([name, tip]) => [name, tip, "part"]) : [])];
+  const label = ([name, tip]) => `<span${say(tip)}>${name}</span>`, cols = [["Away", "", "l"], ["At", "", "at"], ["Home", "", "l"], ...numbers];
+  // each start time is beside the first game that has it
+  if (big) return `<div class="games big" style="${["time", "name", "part"].map((k) => `--${k}:${big[k].toFixed(1)}px`).join(";")}"><table class="${cls}"><thead><tr>${[["Time", "", "l time"], ...cols].map((c) => `<th scope="col" class="${c[2]}">${c[2] === "at" ? "" : label(c)}</th>`).join("")}</tr></thead>${
+    groups.map(([time, gs]) => `<tbody>${gs.map((g, i) => gameRow(g, { made, big, time: i ? `<span class="sr">${time}</span>` : time })).join("")}</tbody>`).join("")}</table></div>`;
+  // Anywhere smaller, each start time gets a line of its own, and the first line also names the numbers. (A screen
+  // reader gets the names from the table's real heading, which doesn't show.) A clock takes the spreads' place, so a group
+  // of live games leaves their names to the next one.
+  const seen = new Set();
+  const heads = (live) => numbers.map((c, j) => { const skip = seen.has(j) || (live && spreads.some(([name]) => name === c[0])); if (!skip) seen.add(j); return `<td class="${c[2]}" aria-hidden="true">${skip ? "" : label(c)}</td>`; }).join("");
+  return `<div class="games"><table class="${cls}"><thead><tr>${cols.map(([name, , c]) => `<th scope="col" class="${c}"><span class="sr">${name}</span></th>`).join("")}</tr></thead>${
+    groups.map(([time, gs]) => `<tbody><tr class="cols"><th scope="rowgroup" colspan="3" class="l">${time}</th>${heads(!!gs[0].clock)}</tr>${gs.map((g) => gameRow(g, { made })).join("")}</tbody>`).join("")}</table></div>`;
 }
 
 // ---------------------------------------------------------------- strips and the tape
@@ -137,31 +141,33 @@ const sheet = (names, rows) => `<table class="tbl plain sheet"><thead><tr>${name
 const fold = (title, inner) => `<details class="fold"><summary><span>${esc(title)}</span>${ICON.down}</summary><div class="prose">${inner}</div></details>`;
 
 // ---------------------------------------------------------------- names
-// A name too long for its line gets narrower letters, down to the font's narrowest, before it loses any. So does the
-// note after it (a rank, a quarterback), which goes when even that isn't enough.
-const NARROWEST = 62, squeeze = (room, need, from = 100) => `${Math.max(NARROWEST, Math.floor(from * (Math.max(room - 2, 1) / need) ** 1.25))}%`;
-function fitNames(of = $$(".games .who, .tbl .who, .seeds .who", app)) {
-  const lines = of.filter((w) => w.offsetParent).map((w) => ({ w, n: $(".nm", w), s: $("small", w) })).filter((x) => x.n);
-  for (const { n, s } of lines) { n.style.fontStretch = ""; if (s) { s.style.fontStretch = ""; s.hidden = false; } }
-  const tight = (xs, el) => xs.filter((x) => x[el] && x[el].scrollWidth > x[el].clientWidth + 0.5);
-  const notes = tight(lines, "s").map((x) => [x, squeeze(x.s.clientWidth, x.s.scrollWidth)]);
-  for (const [x, to] of notes) x.s.style.fontStretch = to;
-  const gone = tight(notes.map(([x]) => x), "s");
-  for (const x of gone) x.s.hidden = true;
-  // what's left for the name is the line's width, less an injury mark or the ball after it
-  const beside = (n) => [...n.parentElement.children].filter((x) => x.matches("svg") && n.compareDocumentPosition(x) & 4).reduce((t, x) => t + x.getBoundingClientRect().width + 6, 0);
-  const names = lines.map(({ w, n }) => [n, w.getBoundingClientRect().right - n.getBoundingClientRect().left - beside(n), n.scrollWidth]).filter(([, room, need]) => need > room - 1);   // scrollWidth is rounded, and half a pixel is enough to lose a letter
-  for (const [n, room, need] of names) n.style.fontStretch = squeeze(room, need);
+// A name too long for its line gets narrower letters. When that isn't enough, the note after it goes (a rank or a record),
+// and then the letters narrow all the way to the font's limit, get smaller, and give way to the team's initials. A list
+// that's .short goes by initials from the start where it's narrow.
+const NARROWEST = 62, NEAT = 76, squeeze = (room, need, from = 100) => Math.max(NARROWEST, Math.floor(from * (Math.max(room - 2, 1) / need) ** 1.25));
+const span = document.createRange(), room = (n) => n.getBoundingClientRect().width, need = (n) => { span.selectNodeContents(n); return span.getBoundingClientRect().width; };
+const cut = (n) => need(n) > room(n) + 0.2;
+function fitNames(of = $$(".who", app)) {
+  const all = of.map((w) => ({ n: $(".nm", w), note: $("small:not(.under)", w) })).filter(({ n }) => n && n.offsetParent), slim = $$(".short", app).filter((t) => t.clientWidth < 460);
+  const initials = (n) => { n.dataset.name = n.textContent; n.textContent = n.dataset.abbr; };
+  for (const { n, note } of all) { if (n.dataset.name) { n.textContent = n.dataset.name; delete n.dataset.name; } n.style.fontStretch = n.style.fontSize = ""; if (note) note.hidden = false; if (n.dataset.abbr && slim.includes(n.closest(".short"))) initials(n); }
+  const long = all.filter(({ n }) => cut(n)).map((x) => ({ ...x, to: squeeze(room(x.n), need(x.n)) })), tight = long.filter((x) => x.to < NEAT && x.note);
+  for (const { note } of tight) note.hidden = true;
+  for (const x of tight) x.to = Math.min(100, squeeze(room(x.n), need(x.n)));
+  for (const { n, to } of long) n.style.fontStretch = `${to}%`;
+  const still = long.filter(({ n }) => cut(n));
+  for (const { n } of still) { n.style.fontStretch = `${NARROWEST}%`; n.style.fontSize = "var(--t2)"; }
+  for (const { n } of still.filter(({ n }) => n.dataset.abbr && !n.dataset.name && cut(n))) { initials(n); n.style.fontStretch = n.style.fontSize = ""; }
 }
 // the same for the names at the top of a page
 function fitSides() {
   const all = $$(".lead .nm, .versus .nm", app);
   all.forEach((n) => (n.style.fontStretch = n.style.fontSize = ""));
-  const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, squeeze(n.clientWidth, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))]);
+  const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, `${squeeze(n.clientWidth, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))}%`]);
   for (const [n, to] of long) n.style.fontStretch = to;
   // The few that are still too long at the narrowest letters get smaller ones. Some browsers round every letter to a whole
   // pixel, so a size that should fit might not, and it comes down until it does.
   for (const [n] of long) for (let px = parseFloat(getComputedStyle(n).fontSize); n.scrollWidth > n.clientWidth && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, n.clientWidth / n.scrollWidth)).toFixed(1)}px`;
 }
 
-export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, runs, tabs, title, pick, words, slab, versus, lead, gameRow, gameList, panelTop, strip, tape, sheet, fold, fitNames, fitSides };
+export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, runs, tabs, title, pick, words, versus, lead, gameRow, gameList, worth, OURS, strip, tape, sheet, fold, fitNames, fitSides };

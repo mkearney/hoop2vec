@@ -24,16 +24,16 @@ function columns(d, before) {
   return roomy.matches ? [now, wins, range, ...seeds, step(0), ...middle, step(last), title] : [wins, step(0), step(last), title, ...middle, ...seeds, range, now];
 }
 
-// a series reads like a game: the games each side has won, and the favorite's chance in color
+// a series reads like a game: how many each side has won, and the chance of the favorite, or of the winner beforehand
 function seriesList(d) {
   const side = (name, pts) => ({ t: TEAMS[name], name, pts });
   const rounds = [...new Set(d.series.map((x) => x.round))].sort((x, y) => y - x);
   return `<div class="rounds">${rounds.map((r) => {
     const xs = d.series.filter((x) => x.round === r);
-    return gameList(["", "Win %"], [[`${esc(d.rounds[r - 1] || `Round ${r}`)} <small>best of ${xs[0].n}</small>`, xs.map((x) => {
+    return gameList([], [[`${esc(d.rounds[r - 1] || `Round ${r}`)} <small>best of ${xs[0].n}</small>`, xs.map((x) => {
       const p = 1 - (x.done && isNum(x.p_hi_pre) ? x.p_hi_pre : x.p_hi);
-      return { id: `${r}-${slugify(x.hi)}`, href: labHref(x.lo, x.hi, -1, "ncaa"), a: side(x.lo, x.w_lo), b: side(x.hi, x.w_hi), home: "", p, pre: p, spreads: [], state: x.done ? "post" : "in", won: x.w_hi > x.w_lo ? "b" : "a" };
-    })]], "Won");
+      return { id: `${r}-${slugify(x.hi)}`, href: labHref(x.lo, x.hi, -1, "ncaa"), a: side(x.lo, x.w_lo), b: side(x.hi, x.w_hi), home: "", p, spreads: [], state: x.done ? "post" : "in", won: x.done ? (x.w_hi > x.w_lo ? "b" : "a") : "" };
+    })]]);
   }).join("")}</div>`;
 }
 
