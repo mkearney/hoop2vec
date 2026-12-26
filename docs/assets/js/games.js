@@ -7,7 +7,8 @@ import { logo, tcPair } from "./colors.js";
 import { seg, onSeg } from "./controls.js";
 import { get, teams, RATINGS, teamLink, LAB_ICON, labHref } from "./data.js";
 import { LIVE_ON, isOT, liveModel, aIsHome } from "./live.js";
-import { qName, qOf, BALL } from "./game.js";
+import { BALL } from "./game.js";
+import { qName, qOf } from "./moments.js";
 import { SB, boardWP, boardFor, sbTick } from "./scoreboard.js";
 
 // ================================================================ GAMES

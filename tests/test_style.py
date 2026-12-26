@@ -9,8 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "hoop2vec"
 PY_FILES = [PKG / "site.py", PKG / "share.py", PKG / "model_cards.py"]
-# the front end: app.js and bets.js, and the ES modules they import from docs/assets/js/
-JS_FILES = [ROOT / "docs" / "assets" / "app.js", ROOT / "docs" / "assets" / "bets.js", *sorted((ROOT / "docs" / "assets" / "js").glob("*.js"))]
+# the front end: app.js and bets.js, the ES modules they import from docs/assets/js/, and the new look's in next/
+JS_FILES = [ROOT / "docs/assets/app.js", ROOT / "docs/assets/bets.js", *sorted((ROOT / "docs/assets").glob("js/*.js")), *sorted((ROOT / "docs/assets").glob("next/*.js"))]
 
 BANNED = ["delve", "journey", "landscape", "navigate", "tapestry", "realm", "crucial", "robust", "leverage",
           "unlock", "game-changer", "seamless", "testament", "nuanced", "profound", "vibrant", "in today's world",

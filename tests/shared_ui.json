@@ -1,0 +1,11 @@
+{
+ "fonts/archivo.woff2": "510b810080cd8cd0fca4be6adbb99bee87403297",
+ "fonts/archivo-ext.woff2": "a791cc00f2583463801e86909b370c255d21b847",
+ "fonts/OFL.txt": "35d54efe9577f2057e8bdb5f77ec50e21fd0c09c",
+ "next/ui.css": "44941426440325c37d68944232a78ba2e8f43629",
+ "next/colors.js": "c5e0197da18cc29b9c29583c9ba4dc7e02729245",
+ "next/parts.js": "e3cbd7145856cad2c26580d0c47e7e4cb1dd97d8",
+ "next/shell.js": "1f69bf37c4a52d15c57b1f19e70f5f9dc15d2a26",
+ "next/board.js": "6aec89f47c8ff51771fed202b2632a5001cf2e10",
+ "next/gamepage.js": "4d63dc4dd55efd5e9de53991d3d43430a6ed28c8"
+}
