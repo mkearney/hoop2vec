@@ -18,8 +18,8 @@ is the minute-weighted sum, minus whoever is likely to sit. In the NBA, the minu
 to get tonight, based on recent games and injury reports (`research/lineup_rating.md`). Elsewhere they're the season's.
 
 Win probability added (WPA) is a second player number, in wins. It adds up how much each player moved the team's
-chance to win, from the plays he made and from what happened while he was on the floor. Every game is scored as if it
-started even, and a ridge regression on lineups takes out teammates, so playing for a good team doesn't raise it.
+chance to win, from the plays they made and from what happened while they were on the floor. Every game is scored as if
+it started even, and a ridge regression on lineups takes out teammates, so playing for a good team doesn't raise it.
 The play credit in player values is its credit for plays, counted in points. `research/wpa.md` has the tests.
 
 A linear model and a matchup neural network turn all of that into a predicted margin and a win probability. Power is
