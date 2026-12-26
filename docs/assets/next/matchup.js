@@ -1,14 +1,14 @@
 // Matchups: any two teams, anywhere, with what moves the forecast.
 
 import { $, esc, isNum, fmt, sgn, pct, ord, slugify, pctRank } from "../js/util.js";
-import { LEAGUE, IS_PRO, BLOCKS, href, app } from "../js/league.js";
+import { LEAGUE, IS_PRO, BLOCKS, app } from "../js/league.js";
 import { get, teams, TEAMS, STYLE, style, identities, arch } from "../js/data.js";
 import { MODEL, VEC, loadModel, predict } from "../js/model.js";
 import { strip as court } from "../js/court.js";
-import { teamShotChart } from "../js/player.js";
+import { teamShotChart } from "../js/shots.js";
 import { logo, trailVars, css } from "./colors.js";
 import { duel, pick, words, strip, tape, whole, spread } from "./parts.js";
-import { redraw, find } from "./shell.js";
+import { redraw, find, keep } from "./shell.js";
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 const short = (t) => t.abbr || t.team;
@@ -115,7 +115,7 @@ async function viewMatchup(args, params) {
     const menu = (k) => (IS_PRO ? `<select class="tap ${k}" data-set="${k}" aria-label="${k === "a" ? "First" : "Second"} team">${names.slice().sort().map((n) => `<option${n === st[k] ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`
       : `<button class="tap ${k}" data-team="${k}" aria-label="${k === "a" ? "First" : "Second"} team: ${esc(st[k])}. Change it."></button>`);
     const has = lg && more.a === st.a && more.b === st.b && more.fa && more.fb && more.fa.shots && more.fb.shots && lg.seasons[String(lg.season)];
-    const chart = (shots, t, end) => `<figure><figcaption>${logo(t)}${esc(short(t))} ${end === "o" ? "offense" : "defense"}</figcaption>${teamShotChart(shots[end] || [], String(lg.season), S.chart, lg, end === "d")}</figure>`;
+    const chart = (shots, t, end) => `<figure><figcaption>${logo(t)}${esc(short(t))} ${end === "o" ? "offense" : "defense"}</figcaption>${teamShotChart(shots[end] || [], String(lg.season), S.chart, lg, end === "d", 0)}</figure>`;
     return `<h1 class="sr">Matchups</h1><div style="${css(trailVars(a, b, home))}">
       <div class="hold">${duel(side(a, st.a, r.p, r.ptsA), side(b, st.b, 1 - r.p, r.ptsB), { p: r.p, home, cls: "mu", menus: true })}${menu("a")}${menu("b")}</div>
       <div class="line"><b>${favored(a, b, r.mu)}</b><span>${pick("site", sites, st.site, "Where they play")}${pick("type", types, st.type, "Kind of game")}</span></div>
@@ -126,7 +126,7 @@ async function viewMatchup(args, params) {
         ${STYLE && ca && cb ? `<section class="sec"><div class="hd"><h2>Styles</h2>${words("styles", [["0", "Biggest gaps"], ["1", "All"]], S.styles ? "1" : "0")}</div>${styleTape(ca, cb, S.styles)}</section>` : ""}</div></div>
       ${has ? `<section class="sec"><div class="hd"><h2>Shots</h2>${words("chart", [["loc", "Shots"], ["zones", "Zones"]], S.chart)}</div><div class="courts">${chart(more.fa.shots, a, "o")}${chart(more.fb.shots, b, "d")}${chart(more.fb.shots, b, "o")}${chart(more.fa.shots, a, "d")}</div></section>` : ""}</div>`;
   };
-  const moved = () => { history.replaceState(history.state, "", `${href("matchup")}?a=${encodeURIComponent(st.a)}&b=${encodeURIComponent(st.b)}&site=${st.site}&type=${st.type}`); return "cut"; };
+  const moved = () => { keep(st); return "cut"; };
   // picking the other side's team trades places
   const team = (k) => (n) => {
     const other = k === "a" ? "b" : "a";

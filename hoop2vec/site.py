@@ -55,35 +55,74 @@ def module_preloads(root: str) -> str:
 
 # The new look (docs/assets/next/), hidden until it's done. Opening any page with ?look=new turns it on in that browser,
 # and ?look=old turns it off. It shows on the views listed here; the rest keep the old look until theirs is ready.
-NEXT_VIEWS = ["games", "game", "matchup"]
+NEXT_PAGES = ["/", "/bets/"]   # outside the leagues' folders
+NEXT_VIEWS = ["games", "game", "matchup", "ratings", "team", "playoffs", "players", "player", "prospects", "record", "method", "styles", "guide", "bracket", "compare", "top25"]
 NEXT_LOOK = '''
   <script>
     (() => {
       let look = new URLSearchParams(location.search).get("look");
       try { if (look) localStorage.setItem("look", look); else look = localStorage.getItem("look"); } catch (e) { /* storage blocked */ }
       if (look !== "new") return;
-      const ready = (path) => { const [lg, view = "ratings"] = path.split("/").filter(Boolean); return %s.includes(lg) && %s.includes(view); };
+      const ready = (path) => { const [lg, view = "ratings"] = path.split("/").filter(Boolean); return %s.includes(path) || (%s.includes(lg) && %s.includes(view)); };
       if (!ready(location.pathname)) {   // an old page: links to a new one load it afresh
         addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a && a.origin === location.origin && ready(a.pathname)) e.stopPropagation(); }, true);
         return;
       }
       const root = document.documentElement;
       root.dataset.look = "new";
-      try { const t = localStorage.getItem("%s-theme"); if (t) root.dataset.theme = t; } catch (e) { /* storage blocked */ }
-      document.querySelector('link[href*="/assets/style.css"]').remove();
+      try { const t = localStorage.getItem("%s-theme"); if (t) root.dataset.theme ||= t; } catch (e) { /* storage blocked */ }
+      document.querySelector('link[href*="assets/style.css"]').remove();
       document.write('<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/next/ui.css?v=%s">');
     })();
   </script>'''
 
 
 def next_look() -> str:
-    return NEXT_LOOK % (json.dumps(list(LEAGUES)), json.dumps(NEXT_VIEWS), "hoop2vec", asset_v("next/ui.css"))
+    return NEXT_LOOK % (json.dumps(NEXT_PAGES), json.dumps(list(LEAGUES)), json.dumps(NEXT_VIEWS), "hoop2vec", asset_v("next/ui.css"))
 
 
 def app_import() -> str:
     """The JavaScript that starts the app: the current one, or the new look's."""
     return (f'import(document.documentElement.dataset.look ? "/assets/next/app.js?v={asset_v("next/app.js")}"'
             f' : "/assets/app.js?v={asset_v("app.js")}")')
+
+
+# Home and the simulated bets belong to no league, but the new look's menu needs one. It's the league this reader last
+# opened, if it has games coming up, or the first one that does.
+NEXT_START = '''
+  <script>
+    if (document.documentElement.dataset.look) {
+      const on = %s, F = {"/": ["meta.json", "ratings.json", "games.json"]}[location.pathname] || ["meta.json"];
+      let lg = null;
+      try { lg = localStorage.getItem("league"); } catch (e) { /* storage blocked */ }
+      if (!on.includes(lg)) lg = on[0];
+      document.body.dataset.league = lg;
+      document.querySelector("main").id = "app";
+      window.EARLY = Object.fromEntries(F.map((n) => [n, fetch(`/${lg}/data/${n}`, { cache: "no-cache" }).catch(() => null)]));
+      import("/assets/next/app.js?v=%s");
+    }
+  </script>'''
+
+
+def in_season() -> list[str]:
+    """The leagues with games coming up, in the order home shows them."""
+    from .share import _load
+    return [lg for lg in HOME_ORDER if (_load(lg, "games.json") or {}).get("upcoming")]
+
+
+def next_start() -> str:
+    """What a page outside the leagues' folders ends with, to open in the new look."""
+    return (brand.templates() + '<div id="tooltip" class="tooltip" role="tooltip"></div>'
+            + NEXT_START % (json.dumps(in_season() or HOME_ORDER), asset_v("next/app.js")))
+
+
+def home_data() -> dict:
+    """docs/home.json, for the new look's home page: the top five in every league, leagues with games coming up first."""
+    from .share import _load
+    on, keys = in_season(), ("rank", "team", "slug", "abbr", "logo", "color", "alt_color", "power", "wins", "losses")
+    tops = {lg: sorted((_load(lg, "ratings.json") or {}).get("teams") or [], key=lambda t: t["rank"])[:5] for lg in HOME_ORDER}
+    return {"leagues": [{"league": lg, "top": [{k: t.get(k) for k in keys} for t in tops[lg]]}
+                        for lg in sorted(HOME_ORDER, key=lambda lg: lg not in on) if tops[lg]]}
 
 
 # The data files the first view needs, requested from the page head (before the stylesheets, which would hold a script
@@ -151,7 +190,7 @@ THEME_COLOR_LIGHT = '\n  <meta name="theme-color" content="#f6f6f4">'
 
 def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp: str | None, img_alt: str,
          modified: str | None = None, home: bool = False, S: dict | None = None, league: str | None = None,
-         app: bool = False, light: bool = False, index: bool = True) -> str:
+         app: bool = False, light: bool = False, index: bool = True, look: bool = False) -> str:
     """<head> with everything link previews and browsers read: description, canonical URL, Open Graph and Twitter
     card tags, icons, theme color and a small schema.org record. ``stamp`` versions the share image's URL: it's a
     hash of the image itself, so the URL changes whenever the picture does and apps that cache previews by image URL
@@ -197,7 +236,7 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{FONTS_CSS}" rel="stylesheet">
-  <link rel="stylesheet" href="{root}assets/style.css?v={asset_v("style.css")}">{next_look() if app else ""}
+  <link rel="stylesheet" href="{root}assets/style.css?v={asset_v("style.css")}">{next_look() if app or look else ""}
   {import_map(root)}{module_preloads(root) if app else ""}
   <script type="application/ld+json" id="ld">{json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}</script>
   {ANALYTICS}
@@ -228,6 +267,7 @@ LEAGUES = {
              "blurb": "Ratings, players, forecasts, and playoff odds."},
 }
 PRO_LEAGUES = ("nba", "wnba")
+HOME_ORDER = ["nba", "mens", "womens", "wnba"]
 # each view's key (its route and folder) and its tab. Teams is the league's front page, /<league>/, and its key is ratings
 NAV = [("ratings", "Teams"), ("players", "Players"), ("prospects", "Prospects"), ("bracket", "Bracket"),
        ("playoffs", "Playoffs"), ("matchup", "Matchups"), ("games", "Games"), ("record", "Track record"),
@@ -398,13 +438,13 @@ def top25_page(league: str, S: dict | None = None) -> str:
     desc = f"{name} top 25 by hoop2vec power rating" + (f", {S['updated']}" if S.get("updated") else "") + "."
     alt = f"hoop2vec {name.lower()} top 25" + (". Top 5: " + ", ".join(t["team"] for t in S["top"]) + "." if S.get("top") else "")
     return head(title=title, desc=desc, path=f"{league}/top25/", root="../../", img=f"{league}/share.png" if v else None,
-                stamp=v, img_alt=alt, modified=_modified(S), S=S, league=league, light=True) + f'''<body class="t25-page" data-league="{league}">
+                stamp=v, img_alt=alt, modified=_modified(S), S=S, league=league, light=True, look=True) + f'''<body class="t25-page" data-league="{league}">
   <main class="t25" id="t25">
     <header class="t25-top"><a class="brand" href="../" aria-label="hoop2vec {LEAGUES[league]['name']} teams">{LOGO}</a>
       <p class="stamp"><span>{e(name)}</span><span>{e(S.get("updated") or "")}</span></p></header>
     <section class="crawl"><h1>{e(name)} top 25</h1><ol>{items}</ol></section>
   </main>
-  <script type="module" src="../../assets/js/top25.js?v={asset_v("js/top25.js")}"></script>
+  <script type="module">import(document.documentElement.dataset.look ? "/assets/next/top25.js?v={asset_v("next/top25.js")}" : "/assets/js/top25.js?v={asset_v("js/top25.js")}")</script>
 </body>
 </html>
 '''
@@ -466,9 +506,9 @@ def chooser_page(summaries: dict | None = None) -> str:
         for lg in LEAGUES if summaries.get(lg, {}).get("top"))
     from .share import version
     hv = H.get("v") or version(SITE_ROOT / "share.png")
-    return head(title="hoop2vec · Basketball ratings and forecasts", desc=H.get("desc", ""), path="", root="",
+    return head(title="hoop2vec · Basketball ratings and forecasts", desc=H.get("desc", ""), path="", root="/",
                 img="share.png" if hv else None, stamp=hv, img_alt=alt + ".",
-                modified=_modified(H), home=True, S=H) + f'''<body class="chooser">
+                modified=_modified(H), home=True, S=H, look=True) + f'''<body class="chooser">
   <header class="topbar"><div class="wrap topbar-inner"><a class="brand" href="./" aria-label="hoop2vec home">{LOGO}</a>
     <div class="top-right" style="margin-left:auto">{THEME_BTN}</div></div></header>
   <main class="wrap">
@@ -480,9 +520,11 @@ def chooser_page(summaries: dict | None = None) -> str:
     </section>
   </main>
   <footer class="wrap footer"><a href="bets/">Simulated bets</a>{GITHUB}</footer>
+  {next_start()}
   <script>
   (() => {{
     const root = document.documentElement;
+    if (root.dataset.look) return;
     try {{ const t = localStorage.getItem("hoop2vec-theme"); if (t) root.dataset.theme = t; }} catch (e) {{}}
     document.getElementById("theme").addEventListener("click", () => {{
       const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -575,7 +617,7 @@ def bets_record(d: dict | None) -> str:
 def bets_page(d: dict | None = None) -> str:
     """docs/bets/: the simulated-bet record (hoop2vec/bets.py). assets/bets.js draws it from bets.json."""
     return head(title="Simulated bets · hoop2vec", desc=BETS_DESC, path="bets/", root="../", img="share.png",
-                stamp=None, img_alt="hoop2vec simulated bets") + f'''<body class="bets-page">
+                stamp=None, img_alt="hoop2vec simulated bets", look=True) + f'''<body class="bets-page">
   <header class="topbar"><div class="wrap topbar-inner"><a class="brand" href="../" aria-label="hoop2vec home">{LOGO}</a>
     <nav class="nav" aria-label="Sections"><a href="../">Leagues</a><a class="active" href="./" aria-current="page">Simulated bets</a></nav>
     <div class="top-right">{THEME_BTN}</div></div></header>
@@ -605,8 +647,8 @@ def bets_page(d: dict | None = None) -> str:
     </section>
   </main>
   <footer class="wrap footer">{GITHUB}</footer>
-  <div id="tooltip" class="tooltip" role="tooltip"></div>
-  <script type="module" src="../assets/bets.js?v={asset_v("bets.js")}"></script>
+  {next_start()}
+  <script type="module">if (!document.documentElement.dataset.look) import("/assets/bets.js?v={asset_v("bets.js")}")</script>
 </body>
 </html>
 '''
@@ -664,6 +706,7 @@ def write():
     logos.write()  # docs/logos: small copies of the team logos, before any page links to them
     summaries = build()  # also redraws the share images
     (SITE_ROOT / "index.html").write_text(chooser_page(summaries))
+    (SITE_ROOT / "home.json").write_text(json.dumps(home_data(), ensure_ascii=False))
     for lg in LEAGUES:
         d = SITE_ROOT / lg
         d.mkdir(parents=True, exist_ok=True)

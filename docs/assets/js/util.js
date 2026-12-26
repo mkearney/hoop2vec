@@ -26,7 +26,11 @@ const ago = (s) => {
 // the small meta stack beside a page title: one short line each (season, count, freshness), the last can be an update time
 const stamp = (lines, updated) => `<p class="stamp">${lines.filter(Boolean).map((l) => `<span>${l}</span>`).join("")}${
   updated ? `<span title="Updated ${esc(etTime(updated))}">Updated ${esc(ago(updated))}</span>` : ""}</p>`;
-const sgn = (v, d = 1) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) : "–");
+const sgn = (v, d = 1) => {
+  if (!isNum(v)) return "–";
+  const s = Math.abs(v).toFixed(d);
+  return (!/[1-9]/.test(s) ? "" : v > 0 ? "+" : "−") + s;   // what rounds to zero has no sign
+};
 const pct = (p, d = 0) => {
   if (!isNum(p)) return "–";
   const lim = d === 0 ? 0.99 : 0.999;

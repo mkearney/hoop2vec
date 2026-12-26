@@ -171,9 +171,10 @@ for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
   }, (page) => page.route(/site\.api\.espn\.com\/.*\/summary/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(GAME) })));
 }
 
-// The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone with nothing hanging off
-// the side, and a live game draws its score, chart, and plays from the recorded feed.
-const NEXT = ["games", "matchup"];
+// The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone, upright and on its
+// side, with nothing hanging off, and a live game draws its score, chart, and plays from the recorded feed.
+const TABLES = ["ratings", "players", "playoffs", "prospects", "compare"], NEXT = ["games", "matchup", ...TABLES, "bracket", "record", "styles", "method"];
+const NEEDS = { playoffs: "playoffs.json", prospects: "prospects.json", compare: "compare.json", bracket: "bracket.json" };   // not every league has these
 const newLook = (feed) => async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("look", "new"));
@@ -181,12 +182,91 @@ const newLook = (feed) => async (page) => {
 };
 async function newRendered(page, view) {
   await page.waitForSelector(`#app[data-view="${view}"] h1`, { state: "attached", timeout: 30000 });
-  const text = await page.locator("#app").innerText(), over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const text = await page.locator("#app").innerText();
   if (/Could not load data/.test(text)) throw new Error(`error: ${text.slice(0, 160)}`);
-  if (over > 0) throw new Error(`${over} pixels wider than the phone`);
+  await fits(page, "upright");
+  await page.setViewportSize({ width: 852, height: 393 });
+  // the margins an iPhone's camera needs in Safari, which this browser can't report
+  await page.evaluate(() => document.documentElement.style.setProperty("--clear", "59px"));
+  await page.waitForTimeout(200);
+  await fits(page, "sideways");
+  if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
 }
+// An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
+// number has to stay on its color.
+async function fits(page, way) {
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running"));   // slabs grow in
+  const bad = await page.evaluate(() => {
+    const inBox = (el) => { for (let p = el.parentElement; p && p.id !== "app"; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true; return false; };
+    const name = (el) => `${el.tagName.toLowerCase()}.${el.getAttribute("class") || ""} "${(el.textContent || "").trim().slice(0, 24)}"`;
+    const off = [...document.querySelectorAll("#app *")].find((el) => { const b = el.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !inBox(el); });
+    if (off) return `${name(off)} hangs off the side`;
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
+    const cut = [...document.querySelectorAll("#app .solo .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
+    if (cut) return `${name(cut)} is cut off`;
+    const out = [...document.querySelectorAll("#app .slab:not(.off)")].filter((el) => el.checkVisibility()).find((el) => {   // not in a closed fold
+      const r = document.createRange(); r.selectNodeContents(el);
+      const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
+      return b.width && (t.left < b.left + 4 || t.right > b.right - 4);
+    });
+    return out ? `${name(out)} doesn't fit its color` : "";
+  });
+  if (bad) throw new Error(`${way}: ${bad}`);
+}
+await visit("new look: home", `${base}/`, async (page) => {
+  await newRendered(page, "home");
+  const rows = await page.locator(".five tbody tr[data-row]").count();
+  if (rows < 5 * leagues.length) throw new Error(`${rows} teams in the top fives`);
+}, newLook());
+const BETS = await readFile(new URL("fixtures/bets.json", import.meta.url), "utf8").catch(() => null);
+if (BETS) await visit("new look: simulated bets", `${base}/bets/`, async (page) => {
+  await newRendered(page, "bets");
+  if (!(await page.locator(".duel .big").count())) throw new Error("no totals");
+  await page.locator(".fold summary").first().click();   // finished bets
+  await page.waitForSelector(".fold[open] .slip");
+  await fits(page, "a fold");
+}, async (page) => { await newLook()(page); await page.route(/\/bets\.json$/, (r) => r.fulfill({ contentType: "application/json", body: BETS })); });
 for (const lg of leagues) {
-  for (const v of NEXT) await visit(`${lg} new look: ${v}`, `${base}/${lg}/${v}/`, (page) => newRendered(page, v), newLook());
+  for (const v of NEXT) {
+    let data = null;
+    if (NEEDS[v]) try { data = JSON.parse(await readFile(join(ROOT, lg, "data", NEEDS[v]), "utf8")); } catch { continue; }
+    await visit(`${lg} new look: ${v}`, `${base}/${lg}/${v === "ratings" ? "" : `${v}/`}`, (page) => newRendered(page, v), newLook());
+    if (v === "prospects") {   // the longest name still fits on its own page
+      const who = data.players.reduce((a, p) => (p.name.length > a.name.length ? p : a));
+      await visit(`${lg} new look: a prospect`, `${base}/${lg}/prospects/?player=${who.pid || who.id}`, async (page) => {
+        await page.waitForSelector(".solo", { timeout: 30000 });
+        await fits(page, "upright");
+        await page.setViewportSize({ width: 852, height: 393 });
+        await page.waitForTimeout(200);
+        await fits(page, "sideways");
+      }, newLook());
+    }
+  }
+  // the top 25 fits on one phone screen; leagues without one, like any address with no page, show their front page
+  let t25 = true;
+  try { await stat(join(ROOT, lg, "top25", "index.html")); } catch { t25 = false; }
+  await visit(`${lg} new look: top 25`, `${base}/${lg}/top25/`, async (page) => {
+    if (!t25) { await page.waitForURL(`${base}/${lg}/`, { timeout: 10000 }); await newRendered(page, "ratings"); return; }
+    await page.waitForSelector('#t25[data-view="top25"]', { timeout: 30000 });
+    for (const [width, height] of [[375, 548], [390, 664], [430, 739]]) {
+      await page.setViewportSize({ width, height });
+      const [rows, wide, tall] = await page.evaluate(() => [document.querySelectorAll("#t25 li").length, document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+      if (rows !== 25 || wide > width || tall > height) throw new Error(`${rows} rows, ${wide} by ${tall} on a screen of ${width} by ${height}`);
+    }
+  }, newLook());
+  // a team and a player, the ones with the longest names
+  const read = async (f) => JSON.parse(await readFile(join(ROOT, lg, "data", f), "utf8")), longest = (xs, k) => xs.reduce((a, x) => (x[k].length > a[k].length ? x : a));
+  const { teams } = await read("ratings.json"), slugOf = (name) => (teams.find((t) => t.team === name) || {}).slug;
+  const pl = longest((await read("players.json")).players.filter((p) => (p.pid || p.id) && slugOf(p.team)), "name");
+  await visit(`${lg} new look: a team`, `${base}/${lg}/team/${longest(teams, "team").slug}/`, async (page) => {
+    await newRendered(page, "team");
+    for (const [what, sel] of [["ranks", ".strip"], ["players", ".wt .body tbody tr"], ["games", ".sched tbody tr"]]) if (!(await page.locator(sel).count())) throw new Error(`no ${what}`);
+  }, newLook());
+  await visit(`${lg} new look: a player`, `${base}/${lg}/player/${slugOf(pl.team)}/${pl.pid || pl.id}/`, async (page) => {
+    await newRendered(page, "player");
+    if (!/\d/.test(await page.locator(".solo .big").first().innerText())) throw new Error("no number under the name");
+  }, newLook());
   let feed = null;
   try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
   await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {

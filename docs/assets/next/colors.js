@@ -100,9 +100,9 @@ const fill = (rgb) => {
 };
 
 // ---------------------------------------------------------------- what the pages use: CSS variables for a style attribute
-// The least contrast with the page: a big field only has to show its edge, a small slab needs more, and the thin trails
-// on a court or a field strip need the most.
-const FIELD = 1.15, SLAB = 1.6, TRAIL = 2.4;
+// The least contrast with the page: a big field only has to show its edge, a small slab needs more, the thin trails on a
+// court or a field strip need more than that, and a line in a chart needs the most.
+const FIELD = 1.15, SLAB = 1.6, TRAIL = 2.4, LINE = 3;
 const memo = new Map();
 const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
 const hexes = (t) => (t ? [t.color, t.alt_color] : []);
@@ -123,4 +123,4 @@ const bannerVars = (t) => {
 };
 const css = (o) => Object.entries(o).map(([k, v]) => `${k}:${v}`).join(";");
 
-export { isDark, logo, badge, teamVars, gameVars, trailVars, bannerVars, css, TRAIL };
+export { isDark, logo, badge, teamVars, gameVars, trailVars, bannerVars, css, TRAIL, LINE };

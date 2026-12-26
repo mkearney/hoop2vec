@@ -3,13 +3,13 @@
 import { esc, isNum, ord, pct, timeFmt } from "../js/util.js";
 import { href } from "../js/league.js";
 import { get, teams, BY_ESPN, labHref } from "../js/data.js";
-import { playerHref } from "../js/player.js";
 import { LIVE_ON, FEED, REG, QLEN, OTLEN, GAME_S, HALVES, isOT, LIVE, liveModel, feedNick, isOther, pregameFor, readGame } from "../js/live.js";
 import { qName, qLong, qOf, otName, swingsOf, nameIn, momentText, boxTeams } from "../js/moments.js";
 import { logo } from "./colors.js";
 import { slab, spread } from "./parts.js";
 import { open } from "./shell.js";
 import { gamePage } from "./gamepage.js";
+import { playerHref } from "./player.js";
 
 const paused = (G) => /HALFTIME|END_PERIOD/.test((G.status.type || {}).name || "");
 function status(G) {

@@ -684,7 +684,7 @@ def build(refresh: bool = True, refit_box: bool = False):
     conf = conferences(seasons)
     cw = d[["team", "espn_id"]].assign(votes=1, share=1.0)
     cw.to_csv(ARTIFACTS / "crosswalk.csv", index=False)
-    meta = D.team_meta(cw, eg)
+    meta = D.team_meta(cw, eg, d)
     meta.to_csv(ARTIFACTS / "team_meta.csv", index=False)
     g = attach_geo(build_games(seasons, eg, d, conf), meta)
     g.to_parquet(PROC / "games.parquet")

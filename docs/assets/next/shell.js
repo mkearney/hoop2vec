@@ -6,11 +6,13 @@ import { app, LEAGUE, BASE, href } from "../js/league.js";
 import { get } from "../js/data.js";
 import { logo } from "./colors.js";
 import { showTip, hideTip } from "../js/tooltip.js";
-import { ICON, words } from "./parts.js";
+import { ICON, words, fitSides } from "./parts.js";
 
 const root = document.documentElement;
-const wide = matchMedia("(min-width: 900px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+// wide: a computer. roomy: that, a tablet, or a phone on its side.
+const wide = matchMedia("(width >= 900px) and (height >= 480px)"), roomy = matchMedia("(width >= 640px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 let SITE = null;   // what start() was given
+const named = (league) => SITE.leagues.find(([k]) => k === league)[1];
 
 // ---------------------------------------------------------------- motion
 // Runs fn, which changes the page, inside a view transition where the browser has them. A transition the browser skips
@@ -34,10 +36,11 @@ let page = null, turn = 0;
 
 function paint() {
   const old = $(".field", app), cut = old && old.style.getPropertyValue("--s");
-  const scrolled = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, el.scrollLeft]));
+  const kept = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, [el.scrollLeft, el.open]]));
   const f = document.activeElement, key = f && f.dataset && f.dataset.set, val = f && f.dataset && f.dataset.v;
   app.innerHTML = page.html();
-  $$("[data-keep]", app).forEach((el) => { if (scrolled[el.dataset.keep]) el.scrollLeft = scrolled[el.dataset.keep]; });
+  $$("[data-keep]", app).forEach((el) => { const [left, open] = kept[el.dataset.keep] || []; if (left) el.scrollLeft = left; if (open !== undefined) el.open = open; });
+  fitSides();
   if (page.after) page.after();
   if (key) { const to = $$(`[data-set="${key}"]`, app).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
   return cut;
@@ -72,19 +75,23 @@ function choose(key, value) {
   const f = page && page.set && page.set[key]; if (!f) return;
   const how = f(value);
   if (how === false) return;
-  // a new tab starts at its top, with the tabs themselves still in view
-  if (how === "fade") { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
+  // a new tab, or a table in a new order, starts at its top with the tabs still in view
+  if ((how === "fade" || how === "glide") && $(".tabs", app)) { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
   redraw(how);
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); if (b && app.contains(b)) choose(b.dataset.set, b.dataset.v); });
 document.addEventListener("change", (e) => { const s = e.target.closest("select[data-set]"); if (s && app.contains(s)) choose(s.dataset.set, s.value); });
 
 // ---------------------------------------------------------------- the router
-const parts = (path) => path.slice(BASE.length).split("/").filter(Boolean).map(decodeURIComponent);
-const inApp = (path) => path.startsWith(BASE) && (parts(path)[0] || "ratings") in SITE.routes;
+// home, and any other page outside the leagues' folders, is in SITE.outside: its address, then its name
+const parts = (path) => (path in SITE.outside ? [SITE.outside[path]] : path.slice(BASE.length).split("/").filter(Boolean).map(decodeURIComponent));
+const inApp = (path) => path in SITE.outside || (path.startsWith(BASE) && (parts(path)[0] || "ratings") in SITE.routes);
+// the entry the reader is on keeps their place in the page for the back button
+const stay = () => { try { history.replaceState({ ...(history.state || {}), y: scrollY }, ""); } catch (e) { /* ignore */ } };
 async function route(back = false) {
   const me = ++turn, [name = "ratings", ...args] = parts(location.pathname);
-  if (!(name in SITE.routes)) { location.reload(); return; }   // a page this look doesn't have yet
+  if (!(name in SITE.routes)) { location.replace(BASE); return; }   // no page has this name: show the league's front page
+  if (!(location.pathname in SITE.outside)) try { localStorage.setItem("league", LEAGUE); } catch (e) { /* storage blocked */ }   // home opens in the last one
   const fresh = SITE.fresh ? SITE.fresh() : null;
   if (page) await fresh;   // the first page has nothing older to replace, so it doesn't wait for the check
   if (page && page.leave) { page.leave(); page.leave = null; }
@@ -103,7 +110,7 @@ async function route(back = false) {
   root.classList.remove("busy");
   const first = !page;
   page = next; app.dataset.view = name;
-  document.title = [page.title || SITE.titles[name], SITE.name, SITE.site].filter(Boolean).join(" · ");
+  document.title = [page.title || SITE.titles[name], location.pathname in SITE.outside ? "" : SITE.name, SITE.site].filter(Boolean).join(" · ");
   const draw = () => { root.classList.remove("still"); paint(); showTab(true); scrollTo(0, (back && history.state && history.state.y) || 0); };
   if (first) draw(); else await swap(draw);
   clearNames();
@@ -111,23 +118,25 @@ async function route(back = false) {
 // a tab that comes back to the front shows what's new since it was last seen
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden || !page || !SITE.fresh || !(await SITE.fresh())) return;
-  try { history.replaceState({ ...(history.state || {}), y: scrollY }, ""); } catch (e) { /* ignore */ }
+  stay();
   route(true);
 });
-// opens another page here. The entry it leaves keeps the scroll position for the back button.
+// opens another page here
 function open(url, replace = false) {
-  if (replace) history.replaceState(null, "", url);
-  else {
-    try { history.replaceState({ ...(history.state || {}), y: scrollY }, ""); } catch (e) { /* ignore */ }
-    history.pushState(null, "", url);
-  }
+  if (replace) history.replaceState(null, "", url); else { stay(); history.pushState(null, "", url); }
   return route();
+}
+// Keeps a page's choices in its address, so a reload, the back button, and a shared link all come back to them. The usual
+// choice for each is left out, as "" or false.
+function keep(choices) {
+  const q = String(new URLSearchParams(Object.entries(choices).filter(([, v]) => v || v === 0).map(([k, v]) => [k, v === true ? "1" : v])));
+  history.replaceState(history.state, "", location.pathname + (q ? `?${q}` : ""));
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", () => route(true));
 // the color of the row a reader taps grows into the field at the top of the page it opens
 function grow(el) {
-  const s = el && $(".slab:not(.off)", el); if (!s) return;
+  const s = el && $(".slab:not(.off), .far", el); if (!s) return;
   $$(".field", app).forEach((f) => (f.style.viewTransitionName = "none"));
   s.style.viewTransitionName = "field";
 }
@@ -136,7 +145,7 @@ document.addEventListener("click", (e) => {
   const row = e.target.closest("tr[data-row]"), a = e.target.closest("a[href]") || (row && !e.target.closest("button, select") && $("a[href]", row));
   if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
   const u = new URL(a.href, location.href);
-  if (u.origin !== location.origin || !inApp(u.pathname)) { if (row && !e.target.closest("a")) location.href = a.href; return; }
+  if (u.origin !== location.origin || !inApp(u.pathname)) { stay(); if (row && !e.target.closest("a")) location.href = a.href; return; }
   e.preventDefault();
   shut();
   if (u.pathname + u.search === location.pathname + location.search) return;
@@ -227,6 +236,17 @@ document.addEventListener("click", (e) => {   // before the tap sorts a table an
 document.addEventListener("focusin", (e) => { const el = tipped(e), r = el && el.getBoundingClientRect(); if (el && e.target.matches(":focus-visible")) showTip(esc(el.dataset.tip), { clientX: r.left, clientY: r.bottom }); });
 document.addEventListener("focusout", (e) => { if (tipped(e)) hideTip(); });
 document.addEventListener("scroll", hideTip, { capture: true, passive: true });
+// A chart that follows a mouse or a finger. move(e) puts the marker on a spot and shows its tip. Both go when a mouse
+// leaves. A finger covers them, so they stay when it lifts, until the next touch or a scroll.
+function follow(hit, marker, move) {
+  const out = () => { marker.setAttribute("visibility", "hidden"); hideTip(); };
+  for (const k of ["pointermove", "pointerdown"]) hit.addEventListener(k, move);
+  hit.addEventListener("pointercancel", out);
+  hit.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") return out();
+    for (const k of ["pointerdown", "scroll"]) document.addEventListener(k, out, { capture: true, once: true, passive: true });
+  });
+}
 
 // ---------------------------------------------------------------- search
 // Opens on the / key, or the button in the top bar. With a function, it lists teams only and hands that function the
@@ -273,11 +293,11 @@ document.addEventListener("keydown", (e) => {
 // The logo comes from the page as built, since it holds the one copy of the ball (brand.py). Everything else in the
 // built page's top bar and footer gives way to these.
 function frame() {
-  const name = SITE.leagues.find(([k]) => k === LEAGUE)[1], mark = $(".brand-logo");
+  const name = SITE.name, mark = $(".brand-logo");
   const top = document.createElement("header");
   top.className = "top";
   top.innerHTML = `<a class="home" href="/" aria-label="${SITE.site} home"></a>
-    <button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}">${esc(name)}${ICON.down}</button>
+    <button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
     <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-haspopup="true" aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true"><svg viewBox="${SITE.round ? "-100 -100 200 200" : "-56 -36 112 72"}"><use href="#h2v-dot"/></svg></span></div></nav>
     <button class="icon search" aria-label="Search">${ICON.find}</button>`;
@@ -288,11 +308,14 @@ function frame() {
   $("[data-route=more]", top).addEventListener("click", (e) => moreMenu(e.currentTarget));
   $(".search", top).addEventListener("click", () => find());
 }
+// Safari runs the page under an iPhone's camera when it's on its side, so the margins have to clear it (.bleed in
+// ui.css). Other browsers keep the page clear by themselves, and it's narrower than the screen.
+const bleed = () => root.classList.toggle("bleed", root.clientWidth >= Math.max(screen.width, screen.height));
 function start(site) {
   SITE = site;
-  SITE.name = SITE.leagues.find(([k]) => k === LEAGUE)[1];
+  SITE.name = named(LEAGUE);
   root.dataset.site = SITE.site;
-  bars(); frame();
+  bars(); bleed(); frame();
   // iPhone Safari zooms in when a reader taps a box or menu with type under 16px, and stays zoomed. A maximum scale
   // stops that zoom, and Safari still lets readers pinch to zoom.
   const vp = $('meta[name="viewport"]'), apple = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -305,10 +328,10 @@ function start(site) {
   let w = innerWidth, timer = 0;
   addEventListener("resize", () => {   // a turned phone or a dragged window gets a new layout
     clearTimeout(timer);
-    timer = setTimeout(() => { if (innerWidth === w) return; w = innerWidth; shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
+    timer = setTimeout(() => { if (innerWidth === w) return; w = innerWidth; bleed(); shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
   });
-  if (document.fonts) document.fonts.ready.then(() => { const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } if (page && page.after) page.after(); });
+  if (document.fonts) document.fonts.ready.then(() => { const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } fitSides(); if (page && page.after) page.after(); });
   return route(true);
 }
 
-export { start, open, find, redraw, swap, wide, calm };
+export { start, open, keep, find, follow, redraw, swap, named, wide, roomy, calm };

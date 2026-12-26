@@ -7,7 +7,7 @@ import { href } from "../js/league.js";
 import { showTip, hideTip } from "../js/tooltip.js";
 import { gameVars, css, logo } from "./colors.js";
 import { duel, tape, slab, whole, fitNames, ICON } from "./parts.js";
-import { redraw } from "./shell.js";
+import { redraw, follow } from "./shell.js";
 
 const HOME = (G) => (G.neutral ? "" : "b");   // the home team is on the right
 
@@ -39,9 +39,7 @@ function chart(el, G, plan, about) {
     const m = about(G, p), up = p.wp >= 0.5 ? G.home : G.away;
     showTip(`<b>${esc(m.when)}</b><span>${esc(G.away.abbr)} ${m.as}, ${esc(G.home.abbr)} ${m.hs}</span><b>${esc(up.nick)} ${pct(Math.max(p.wp, 1 - p.wp))}</b>${m.text ? `<p>${esc(m.text.slice(0, 180))}</p>` : ""}`, e);
   };
-  const out = () => { hover.setAttribute("visibility", "hidden"); hideTip(); };
-  hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
-  hit.addEventListener("pointerleave", out); hit.addEventListener("pointercancel", out);
+  follow(hit, hover, move);
 }
 
 // ---------------------------------------------------------------- the parts

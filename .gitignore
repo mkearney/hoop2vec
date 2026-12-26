@@ -17,6 +17,7 @@ research/results/
 /docs/*/
 !/docs/assets/
 /docs/index.html
+/docs/home.json
 /docs/404.html
 /docs/share.png
 /docs/*/share.png

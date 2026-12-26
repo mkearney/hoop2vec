@@ -24,6 +24,7 @@ from pathlib import Path
 
 from zoneinfo import ZoneInfo
 
+from . import cards
 from .brand import BRAND
 from .config import ROOT, SITE_ROOT
 
@@ -325,7 +326,8 @@ def _encode(img) -> bytes:
     from PIL import Image
     tall = Image.new("RGB", (W, H + LOGO_H), C["bg"])
     tall.paste(img.convert("RGB"), (0, 0))
-    ball = tall.crop((M + LOGO_H // 4, LOGO_Y, M + LOGO_H // 4 + LOGO_H, LOGO_Y + LOGO_H))   # between the brackets
+    x, y = cards.LOGO if NEW_LOOK else (M, LOGO_Y)
+    ball = tall.crop((x + LOGO_H // 4, y, x + LOGO_H // 4 + LOGO_H, y + LOGO_H))   # between the brackets
     for i in range(6):
         tall.paste(ball, (i * LOGO_H, H))
     buf = io.BytesIO()
@@ -522,6 +524,44 @@ def _spark(d, pts: list, box: tuple, col: str, title: str, span: str, fmt, inver
                fill=C["text"] if side == "r" else C["text3"], anchor=side + ("s" if up else "t"))
 
 
+# ------------------------------------------------------------------ the new look's pictures
+# cards.py draws these from the same numbers. They're off until the new look is on for everyone. To see them now, build
+# with NEW_LOOK=1.
+NEW_LOOK = os.environ.get("NEW_LOOK") == "1"
+SHORT = {"nba": "NBA", "mens": "Men's college", "womens": "Women's college", "wnba": "WNBA"}
+
+
+def league_card(league: str, S: dict):
+    fav = S.get("fav")
+    lead = fav or S["top"][0]
+    odds = fav is not None and fav.get("p") is not None
+    return cards.league(_brand_layer(LOGO_H), _logo, name=FULL[league], at=f"Updated {S['at']}", lead=lead,
+                        label=fav["label"] if fav else "No. 1 today", top=S["top"],
+                        number=_pct_big(fav["p"]) if odds else cards.signed(lead.get("power")), cap="" if odds else "Power")
+
+
+def home_card(S: dict):
+    return cards.home(_brand_layer(LOGO_H), _logo, title=("Basketball ratings", "and forecasts"), at=f"Updated {S['home']['at']}",
+                      leagues=[(name, S[lg]["top"][0]) for lg, name in SHORT.items() if S[lg].get("top")])
+
+
+def team_card(league: str, t: dict, ctx: dict):
+    """A team's picture, with the words and numbers at the top of its page."""
+    n = ctx["n"]
+    conf = {"E": "East", "W": "West"}.get(t.get("conf"), ctx["conf"](t.get("conf")))
+    where = [t.get("location") if ctx["pro"] else "", f"{t.get('wins', 0)}–{t.get('losses', 0)}", conf]
+    place = lambda k: cards.ordinal(int(t[k])) if t.get(k) else ""  # noqa: E731
+    stats = [("Offense", cards.tenth(t.get("eff_o")), place("eff_o_rank")), ("Defense", cards.tenth(t.get("eff_d")), place("eff_d_rank"))]
+    odds = ctx["odds"].get(t["team"])
+    if odds:
+        stats.append(("Title", _pct_big(odds[0]), (odds[1] or "").removeprefix("Proj. ")))
+    ranks = ctx["history"].get(t["team"]) or []
+    pts = [(i, r) for i, r in enumerate(ranks) if r is not None]
+    line = {"title": "Rank by day", "points": pts, "last": cards.ordinal(pts[-1][1]), "down": True} if len(pts) >= 3 else None
+    return cards.team(_brand_layer(LOGO_H), _logo, t, name=t["team"], sub=", ".join(x for x in where if x), what=FULL[league],
+                      at=f"Updated {ctx['at']}", cap=f"Power, {cards.ordinal(t['rank'])} of {n}", stats=stats, line=line)
+
+
 def render_teams(league: str) -> dict[str, str]:
     """docs/<league>/team/<slug>/share.png for every team. Returns each slug's image version."""
     from .site import LEAGUES, PRO_LEAGUES, conf_name
@@ -542,7 +582,7 @@ def render_teams(league: str) -> dict[str, str]:
         odds = {x["team"]: (x["champ"], f"Proj. {x['seed']} seed" if x.get("seed") else None)
                 for x in b.get("advancement") or [] if x.get("champ") is not None}
     ctx = {"at": et_time(r.get("updated")), "n": len(teams), "history": hist.get("ranks") or {},
-           "dates": hist.get("dates") or [], "odds": odds, "conf": conf_name,
+           "dates": hist.get("dates") or [], "odds": odds, "conf": conf_name, "pro": league in PRO_LEAGUES,
            "where": "the " + LEAGUES[league]["name"] if league in PRO_LEAGUES else "Division I"}
     # Drawing stays on this thread (fonts aren't safe to share across threads). Compressing, which takes most of the
     # time, runs on the other cores while the next card is drawn.
@@ -551,7 +591,7 @@ def render_teams(league: str) -> dict[str, str]:
     with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) - 1)) as ex:
         for t in teams:
             try:
-                jobs[t["slug"]] = ex.submit(_encode, render_team(league, t, ctx))
+                jobs[t["slug"]] = ex.submit(_encode, (team_card if NEW_LOOK else render_team)(league, t, ctx))
             except Exception as e:  # one odd team shouldn't cost the rest their cards
                 print(f"  team card {league}/{t['slug']}: {e!r}")
     out = {}
@@ -579,8 +619,8 @@ def build() -> dict:
         fetch_logos(t.get("logo") for lg in NAMES for t in S[lg].get("top", []) + [S[lg].get("fav") or {}])
         for lg in NAMES:
             if S[lg].get("top"):
-                S[lg]["v"] = render_league(lg, S[lg], SITE_ROOT / lg / "share.png")
-        S["home"]["v"] = render_home(S, SITE_ROOT / "share.png")
+                S[lg]["v"] = _save(league_card(lg, S[lg]), SITE_ROOT / lg / "share.png") if NEW_LOOK else render_league(lg, S[lg], SITE_ROOT / lg / "share.png")
+        S["home"]["v"] = _save(home_card(S), SITE_ROOT / "share.png") if NEW_LOOK else render_home(S, SITE_ROOT / "share.png")
         render_icons(SITE_ROOT / "assets")
     except Exception as e:  # missing Pillow or fonts: keep the text metadata, skip the images
         print(f"  share images skipped: {e!r}")

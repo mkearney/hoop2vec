@@ -18,8 +18,8 @@ is the minute-weighted sum, minus whoever is likely to sit. In the NBA, the minu
 to get tonight, based on recent games and injury reports (`research/lineup_rating.md`). Elsewhere they're the season's.
 
 Win probability added (WPA) is a second player number, in wins. It adds up how much each player moved the team's
-chance to win, from the plays he made and from what happened while he was on the floor. Every game is scored as if it
-started even, and a ridge regression on lineups takes out teammates, so playing for a good team doesn't raise it.
+chance to win, from the plays they made and from what happened while they were on the floor. Every game is scored as if
+it started even, and a ridge regression on lineups takes out teammates, so playing for a good team doesn't raise it.
 The play credit in player values is its credit for plays, counted in points. `research/wpa.md` has the tests.
 
 A linear model and a matchup neural network turn all of that into a predicted margin and a win probability. Power is
@@ -106,7 +106,7 @@ also supplies women's recruiting ranks, play-by-play, lineups, shot locations, s
 the newest men's games.
 Completed NBA seasons use the league's own play-by-play, from the public
 [nba_data](https://github.com/shufinskiy/nba_data) archive. ESPN's is missing plays, and its box scores are blank for
-every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to his new
+every Bulls and Pelicans game from 2012–13 to 2017–18. In the pros, ESPN's team rosters move a traded player to the new
 team the day of the deal. Box scores that don't add up to the final score are fixed before anything reads them
 (`hoop2vec/boxes.py`).
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and drafts. Men's college

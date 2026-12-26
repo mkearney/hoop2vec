@@ -1025,8 +1025,8 @@ CARDS = [
                  ("patch", "2026-11-28", ("mens",), "Name matching fixes."),
                  ("minor", "2026-12-09", ("nba",), "Official injury reports for past seasons from 2021–22 on."),
                  ("minor", "2026-12-20", ("mens",), "Today's absences fade for later games (were held all season)."),
-                 ("patch", "2026-12-20", PRO, "Follows today's rosters, so a traded player counts for his new team "
-                  "right away. His old team stops counting him as injured."),
+                 ("patch", "2026-12-20", PRO, "Follows today's rosters, so a traded player counts for the new team "
+                  "right away. The old team stops listing the player as injured."),
                  ("patch", "2026-12-24", ALL, "A player missing from a partial box score no longer counts as absent."),
                  ("minor", "2026-12-24", ("nba",), "Past seasons follow midseason trades, as this season does."),
                  ("minor", "2026-12-25", ("mens",), "A listing ends once the player gets back on the floor."),
