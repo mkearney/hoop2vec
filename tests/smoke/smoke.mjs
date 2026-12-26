@@ -195,6 +195,11 @@ async function newRendered(page, view) {
   await page.evaluate(() => document.documentElement.style.removeProperty("--clear"));
   await page.waitForTimeout(300);
   await fits(page, "a computer");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForTimeout(300);
+  await fits(page, "a small laptop");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
   if (view === "games") await addsUp(page);
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
   const tie = await page.evaluate(() => {
@@ -216,7 +221,7 @@ async function fits(page, way) {
     if (off) return `${name(off)} hangs off the side`;
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
-    const cut = [...document.querySelectorAll("#app .lead .nm, #app .versus .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
+    const cut = [...document.querySelectorAll("#app :is(.lead, .versus, .tbl) .nm, #app .tbl .l small")].find((el) => el.scrollWidth > el.clientWidth + 1);
     if (cut) return `${name(cut)} is cut off`;
     const out = [...document.querySelectorAll("#app .slab:not(.off)")].filter((el) => el.checkVisibility()).find((el) => {   // not in a closed fold
       const r = document.createRange(); r.selectNodeContents(el);

@@ -38,13 +38,13 @@ function injuries(xs, title = "Injuries") {
 
 // ---------------------------------------------------------------- one team's games, a line each
 // groups: [the group's name, what its middle column is, games]. A game: { id, href, when, away, t: the other team, name,
-// rank and note for either side of the name, res: the spread or the score, won: true, false, or nothing yet, p: the
-// team's chance to win before the game }.
+// rank and note for either side of the name, res: the spread or the score, ot: it went to overtime, won: true, false, or
+// nothing yet, p: the team's chance to win before the game }.
 function schedule(groups) {
   const row = (g) => {
     const tag = g.href ? "a" : "span", mark = [g.away ? "@" : "", g.rank].filter(Boolean).join(" ");
     return `<tr data-row="g-${esc(g.id)}" class="${[g.href && "go", g.won === false && "lost"].filter(Boolean).join(" ")}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}<span class="id">${mark ? `<i>${mark}</i>` : ""}<span class="nm" data-abbr="${esc(g.t.abbr || "")}">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</span></${tag}></td>
-      <td class="main">${g.res}</td><td>${isNum(g.p) ? `${whole(g.p)}%` : ""}</td></tr>`;
+      <td class="main">${g.res}${g.ot ? " <small>OT</small>" : ""}</td><td>${isNum(g.p) ? `${whole(g.p)}%` : ""}</td></tr>`;
   };
   return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l">${label}</th><th scope="col">${mid}</th><th scope="col"><span${say("This team’s chance to win, as we saw it before the game.")}>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
 }

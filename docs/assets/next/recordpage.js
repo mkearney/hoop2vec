@@ -20,7 +20,7 @@ const SPREADS = [["Ours", OURS], ["Line", "The betting line for the same team wh
 function game(r, teamOf) {
   const done = isNum(r.home_score), side = (k) => { const abbr = r[k], t = teamOf(r[`${k}_id`], abbr); return { t: t || { team: abbr, abbr }, name: t ? t.team : abbr, href: t ? href("team", slugify(t.team)) : "", pts: done ? Math.round(r[`${k}_score`]) : "" }; };
   const ours = isNum(r.line) && r.side ? esc(r[r.side]) : "";
-  return { id: `${r.start}-${r.home}`, a: side("away"), b: side("home"), home: "b", state: done ? "post" : "pre", won: done ? (r.home_score > r.away_score ? "b" : "a") : "", p: r.model < 0 ? 1 : 0,
+  return { id: `${r.start}-${r.home}`, a: side("away"), b: side("home"), home: "b", state: done ? "post" : "pre", won: !done || r.home_score === r.away_score ? "" : r.home_score > r.away_score ? "b" : "a", p: r.model < 0 ? 1 : 0,
     spreads: [isNum(r.model) ? -r.model : null, isNum(r.line) ? r.line : null], near: { model: 0, line: 1 }[r.closer], end: done && ours ? (r.result === "win" ? `<b>${ours}</b>` : ours) + `<span class="sr">, ${{ win: "won", loss: "lost" }[r.result] || "tied"}</span>` : ours };
 }
 // groups: [a day or a start time, its games]
