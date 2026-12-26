@@ -294,6 +294,28 @@ a.who { color: inherit; }
 .scale { padding: 11px var(--pad); border-top: 1px solid var(--line); } .scale h3 { margin-bottom: 2px; font-size: 15px; font-weight: 700; } .scale > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 35px; } .scale p { font-size: 14px; color: var(--ink-2); text-wrap: balance; } .scale .logos { flex: none; flex-wrap: nowrap; margin: 0; }
 .last-fold { margin-top: 26px; border-bottom: 1px solid var(--line); } .mixes .facts { --pad: 0px; margin-top: 6px; } .mixes .facts > div { min-height: 30px; font-size: 13px; } .mixes section { margin-top: 18px; } .mixes h3 { padding: 0; } .mixes p { font-size: 13.5px; }
 
+/* home: the best game, three more, and the top five in every league */
+.lede { padding: 13px var(--pad) 17px; font-size: 29px; line-height: 1; font-stretch: 122%; font-weight: 790; letter-spacing: -.038em; text-wrap: balance; }
+.trio { padding-top: 10px; } .trio > * + * .cols > span { visibility: hidden; } .fives .hd { align-items: center; } .five col:first-child { width: calc(24px + var(--pad)); } .five col:last-child { width: calc(80px + var(--end)); }
+
+/* The top 25: a page of its own that fits one phone screen, so the rows split what the heading leaves (top25.js) */
+.t25 { --pad: 16px; --end: 16px; --hd: 88px; --row: clamp(17px, calc((100svh - var(--hd) - 8px) / 25), 34px); max-width: 460px; min-height: 0; margin: 0 auto; padding: 0; } .t25:not([data-view]) > * { visibility: hidden; }
+.t25 header { display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 var(--pad); } .t25 header p { font-size: 12px; line-height: 1.35; text-align: right; color: var(--ink-3); } .t25 header b { display: block; font-weight: 680; color: var(--ink); }
+.t25-h, .t25 li { --last: calc(70px + var(--end)); display: grid; grid-template-columns: 24px minmax(0, 1fr) 46px var(--last); align-items: center; padding-left: var(--pad); }
+.t25-h { align-items: end; height: calc(var(--hd) - 46px); padding-bottom: 7px; } .t25-h h1 { grid-column: 1 / 3; font-size: 30px; line-height: .9; font-stretch: 122%; font-weight: 790; letter-spacing: -.038em; } .t25-h span { font-size: 12px; line-height: 1; text-align: right; color: var(--ink-3); } .t25-h span:last-child { padding-right: var(--end); }
+.t25 ol { list-style: none; margin: 0; padding: 0; } .t25 li { height: var(--row); border-top: 1px solid var(--line); font-size: clamp(11.5px, calc(var(--row) * .54), 16px); } .t25 li > i { font-style: normal; font-size: .93em; font-stretch: var(--narrow); font-weight: 560; color: var(--ink-3); } .t25 li > span:not(.slab) { font-stretch: var(--narrow); text-align: right; color: var(--ink-2); }
+.t25 .who { gap: .5em; } .t25 .logo { width: 1.45em; height: 1.45em; } .t25 .nm { font-weight: 640; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; } .t25 em { flex: none; font-style: normal; font-size: .68em; font-weight: 640; } .t25 .up { color: var(--good); } .t25 .dn { color: var(--bad); }
+.t25 .slab { --high: calc(var(--row) - 1px); --least: calc(var(--end) + var(--high) * .6 + .5em * var(--n, 4)); font-size: 1.16em; }
+
+/* simulated bets: a pick, its game under it, and its numbers */
+.cash .big { font-size: clamp(52px, 16.4vw, 68px); }
+.money .run-line.also { stroke: var(--ink-2); stroke-width: 2; } .money .run-dot.also { fill: var(--ink-2); }
+.slips { --c: 76px; --last: calc(72px + var(--end)); } .slip, .slips .cols { display: flex; align-items: center; padding-left: var(--pad); } .slip { min-height: 47px; border-top: 1px solid var(--line); } .slips .cols { align-items: baseline; padding-block: 16px 6px; font-size: 12px; color: var(--ink-3); } .slips .cols:first-child { padding-top: 0; }
+.slips .cols b, .slip > :first-child { flex: 1; min-width: 0; } .slip b { display: block; font-size: 15px; font-weight: 660; letter-spacing: -.01em; } .slip small { display: block; margin-top: 1px; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slips .v { flex: none; width: var(--c); text-align: right; white-space: nowrap; } .slip .v { font-size: 16.5px; font-stretch: var(--narrow); font-weight: 500; color: var(--ink-2); } .slips .end { width: var(--last); padding-right: var(--end); } .slip .end { font-weight: 680; color: var(--ink); } .slip .end:has(.slab) { padding: 0; }
+.slip .slab { --tc: var(--good); --tc-on: #fff; --long: calc(var(--last) - 6px); } .slip .slab.off { font-size: 16.5px; }
+@media (width < 640px) { .slips .more { display: none; } }
+
 /* Bracket: a row for every team in the order they meet, and its color runs as far as it's picked to go */
 .bk { --c: 43px; padding-top: 28px; } .bks { padding-bottom: 6px; } .bk-h { display: flex; align-items: baseline; padding: 0 0 4px var(--pad); } .bk-h h2 { flex: 1; min-width: 0; font-size: 20px; line-height: 1.1; font-stretch: var(--wide); font-weight: 760; letter-spacing: -.022em; }
 .bk-n { position: relative; display: flex; flex: none; align-items: center; align-self: stretch; padding-right: var(--pad); } .bk-n > span { position: relative; width: var(--c); text-align: center; } .bk-h .bk-n { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
@@ -426,6 +448,7 @@ a.who { color: inherit; }
 /* a phone on its side or a tablet: every number in a list, and courts, fields, and shot charts two across */
 @media (width >= 640px) { .games { --c: clamp(64px, 11.5vw, 88px); --last: calc(104px + var(--end)); } .nums { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } .both .nums { grid-template-columns: repeat(4, 1fr); }
   .bks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding-inline: var(--pad); } .bks > * { --pad: 0px; min-width: 0; } .both .bk { padding-top: 16px; } .play-in > .pods { columns: 2; column-gap: 32px; padding-inline: var(--pad); } .play-in .pod { --pad: 0px; break-inside: avoid; }
+  .fives { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding: 0 var(--pad); } .fives > * { --pad: 0px; --end: 12px; min-width: 0; }
   .rounds:not(:has(.n3)) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; padding: 0 var(--pad); } .rounds:not(:has(.n3)) > * { --pad: 0px; --end: 12px; --last: 104px; }   /* a series has room beside another */
 }
 @media (640px <= width < 900px) or ((width >= 640px) and (height < 480px)) {
@@ -440,6 +463,10 @@ a.who { color: inherit; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 26px; padding-top: 6px; } .tabs > div > * { font-size: 32px; } .tabs > div > :not(.on):hover { color: var(--ink-2); }
 
+  .cash .big { font-size: 132px; } .slips { --c: 92px; }
+  .lede { padding: 30px var(--pad) 34px; font-size: 60px; } .now .line { padding-top: 16px; font-size: 17px; }
+  .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 56px; padding: 18px var(--pad) 0; } .trio > * { --pad: 0px; --end: 12px; --c: 48px; --last: 84px; margin: 0 !important; } .trio > * + * .cols > span { visibility: visible; }
+  .fives { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 44px; padding-top: 14px; }
   .bk { --c: 58px; } .bk-r { height: 34px; } .bks { gap: 6px 56px; } .play-in > .pods { column-gap: 56px; }
   .field { --h: 260px; } .mu { --h: 360px; } .hero, .hero:has(br) { --h: 340px; }
   .solo .nm { font-size: 66px; } .solo .big { font-size: 150px; } .solo .badge { width: 220px; height: 220px; right: calc(var(--pad) + 10px); bottom: 50px; } .solo .face { right: calc(var(--pad) - 20px); width: 420px; } .posed .big { font-size: 150px; } .solo :is(.sub, .cap) { font-size: 16px; }

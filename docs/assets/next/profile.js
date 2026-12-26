@@ -3,10 +3,10 @@
 
 import { $, $$, esc, isNum, ord, clamp } from "../js/util.js";
 import { app } from "../js/league.js";
-import { showTip, hideTip } from "../js/tooltip.js";
+import { showTip } from "../js/tooltip.js";
 import { logo } from "./colors.js";
 import { ICON, MINUS, say, hurt, slab, whole } from "./parts.js";
-import { wide } from "./shell.js";
+import { wide, follow } from "./shell.js";
 
 // ---------------------------------------------------------------- short facts
 // What doesn't get a big number of its own. rows: [name, what it is, a few words before that, tip], or nothing at all.
@@ -46,13 +46,14 @@ function schedule(groups) {
 // A line in the team's color above or below average, which is 0, with the latest number at its end. A second rating, when
 // there is one, is the thin gray line. names: one or two. rows: { when, v: [a number for each], rank: [the same], note: a
 // last line for its tip }, oldest first. ticks: [row, label] along the bottom. zero: false for numbers with no average to
-// show, which get a few plain lines across instead.
-function season(el, { names, rows, ticks, zero = true }) {
+// show, which get a few plain lines across instead. base: what the 0 line is called. show: how to write a number, when it
+// isn't a rating.
+function season(el, { names, rows, ticks, zero = true, base = "Average", show = null }) {
   if (!el || rows.length < 2) return;
   const on = names.map((_, j) => j).filter((j) => rows.some((r) => isNum(r.v[j]))), all = rows.flatMap((r) => on.map((j) => r.v[j]).filter(isNum));
   const W = Math.round(el.clientWidth || 390), foot = 24, H = W < 600 ? 180 : 230, pad = parseFloat(getComputedStyle(el).getPropertyValue("--pad")) || 0, right = 74 + pad, left = zero ? 0 : pad + 28;   // a plain grid’s numbers stand left of the lines
   const lo = Math.min(...(zero ? [0] : []), ...all), hi = Math.max(...(zero ? [0] : []), ...all), room = Math.max(zero ? 1 : 0.5, 0.1 * (hi - lo));
-  const x = (i) => left + (i / (rows.length - 1)) * (W - right - left), y = (v) => 14 + (1 - (v - lo + room) / (hi - lo + 2 * room)) * (H - 14), n = (v) => v.toFixed(1), sign = (v) => (zero ? `${v < 0 ? MINUS : "+"}${Math.abs(v).toFixed(1)}` : v.toFixed(1));
+  const x = (i) => left + (i / (rows.length - 1)) * (W - right - left), y = (v) => 14 + (1 - (v - lo + room) / (hi - lo + 2 * room)) * (H - 14), n = (v) => v.toFixed(1), sign = show || ((v) => (zero ? `${v < 0 ? MINUS : "+"}${Math.abs(v).toFixed(1)}` : v.toFixed(1)));
   const runOf = (j) => { let d = "", down = false; rows.forEach((r, i) => { const v = r.v[j]; if (isNum(v)) d += `${down ? "L" : "M"}${n(x(i))} ${n(y(v))}`; down = isNum(v); }); return d; };
   // the latest number of each line goes in the right margin, and two that would touch move apart
   const ends = on.map((j) => { const i = rows.map((r) => isNum(r.v[j])).lastIndexOf(true); return { j, i, v: rows[i].v[j], at: y(rows[i].v[j]), rank: rows[i].rank[j] }; }).sort((a, b) => a.at - b.at);
@@ -62,7 +63,7 @@ function season(el, { names, rows, ticks, zero = true }) {
   const step = [0.5, 1, 2, 5, 10, 20, 50].find((s) => (hi - lo + 2 * room) / s <= 4) || 100, marks = [];
   if (!zero) for (let v = Math.ceil((lo - room) / step) * step; y(v) > 14; v += step) if (y(v) < H - 4) marks.push(v);
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H + foot}" role="img" aria-label="${esc(on.map((j) => names[j]).join(" and "))} through the season. ${esc(ends.map((e) => `${names[e.j]} ${sign(e.v)} now`).join(", "))}.">
-    ${wash}${zero ? `<path class="run-zero" d="M0 ${n(y(0))}H${n(W - right)}"/><text class="run-avg" x="${pad}" y="${n(y(0) + (Math.abs(lo) > hi ? -7 : 16))}">Average</text>`
+    ${wash}${zero ? `<path class="run-zero" d="M0 ${n(y(0))}H${n(W - right)}"/><text class="run-avg" x="${pad}" y="${n(y(0) + (Math.abs(lo) > hi ? -7 : 16))}">${base}</text>`
     : marks.map((v) => `<path class="run-grid" d="M${left} ${n(y(v))}H${n(W - right)}"/><text class="run-avg" x="${pad}" y="${n(y(v) + 4)}">${+v.toFixed(1)}</text>`).join("")}
     ${on.slice().reverse().map((j) => `<path class="run-line${j ? " also" : ""}" d="${runOf(j)}"/>`).join("")}
     ${ends.map((e) => `<circle class="run-dot${e.j ? " also" : ""}" cx="${n(x(e.i))}" cy="${n(y(e.v))}" r="${e.j ? 3.5 : 4.5}"/><text class="run-now${e.j ? " also" : ""}" x="${W - right + 11}" y="${n(e.at + 4)}">${sign(e.v)}</text><text class="run-as" x="${W - right + 11}" y="${n(e.at + 18)}">${esc(names[e.j])}${isNum(e.rank) ? `, ${ord(e.rank)}` : ""}</text>`).join("")}
@@ -75,9 +76,7 @@ function season(el, { names, rows, ticks, zero = true }) {
     hover.setAttribute("visibility", "visible"); hover.setAttribute("transform", `translate(${n(x(i))} 0)`); $("circle", hover).setAttribute("cy", n(y(r.v[j])));
     showTip(`<b>${esc(r.when)}</b>${on.filter((k) => isNum(r.v[k])).map((k) => `<span>${esc(names[k])} ${sign(r.v[k])}${isNum(r.rank[k]) ? `, ${ord(r.rank[k])}` : ""}</span>`).join("")}${r.note ? `<span>${esc(r.note)}</span>` : ""}`, e);
   };
-  const out = () => { hover.setAttribute("visibility", "hidden"); hideTip(); };
-  hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
-  hit.addEventListener("pointerleave", out); hit.addEventListener("pointercancel", out);
+  follow(hit, hover, move);
 }
 
 // ---------------------------------------------------------------- numbers by season

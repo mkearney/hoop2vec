@@ -205,7 +205,7 @@ async function fits(page, way) {
     if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
     const cut = [...document.querySelectorAll("#app .solo .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
     if (cut) return `${name(cut)} is cut off`;
-    const out = [...document.querySelectorAll("#app .slab:not(.off)")].find((el) => {
+    const out = [...document.querySelectorAll("#app .slab:not(.off)")].filter((el) => el.checkVisibility()).find((el) => {   // not in a closed fold
       const r = document.createRange(); r.selectNodeContents(el);
       const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
       return b.width && (t.left < b.left + 4 || t.right > b.right - 4);
@@ -214,6 +214,19 @@ async function fits(page, way) {
   });
   if (bad) throw new Error(`${way}: ${bad}`);
 }
+await visit("new look: home", `${base}/`, async (page) => {
+  await newRendered(page, "home");
+  const rows = await page.locator(".five tbody tr[data-row]").count();
+  if (rows < 5 * leagues.length) throw new Error(`${rows} teams in the top fives`);
+}, newLook());
+const BETS = await readFile(new URL("fixtures/bets.json", import.meta.url), "utf8").catch(() => null);
+if (BETS) await visit("new look: simulated bets", `${base}/bets/`, async (page) => {
+  await newRendered(page, "bets");
+  if (!(await page.locator(".duel .big").count())) throw new Error("no totals");
+  await page.locator(".fold summary").first().click();   // finished bets
+  await page.waitForSelector(".fold[open] .slip");
+  await fits(page, "a fold");
+}, async (page) => { await newLook()(page); await page.route(/\/bets\.json$/, (r) => r.fulfill({ contentType: "application/json", body: BETS })); });
 for (const lg of leagues) {
   for (const v of NEXT) {
     let data = null;
@@ -230,6 +243,18 @@ for (const lg of leagues) {
       }, newLook());
     }
   }
+  // the top 25 fits on one phone screen; leagues without one, like any address with no page, show their front page
+  let t25 = true;
+  try { await stat(join(ROOT, lg, "top25", "index.html")); } catch { t25 = false; }
+  await visit(`${lg} new look: top 25`, `${base}/${lg}/top25/`, async (page) => {
+    if (!t25) { await page.waitForURL(`${base}/${lg}/`, { timeout: 10000 }); await newRendered(page, "ratings"); return; }
+    await page.waitForSelector('#t25[data-view="top25"]', { timeout: 30000 });
+    for (const [width, height] of [[375, 548], [390, 664], [430, 739]]) {
+      await page.setViewportSize({ width, height });
+      const [rows, wide, tall] = await page.evaluate(() => [document.querySelectorAll("#t25 li").length, document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+      if (rows !== 25 || wide > width || tall > height) throw new Error(`${rows} rows, ${wide} by ${tall} on a screen of ${width} by ${height}`);
+    }
+  }, newLook());
   // a team and a player, the ones with the longest names
   const read = async (f) => JSON.parse(await readFile(join(ROOT, lg, "data", f), "utf8")), longest = (xs, k) => xs.reduce((a, x) => (x[k].length > a[k].length ? x : a));
   const { teams } = await read("ratings.json"), slugOf = (name) => (teams.find((t) => t.team === name) || {}).slug;

@@ -8,6 +8,7 @@ import { get, teams, TEAMS } from "../js/data.js";
 import { sbTick } from "../js/scoreboard.js";
 import { loadModel } from "../js/model.js";
 import { start } from "./shell.js";
+import { viewHome } from "./home.js";
 import { viewGames } from "./games.js";
 import { viewGame } from "./game.js";
 import { viewMatchup } from "./matchup.js";
@@ -22,6 +23,7 @@ import { viewMethod } from "./method.js";
 import { viewStyles, viewGuide } from "./styles.js";
 import { viewBracket } from "./bracket.js";
 import { viewCompare } from "./compare.js";
+import { viewBets } from "./bets.js";
 
 async function search() {
   const [, d] = await Promise.all([teams(), get("players.json", true)]);
@@ -50,12 +52,13 @@ start({
   site: "hoop2vec", round: true, themeKey: "hoop2vec-theme",
   leagues: [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "Men’s college"], ["womens", "Women’s college"]],
   main: [["games", "Games"], ["ratings", "Teams"], ["players", "Players"], ["matchup", "Matchups"]],
-  more: [...(IS_PRO ? [] : [["bracket", "Bracket"], ["prospects", "Prospects"]]), ["record", "Track record"], ["styles", "Styles"],
+  more: [...(IS_PRO ? [] : [["bracket", "Bracket"], ["prospects", "Prospects"], ["top25", "Top 25"]]), ["record", "Track record"], ["styles", "Styles"],
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
-  section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles" },
+  section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles", bets: "more" },
   common: ["games", "players", "matchup", "record", "styles", "method"],   // every league has these
-  routes: { games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, team: viewTeam, players: viewPlayers, player: viewPlayer, record: viewRecord, method: viewMethod, styles: viewStyles, guide: viewGuide, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects, bracket: viewBracket }), ...(LEAGUE === "mens" ? { compare: viewCompare } : {}) },
-  titles: { games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
+  outside: { "/": "home", "/bets/": "bets" },
+  routes: { home: viewHome, bets: viewBets, games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, team: viewTeam, players: viewPlayers, player: viewPlayer, record: viewRecord, method: viewMethod, styles: viewStyles, guide: viewGuide, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects, bracket: viewBracket }), ...(LEAGUE === "mens" ? { compare: viewCompare } : {}) },
+  titles: { home: "Basketball ratings and forecasts", bets: "Simulated bets", games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
   links: [["Simulated bets", "/bets/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away

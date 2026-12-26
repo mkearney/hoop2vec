@@ -47,6 +47,10 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ top: S.top
 const clockTime = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? inTZ(d, { hour: "numeric", minute: "2-digit" }) : "Time not set"; };
 const tip = (x) => { const t = x.start ? Date.parse(x.start) : NaN; return isNaN(t) ? Infinity : t; };
 const short = (x) => esc(x.t.abbr || x.name);
+const COLUMNS = ["Proj", "Spread", "Win %"];
+// under the best game: the clock or the start, then our forecast
+const line = (g) => { const f = g.m > 0 ? g.a : g.b; return g.state === "in" ? [esc(g.clock), `${short(g.pre >= 0.5 ? g.a : g.b)} ${whole(Math.max(g.pre, 1 - g.pre))}% at tip-off`]
+  : [timeFmt(g.start), `${Math.abs(g.m) < 0.05 ? "Even" : `${short(f)} ${spread(g.m)}`}, ${g.a.pts}–${g.b.pts}`]; };
 
 async function viewGames() {
   const [d] = await Promise.all([get("games.json"), teams(), LIVE_ON ? liveModel() : null]);
@@ -71,9 +75,7 @@ async function viewGames() {
     const games = all.filter(keep).map(toGame).sort((x, y) => tip(x) - tip(y) || rank(x) - rank(y));
     return {
       title: "Games", periods: days.map((day) => ({ key: day, label: name(day), games: day === S.day ? games : [] })), cur: S.day, pick: (v) => { S.day = v; },
-      columns: ["Proj", "Spread", "Win %"], group: (g) => clockTime(g.start),
-      line: (g) => { const f = g.m > 0 ? g.a : g.b; return g.state === "in" ? [esc(g.clock), `${short(g.pre >= 0.5 ? g.a : g.b)} ${whole(Math.max(g.pre, 1 - g.pre))}% at tip-off`]
-        : [timeFmt(g.start), `${Math.abs(g.m) < 0.05 ? "Even" : `${short(f)} ${spread(g.m)}`}, ${g.a.pts}–${g.b.pts}`]; },
+      columns: COLUMNS, group: (g) => clockTime(g.start), line,
       filters: IS_PRO ? "" : pick("show", [["1", `Top ${top}`], ["0", "All games"]], S.top ? "1" : "0", "Which games") + pick("conf", [["", "All conferences"], ...confs.map((c) => [c, c])], S.conf, "Conference"),
       set: { show(v) { S.top = v === "1"; if (S.top) S.conf = ""; save(); }, conf(v) { S.conf = v; if (v) S.top = false; save(); } },   // a conference means all its games
       earlier: before && S.day >= today ? { key: before, label: `${names[before] === "Yesterday" ? "Yesterday’s" : name(before)} results` } : null,
@@ -90,4 +92,4 @@ async function viewGames() {
   return page;
 }
 
-export { viewGames, toGame };
+export { viewGames, toGame, COLUMNS, line };

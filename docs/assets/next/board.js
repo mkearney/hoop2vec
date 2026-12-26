@@ -74,4 +74,4 @@ function board(make) {
   };
 }
 
-export { board, bestOf };
+export { board, bestOf, pull };

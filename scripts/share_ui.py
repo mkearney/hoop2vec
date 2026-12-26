@@ -1,4 +1,5 @@
-"""Keeps the front end files hoop2vec and hike2vec share the same in both repos.
+"""Keeps the files hoop2vec and hike2vec share the same in both repos: the front end's, and the ones that draw the pictures
+people see when a page is shared.
 
 Run it after changing one of the files below, with the two repos checked out side by side:
 
@@ -13,13 +14,18 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SHARED = ["fonts/archivo.woff2", "fonts/archivo-ext.woff2", "fonts/OFL.txt"] + [
-    f"next/{f}" for f in ("ui.css", "colors.js", "parts.js", "shell.js", "table.js", "board.js", "gamepage.js", "profile.js", "recordpage.js",
-                             "methodpage.js", "stylespage.js", "plot.js")]
+SHARED = ["cards.py", "fonts/archivo.woff2", "fonts/archivo-ext.woff2", "fonts/OFL.txt"] + [
+    f"next/{f}" for f in ("ui.css", "colors.js", "parts.js", "shell.js", "table.js", "board.js", "homepage.js", "gamepage.js", "profile.js", "recordpage.js",
+                          "methodpage.js", "stylespage.js", "plot.js", "top25.js")]
+
+
+def path(repo: Path, f: str) -> Path:
+    """Where a shared file is: the package, which has its own name in each repo, or docs/assets."""
+    return next(repo.glob("*2vec")) / f if f.endswith(".py") else repo / "docs/assets" / f
 
 
 def hashes(repo: Path) -> dict[str, str]:
-    return {f: hashlib.sha1((repo / "docs/assets" / f).read_bytes()).hexdigest() for f in SHARED}
+    return {f: hashlib.sha1(path(repo, f).read_bytes()).hexdigest() for f in SHARED}
 
 
 if __name__ == "__main__":
@@ -27,10 +33,11 @@ if __name__ == "__main__":
     if not other.exists():
         raise SystemExit(f"check out {other.name} beside {ROOT.name} first")
     now = json.dumps(hashes(ROOT), indent=1) + "\n"
-    for f in SHARED + ["../../scripts/share_ui.py", "../../tests/test_shared.py"]:
-        to = other / "docs/assets" / f
+    same = [(path(ROOT, f), path(other, f)) for f in SHARED] + [
+        (ROOT / f, other / f) for f in ("scripts/share_ui.py", "tests/test_shared.py", "tests/test_cards.py")]
+    for source, to in same:
         to.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / "docs/assets" / f, to)
+        shutil.copyfile(source, to)
     for repo in (ROOT, other):
         (repo / "tests/shared_ui.json").write_text(now)
     print(f"{len(SHARED)} files match in {ROOT.name} and {other.name}")

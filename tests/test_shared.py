@@ -1,4 +1,4 @@
-"""The front end files both sites share are the same in both repos. After changing one, run scripts/share_ui.py."""
+"""The files both sites share are the same in both repos. After changing one, run scripts/share_ui.py."""
 import importlib.util
 import json
 from pathlib import Path
