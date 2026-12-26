@@ -62,7 +62,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(-
 body { margin: 0; min-height: 100vh; overflow-x: clip; background: var(--bg); color: var(--ink); font: var(--read) var(--t3)/1.35 Archivo, system-ui, sans-serif;
   font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 main { display: block; min-height: 100vh; padding-bottom: calc(var(--nav) + 48px + env(safe-area-inset-bottom)); }
-a { color: inherit; text-decoration: none; }
+a { color: inherit; text-decoration: none; } small { font-size: var(--t1); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2; font-weight: var(--bold); } h3 { font-size: var(--t3); font-weight: var(--bold); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -232,7 +232,7 @@ a.who { color: inherit; }
 .tbl td.l { padding-right: 4px; }
 .tbl .slab { --high: 33px; --least: calc(var(--end) + 16px + 8.4px * var(--n, 4)); --long: calc(var(--least) + (var(--end) + 80px - var(--least)) * var(--g)); font-size: var(--t4); } .tbl .slab.off { font-size: var(--t3); }
 .tbl tr[data-row] { cursor: pointer; }
-.moved { display: block; margin-top: 1px; font-size: 11px; font-stretch: var(--narrow); }
+.moved { display: flex; align-items: center; gap: 2px; margin-top: 1px; line-height: 1; font-stretch: var(--narrow); } .moved::before { content: ""; width: 7px; height: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .moved.dn::before { rotate: 180deg; }
 .hurt { flex: none; width: 9px; height: 9px; margin-left: -2px; overflow: visible; fill: var(--bad); } .hurt.maybe path { fill: none; stroke: var(--bad); stroke-width: 1.2; }
 .sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td.l { font-size: var(--t3); } .sheet td b { font-weight: var(--bold); color: var(--ink); } .sheet td:not(.l) :is(b, small) { white-space: nowrap; }
 .sheet small { display: inline-block; margin-inline: 0 7px; font-size: var(--t1); color: var(--ink-3); } .sheet .l small { margin: 0; } .sheet .l :has(+ small) { margin-right: 7px; }

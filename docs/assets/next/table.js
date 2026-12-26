@@ -71,7 +71,7 @@ function bestFew(c, rows) {
 // How many places a team has moved in the rankings since the last update. Under its rank in a list, only a move of some
 // size shows, since most teams shift a place most days. since: "yesterday" or "last week". n: how many teams there are.
 const step = (t) => (isNum(t.rank_prev) ? t.rank_prev - t.rank : 0);
-const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < Math.max(2, n / 50) ? "" : `<small class="moved"${say(`${by > 0 ? "Up" : "Down"} ${Math.abs(by)} since ${since}`)}>${by > 0 ? "▲" : "▼"}${Math.abs(by)}</small>`; };
+const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < Math.max(2, n / 50) ? "" : `<small class="moved${by > 0 ? "" : " dn"}"${say(`${by > 0 ? "Up" : "Down"} ${Math.abs(by)} since ${since}`)}><span class="sr">${by > 0 ? "up" : "down"} </span>${Math.abs(by)}</small>`; };
 
 // ---------------------------------------------------------------- the table
 // spec: { id: which table this is, rows, all: everyone they're ranked against (rows, when left out), cols, main: the
