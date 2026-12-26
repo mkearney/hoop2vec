@@ -171,8 +171,8 @@ for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
   }, (page) => page.route(/site\.api\.espn\.com\/.*\/summary/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(GAME) })));
 }
 
-// The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone with nothing hanging off
-// the side, and a live game draws its score, chart, and plays from the recorded feed.
+// The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone, upright and on its
+// side, with nothing hanging off, and a live game draws its score, chart, and plays from the recorded feed.
 const NEXT = ["games", "matchup"];
 const newLook = (feed) => async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -181,9 +181,32 @@ const newLook = (feed) => async (page) => {
 };
 async function newRendered(page, view) {
   await page.waitForSelector(`#app[data-view="${view}"] h1`, { state: "attached", timeout: 30000 });
-  const text = await page.locator("#app").innerText(), over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const text = await page.locator("#app").innerText();
   if (/Could not load data/.test(text)) throw new Error(`error: ${text.slice(0, 160)}`);
-  if (over > 0) throw new Error(`${over} pixels wider than the phone`);
+  await fits(page, "upright");
+  await page.setViewportSize({ width: 852, height: 393 });
+  // the margins an iPhone's camera needs in Safari, which this browser can't report
+  await page.evaluate(() => document.documentElement.style.setProperty("--clear", "59px"));
+  await page.waitForTimeout(200);
+  await fits(page, "sideways");
+}
+// An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
+// number has to stay on its color.
+async function fits(page, way) {
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running"));   // slabs grow in
+  const bad = await page.evaluate(() => {
+    const inBox = (el) => { for (let p = el.parentElement; p && p.id !== "app"; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true; return false; };
+    const name = (el) => `${el.tagName.toLowerCase()}.${el.getAttribute("class") || ""} "${(el.textContent || "").trim().slice(0, 24)}"`;
+    const off = [...document.querySelectorAll("#app *")].find((el) => { const b = el.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !inBox(el); });
+    if (off) return `${name(off)} hangs off the side`;
+    const out = [...document.querySelectorAll("#app .slab:not(.off)")].find((el) => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
+      return b.width && (t.left < b.left + 4 || t.right > b.right - 4);
+    });
+    return out ? `${name(out)} doesn't fit its color` : "";
+  });
+  if (bad) throw new Error(`${way}: ${bad}`);
 }
 for (const lg of leagues) {
   for (const v of NEXT) await visit(`${lg} new look: ${v}`, `${base}/${lg}/${v}/`, (page) => newRendered(page, v), newLook());

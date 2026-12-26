@@ -4,7 +4,7 @@
 
 import { $, $$, esc } from "../js/util.js";
 import { app } from "../js/league.js";
-import { tabs, gameRow, gameList, feature, fitNames, ICON } from "./parts.js";
+import { tabs, gameRow, gameList, feature, fitNames, fitSides, ICON } from "./parts.js";
 import { redraw, wide } from "./shell.js";
 
 // the best game: two highly ranked teams and a close call. A game that's on beats one that isn't.
@@ -19,32 +19,34 @@ function board(make) {
   let b = make(), shown = null, mine = false, sig = "";   // shown: the game in the panel, mine once the reader picks one. sig: which games are where
   const games = () => (b.periods.find((p) => p.key === b.cur) || { games: [] }).games;
   const groups = (skip) => {
-    const gs = games().filter((g) => g !== skip), out = [], blank = b.columns.slice(1).map(() => "");
-    const add = (label, first, xs) => { if (xs.length) out.push([label, out.length ? (first === b.columns[0] ? [] : [first, ...blank]) : [first, ...b.columns.slice(1)], xs]); };
-    add(`<span class="on-air">Live</span>`, "Score", gs.filter((g) => g.state === "in"));
+    const gs = games().filter((g) => g !== skip), out = [], add = (label, xs) => { if (xs.length) out.push([label, xs]); };
+    add(`<span class="on-air">Live</span>`, gs.filter((g) => g.state === "in"));
     const times = new Map();
     for (const g of gs.filter((x) => x.state === "pre")) { const t = b.group(g); if (!times.has(t)) times.set(t, []); times.get(t).push(g); }
-    for (const [t, xs] of times) add(esc(t), b.columns[0], xs);
-    add("Final", "Score", gs.filter((g) => g.state === "post"));
+    for (const [t, xs] of times) add(esc(t), xs);
+    add("Final", gs.filter((g) => g.state === "post"));
     return out;
   };
   const top = () => bestOf(games());
   const listed = () => groups(wide.matches ? null : top());   // on a phone the best game is only at the top
-  const order = () => JSON.stringify(groups().map(([, , gs]) => gs.map((g) => g.id + g.state)));
+  const order = () => JSON.stringify(groups().map(([, gs]) => gs.map((g) => g.id + g.state)));
   const html = () => {
     const best = top(), gs = listed();
     sig = order();
     return `<h1 class="sr">${esc(b.title)}</h1>${tabs("period", b.periods.map((p) => [p.key, p.label]), b.cur)}
       ${b.filters ? `<div class="filters">${b.filters}</div>` : ""}
-      <div class="split"><div>${best ? feature(best, ...b.line(best)) : ""}${gs.length ? gameList(gs, b.columns.length) : best ? "" : b.empty}
+      <div class="split"><div>${best ? feature(best, ...b.line(best)) : ""}${gs.length ? gameList(b.columns, gs) : best ? "" : b.empty}
       ${b.earlier ? `<button class="then" data-set="period" data-v="${esc(b.earlier.key)}">${esc(b.earlier.label)}${ICON.right}</button>` : ""}
       ${b.foot ? `<p class="acc">${b.foot}</p>` : ""}</div><aside class="peek"></aside></div>`;
   };
   const show = (g) => {
-    const el = $(".peek", app); if (!el || !wide.matches) return;
-    shown = g ? g.id : null;
-    el.innerHTML = g ? b.peek(g) : "";
-    $$(".game", app).forEach((x) => x.classList.toggle("on", x.dataset.game === shown));
+    const el = $(".peek", app);
+    if (el && wide.matches) {
+      shown = g ? g.id : null;
+      el.innerHTML = g ? b.peek(g) : "";
+      $$(".game", app).forEach((x) => x.classList.toggle("on", x.dataset.game === shown));
+    }
+    fitSides();
   };
   const find = (id) => games().find((g) => g.id === id);
   const after = () => { fitNames(); show((mine && find(shown)) || top() || games()[0]); };

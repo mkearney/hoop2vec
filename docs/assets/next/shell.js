@@ -6,10 +6,10 @@ import { app, LEAGUE, BASE, href } from "../js/league.js";
 import { get } from "../js/data.js";
 import { logo } from "./colors.js";
 import { showTip, hideTip } from "../js/tooltip.js";
-import { ICON, words } from "./parts.js";
+import { ICON, words, fitSides } from "./parts.js";
 
 const root = document.documentElement;
-const wide = matchMedia("(min-width: 900px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+const wide = matchMedia("(width >= 900px) and (height >= 480px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 let SITE = null;   // what start() was given
 
 // ---------------------------------------------------------------- motion
@@ -38,6 +38,7 @@ function paint() {
   const f = document.activeElement, key = f && f.dataset && f.dataset.set, val = f && f.dataset && f.dataset.v;
   app.innerHTML = page.html();
   $$("[data-keep]", app).forEach((el) => { if (scrolled[el.dataset.keep]) el.scrollLeft = scrolled[el.dataset.keep]; });
+  fitSides();
   if (page.after) page.after();
   if (key) { const to = $$(`[data-set="${key}"]`, app).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
   return cut;
@@ -288,11 +289,14 @@ function frame() {
   $("[data-route=more]", top).addEventListener("click", (e) => moreMenu(e.currentTarget));
   $(".search", top).addEventListener("click", () => find());
 }
+// Safari runs the page under an iPhone's camera when it's on its side, so the margins have to clear it (.bleed in
+// ui.css). Other browsers keep the page clear by themselves, and it's narrower than the screen.
+const bleed = () => root.classList.toggle("bleed", root.clientWidth >= Math.max(screen.width, screen.height));
 function start(site) {
   SITE = site;
   SITE.name = SITE.leagues.find(([k]) => k === LEAGUE)[1];
   root.dataset.site = SITE.site;
-  bars(); frame();
+  bars(); bleed(); frame();
   // iPhone Safari zooms in when a reader taps a box or menu with type under 16px, and stays zoomed. A maximum scale
   // stops that zoom, and Safari still lets readers pinch to zoom.
   const vp = $('meta[name="viewport"]'), apple = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -305,9 +309,9 @@ function start(site) {
   let w = innerWidth, timer = 0;
   addEventListener("resize", () => {   // a turned phone or a dragged window gets a new layout
     clearTimeout(timer);
-    timer = setTimeout(() => { if (innerWidth === w) return; w = innerWidth; shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
+    timer = setTimeout(() => { if (innerWidth === w) return; w = innerWidth; bleed(); shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
   });
-  if (document.fonts) document.fonts.ready.then(() => { const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } if (page && page.after) page.after(); });
+  if (document.fonts) document.fonts.ready.then(() => { const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } fitSides(); if (page && page.after) page.after(); });
   return route(true);
 }
 

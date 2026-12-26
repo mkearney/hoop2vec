@@ -22,8 +22,10 @@ const say = (text) => (text ? ` data-tip="${esc(text)}" aria-description="${esc(
 const MINUS = "−";
 // a chance without its percent sign: 57, >99, <1. No game is a sure thing, even when the model rounds to one.
 const whole = (p) => esc(pct(isNum(p) ? clamp(p, 0.001, 0.999) : p).replace("%", ""));
-// a spread the betting way: the favorite's side gets the minus
+// a spread the betting way: the favorite's side gets the minus. The second one is a line from one team's side, so it
+// has a plus when that team is the underdog.
 const spread = (m) => (!isNum(m) ? "–" : Math.abs(m) < 0.05 ? "0" : `${MINUS}${Math.abs(m).toFixed(1)}`);
+const signed = (m) => (isNum(m) && m >= 0.05 ? `+${m.toFixed(1)}` : spread(m));
 // Good numbers are set heavier and weak ones lighter, in ten steps (h0 to h9): the type is the heat map. p is the share
 // of the field a number beats, 0 to 1.
 const heft = (p) => `h${Math.round(9 * clamp(p, 0, 1))}`;
@@ -71,24 +73,37 @@ const share = (p) => `${whole(p)}<sup>%</sup>`;
 
 // ---------------------------------------------------------------- a list of games
 // Every page that lists games uses the same shape, made by each site's games.js:
-//   { id, href, a, b, home, p, pre, m, state, clock, won, tag }
+//   { id, href, a, b, home, p, pre, m, spreads, state, clock, won, tag }
 // a is the visitor and b the home team (home is "b", or "" on a neutral site), each { t: team, name, rank, note, pts,
-// has, cells }. p is a's chance to win now and pre its chance before the game, m its margin in our forecast, state "pre",
-// "in" or "post", won "a" or "b" after a final, and tag a short line about the game (a bowl, a neutral site). cells
-// holds the numbers between the name and the chance, in the order of the list's columns.
+// has }. p is a's chance to win now and pre its chance before the game, m its margin in our forecast, spreads what goes
+// beside our favorite, state "pre", "in" or "post", won "a" or "b" after a final, and tag a short line about the game (a
+// bowl, a neutral site).
+// The numbers sit on one line, our favorite's. An upright phone has room for the ones a game is about: the spreads
+// before it, and the score once it starts. The rest wait for a wider screen, or a tap (ui.css).
+const cell = (cls, text) => `<span class="v ${cls}">${text}</span>`;
 function gameRow(g, i = 0) {
   const up = g.p >= 0.5 ? "a" : "b", miss = g.state === "post" && g.won !== up;
   const side = (k) => {
-    const x = g[k], fav = k === up, p = k === "a" ? g.p : 1 - g.p;
+    const x = g[k], fav = k === up, first = (g.pre >= 0.5) === (k === "a");
     const strong = g.state === "post" ? g.won === k : g.state === "in" ? x.pts > g[k === "a" ? "b" : "a"].pts : fav;
-    return `<span class="tm${strong ? " fav" : ""}"><span class="who">${logo(x.t)}<span class="nm">${k === "b" && g.home ? `<i>@</i>` : ""}${x.rank ? `<i>${x.rank}</i>` : ""}${esc(x.name)}</span>${x.has ? HAS_BALL : ""}${x.note ? `<small>${x.note}</small>` : ""}</span>${
-      x.cells.map((c) => `<span class="v">${c}</span>`).join("")}${fav ? slab(whole(p), (p - 0.5) * 2, i, miss ? "miss" : "") : `<span class="p">${whole(p)}</span>`}</span>`;
+    const p = Math.max(g.p, 1 - g.p), mark = [k === "b" && g.home ? "@" : "", x.rank].filter(Boolean).join(" ");
+    return `<span class="tm${strong ? " fav" : ""}"><span class="who">${logo(x.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(x.name)}</span>${x.has ? HAS_BALL : ""}${x.note ? `<small>${x.note}</small>` : ""}</span>${cell("pts", x.pts)}${
+      g.state === "in" ? cell("clock", k === "a" ? esc(g.clock) : "") : g.spreads.map((s) => cell("", first ? s : "")).join("")}<span class="p">${fav ? slab(whole(p), 2 * p - 1, i, miss ? "miss" : "") : ""}</span></span>`;
   };
   const tag = g.href ? "a" : "div";
   return `<${tag} class="game ${g.state}"${g.href ? ` href="${esc(g.href)}" data-field` : ""} data-game="${esc(g.id)}" style="${css(teamVars(g[up].t))}">${g.tag ? `<span class="tag">${esc(g.tag)}</span>` : ""}${side("a")}${side("b")}</${tag}>`;
 }
-// groups: [start time, column names, games]. Later groups name only the columns that change.
-const gameList = (groups, n) => { let i = 0; return `<div class="games n${n}">${groups.map(([time, cols, gs]) => `<div class="cols"><b>${time}</b>${cols.map((c) => `<span>${c}</span>`).join("")}</div>${gs.map((g) => gameRow(g, i++)).join("")}`).join("")}</div>`; };
+// columns: the projected score's name, each spread's, and the chance's. groups: [start time, games in one state]. A group
+// names only the columns that aren't what the group above it had.
+const gameList = (columns, groups) => {
+  const had = [], end = columns.length - 1;
+  let i = 0;
+  return `<div class="games n${end}">${groups.map(([label, gs]) => {
+    const state = gs[0].state, names = columns.map((c, j) => (j === end || state === "pre" ? c : !j ? "Score" : state === "in" ? "" : c));
+    const heads = names.map((c, j) => { const same = had[j] === c; had[j] = c; return `<span class="${j === end ? "p" : j ? "v" : "v pts"}">${same ? "" : c}</span>`; });
+    return `<div class="cols ${state}"><b>${label}</b>${heads.join("")}</div>${gs.map((g) => gameRow(g, i++)).join("")}`;
+  }).join("")}</div>`;
+};
 // the day's best game, full width, with one line under it
 const feature = (g, left, right) => {
   const side = (k) => { const x = g[k], p = k === "a" ? g.p : 1 - g.p, on = g.state === "in"; return { t: x.t, name: x.name, big: on ? x.pts : share(p), under: on ? `${whole(p)}%` : "" }; };
@@ -105,7 +120,7 @@ const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) =>
 // ---------------------------------------------------------------- names
 // A name too long for its line gets narrower letters, down to the font's narrowest, before it loses any. So does the
 // note after it (a rank, a quarterback), which goes when even that isn't enough.
-const NARROWEST = 62, squeeze = (room, need) => `${Math.max(NARROWEST, Math.floor(100 * (Math.max(room, 1) / need) ** 1.25))}%`;
+const NARROWEST = 62, squeeze = (room, need, from = 100) => `${Math.max(NARROWEST, Math.floor(from * (Math.max(room, 1) / need) ** 1.25))}%`;
 function fitNames(within = app) {
   const lines = $$(".games .who, .tbl .who", within).filter((w) => w.offsetParent).map((w) => ({ w, n: $(".nm", w), s: $("small", w) })).filter((x) => x.n);
   for (const { n, s } of lines) { n.style.fontStretch = ""; if (s) { s.style.fontStretch = ""; s.hidden = false; } }
@@ -119,5 +134,12 @@ function fitNames(within = app) {
   const names = lines.map(({ w, n }) => [n, w.getBoundingClientRect().right - n.getBoundingClientRect().left - beside(n), n.scrollWidth]).filter(([, room, need]) => need > room + 0.5);
   for (const [n, room, need] of names) n.style.fontStretch = squeeze(room, need);
 }
+// the same for the two names on a field
+function fitSides() {
+  const all = $$(".duel .nm", app);
+  all.forEach((n) => (n.style.fontStretch = ""));
+  const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, squeeze(n.clientWidth - 2, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))]);
+  for (const [n, to] of long) n.style.fontStretch = to;
+}
 
-export { ICON, MINUS, say, hurt, whole, spread, heft, tabs, pick, words, slab, field, duel, share, gameRow, gameList, feature, strip, tape, fitNames };
+export { ICON, MINUS, say, hurt, whole, spread, signed, heft, tabs, pick, words, slab, field, duel, share, gameRow, gameList, feature, strip, tape, fitNames, fitSides };

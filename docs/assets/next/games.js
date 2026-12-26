@@ -33,9 +33,7 @@ function toGame(x) {
   [g.a, g.b] = flip ? sides.reverse() : sides;
   if (state === "post") g.won = g.a.pts > g.b.pts ? "a" : "b";
   if (state === "in") g.clock = clockOf(sb);
-  // a live game's clock sits where the spread was
-  const second = (k) => (state === "in" ? (k === "a" ? `<span class="clock">${esc(g.clock)}</span>` : "") : isNum(g.m) && (g.pre >= 0.5) === (k === "a") ? spread(g.m) : "");
-  g.a.cells = [g.a.pts, second("a")]; g.b.cells = [g.b.pts, second("b")];
+  g.spreads = [isNum(g.m) ? spread(g.m) : ""];
   const id = LIVE_ON ? x.id || (sb && sb.id) : null;
   g.href = state !== "pre" ? (id ? href("game", id) : "") : labHref(g.a.name, g.b.name, x.loc === 0 ? 0 : -1);
   return g;
