@@ -7,7 +7,7 @@ import { MODEL, VEC, loadModel, predict } from "../js/model.js";
 import { strip as court, floor } from "../js/court.js";
 import { teamShotChart } from "../js/shots.js";
 import { logo, logoUrl, trailVars, gameVars, css } from "./colors.js";
-import { versus, pick, words, strip, tape, spread, panelTop } from "./parts.js";
+import { versus, pick, words, strip, tape, spread, panelTop, sheet, curly } from "./parts.js";
 import { redraw, find, keep } from "./shell.js";
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -79,9 +79,8 @@ function series(A, B, type) {
   const plan = VEC.playoff_format || {}, lengths = [...new Set(plan.rounds || [7])].sort((x, y) => x - y);
   const homes = (n) => (plan.patterns || {})[n] || [1, 1, 0, 0, 1, 0, 1].slice(0, n), t = type === "reg" ? "ncaa" : type;
   const home = predict(A, B, { loc: 1, type: t, venue: null }).p, road = predict(A, B, { loc: -1, type: t, venue: null }).p;
-  const row = (label, x, y) => `<tr><td class="l">${label}</td><td>${pct(x)}</td><td>${pct(y)}</td></tr>`;
-  return `<section class="sec"><h2>In the playoffs</h2><table class="tbl plain three"><thead><tr><th class="l">${esc(A)} win</th><th>Home court</th><th>Without it</th></tr></thead><tbody>
-    ${row("One game", home, road)}${lengths.filter((n) => n > 1).map((n) => row(`Best of ${n}`, seriesProb(home, road, n, homes(n)), 1 - seriesProb(1 - road, 1 - home, n, homes(n)))).join("")}</tbody></table></section>`;
+  const rows = [["One game", home, road], ...lengths.filter((n) => n > 1).map((n) => [`Best of ${n}`, seriesProb(home, road, n, homes(n)), 1 - seriesProb(1 - road, 1 - home, n, homes(n))])];
+  return `<section class="sec"><h2>In the playoffs</h2>${sheet([`${curly(A)} win`, "Home court", "Without it"], rows.map(([label, x, y]) => [label, pct(x), pct(y)]))}</section>`;
 }
 
 // ---------------------------------------------------------------- the page

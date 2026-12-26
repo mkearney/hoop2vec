@@ -40,7 +40,7 @@ function groupBy(xs, f) {
   return [...m];
 }
 const dayOf = (r) => inTZ(new Date(r.start), { weekday: "short", month: "short", day: "numeric" }, "toLocaleDateString");
-const startOf = (r) => `${dayOf(r)}, ${inTZ(new Date(r.start), { hour: "numeric", minute: "2-digit" })}`;
+const startOf = (r) => { const d = new Date(r.start); return `${inTZ(d, { weekday: "short" }, "toLocaleDateString")} ${inTZ(d, { hour: "numeric", minute: "2-digit" })}`; };   // these all start within half a day
 
 // ---------------------------------------------------------------- the page
 const tally = (x) => (x && x.w + x.l + (x.push || 0) ? [x.w, x.l, ...(x.push ? [x.push] : [])].join("–") : "–");

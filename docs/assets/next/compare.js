@@ -23,7 +23,7 @@ async function viewCompare(args, params) {
   // the drawing: every row shares one scale, wide enough for the teams that are showing
   function drawing(list) {
     const least = Math.min(...list.map((r) => r.lo)), most = Math.max(...list.map((r) => r.hi)), room = Math.max(1, 0.05 * (most - least)), lo = least - room, hi = most + room;
-    const width = Math.round(Math.max(76, Math.min(app.clientWidth - 262, wide.matches ? 340 : 300))), at = (v) => ((100 * (v - lo)) / (hi - lo)).toFixed(1);
+    const width = Math.round(Math.max(76, wide.matches ? Math.max(160, Math.min(app.clientWidth - 870, 340)) : Math.min(app.clientWidth - 262, 300))), at = (v) => ((100 * (v - lo)) / (hi - lo)).toFixed(1);
     const step = [2, 5, 10, 20].find((s) => (hi - lo) / s <= width / 38) || 25, ticks = [];
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
     const lines = ticks.map((v) => `<u style="left:${at(v)}%"></u>`).join("");

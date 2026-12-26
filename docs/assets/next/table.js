@@ -97,13 +97,15 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // computer, every column gets an even part of what's left, up to a point: numbers too far apart are hard to follow.
   const pad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pad")) || 16, count = String(all.length).length;
   const w = plain.map((c) => widthOf(c, all, big)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
-  const k = big ? 24 + 9 * count : pad + 7 + 7 * count, sl = big ? 170 : 84 + pad;
-  let nm = 240, rest = 0;   // rest: what's left at the end of a row that every column fits in with room to spare
+  const k = big ? 24 + 9 * count : pad + 7 + 7 * count;
+  let nm = 240, sl = big ? 170 : 84 + pad, rest = 0;   // rest: what's left at the end of a row that every column fits in with room to spare
   if (big) {
     w[w.length - 1] += 12;
-    const extra = Math.max(0, app.clientWidth - 2 * pad - k - nm - sl - sum(w)) / w.length;
-    w.forEach((x, i) => (w[i] = Math.max(x, Math.min(x + extra, plain[i].d === "word" ? 220 : 130))));
-    const spare = app.clientWidth - 2 * pad - k - nm - sl - sum(w); if (spare > 0) { if (spare < 120) nm += spare; else rest = spare; }   // the lines end where the page does
+    const spare = () => Math.floor(app.clientWidth - 2 * pad - k - nm - sl - sum(w));
+    nm -= Math.min(50, Math.max(0, -spare())); sl -= Math.min(40, Math.max(0, -spare()));   // a small window takes room from the name and the slab before a column slides off
+    const extra = Math.max(0, spare()) / w.length;
+    w.forEach((x, i) => (w[i] = Math.floor(Math.max(x, Math.min(x + extra, plain[i].d === "word" ? 220 : 130)))));
+    const left = spare(); if (left > 0) { if (left < 120) nm += left; else rest = left; }   // the lines end where the page does
   } else {
     const left = (n) => app.clientWidth - k - sl - sum(w.slice(0, n));
     let n = w.length;
@@ -138,7 +140,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // The names of the columns sit in a table of their own, so they can stay at the top of the screen while the rows
   // slide sideways (settle, below). The rows keep a hidden copy for screen readers.
   const names = big ? [seat, ...plain] : [...plain, seat];
-  return `<div class="wt" style="--k:${k}px;--nm:${nm.toFixed(1)}px;--w:${(k + nm + sl + sum(w) + rest).toFixed(1)}px">
+  return `<div class="wt" style="--k:${k}px;--nm:${nm.toFixed(1)}px;--sl:${sl}px;--w:${(k + nm + sl + sum(w) + rest).toFixed(1)}px">
     <div class="head"><table class="tbl">${group}<thead><tr><th class="l" colspan="2">${first}</th>${names.map((c) => head(c, c === seat)).join("")}${gap("th")}</tr></thead></table></div>
     <div class="body" data-keep="table-${esc(id)}"><table class="tbl">${group}<thead><tr>${["Rank", "Name", ...names.map((c) => c.label)].map((x) => `<th scope="col"><span class="sr">${esc(x)}</span></th>`).join("")}${gap("th")}</tr></thead><tbody>${lines(0, drawn)}</tbody></table></div>
     </div>${more ? `<div class="rest"></div>` : ""}${list.length ? "" : empty}`;
