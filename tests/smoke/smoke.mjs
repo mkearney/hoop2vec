@@ -191,6 +191,11 @@ async function newRendered(page, view) {
   await page.setViewportSize({ width: 852, height: 393 });
   await page.waitForTimeout(300);
   await fits(page, "sideways");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => document.documentElement.style.removeProperty("--clear"));
+  await page.waitForTimeout(300);
+  await fits(page, "a computer");
+  if (view === "games") await addsUp(page);
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
   const tie = await page.evaluate(() => {
     const cells = [...document.querySelectorAll("#app .tape > *")];
@@ -199,8 +204,9 @@ async function newRendered(page, view) {
   });
   if (tie) throw new Error(`${tie} reads the same for both teams, but one is marked as better`);
 }
-// An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
-// number has to stay on its color.
+// An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. A colored number has
+// to stay on its color. And a list is a plain table: no colored numbers in it, lines that start and end at the page's
+// margins, and room for every number.
 async function fits(page, way) {
   await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running"));   // slabs grow in
   const bad = await page.evaluate(() => {
@@ -217,9 +223,31 @@ async function fits(page, way) {
       const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
       return b.width && (t.left < b.left + 4 || t.right > b.right - 4);
     });
-    return out ? `${name(out)} doesn't fit its color` : "";
+    if (out) return `${name(out)} doesn't fit its color`;
+    const loud = document.querySelector("#app table .slab");
+    if (loud) return `${name(loud)} is a colored number in a list`;
+    const pad = parseFloat(getComputedStyle(root).getPropertyValue("--pad")), shown = (q) => [...document.querySelectorAll(q)].filter((el) => el.checkVisibility());
+    const past = shown("#app :is(.wt, .slide, .tbl)").find((el) => { const b = el.getBoundingClientRect(); return !el.parentElement.closest(".wt, .slide") && (b.left < pad - 1 || b.right > root.clientWidth - pad + 1); });
+    if (past) return `${name(past)} runs past the margins`;
+    const tight = shown("#app .gt :is(.v, .made, .part, .time)").find((el) => {
+      const seen = [...el.childNodes].filter((n) => !(n.classList && n.classList.contains("sr"))), r = document.createRange(); if (!seen.length) return false;
+      r.setStartBefore(seen[0]); r.setEndAfter(seen[seen.length - 1]); return r.getBoundingClientRect().width > el.clientWidth + 1;
+    });
+    return tight ? `${name(tight)} is wider than its column` : "";
   });
   if (bad) throw new Error(`${way}: ${bad}`);
+}
+// A computer shows what each part of a forecast is worth. Together they come to the spread beside them, for the team in bold.
+async function addsUp(page) {
+  const off = await page.evaluate(() => {
+    const value = (el) => parseFloat(el.textContent.replace("−", "-"));
+    return [...document.querySelectorAll(".big tr.pre")].map((tr) => {
+      const parts = [...tr.querySelectorAll("td.part")].map((x) => x.textContent), ours = tr.querySelector("td.main"), team = tr.querySelector(".fav .nm");
+      const sum = parts.reduce((t, x) => { const [who, by] = x.split(" "); return t + (by ? (who === team.dataset.abbr ? 1 : -1) * parseFloat(by) : 0); }, 0);
+      return { row: tr.textContent, parts: parts.length, gap: Math.abs(sum + value(ours)) };
+    }).find((x) => x.parts && x.gap > 0.01);
+  });
+  if (off) throw new Error(`the parts are ${off.gap.toFixed(1)} off the spread in "${off.row}"`);
 }
 await visit("new look: home", `${base}/`, async (page) => {
   await newRendered(page, "home");
@@ -232,7 +260,7 @@ const BETS = await readFile(new URL("fixtures/bets.json", import.meta.url), "utf
 if (BETS) await visit("new look: simulated bets", `${base}/bets/`, async (page) => {
   await newRendered(page, "bets");
   if ((await page.locator(".run-now").count()) < 2) throw new Error("no totals");
-  const { open, settled } = JSON.parse(BETS), slips = await page.locator(".slip").count();
+  const { open, settled } = JSON.parse(BETS), slips = await page.locator(".slips tr:not(.cols)").count();
   if (slips !== open.length + Math.min(settled.length, 25)) throw new Error(`${slips} bets listed`);
   await page.locator(".fold summary").first().click();   // how it works
   await page.waitForSelector(".fold[open] p");

@@ -83,8 +83,8 @@ function versus(a, b, { home = "", menus, own, state = "pre" } = {}) {
 // pts, has, href }: note is a few words after the name, and under goes below the name where a line is short. The whole line
 // is one link to the game's href. Without one, each name can have its own. p is a's chance to win, spreads a's margin in our
 // forecast and by the betting line, made our score for the game, state "pre", "in" or "post", won "a" or "b" after a final,
-// and tag a short line about the game (a bowl, a neutral site), which can start with when it's on. end takes the place of the chance in a list that's about
-// something else, and near says which of the spreads was closer.
+// and tag a short line about the game (a bowl, a neutral site), which can start with when it's on. end takes the place of
+// the chance in a list that's about something else, and near says which of the spreads was closer.
 // One of the two names is in bold, and the numbers are that team's: our favorite, or the winner once it's over.
 const CHANCE = ["Win %", "The chance of the team in bold. During a game it’s the chance right now, and after one it’s what we said beforehand."];
 const OURS = "Our spread for the team in bold, which is our favorite, or the winner once a game is over. At −4.5 we had it winning by 4.5 points, and at +4.5 losing by that many.";
@@ -179,9 +179,9 @@ function fitNames(of = $$(".who", app)) {
   const still = long.filter(({ n }) => cut(n));
   for (const { n } of still) { n.style.fontStretch = `${NARROWEST}%`; n.style.fontSize = "var(--t2)"; }
   for (const { n, rank } of still.filter(({ n }) => n.dataset.abbr && !n.dataset.name && cut(n))) {
-    initials(n); n.style.fontStretch = n.style.fontSize = "";
-    if (rank && squeeze(room(n), need(n)) === NARROWEST) rank.hidden = true;
-    if (cut(n)) n.style.fontStretch = `${squeeze(room(n), need(n))}%`;
+    const fits = () => { n.style.fontStretch = ""; if (cut(n)) n.style.fontStretch = `${squeeze(room(n), need(n))}%`; return !cut(n); };
+    initials(n); n.style.fontSize = "";
+    if (!fits() && rank) { rank.hidden = true; fits(); }
   }
 }
 // the same for the names at the top of a page

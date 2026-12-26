@@ -43,7 +43,7 @@ function injuries(xs, title = "Injuries") {
 function schedule(groups) {
   const row = (g) => {
     const tag = g.href ? "a" : "span", mark = [g.away ? "@" : "", g.rank].filter(Boolean).join(" ");
-    return `<tr data-row="g-${esc(g.id)}" class="${[g.href && "go", g.won === false && "lost"].filter(Boolean).join(" ")}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}<span class="id">${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</span></${tag}></td>
+    return `<tr data-row="g-${esc(g.id)}" class="${[g.href && "go", g.won === false && "lost"].filter(Boolean).join(" ")}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}<span class="id">${mark ? `<i>${mark}</i>` : ""}<span class="nm" data-abbr="${esc(g.t.abbr || "")}">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</span></${tag}></td>
       <td class="main">${g.res}</td><td>${isNum(g.p) ? `${whole(g.p)}%` : ""}</td></tr>`;
   };
   return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l">${label}</th><th scope="col">${mid}</th><th scope="col"><span${say("This team’s chance to win, as we saw it before the game.")}>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;

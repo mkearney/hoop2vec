@@ -79,6 +79,8 @@ const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < M
 //   who(r): { id, href, team, name, mark, bare: no logo }, rank(r): the rank in the main column when the data has one,
 //   under(r): a line under that rank, least: the least room for a name on a phone, empty: what to say with no rows }
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
+// what a name comes down to where there's no room for it: a team's initials, or a player's first initial and last name
+const brief = (x) => (x.team && x.team.team === x.name ? x.team.abbr || "" : x.name.replace(/^(\S)\S* /, "$1. "));
 const DIGIT = 7.5, BOLD = 8.8;   // how wide a digit is, in pixels, and one of the bigger ones in bold
 let more = null;
 function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, empty = "" }) {
@@ -124,7 +126,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   };
   const line = (r) => {
     const x = who(r), tag = x.href ? "a" : "span", at = !has(value(bold, r)) ? "" : bold === lead && rank ? rank(r) : place.get(r) || "";
-    return `<tr data-row="${esc(x.id)}"${x.href ? ` class="go"` : ""}><td class="k">${at}${bold === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${names.map((c, i) => cell(c, r, i)).join("")}${gap("td")}</tr>`;
+    return `<tr data-row="${esc(x.id)}"${x.href ? ` class="go"` : ""}><td class="k">${at}${bold === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm" data-abbr="${esc(curly(brief(x)))}">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${names.map((c, i) => cell(c, r, i)).join("")}${gap("td")}</tr>`;
   };
   const lines = (from, to) => list.slice(from, to).map(line).join("");
   let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0));

@@ -1,5 +1,5 @@
-// Home, which both sites share: the best game of the day, three more, and the top five in every league. Each site's
-// home.js hands it one league's games. The top fives come from home.json, which the build writes for all of them.
+// Home, which both sites share: the day's four best games, and the top five in every league. Each site's home.js hands
+// it one league's games. The top fives come from home.json, which the build writes for all of them.
 
 import { $, esc, inTZ, dayKey, boardDay } from "../js/util.js";
 import { LEAGUE, app, href } from "../js/league.js";

@@ -1,5 +1,6 @@
 // The Games page both sites share: one day or week at a time, live games first, then the rest by start time, and finals
-// last. When every game is over, a computer has two lists side by side. Each site's games.js turns its own data into the shape parts.js lists (see gameRow) and hands it over.
+// last. When every game is over, a computer has two lists side by side. Each site's games.js turns its own data into the
+// shape parts.js lists (see gameRow) and hands it over.
 
 import { $, esc } from "../js/util.js";
 import { app } from "../js/league.js";

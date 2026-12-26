@@ -121,7 +121,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .find form { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 12px var(--pad); background: inherit; border-bottom: 1px solid var(--line); }
 .find input { flex: 1; min-width: 0; appearance: none; font: inherit; font-size: var(--t4); border: 0; outline: 0; background: none; color: var(--ink); }
 .find input::placeholder { color: var(--ink-4); } .find input::-webkit-search-cancel-button { display: none; } .find .icon { margin-right: -10px; }
-.found a, .found button { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 var(--pad); text-align: left; } .found :is(a, button):is(:hover, .on) { background: var(--soft); }
+.found a { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 var(--pad); text-align: left; } .found a:is(:hover, .on) { background: var(--soft); }
 .found .logo { width: 24px; height: 24px; } .found b { font-weight: var(--mid); } .found small { margin-left: auto; font-size: var(--t2); color: var(--ink-3); }
 
 /* ================================================================ choices */
@@ -188,11 +188,11 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 
 .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px var(--pad) 9px; font-size: var(--t3); } .line b { font-weight: var(--bold); white-space: nowrap; } .line > span { display: flex; gap: 16px; color: var(--ink-2); } .line .pick { color: var(--ink); }
 .then { display: flex; align-items: center; gap: 7px; padding: 16px var(--pad); font-size: var(--t3); font-weight: var(--mid); } .then .ico { width: 13px; height: 13px; }
-.acc { padding: 8px var(--pad) 0; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .acc .link { white-space: nowrap; } .acc + .wt { margin-top: 10px; } .acc b { font-weight: var(--bold); color: var(--ink); } .both + .acc { padding-top: 24px; }
+.acc { padding: 8px var(--pad) 0; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .acc .link { white-space: nowrap; } .acc + .wt { margin-top: 10px; }
 
 /* ================================================================ tables */
-/* Every list is one of these. Its lines start and end at the page's margins, like every line in a page. Names are in ink, numbers are in gray at the
-   right, and the number a list goes by is in bold (.main). */
+/* Every list is one of these. Its lines start and end at the page's margins, like every line in a page. Names are in ink,
+   numbers are in gray at the right, and the number a list goes by is in bold (.main). */
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; } .plain { width: calc(100% - 2 * var(--pad)); margin-inline: var(--pad); }
 .tbl th { height: 32px; padding: 0; font-size: var(--t1); font-weight: var(--read); text-align: right; white-space: nowrap; color: var(--ink-3); background: var(--bg); }
 .tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: var(--bold); color: var(--ink); }
@@ -242,6 +242,9 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .gt th.last { width: 52px; } .timed th:nth-last-child(2) { width: max(62px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
 @container (width >= 460px) { .gt { --v: 60px; } .gt th.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
 @container (width >= 620px) { .gt { --v: 84px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } .two .id { display: flex; } .two .poss { position: static; } .two .pts { align-self: auto; margin-top: 0; } }
+/* the narrowest phones, and half of a sideways one */
+@container (width < 320px) { .gt { --at: 13px; } .gt .who { gap: 4px; } .gt .logo { width: 18px; height: 18px; } .gt .pts { font-size: var(--t3); } }
+@container (width < 300px) { .gt { --v: 33px; } .gt td.v { font-size: var(--t2); } .gt th.v:last-child { width: 39px; } .gt th.v.last { width: 50px; } .gt th.v:nth-last-child(2):not(.v ~ .v) { width: 43px; } .timed .clock { font-size: inherit; } .timed th.v:nth-last-child(2):not(.v ~ .v) { width: 51px; } }   /* the last two are a spread with no other beside it, and one that gives way to a clock */
 /* with a column of start times (across in parts.js), the names of the columns stay in reach */
 .big .gt { --at: 20px; } .big th.l { width: var(--name); color: var(--ink-3); } .big th.time { width: var(--time); } .big th.part { width: var(--part); } .big th:is(.v, .made) { width: auto; } .big thead th { position: sticky; top: var(--tabs); z-index: 2; height: 34px; } .big td.l { padding-right: 12px; }
 .big td.time { text-align: left; font-size: var(--t2); font-stretch: 100%; } .big .clock { font-size: inherit; } .big .tag { width: calc(100cqw - var(--time)); }
@@ -301,7 +304,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .key { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 9px var(--pad) 4px; font-size: var(--t1); color: var(--ink-2); } .key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); } .key .bad::before { background: var(--bad); } .key .few::before { background: var(--shot-few); }
 .picks { display: flex; gap: 18px; } .hd .pick { font-size: var(--t2); }
 .hurts { list-style: none; margin: 0; padding: 0 0 8px; } .hurts li { padding: 7px 0; } .hurts div { display: flex; align-items: center; gap: 8px; font-size: var(--t3); } .hurts :is(a, b) { font-weight: var(--mid); } .hurts small { font-size: var(--t1); color: var(--ink-3); } .hurts div > span { margin-left: auto; font-size: var(--t1); color: var(--ink-2); white-space: nowrap; } .hurts p { margin: 3px 0 0 17px; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .hurts .hurt { margin: 0; }
-.sched col:first-child { width: 52px; } .sched col:nth-child(3) { width: 82px; } .sched col:last-child { width: 56px; } .won .main { color: var(--ink); } .tbl .lost .main { font-weight: var(--read); color: var(--ink-3); }
+.sched col:first-child { width: 50px; } .sched col:nth-child(3) { width: 78px; } .sched col:last-child { width: 48px; } .tbl .lost .main { font-weight: var(--read); color: var(--ink-3); }
 .run svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .run-line { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .run-line.also { stroke: var(--ink-4); stroke-width: 1.5; } .run-wash { fill: var(--tc); opacity: .12; } .run-zero { stroke: var(--ink-4); stroke-dasharray: 5 4; }
 .as-line { fill: none; stroke: var(--ink-4); stroke-width: 3; }
@@ -343,7 +346,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 /* Bracket: a row for every team in the order they meet, with its chance to reach each round, in bold as far as it's picked to go */
 .bk { --c: 43px; --row: 32px; padding-top: 28px; } .bks { padding-bottom: 6px; } .bk h2 { position: relative; height: 32px; margin-bottom: -32px; padding: 6px var(--pad) 0; } .bk th.k { width: 23px; } .bk th.r { width: var(--c); }
 .bk .in { font-weight: var(--bold); color: var(--ink); } .bk .next td { border-color: transparent; } .bk .site td { height: 30px; vertical-align: bottom; padding-bottom: 4px; font-size: var(--t1); color: var(--ink-3); border: 0; }
-.ups col:nth-child(odd) { width: 23px; } .ups col:nth-child(2) { width: 54%; } .ups col:last-child { width: 58px; } .ups .l + .k + .l .nm { font-weight: var(--read); color: var(--ink-2); }
+.ups col:nth-child(odd) { width: 23px; } .ups col:nth-child(2) { width: 46%; } .ups col:last-child { width: 50px; } .ups .l + .k + .l .nm { font-weight: var(--read); color: var(--ink-2); }
 
 /* Ratings Compared: a line for every team, with a dot for each site and the ball for us */
 .tbl .drawn { padding: 0 10px 0 6px; vertical-align: top; } .spots { display: block; position: relative; height: 100%; min-height: 28px; } .spots > * { position: absolute; top: 50%; translate: -50% -50%; } .spots u { top: 0; bottom: -1px; width: 1px; translate: 0; background: var(--line); }
@@ -357,9 +360,9 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .model .fold li { padding: 5px 0; font-size: var(--t3); } .model .fold li b { font-weight: var(--bold); color: var(--ink); }
 
 /* seeds, one list or two side by side */
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: var(--t3); font-weight: var(--bold); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: var(--t3); font-weight: var(--bold); }
 .seeds { margin: 0; padding: 0; list-style: none; } .seeds li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; height: 34px; border-top: 1px solid var(--line); } .seeds i { font-style: normal; font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); }
-.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 7px; padding-right: 6px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
+.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 6px; padding-right: 6px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
 
 /* matchups */
 .hold { position: relative; } .tap { position: absolute; inset: 0 0 50%; width: 100%; height: 50%; opacity: 0; font-size: var(--t3); cursor: pointer; } .tap.b { inset: 50% 0 0; }
@@ -386,7 +389,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 
 .swings, .fold ol { list-style: none; margin: 0; padding: 0; }
 .swings li { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--pad); padding: 9px 0; border-top: 1px solid var(--line); } .swings small, .fold small { font-size: var(--t1); color: var(--ink-3); } .swings p { line-height: 1.3; text-wrap: pretty; } .swings b { flex: none; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); }
-.box th { width: 36px; } .box th:first-child { width: auto; } .box th:last-child { width: 48px; }
+.box th { width: 33px; } .box th:first-child { width: auto; } .box th:last-child { width: 44px; }
 
 .fold { margin: 0 var(--pad); border-top: 1px solid var(--line); } .fold > * { --pad: 0px; }
 .fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; list-style: none; cursor: pointer; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:not(.logo, .chg) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fold summary small { font-stretch: var(--narrow); } .fold summary b { font-weight: var(--bold); margin-right: 8px; } .fold summary .logo { width: 21px; height: 21px; }
