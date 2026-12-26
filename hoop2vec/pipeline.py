@@ -20,7 +20,7 @@ from . import phase as PH
 from . import players as PL
 from . import predict as PR
 from . import upsets as UP
-from .config import (ARTIFACTS, FIRST_SEASON, FIRST_TRAIN_SEASON, POSS_RANGE, PROC, SITE_DATA, current_season,
+from .config import (ARTIFACTS, FIRST_SEASON, FIRST_TRAIN_SEASON, LEAGUE, POSS_RANGE, PROC, SITE_DATA, current_season,
                      season_start, today)
 from .model import backtest as BT
 from .model import linear as LIN
@@ -1050,6 +1050,12 @@ def run(mode="daily"):
         import os
         os.environ["HOOP2VEC_FORCE_ESPN"] = "1"  # men's: the current season from ESPN on top of the Torvik snapshot
     games, meta, pg, ps, conf = stage_data(refresh=mode != "offline", refit=mode == "all")
+    if LEAGUE in ("mens", "womens") and mode != "offline" and not is_live:
+        from .sources import conference_reports
+        try:
+            log(f"  conference availability reports: {conference_reports.update()} rows from this season's games")
+        except Exception as e:  # yesterday's copy still stands
+            log(f"  conference availability reports: {e}")
     feat, snaps, live, extras, inj = stage_features(games, meta, pg, ps, conf)
     if mode in ("train", "all") or not NET_PATH.exists() or not (ARTIFACTS / "linear.pkl").exists():
         if is_live:

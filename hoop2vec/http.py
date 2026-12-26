@@ -51,6 +51,22 @@ def get(url: str, *, timeout: int = 60, retries: int = 4, backoff: float = 2.0) 
     raise RuntimeError(f"failed GET {url}: {last}")
 
 
+def post_json(url: str, body: dict, *, timeout: int = 60, retries: int = 3, backoff: float = 2.0):
+    """The JSON answer to a JSON request."""
+    last = None
+    for i in range(retries):
+        try:
+            _throttle(url)
+            r = _session.post(url, json=body, timeout=timeout)
+            r.raise_for_status()
+            return r.json()
+        except (requests.RequestException, ValueError) as e:
+            last = e
+            if i + 1 < retries:
+                time.sleep(backoff * (2**i))
+    raise RuntimeError(f"failed POST {url}: {last}")
+
+
 def cached_bytes(url: str, path: Path, *, refresh: bool = False) -> bytes:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and not refresh:

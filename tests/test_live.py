@@ -78,7 +78,7 @@ def test_pro_games_get_a_refresh_before_tip_off(tmp_path, monkeypatch):
     (d / "seen.json").unlink()
     assert live.pregame_due(at(23, 0)) == ["1"]        # no live publish at all
     monkeypatch.setattr(live, "PRO_LEAGUE", False)
-    assert live.pregame_due(at(23, 0)) == []           # college lists carry no news to wait for
+    assert live.pregame_due(at(23, 0)) == []           # college games need a conference that posts reports
 
 
 def test_injury_news_calls_for_a_refresh_once(tmp_path, monkeypatch):

@@ -21,7 +21,8 @@ floor     one-time backfill of who was on the floor for every play, for win prob
           scores ESPN has wrong are fixed (sources/nba_pbp.py). Run it for each season once it's over
 wpa       refresh history/<league>/wpa.parquet: completed seasons' win probability added, for the site's career lines.
           Pros: play_credit.parquet too, which their player values need for completed seasons
-injuries  NBA only: backfill past seasons' official injury reports into history/nba, e.g. `injuries 2022-2026 --nba`
+injuries  backfill official injury reports into history/: the NBA's for past seasons (`injuries 2022-2026 --nba`), or the
+          college conferences' for last season and this one (`injuries 2026-2027 --womens`)
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
@@ -75,7 +76,10 @@ if __name__ == "__main__":
         write()
         raise SystemExit(0)
     if mode == "injuries":
-        from .sources.nba_official import run as injuries_run
+        if os.environ.get("HOOP2VEC_LEAGUE") == "nba":
+            from .sources.nba_official import run as injuries_run
+        else:
+            from .sources.conference_reports import run as injuries_run
         a, _, b = (sys.argv[2] if len(sys.argv) > 2 else "").partition("-")
         injuries_run(int(a), int(b or a))
         raise SystemExit(0)
