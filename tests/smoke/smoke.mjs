@@ -171,6 +171,34 @@ for (const [lg, file, scores, nPer, perName] of LIVE_GAMES) {
   }, (page) => page.route(/site\.api\.espn\.com\/.*\/summary/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(GAME) })));
 }
 
+// The new look (docs/assets/next/), which ?look=new turns on: every page it has draws on a phone with nothing hanging off
+// the side, and a live game draws its score, chart, and plays from the recorded feed.
+const NEXT = ["games", "matchup"];
+const newLook = (feed) => async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("look", "new"));
+  if (feed) await page.route(/site\.api\.espn\.com\/.*\/summary/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(feed) }));
+};
+async function newRendered(page, view) {
+  await page.waitForSelector(`#app[data-view="${view}"] h1`, { state: "attached", timeout: 30000 });
+  const text = await page.locator("#app").innerText(), over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (/Could not load data/.test(text)) throw new Error(`error: ${text.slice(0, 160)}`);
+  if (over > 0) throw new Error(`${over} pixels wider than the phone`);
+}
+for (const lg of leagues) {
+  for (const v of NEXT) await visit(`${lg} new look: ${v}`, `${base}/${lg}/${v}/`, (page) => newRendered(page, v), newLook());
+  let feed = null;
+  try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
+  await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {
+    await newRendered(page, "game");
+    const want = feed.header.competitions[0].competitors.map((c) => c.score).sort(), got = (await page.locator(".duel .big").allInnerTexts()).slice(0, 2).sort();
+    if (String(want) !== String(got)) throw new Error(`score reads ${got}, not ${want}`);
+    if (!(await page.locator(".fold").count())) throw new Error("no plays");
+    try { await stat(join(ROOT, lg, "data", "live_model.json")); } catch { return; }   // no model: no chart
+    await page.waitForSelector(".wp-line", { timeout: 10000 });
+  }, newLook(feed));
+}
+
 await browser.close();
 
 // Layout shift (CLS): walk the views on a slow connection, the way a phone or a busy laptop sees them, and add up the

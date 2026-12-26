@@ -40,8 +40,8 @@ def import_map(root: str) -> str:
     """The front end is native ES modules (docs/assets/app.js imports docs/assets/js/*.js, with no build step). The
     import map gives each module its content hash, the same way asset_v does for app.js, so a deploy that changes one
     module reaches readers at once. It has to come before any module script on the page, analytics included."""
-    js = sorted((SITE_ROOT / "assets" / "js").glob("*.js"))
-    imports = {f"{root}assets/js/{f.name}": f"{root}assets/js/{f.name}?v={asset_v('js/' + f.name)}" for f in js}
+    js = [f"{d}/{f.name}" for d in ("js", "next") for f in sorted((SITE_ROOT / "assets" / d).glob("*.js"))]
+    imports = {f"{root}assets/{f}": f"{root}assets/{f}?v={asset_v(f)}" for f in js}
     return f'<script type="importmap">{json.dumps({"imports": imports}, separators=(",", ":"))}</script>'
 
 
@@ -51,6 +51,39 @@ def module_preloads(root: str) -> str:
     js = sorted((SITE_ROOT / "assets" / "js").glob("*.js"))
     links = [f"{root}assets/app.js?v={asset_v('app.js')}"] + [f"{root}assets/js/{f.name}?v={asset_v('js/' + f.name)}" for f in js]
     return "".join(f'\n  <link rel="modulepreload" href="{u}">' for u in links)
+
+
+# The new look (docs/assets/next/), hidden until it's done. Opening any page with ?look=new turns it on in that browser,
+# and ?look=old turns it off. It shows on the views listed here; the rest keep the old look until theirs is ready.
+NEXT_VIEWS = ["games", "game", "matchup"]
+NEXT_LOOK = '''
+  <script>
+    (() => {
+      let look = new URLSearchParams(location.search).get("look");
+      try { if (look) localStorage.setItem("look", look); else look = localStorage.getItem("look"); } catch (e) { /* storage blocked */ }
+      if (look !== "new") return;
+      const ready = (path) => { const [lg, view = "ratings"] = path.split("/").filter(Boolean); return %s.includes(lg) && %s.includes(view); };
+      if (!ready(location.pathname)) {   // an old page: links to a new one load it afresh
+        addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a && a.origin === location.origin && ready(a.pathname)) e.stopPropagation(); }, true);
+        return;
+      }
+      const root = document.documentElement;
+      root.dataset.look = "new";
+      try { const t = localStorage.getItem("%s-theme"); if (t) root.dataset.theme = t; } catch (e) { /* storage blocked */ }
+      document.querySelector('link[href*="/assets/style.css"]').remove();
+      document.write('<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/next/ui.css?v=%s">');
+    })();
+  </script>'''
+
+
+def next_look() -> str:
+    return NEXT_LOOK % (json.dumps(list(LEAGUES)), json.dumps(NEXT_VIEWS), "hoop2vec", asset_v("next/ui.css"))
+
+
+def app_import() -> str:
+    """The JavaScript that starts the app: the current one, or the new look's."""
+    return (f'import(document.documentElement.dataset.look ? "/assets/next/app.js?v={asset_v("next/app.js")}"'
+            f' : "/assets/app.js?v={asset_v("app.js")}")')
 
 
 # The data files the first view needs, requested from the page head (before the stylesheets, which would hold a script
@@ -164,7 +197,7 @@ def head(*, title: str, desc: str, path: str, root: str, img: str | None, stamp:
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="{FONTS_CSS}" rel="stylesheet">
-  <link rel="stylesheet" href="{root}assets/style.css?v={asset_v("style.css")}">
+  <link rel="stylesheet" href="{root}assets/style.css?v={asset_v("style.css")}">{next_look() if app else ""}
   {import_map(root)}{module_preloads(root) if app else ""}
   <script type="application/ld+json" id="ld">{json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}</script>
   {ANALYTICS}
@@ -262,7 +295,7 @@ def app_body(league: str, crawl: str = "", updated: str = "") -> str:
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip"></div>
   {brand.templates()}
-  <script type="module" src="/assets/app.js?v={asset_v("app.js")}"></script>
+  <script type="module">{app_import()}</script>
 </body>
 </html>
 '''
@@ -336,10 +369,7 @@ def fallback_page() -> str:
       document.body.dataset.league = lg;
       document.getElementById("nav").innerHTML = S[lg].nav;
       document.getElementById("sw").outerHTML = S[lg].sw;
-      const s = document.createElement("script");
-      s.type = "module";
-      s.src = "/assets/app.js?v={asset_v("app.js")}";
-      document.body.append(s);
+      {app_import()};
     }})();
   </script>
 </body>
