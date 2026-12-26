@@ -4,10 +4,10 @@
 import { esc, isNum } from "../js/util.js";
 import { IS_PRO, ESPN_ONLY, PDEF } from "../js/league.js";
 import { get, teams, TEAMS } from "../js/data.js";
-import { playerHref, injShort } from "../js/player.js";
 import { tabs, pick, hurt } from "./parts.js";
 import { keep } from "./shell.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
+import { playerHref, injury, injuryText } from "./player.js";
 
 // ---------------------------------------------------------------- the columns
 const feet = (v) => `${Math.floor(Math.round(v) / 12)}'${Math.round(v) % 12}"`;
@@ -26,7 +26,7 @@ const VIEWS = {
     pc("g", "Games", 0), pc("gs", "Starts", 0), pc("min_pct", "Min%", 1), pc("pos", "Pos", "word", 0), ...(ESPN_ONLY ? [] : [pc("role", "Role", "word", 0)]), ...(IS_PRO ? [] : [pc("rec", "Recruit", 1)]), pc("team", "Team", "word", 0, { wide: true })] },
 };
 // a few playoff games say less, so some numbers start from the regular season
-const POST = { value: "It starts from the player's regular-season Value, so a few games only move it so far.", wpa: "Over the playoffs." };
+const POST = { value: "It starts from the player’s regular-season Value, so a few games only move it so far.", wpa: "Over the playoffs." };
 
 // ---------------------------------------------------------------- the menus
 const POSITIONS = [["", "All"], ["G", "Guards"], ["F", "Forwards"], ["C", "Centers"]];
@@ -63,7 +63,7 @@ async function viewPlayers(args, params) {
       <div class="filters" data-keep="filters">${pick("who", who, S.team ? `t:${S.team}` : S.conf ? `c:${S.conf}` : "", "Team or conference")}${pick("view", Object.entries(VIEWS).map(([k, v]) => [k, v.label]), S.view, "Numbers to show")}${
         parts.post.length ? pick("phase", [["", "Regular season"], ["post", "Playoffs"]], S.phase, "Part of the season") : ""}${pick("min", MINUTES, S.min, "Minutes a game")}${pick("games", games, S.games, "Games played")}${pick("class", CLASSES, S.class, IS_PRO ? "Experience" : "Class")}${off ? `<button class="link" data-set="reset" data-v="">Reset</button>` : ""}</div>
       ${table({ id: S.view, all, rows, cols, main: V.main, state: S, least: 142, first: `<b>${rows.length.toLocaleString()} ${rows.length === 1 ? "player" : "players"}</b>`,
-        who: (p) => ({ id: p.pid, href: playerHref(p.team, p.pid), team: TEAMS[p.team], name: p.name, mark: p.status ? hurt(!/^out/i.test(p.status), injShort(p)) : "" }), empty: `<p class="none">No players match.</p>` })}`;
+        who: (p) => ({ id: p.pid, href: playerHref(p.team, p.pid), team: TEAMS[p.team], name: p.name, mark: p.status ? hurt(injury(p).maybe, injuryText(p)) : "" }), empty: `<p class="none">No players match.</p>` })}`;
   };
   // every choice goes in the address, and all but the sort start the list over
   const set = (f, how = "glide") => (v) => { f(v); S.drawn = 0; keep({ ...own(), sort: S.sort, flip: S.flip }); return how; };

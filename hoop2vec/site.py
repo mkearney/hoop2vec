@@ -55,7 +55,7 @@ def module_preloads(root: str) -> str:
 
 # The new look (docs/assets/next/), hidden until it's done. Opening any page with ?look=new turns it on in that browser,
 # and ?look=old turns it off. It shows on the views listed here; the rest keep the old look until theirs is ready.
-NEXT_VIEWS = ["games", "game", "matchup", "ratings", "playoffs", "players", "prospects"]
+NEXT_VIEWS = ["games", "game", "matchup", "ratings", "team", "playoffs", "players", "player", "prospects"]
 NEXT_LOOK = '''
   <script>
     (() => {

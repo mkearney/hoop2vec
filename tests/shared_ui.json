@@ -2,11 +2,12 @@
  "fonts/archivo.woff2": "510b810080cd8cd0fca4be6adbb99bee87403297",
  "fonts/archivo-ext.woff2": "a791cc00f2583463801e86909b370c255d21b847",
  "fonts/OFL.txt": "35d54efe9577f2057e8bdb5f77ec50e21fd0c09c",
- "next/ui.css": "a98d2ef9918d17031b0672c5ffa52c9a5d89d252",
- "next/colors.js": "c5e0197da18cc29b9c29583c9ba4dc7e02729245",
- "next/parts.js": "bcfe60f3e5d6975b53c2b18febb6ad62ffb0ae74",
- "next/shell.js": "10bba3c52cf3703e7570120d45418f078590c038",
- "next/table.js": "9d2383137f2ef7ed362892af707d210a40d570c0",
+ "next/ui.css": "b4dcfd111e6e6743157f88f956f727b972c67090",
+ "next/colors.js": "a9aee765023688d7b4f59e9da347dc51afbdfee1",
+ "next/parts.js": "931e0f51453fb07bf412816c9658de1b017f9a1f",
+ "next/shell.js": "4927e47f312b058cc4f162820ebcfec410f8aec5",
+ "next/table.js": "3095d1f3f97e2f568a1b45cb4cfb637eec423a38",
  "next/board.js": "44ad833820f577453a6439737460e0fb2987b3bd",
- "next/gamepage.js": "4d63dc4dd55efd5e9de53991d3d43430a6ed28c8"
+ "next/gamepage.js": "4d63dc4dd55efd5e9de53991d3d43430a6ed28c8",
+ "next/profile.js": "eee3a4e4428e5e103ea0ed1eab93a6aa332259e0"
 }

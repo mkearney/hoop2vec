@@ -53,7 +53,7 @@ const pick = (key, opts, cur, label) => {
 const words = (key, opts, cur) => `<span class="words" role="group">${opts.map(([v, l]) => `<button data-set="${key}" data-v="${esc(v)}" class="${String(v) === String(cur) ? "on" : ""}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join("")}</span>`;
 
 // How many digits a text is as wide as, to size what holds it before it's drawn
-const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "<")].reduce((t, x) => t + (/[.,:'’ il]/.test(x) ? 0.5 : /[%A-Z]/.test(x) ? 1.5 : 1), 0);
+const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "<")].reduce((t, x) => t + (/[.,:'’ il]/.test(x) ? 0.5 : /[%A-Zmw]/.test(x) ? 1.5 : 1), 0);
 
 // ---------------------------------------------------------------- the slab
 // The one number in a row that gets the team's color. Its length is the number (g: 0 to 1). cls "off" is plain text, for
@@ -75,12 +75,13 @@ const duel = (a, b, { p, home = "", cls = "", menus }) => field(gameVars(a.t, b.
     <div class="big${x.fresh ? " fresh" : ""}">${x.big}</div>${x.under ? `<div class="under">${x.under}</div>` : ""}</div>`;
 }).join("")}</div>`);
 const share = (p) => `${whole(p)}<sup>%</sup>`;
-// One team, or one of its players, on the team's own two colors, with one number as big as it gets
-const banner = (t, { name, sub, big, cap, tag = "h1" }) => field(bannerVars(t), 0.72, "hero", `<div class="solo"><${tag} class="nm">${name}</${tag}><div class="sub">${sub}</div><div class="big">${big}</div><div class="cap">${cap}</div>${badge(t, "xl")}</div>`);
+// One team, or one of its players, on the team's own two colors, with one number as big as it gets. photo: a cutout of the
+// player that takes the logo's place, unless it doesn't load
+const banner = (t, { name, sub, big, cap, photo = "", tag = "h1" }) => field(bannerVars(t), 0.72, `hero${photo ? " posed" : ""}`, `<div class="solo"><${tag} class="nm">${name}</${tag}><div class="sub">${sub}</div><div class="big">${big}</div><div class="cap">${cap}</div>${badge(t, "xl")}${photo ? `<img class="face" src="${esc(photo)}" alt="" onerror="this.remove()">` : ""}</div>`);
 // a person's name on two lines, or on one where a phone's on its side and there's room (fitSides)
 const stack = (name) => { const cut = name.indexOf(" "); return cut > 0 ? `${esc(name.slice(0, cut))} <br>${esc(name.slice(cut + 1))}` : esc(name); };
 // plain numbers, four to a row: [name, number, a few words under it, tip]
-const nums = (xs) => `<div class="nums">${xs.map(([k, v, under, tip]) => `<div${say(tip)}><span>${esc(k)}</span><b>${v}</b><i>${under || ""}</i></div>`).join("")}</div>`;
+const nums = (xs) => `<div class="nums">${xs.map(([k, v, under, tip]) => `<div${say(tip)}><span>${esc(k)}</span><b>${minus(v)}</b><i>${under || ""}</i></div>`).join("")}</div>`;
 
 // ---------------------------------------------------------------- a list of games
 // Every page that lists games uses the same shape, made by each site's games.js:
@@ -154,10 +155,13 @@ function fitNames(of = $$(".games .who, .tbl .who, .seeds .who", app)) {
 // the same for the names on a field
 function fitSides() {
   const all = $$(".duel .nm, .solo .nm", app);
-  all.forEach((n) => { n.style.fontStretch = ""; n.classList.remove("two"); });
+  all.forEach((n) => { n.style.fontStretch = n.style.fontSize = ""; n.classList.remove("two"); });
   all.filter((n) => n.scrollWidth > 1.3 * n.clientWidth && $("br", n)).forEach((n) => n.classList.add("two"));
   const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, squeeze(n.clientWidth, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))]);
   for (const [n, to] of long) n.style.fontStretch = to;
+  // the few that are still too long at the narrowest letters get smaller ones
+  const still = long.filter(([n]) => n.scrollWidth > n.clientWidth).map(([n]) => [n, (parseFloat(getComputedStyle(n).fontSize) * n.clientWidth) / (n.scrollWidth + 1)]);
+  for (const [n, px] of still) n.style.fontSize = `${px.toFixed(1)}px`;
 }
 
 export { ICON, MINUS, say, hurt, whole, percent, spread, signed, heft, runs, tabs, pick, words, slab, duel, share, banner, stack, nums, gameRow, gameList, feature, strip, tape, sheet, fold, fitNames, fitSides };

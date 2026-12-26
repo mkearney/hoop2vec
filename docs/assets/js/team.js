@@ -7,7 +7,8 @@ import { showTip, hideTip } from "./tooltip.js";
 import { get, locWord, teams, availChip, teamLink, LAB_ICON, labHref, STYLE, style, identities, arch } from "./data.js";
 import { floorRow } from "./court.js";
 import { seg, onSeg } from "./controls.js";
-import { injPill, injNote, playerLink, teamShotChart } from "./player.js";
+import { injPill, injNote, playerLink } from "./player.js";
+import { teamShotChart } from "./shots.js";
 import { LIVE_ON } from "./live.js";
 
 // ================================================================ TEAM

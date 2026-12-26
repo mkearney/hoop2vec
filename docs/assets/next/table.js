@@ -70,7 +70,7 @@ function beats(c, rows) {
 // ---------------------------------------------------------------- the table
 // spec: { id: which table this is, rows, all: everyone they're ranked against (rows, when left out), cols, main: the
 //   column the slab holds until the reader sorts by another, state: { sort, flip, drawn } for sortBy, first: what heads
-//   the names, who(r): { id, href, team, name, mark }, rank(r): the rank in the main column when the data has one,
+//   the names, who(r): { id, href, team, name, mark, bare: no logo }, rank(r): the rank in the main column when the data has one,
 //   under(r): a line under that rank, least: the least room for a name on a phone, empty: what to say with no rows }
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
 let more = null;
@@ -96,6 +96,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
     w[w.length - 1] += 12;
     const extra = Math.max(0, app.clientWidth - 2 * pad - k - nm - sl - sum(w)) / w.length;
     w.forEach((x, i) => (w[i] = Math.max(x, Math.min(x + extra, plain[i].d === "word" ? 220 : 130))));
+    const spare = app.clientWidth - 2 * pad - k - nm - sl - sum(w); if (spare > 0 && spare < 120) nm += spare;   // so the lines end where the page does
   } else {
     const left = (n) => app.clientWidth - k - sl - sum(w.slice(0, n));
     let n = w.length;
@@ -109,9 +110,9 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   const share = new Map(plain.filter((c) => c.up).map((c) => [c, beats(c, all)]));
   const cell = (c, r) => { const v = value(c, r); return `<td${c.d === "word" ? ` class="t"` : c.up && isNum(v) ? ` class="${heft(share.get(c)(v))}"` : ""}>${textOf(c, r)}</td>`; };
   const line = (r, i) => {
-    const x = who(r), v = value(seat, r), g = long(v), at = !has(v) ? "" : seat === lead && rank ? rank(r) : place.get(r) || "";
+    const x = who(r), tag = x.href ? "a" : "span", v = value(seat, r), g = long(v), at = !has(v) ? "" : seat === lead && rank ? rank(r) : place.get(r) || "";
     const best = `<td class="sl">${slab(textOf(seat, r), g, i, g > 0 ? "" : "off")}</td>`;
-    return `<tr data-row="${esc(x.id)}" style="${css(teamVars(x.team))}"><td class="k">${at}${seat === lead && under ? under(r) : ""}</td><td class="l"><a class="who" href="${esc(x.href)}">${logo(x.team)}<span class="nm">${esc(x.name)}</span>${x.mark || ""}</a></td>${big ? best : ""}${plain.map((c) => cell(c, r)).join("")}${big ? "" : best}</tr>`;
+    return `<tr data-row="${esc(x.id)}" style="${css(teamVars(x.team))}"><td class="k">${at}${seat === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm">${esc(x.name)}</span>${x.mark || ""}</${tag}></td>${big ? best : ""}${plain.map((c) => cell(c, r)).join("")}${big ? "" : best}</tr>`;
   };
   const lines = (from, to) => list.slice(from, to).map((r, i) => line(r, from ? 0 : i)).join("");
   let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0));
@@ -143,4 +144,4 @@ function settle() {
   const rest = $(".rest", app); if (rest) eye.observe(rest);
 }
 
-export { col, table, settle, sortBy, opened };
+export { col, textOf, table, settle, sortBy, opened };

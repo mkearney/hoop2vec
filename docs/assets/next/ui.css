@@ -43,7 +43,7 @@
   --ease: cubic-bezier(.22, .9, .24, 1);
   /* names the older drawing code uses */
   --text: var(--ink); --text-2: var(--ink-2); --text-3: var(--ink-3); --surface: var(--bg); --surface-2: var(--soft); --surface-3: var(--soft);
-  --heat-pos: var(--good); --heat-neg: var(--bad); --border: var(--line); --accent: var(--ink); --hot: var(--bad);
+  --heat-pos: var(--good); --heat-neg: var(--bad); --border: var(--line); --accent: var(--ink); --hot: var(--bad); --shot-few: light-dark(#b3b9c2, #566070);
 }
 /* On its side, an iPhone reports how much its camera covers. That only matters when the page runs under the camera,
    which it does in Safari and not in other browsers, so shell.js checks. */
@@ -77,14 +77,14 @@ h1, h2, h3, p, figure { margin: 0; }
 /* ================================================================ frame: top bar, menu, search */
 .top { position: relative; z-index: 20; display: flex; align-items: center; gap: 14px; height: var(--bar); padding: 0 var(--pad); background: var(--bg); }
 .home svg { display: block; height: 26px; width: auto; }
-.league { display: inline-flex; align-items: center; gap: 4px; height: 40px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.league { display: inline-flex; align-items: center; gap: 4px; height: 40px; font-size: 14px; font-weight: 700; white-space: nowrap; } .league i { font-style: normal; }
 .icon { display: grid; place-items: center; width: 40px; height: 40px; } .icon .ico { width: 20px; height: 20px; }
 .search { margin: 0 -10px 0 auto; }
 
 /* on a phone the menu sits under your thumb, and the ball rests on its top edge */
 .nav { position: fixed; z-index: 20; inset: auto 0 0; padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--line); }
 .nav::after { content: ""; position: absolute; inset: 100% 0 auto; height: 80px; background: inherit; }   /* and nothing shows below it */
-.nav > div { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.nav > div { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow-x: clip; }   /* until a turned phone moves the ball, it could hang off the side, and then the whole page shrinks to fit */
 .nav [data-route] { display: grid; place-items: center; height: var(--nav); font-size: 12.5px; font-weight: 600; color: var(--ink-3); transition: color .2s; }
 .nav .on { color: var(--ink); font-weight: 720; }
 .nav .has-live::after { content: ""; position: absolute; width: 6px; height: 6px; margin: -10px 0 0 46px; border-radius: 50%; background: var(--bad); }
@@ -121,7 +121,7 @@ h1, h2, h3, p, figure { margin: 0; }
 .pick { position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 640; white-space: nowrap; } .pick .ico { width: 9px; height: 9px; }
 .pick select { position: absolute; inset: -9px -6px; width: calc(100% + 12px); height: calc(100% + 18px); opacity: 0; font-size: 16px; cursor: pointer; }
 .pick:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
-.words { display: inline-flex; gap: 14px; font-size: 13px; font-weight: 560; color: var(--ink-3); } .words button { padding: 8px 0; margin: -8px 0; } .words .on { font-weight: 720; color: var(--ink); }
+.words { display: inline-flex; gap: 14px; font-size: 13px; line-height: 1; font-weight: 560; color: var(--ink-3); } .words button { padding: 8px 0; margin: -8px 0; } .words .on { font-weight: 720; color: var(--ink); }
 
 /* ================================================================ the field: two colors that meet on the slant */
 .field { --h: 212px; --lean: calc(var(--h) * var(--cut) / 2); position: relative; display: grid; height: var(--h); overflow: hidden; transition: --s .7s var(--ease); }
@@ -143,10 +143,11 @@ h1, h2, h3, p, figure { margin: 0; }
 a.who { color: inherit; }
 .under { font-size: 21px; line-height: 1; font-stretch: var(--wide); font-weight: 760; letter-spacing: -.03em; }
 /* one team, on its own two colors */
-.hero { --h: 248px; } .solo { position: relative; display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); padding: 15px var(--pad) 14px; }
+.hero { --h: 248px; } .hero:has(br) { --h: 266px; } .solo { position: relative; display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); padding: 15px var(--pad) 14px; }
 .solo .nm { font-size: clamp(30px, 10.4vw, 46px); line-height: .96; white-space: nowrap; font-stretch: 122%; font-weight: 790; letter-spacing: -.04em; } .solo .sub { margin-top: 6px; font-size: 14px; font-weight: 560; }
-.solo .big { align-self: end; font-size: 108px; line-height: .72; font-stretch: 73%; font-weight: 790; letter-spacing: -.04em; } .solo .cap { margin-top: 11px; font-size: 13px; font-weight: 600; }
-.solo .badge { position: absolute; right: 18px; bottom: 26px; width: 112px; height: 112px; }
+.solo .big { align-self: end; font-size: clamp(86px, 27.7vw, 108px); line-height: .72; font-stretch: 73%; font-weight: 790; letter-spacing: -.04em; } .solo .cap { margin-top: 11px; font-size: 13px; font-weight: 600; }
+.solo :is(.badge, .face) { position: absolute; } .badge:has(+ .face) { display: none; } .solo .face { right: -6px; bottom: 0; width: min(56vw, 340px); } .posed .big { font-size: clamp(64px, 22.5vw, 88px); }
+.solo .badge { right: 16px; bottom: 18px; width: calc(17vw + 32px); height: calc(17vw + 32px); }
 .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; padding: 16px var(--pad) 4px; }
 .nums span { display: block; margin-bottom: 5px; font-size: 12px; color: var(--ink-3); } .nums b { display: block; font-size: 27px; line-height: 1; font-stretch: 75%; font-weight: 700; letter-spacing: -.01em; } .nums i { display: block; margin: 4px 0 -4px; font-style: normal; font-size: 12px; color: var(--ink-2); }
 .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px var(--pad) 9px; font-size: 14px; } .line b { font-weight: 720; } .line > span { display: flex; gap: 16px; color: var(--ink-2); } .line .pick { color: var(--ink); }
@@ -174,7 +175,7 @@ a.who { color: inherit; }
 }
 .feature { display: block; } .feature.in b { color: var(--bad); } .feature + .games { margin-top: 10px; }
 .then { display: flex; align-items: center; gap: 7px; padding: 16px var(--pad); font-weight: 640; } .then .ico { width: 13px; height: 13px; }
-.acc { padding: 8px var(--pad) 0; font-size: 13px; color: var(--ink-2); text-wrap: pretty; } .acc b { font-weight: 700; color: var(--ink); }
+.acc { padding: 8px var(--pad) 0; font-size: 13px; color: var(--ink-2); text-wrap: pretty; } .acc b { font-weight: 700; color: var(--ink); } :is(.nums, .field) + .acc { padding-top: 14px; }
 
 /* The slab: the one number in a row that gets its team's color. Its length is the number, --g, from 0 to 1. It runs
    through the page's margin to the edge of the screen. */
@@ -187,7 +188,7 @@ a.who { color: inherit; }
 /* ================================================================ tables */
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .tbl th { height: 32px; padding: 0; font-size: 12px; font-weight: 460; color: var(--ink-3); text-align: right; white-space: nowrap; background: var(--bg); }
-.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: 680; color: var(--ink); } .tbl th:last-child :is(button, span:not(.sr)) { padding-right: var(--end); }
+.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: 680; color: var(--ink); } .tbl:not(.ledger) th:last-child :is(button, span:not(.sr)) { padding-right: var(--end); }
 .tbl td { height: 34px; padding: 0; font-size: 15.5px; font-stretch: var(--narrow); text-align: right; color: var(--ink-2); border-top: 1px solid var(--line); } .tbl :is(th, td).l { text-align: left; font-stretch: 100%; color: var(--ink); }
 .tbl td.k { padding-left: var(--pad); font-size: 14.5px; line-height: 1; font-weight: 560; text-align: left; color: var(--ink-3); }
 .tbl :is(th, td).t { padding-left: 12px; text-align: left; } .tbl td.t { font-size: 12px; line-height: 1.15; font-stretch: 94%; text-wrap: balance; } .one { white-space: nowrap; }   /* words */
@@ -250,7 +251,7 @@ a.who { color: inherit; }
 
 /* shot charts */
 .court { display: block; width: 100%; height: auto; } .court-bg { fill: var(--soft); }
-.court-lines * { fill: none; stroke: var(--ink-4); stroke-width: .16; } .court-lines .board { stroke: var(--ink-3); stroke-width: .32; }
+.court-lines * { fill: none; stroke: var(--ink-4); stroke-width: .16; } .court-lines > rect:first-child { stroke: none; } .court-lines .board { stroke: var(--ink-3); stroke-width: .32; }
 .shot { stroke: var(--bg); stroke-opacity: .5; stroke-width: .05; }
 .zlab, .zsub { font: 700 1.9px Archivo, sans-serif; font-stretch: var(--narrow); text-anchor: middle; fill: var(--ink); } .zsub { font-size: 1.15px; font-weight: 500; fill: var(--ink-2); } .zlab.sm { font-size: 1.15px; } .zsub.sm { font-size: .85px; }
 .courts { display: grid; gap: 22px; } .courts figcaption { display: flex; align-items: center; gap: 7px; padding: 0 var(--pad) 8px; font-size: 13px; font-weight: 640; } .courts .logo { width: 19px; height: 19px; }
@@ -262,6 +263,21 @@ a.who { color: inherit; }
 .tape { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 var(--pad); } .tape > * { display: flex; align-items: center; gap: 5px; min-height: 34px; border-top: 1px solid var(--line); font-size: 18px; line-height: 1.1; font-stretch: var(--narrow); }
 .tape > :nth-child(3n+2) { justify-content: center; padding: 0 10px; font-size: 13px; font-stretch: 100%; color: var(--ink-2); text-align: center; } .tape > :nth-child(3n) { justify-content: flex-end; text-align: right; } .tape .up { font-weight: 760; } .tape .dn { color: var(--ink-3); }
 .sec.first { padding-top: 14px; } .sec.first h2 { position: absolute; clip-path: inset(50%); }
+
+/* a team's or a player's own page (profile.js) */
+.facts { margin: 0; } .facts > div { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0 var(--pad); border-top: 1px solid var(--line); font-size: 14px; } .facts dt { flex: 1; color: var(--ink-2); } .facts dd { margin: 0; text-align: right; font-weight: 660; } .facts small { margin-right: 8px; font-size: 12px; font-weight: 440; color: var(--ink-3); }
+.key { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 9px var(--pad) 4px; font-size: 12px; color: var(--ink-2); } .key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); } .key .bad::before { background: var(--bad); } .key .few::before { background: var(--shot-few); }
+.picks { display: flex; gap: 18px; } .hd .pick { font-size: 13px; }
+.hurts { list-style: none; margin: 0; padding: 0 0 8px; } .hurts li { padding: 7px var(--pad); } .hurts div { display: flex; align-items: center; gap: 8px; font-size: 14px; } .hurts :is(a, b) { font-weight: 640; } .hurts small { font-size: 12px; color: var(--ink-3); } .hurts div > span { margin-left: auto; font-size: 12px; color: var(--ink-2); white-space: nowrap; } .hurts p { margin: 3px 0 0 17px; font-size: 13px; color: var(--ink-2); text-wrap: pretty; } .hurts .hurt { margin: 0; }
+.sched col:first-child { width: calc(50px + var(--pad)); } .sched col:nth-child(3) { width: 82px; } .sched col:last-child { width: calc(80px + var(--end)); } .sched .cols th { height: 30px; } .sched .cols b { font-size: 13px; font-weight: 680; } .sched tbody + tbody .cols th { height: 44px; padding-top: 14px; }
+.tbl .who i { margin-right: -3px; } .won td:nth-child(3) { font-weight: 680; color: var(--ink); } .lost td:nth-child(3) { color: var(--ink-3); } button.then { font-size: 14px; }
+.run svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.run-line { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .run-line.also { stroke: var(--ink-4); stroke-width: 1.5; } .run-wash { fill: var(--tc); opacity: .12; } .run-zero { stroke: var(--ink-4); stroke-dasharray: 5 4; }
+.run-dot { fill: var(--tc); stroke: var(--bg); stroke-width: 2; } .run-dot.also { fill: var(--ink-3); } .run text { font-size: 12px; fill: var(--ink-3); } .run .run-now { font-size: 18px; font-stretch: var(--narrow); font-weight: 730; fill: var(--ink); } .run .run-now.also { font-weight: 560; fill: var(--ink-2); }
+.run-hover path { stroke: var(--ink-3); } .run-hover circle { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .run-hit { fill: transparent; }
+.slide { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .slide::-webkit-scrollbar { display: none; } .slide.more { mask: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding-right: 2px; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: 14px; font-stretch: 90%; } .ledger th b { font-size: 13px; font-weight: 680; } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: 680; color: var(--ink); }
+#app:not(:has(.tabs)) .wt .head { top: 0; }
 
 /* seeds, one list or two side by side */
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: 14px; font-weight: 700; }
@@ -291,7 +307,7 @@ a.who { color: inherit; }
 .tooltip { position: fixed; z-index: 50; display: grid; gap: 2px; max-width: 280px; padding: 9px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 13px; line-height: 1.35; opacity: 0; transition: opacity .1s; pointer-events: none; } .tooltip.show { opacity: 1; } .tooltip p { opacity: .85; }
 
 .for-a { --tc: var(--ta); --tc-on: var(--ta-on); } .for-b { --tc: var(--tb); --tc-on: var(--tb-on); }   /* a slab in the color its team has on this page */
-.parts { display: flex; flex-direction: column; } .parts > div { display: contents; } .parts > .plays, .parts .plays { order: 1; }   /* on a phone, every play comes last */
+.parts { display: flex; flex-direction: column; } .parts > div { display: contents; } .parts :is(.plays, .last) { order: 1; } .parts > div > .fold:first-child { margin-top: 18px; }   /* on a phone, every play comes last, and a team's next game comes before its smaller numbers */
 
 .swings, .fold ol { list-style: none; margin: 0; padding: 0; }
 .swings li { --last: calc(76px + var(--end)); display: grid; grid-template-columns: minmax(0, 1fr) var(--last); gap: 14px; align-items: center; padding: 9px 0 9px var(--pad); border-top: 1px solid var(--line); } .swings small, .fold small { font-size: 12px; color: var(--ink-3); } .swings p { line-height: 1.3; text-wrap: pretty; }
@@ -330,6 +346,10 @@ a.who { color: inherit; }
   .more .set { padding: 14px var(--pad) 12px; border-top: 1px solid var(--line); margin-top: 6px; } .more p { padding: 0 var(--pad) 18px; }
 }
 
+/* ================================================================ less room: the narrowest phones */
+@media (width < 370px) { .league i { display: none; } }
+@media (width < 345px) { .sec h2 { font-size: 18px; } .hd, .words { gap: 10px; } .picks { gap: 13px; } }
+
 /* ================================================================ more room */
 /* a phone on its side or a computer: the menu moves into the top bar */
 @media (width >= 900px) or ((width >= 640px) and (height < 480px)) {
@@ -345,18 +365,25 @@ a.who { color: inherit; }
   :root { --bar: 46px; --tabs: 46px; }
   .nav { margin-left: 4px; } .nav > div { gap: clamp(12px, 3.6vw - 10px, 20px); } .nav [data-route] { font-size: 14px; } .nav .ball { bottom: -8px; } .nav .ball svg { scale: .8; } .nav .ball::before { inset: 2px; }
   .tabs > div { padding-top: 6px; } .tabs > div > * { font-size: 20px; }
-  .field, .mu { --h: 104px; } .duel, .mu .duel { padding-block: 0; }
+  .field, .mu, .hero:has(br) { --h: 104px; } .duel, .mu .duel { padding-block: 0; }
   .side, .side.r { place-self: center start; display: grid; grid-template: "who big" "under big" / minmax(0, auto) auto; align-items: center; gap: 0 18px; max-width: calc(50% - 6px); } .side.r { place-self: center end; grid-template: "big who" "big under" / auto minmax(0, auto); }
   .duel .who { grid-area: who; min-width: 0; } .duel .long .nm { font-stretch: 90%; letter-spacing: -.02em; } .duel .badge, .mu .badge { width: 36px; height: 36px; }
   .big, .mu .big, [data-site="hoop2vec"] .mu .big { grid-area: big; font-size: 76px; } .under, .mu .under { grid-area: under; margin: -3px 45px 0; font-size: 15px; } .side.r .under { justify-self: end; } .side:not(:has(.under)) .who { grid-row: 1 / 3; }
   /* one team or player: the name, then the number beside the cut, then the logo */
-  .solo { grid-template: auto auto / minmax(0, 1fr) auto; align-content: center; gap: 7px 24px; padding-block: 0; padding-right: calc(28% + var(--lean) + 12px); } .solo .nm:not(.two) br { display: none; }
+  .solo { grid-template: auto auto / minmax(0, 1fr) auto; align-content: center; gap: 7px 24px; padding-block: 0; padding-right: calc(28% + var(--lean) + 12px); }
   .solo .nm { font-size: 32px; } .solo .sub { grid-area: 2 / 1; margin: 0; font-size: 13px; } .solo .big { grid-area: 1 / 2; place-self: end; font-size: 68px; } .solo .cap { grid-area: 2 / 2; justify-self: end; max-width: 240px; margin: 0; text-align: right; }
-  .solo .badge { right: calc(14% - 40px); bottom: auto; top: 12px; width: 80px; height: 80px; }
+  .solo .badge { right: calc(14% - 40px); bottom: auto; top: 12px; width: 80px; height: 80px; } .solo .face { right: calc(14% - 72px); width: 143px; } .posed .big { font-size: 68px; }
+}
+
+/* a phone on its side, a tablet, or a computer: the two halves of a team's or a player's page sit side by side */
+@media (width >= 640px) {
+  .both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-items: start; padding: 0 var(--pad); } .both > * { --pad: 0px; --end: 12px; min-width: 0; } .both > div { display: block; } .both > :only-child { grid-column: 1 / -1; }
+  .both .strips { display: block; } .both .many { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; } .both .games { --c: 58px; --last: 92px; } .both .n3 { --c: 46px; --last: 84px; }
+  .solo .nm:not(.two) br { display: none; }
 }
 
 /* a phone on its side or a tablet: every number in a list, and courts, fields, and shot charts two across */
-@media (width >= 640px) { .games { --c: clamp(64px, 11.5vw, 88px); --last: calc(104px + var(--end)); } .nums { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+@media (width >= 640px) { .games { --c: clamp(64px, 11.5vw, 88px); --last: calc(104px + var(--end)); } .nums { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } .both .nums { grid-template-columns: repeat(4, 1fr); }
   .rounds:not(:has(.n3)) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; padding: 0 var(--pad); } .rounds:not(:has(.n3)) > * { --pad: 0px; --end: 12px; --last: 104px; }   /* a series has room beside another */
 }
 @media (640px <= width < 900px) or ((width >= 640px) and (height < 480px)) {
@@ -371,10 +398,10 @@ a.who { color: inherit; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 26px; padding-top: 6px; } .tabs > div > * { font-size: 32px; } .tabs > div > :not(.on):hover { color: var(--ink-2); }
 
-  .field { --h: 260px; } .mu { --h: 360px; } .hero { --h: 340px; }
-  .solo .nm { font-size: 66px; } .solo .big { font-size: 150px; } .solo .badge { width: 220px; height: 220px; right: calc(var(--pad) + 10px); bottom: 50px; } .solo :is(.sub, .cap) { font-size: 16px; }
+  .field { --h: 260px; } .mu { --h: 360px; } .hero, .hero:has(br) { --h: 340px; }
+  .solo .nm { font-size: 66px; } .solo .big { font-size: 150px; } .solo .badge { width: 220px; height: 220px; right: calc(var(--pad) + 10px); bottom: 50px; } .solo .face { right: calc(var(--pad) - 20px); width: 420px; } .posed .big { font-size: 150px; } .solo :is(.sub, .cap) { font-size: 16px; }
   .pair { gap: 0 56px; } .rounds:has(.n3), .rounds:not(:has(.n3)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px 56px; padding: 0 var(--pad); } .rounds:has(.n3) { grid-template-columns: 1fr 1fr; } .rounds > * { --pad: 0px; --end: 12px; --c: 60px; --last: 104px; }
-  .nums { grid-template-columns: repeat(auto-fill, 136px); gap: 18px 10px; padding-top: 26px; } .nums b { font-size: 36px; }
+  .nums, .both .nums { grid-template-columns: repeat(auto-fill, 136px); gap: 18px 10px; padding-top: 26px; } .nums b { font-size: 36px; }
   .big { font-size: 150px; } .duel .who { font-size: 26px; } .duel .badge { width: 52px; height: 52px; } .mu .big, [data-site="hoop2vec"] .mu .big { font-size: 190px; } .mu .under { font-size: 34px; }
 
   /* games: the list, and the matchup of the one you point at */
@@ -384,8 +411,8 @@ a.who { color: inherit; }
   .peek .big, [data-site="hoop2vec"] .peek .big { font-size: 112px; } .peek .who { font-size: 20px; } .peek .badge { width: 38px; height: 38px; } .peek .under { font-size: 24px; }
 
   /* tables: the slab sits beside the name and points the other way */
-  .wt { margin: 0 var(--pad); } .wt > * { --pad: 0px; --end: 12px; } .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; }
-  .tbl td { height: 40px; font-size: 16px; } .tbl td.t { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tbl .nm { font-size: 15px; } .tbl .logo { width: 23px; height: 23px; } .tbl .slab { --high: 39px; --least: calc(35px + 9px * var(--n, 4)); font-size: 20px; }
+  .wt, .slide { margin: 0 var(--pad); } :is(.wt, .slide) > * { --pad: 0px; --end: 12px; } .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; }
+  .tbl td { height: 40px; font-size: 16px; } .tbl :is(th, td).t { padding-left: 26px; } .tbl td.t { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tbl .nm { font-size: 15px; } .tbl .logo { width: 23px; height: 23px; } .tbl .slab { --high: 39px; --least: calc(35px + 9px * var(--n, 4)); font-size: 20px; }
   .tbl tr[data-row]:hover td { background: var(--soft); }
   .wt :is(td.sl, th.on) { right: auto; left: calc(var(--k) + var(--nm)); } .wt td:last-child { padding-right: var(--end); } .wt th.on::before { content: none; }
   .wt .slab { --least: calc(35px + 9px * var(--n, 4)); --long: calc(var(--least) + 8px + 70px * var(--g)); justify-content: flex-start; margin-left: 0; padding: 0 0 0 14px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--high) * var(--cut)) 100%, 0 100%); }

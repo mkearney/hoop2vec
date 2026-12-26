@@ -201,6 +201,8 @@ async function fits(page, way) {
     const name = (el) => `${el.tagName.toLowerCase()}.${el.getAttribute("class") || ""} "${(el.textContent || "").trim().slice(0, 24)}"`;
     const off = [...document.querySelectorAll("#app *")].find((el) => { const b = el.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !inBox(el); });
     if (off) return `${name(off)} hangs off the side`;
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
     const cut = [...document.querySelectorAll("#app .solo .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
     if (cut) return `${name(cut)} is cut off`;
     const out = [...document.querySelectorAll("#app .slab:not(.off)")].find((el) => {
@@ -228,6 +230,18 @@ for (const lg of leagues) {
       }, newLook());
     }
   }
+  // a team and a player, the ones with the longest names
+  const read = async (f) => JSON.parse(await readFile(join(ROOT, lg, "data", f), "utf8")), longest = (xs, k) => xs.reduce((a, x) => (x[k].length > a[k].length ? x : a));
+  const { teams } = await read("ratings.json"), slugOf = (name) => (teams.find((t) => t.team === name) || {}).slug;
+  const pl = longest((await read("players.json")).players.filter((p) => (p.pid || p.id) && slugOf(p.team)), "name");
+  await visit(`${lg} new look: a team`, `${base}/${lg}/team/${longest(teams, "team").slug}/`, async (page) => {
+    await newRendered(page, "team");
+    for (const [what, sel] of [["ranks", ".strip"], ["players", ".wt .body tbody tr"], ["games", ".sched tbody tr"]]) if (!(await page.locator(sel).count())) throw new Error(`no ${what}`);
+  }, newLook());
+  await visit(`${lg} new look: a player`, `${base}/${lg}/player/${slugOf(pl.team)}/${pl.pid || pl.id}/`, async (page) => {
+    await newRendered(page, "player");
+    if (!/\d/.test(await page.locator(".solo .big").first().innerText())) throw new Error("no number under the name");
+  }, newLook());
   let feed = null;
   try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
   await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {

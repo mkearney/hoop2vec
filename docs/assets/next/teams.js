@@ -12,7 +12,7 @@ import { col, table, settle, sortBy, opened } from "./table.js";
 const inches = (v) => `${Math.floor(Math.round(v) / 12)}'${Math.round(v) % 12}"`;
 const record = col("wins", "W-L", 0, 1, "Wins and losses.", { val: (t) => t.wins / Math.max(1, t.wins + t.losses), show: (t) => `${t.wins}–${t.losses}` });
 const power = col("power", "Power", 1, 1, `How many points per 100 possessions this team would beat an average ${LG} team by on a neutral floor. 0 is average.`, { sign: true });
-const roster = col("roster", "Roster", 1, 1, "Strength from the players alone: each player's Value times the player's share of minutes, added up. Points per 100 possessions.", { sign: true });
+const roster = col("roster", "Roster", 1, 1, "Strength from the players alone: each player’s Value times the player’s share of minutes, added up. Points per 100 possessions.", { sign: true });
 const off = col("eff_o", "Off", 1, 1, "Points scored per 100 possessions against an average defense."), def = col("eff_d", "Def", 1, -1, "Points allowed per 100 possessions against an average offense. Lower is better.");
 const kind = (k, block, label, tip) => col(k, label, "word", 0, tip, { val: (t) => (arch(block, (t.arch || {})[k]) || {}).name });
 const VIEWS = {
@@ -20,7 +20,7 @@ const VIEWS = {
     col("adjem", "Net", 1, 1, "Off minus Def: how many points per 100 possessions this team would beat an average team by.", { sign: true }),
     col("adjt", "Tempo", 1, 0, `Possessions per ${GAME_MIN} minutes against an average opponent.`),
     col("sos", "Sched", 1, 1, `Strength of schedule: the average Power of the opponents faced. 0 is an average ${LG} schedule.`, { sign: true }), roster,
-    col("injury_pts", "Injuries", 1, 1, "Points the next game's forecast gains or loses from who's expected to play, compared with recent games. A minus means a regular is likely out.", { sign: true }),
+    col("injury_pts", "Injuries", 1, 1, "Points the next game’s forecast gains or loses from who’s expected to play, compared with recent games. A minus means a regular is likely out.", { sign: true }),
     col("k_em", "Dynamic", 1, 1, "A rating that updates after every game and starts each season from the roster. Offense minus defense, in points per 100 possessions.", { sign: true })] },
   offense: { label: "Offense", main: "eff_o", cols: [
     col("efg_o", "eFG%", 1, 1, "Effective field goal percentage: shooting accuracy, with a made three counted as one and a half makes."),
@@ -29,14 +29,14 @@ const VIEWS = {
     col("ftr_o", "FT rate", 1, 1, "Free throws taken per 100 shots from the field."), col("tpar_o", "3PA%", 1, 0, "Share of shots taken from three."),
     col("tp_o", "3P%", 1, 1, "Three-point percentage."), col("twop_o", "2P%", 1, 1, "Two-point percentage."), col("ast_o", "Ast%", 1, 1, "Share of made baskets that came off an assist.")] },
   defense: { label: "Defense", main: "eff_d", cols: [
-    col("efg_d", "eFG%", 1, -1, "Opponents' effective field goal percentage, with a made three counted as one and a half makes. Lower is better."),
-    col("tov_d", "TO%", 1, 1, "Share of opponents' possessions that end in a turnover. Higher is better."),
+    col("efg_d", "eFG%", 1, -1, "Opponents’ effective field goal percentage, with a made three counted as one and a half makes. Lower is better."),
+    col("tov_d", "TO%", 1, 1, "Share of opponents’ possessions that end in a turnover. Higher is better."),
     col("orb_d", "OR%", 1, -1, "Share of their own misses that opponents get back. Lower is better."), def,
-    col("ftr_d", "FT rate", 1, -1, "Opponents' free throws per 100 shots from the field. Lower is better."), col("tpar_d", "3PA%", 1, 0, "Share of opponents' shots taken from three."),
-    col("tp_d", "3P%", 1, -1, "Opponents' three-point percentage."), col("twop_d", "2P%", 1, -1, "Opponents' two-point percentage."),
-    col("blk_d", "Blk%", 1, 1, "Block rate: the share of opponents' two-point shots the team blocks."), col("stl_d", "Stl%", 1, 1, "Steal rate: steals per 100 opponent possessions.")] },
+    col("ftr_d", "FT rate", 1, -1, "Opponents’ free throws per 100 shots from the field. Lower is better."), col("tpar_d", "3PA%", 1, 0, "Share of opponents’ shots taken from three."),
+    col("tp_d", "3P%", 1, -1, "Opponents’ three-point percentage."), col("twop_d", "2P%", 1, -1, "Opponents’ two-point percentage."),
+    col("blk_d", "Blk%", 1, 1, "Block rate: the share of opponents’ two-point shots the team blocks."), col("stl_d", "Stl%", 1, 1, "Steal rate: steals per 100 opponent possessions.")] },
   roster: { label: "Roster", main: "roster", cols: [
-    col("star", "Best", 1, 1, "Value of the team's best regular, a player who's on the floor for at least a quarter of the game.", { sign: true }),
+    col("star", "Best", 1, 1, "Value of the team’s best regular, a player who’s on the floor for at least a quarter of the game.", { sign: true }),
     col("height", "Height", 1, 1, "Average height, weighted by minutes.", { show: (t) => inches(t.height) }),
     col("experience", IS_PRO ? "Years" : "Class", 1, 1, IS_PRO ? "Average years in the league, weighted by minutes." : "Average class, weighted by minutes: 1 is all freshmen and 4 is all seniors."), roster,
     col("continuity", "Back", "%", 1, "Share of minutes played by players who were on the team last season."),

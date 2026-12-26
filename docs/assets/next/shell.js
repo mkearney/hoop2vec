@@ -35,10 +35,10 @@ let page = null, turn = 0;
 
 function paint() {
   const old = $(".field", app), cut = old && old.style.getPropertyValue("--s");
-  const scrolled = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, el.scrollLeft]));
+  const kept = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, [el.scrollLeft, el.open]]));
   const f = document.activeElement, key = f && f.dataset && f.dataset.set, val = f && f.dataset && f.dataset.v;
   app.innerHTML = page.html();
-  $$("[data-keep]", app).forEach((el) => { if (scrolled[el.dataset.keep]) el.scrollLeft = scrolled[el.dataset.keep]; });
+  $$("[data-keep]", app).forEach((el) => { const [left, open] = kept[el.dataset.keep] || []; if (left) el.scrollLeft = left; if (open !== undefined) el.open = open; });
   fitSides();
   if (page.after) page.after();
   if (key) { const to = $$(`[data-set="${key}"]`, app).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
@@ -75,7 +75,7 @@ function choose(key, value) {
   const how = f(value);
   if (how === false) return;
   // a new tab, or a table in a new order, starts at its top with the tabs still in view
-  if (how === "fade" || how === "glide") { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
+  if ((how === "fade" || how === "glide") && $(".tabs", app)) { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
   redraw(how);
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); if (b && app.contains(b)) choose(b.dataset.set, b.dataset.v); });
@@ -285,7 +285,7 @@ function frame() {
   const top = document.createElement("header");
   top.className = "top";
   top.innerHTML = `<a class="home" href="/" aria-label="${SITE.site} home"></a>
-    <button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}">${esc(name)}${ICON.down}</button>
+    <button class="league" aria-haspopup="true" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
     <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-haspopup="true" aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true"><svg viewBox="${SITE.round ? "-100 -100 200 200" : "-56 -36 112 72"}"><use href="#h2v-dot"/></svg></span></div></nav>
     <button class="icon search" aria-label="Search">${ICON.find}</button>`;

@@ -12,8 +12,10 @@ import { viewGames } from "./games.js";
 import { viewGame } from "./game.js";
 import { viewMatchup } from "./matchup.js";
 import { viewTeams } from "./teams.js";
+import { viewTeam } from "./team.js";
 import { viewPlayoffs } from "./playoffs.js";
 import { viewPlayers } from "./players.js";
+import { viewPlayer } from "./player.js";
 import { viewProspects } from "./prospects.js";
 
 async function search() {
@@ -47,8 +49,8 @@ start({
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
   section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles" },
   common: ["games", "players", "matchup", "record", "styles", "method"],   // every league has these
-  routes: { games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, players: viewPlayers, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects }) },
-  titles: { games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", playoffs: "Playoffs", players: "Players", prospects: "Prospects" },
+  routes: { games: viewGames, game: viewGame, matchup: viewMatchup, ratings: viewTeams, team: viewTeam, players: viewPlayers, player: viewPlayer, ...(IS_PRO ? { playoffs: viewPlayoffs } : { prospects: viewProspects }) },
+  titles: { games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects" },
   links: [["Simulated bets", "/bets/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away
