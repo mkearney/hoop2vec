@@ -12,8 +12,7 @@
 @font-face { font-family: Archivo; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("../fonts/archivo-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
-/* the two numbers that move: where a field is cut (its win chance), and how long a slab is */
-@property --s { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+/* the number that moves: how long a slab is */
 @property --g { syntax: "<number>"; inherits: true; initial-value: 0; }
 /* the page's side margins, a length so table.js can read what it comes to */
 @property --pad { syntax: "<length>"; inherits: true; initial-value: 16px; }

@@ -40,7 +40,8 @@ for (const d of await readdir(ROOT)) {
 }
 if (!leagues.length) { console.error(`no league data under ${ROOT}: run scripts/site_data.sh pull first`); process.exit(1); }
 
-const browser = await chromium.launch();
+// Letters rounded to whole pixels, the way some computers draw them. It's when names are hardest to fit.
+const browser = await chromium.launch({ args: ["--font-render-hinting=full"] });
 const failures = [];
 let checked = 0;
 
@@ -185,10 +186,11 @@ async function newRendered(page, view) {
   const text = await page.locator("#app").innerText();
   if (/Could not load data/.test(text)) throw new Error(`error: ${text.slice(0, 160)}`);
   await fits(page, "upright");
-  await page.setViewportSize({ width: 852, height: 393 });
-  // the margins an iPhone's camera needs in Safari, which this browser can't report
+  // The margins an iPhone's camera needs in Safari, which this browser can't report. A phone has them by the time it
+  // tells the page it turned, so they're set first: the page fits its names to the room it has at that moment.
   await page.evaluate(() => document.documentElement.style.setProperty("--clear", "59px"));
-  await page.waitForTimeout(200);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForTimeout(300);
   await fits(page, "sideways");
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
 }

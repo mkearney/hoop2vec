@@ -153,9 +153,9 @@ function fitSides() {
   all.forEach((n) => (n.style.fontStretch = n.style.fontSize = ""));
   const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, squeeze(n.clientWidth, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))]);
   for (const [n, to] of long) n.style.fontStretch = to;
-  // the few that are still too long at the narrowest letters get smaller ones
-  const still = long.filter(([n]) => n.scrollWidth > n.clientWidth).map(([n]) => [n, (parseFloat(getComputedStyle(n).fontSize) * n.clientWidth) / (n.scrollWidth + 1)]);
-  for (const [n, px] of still) n.style.fontSize = `${px.toFixed(1)}px`;
+  // The few that are still too long at the narrowest letters get smaller ones. Some browsers round every letter to a whole
+  // pixel, so a size that should fit might not, and it comes down until it does.
+  for (const [n] of long) for (let px = parseFloat(getComputedStyle(n).fontSize); n.scrollWidth > n.clientWidth && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, n.clientWidth / n.scrollWidth)).toFixed(1)}px`;
 }
 
 export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, heft, runs, tabs, title, pick, words, slab, versus, lead, gameRow, gameList, strip, tape, sheet, fold, fitNames, fitSides };
