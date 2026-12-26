@@ -111,7 +111,11 @@ team the day of the deal. Box scores that don't add up to the final score are fi
 (`hoop2vec/boxes.py`).
 [Basketball-Reference](https://www.basketball-reference.com) has NBA and WNBA careers and drafts. Men's college
 injury reports come from Covers.com. A listing there ends once the player gets back on the floor, because the page can
-go days without an update. The NBA uses the league's official injury reports, with ESPN's list behind them. Past seasons
+go days without an update. Seven conferences (the SEC, ACC, Big 12, Big Ten, Big East, Atlantic 10, and Missouri Valley)
+also make their teams report who's out before each conference game, men's and women's. Those reports come from
+[HD Intelligence](https://www.hdintelligence.com)'s public pages, and they win when the two lists disagree. The archive
+starts with 2025–26 (`python -m hoop2vec injuries 2026 --womens`), and `research/conference_reports.md` has the test
+results. The NBA uses the league's official injury reports, with ESPN's list behind them. Past seasons
 from 2021–22 on take the last report posted at least 30 minutes before each tip-off (`python -m hoop2vec injuries
 2022-2026 --nba`). The [US Cities Database](https://github.com/kelvins/US-Cities-Database)
 gives coordinates for travel distance, and [OpenTopoData](https://www.opentopodata.org) gives each men's team's
@@ -170,6 +174,7 @@ run `scripts/site_data.sh pull`, then `python -m hoop2vec site`, then `cd docs &
 GitHub Actions handles the rest (`.github/workflows/`): the morning refresh, live updates every 10 minutes, a monthly
 retrain, tests, a browser smoke test, and the Pages deploy. A live update runs when games finish. NBA and WNBA forecasts
 also refresh about 75 and 35 minutes before tip-off, and when a team's injury list changes in the 3 hours before a game.
+College games with conference reports refresh about 85 and 45 minutes before tip-off, once the last report is out.
 
 ## Origin
 

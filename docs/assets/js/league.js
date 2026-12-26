@@ -36,7 +36,7 @@ const PDEF = {
   drb_pct: "Defensive rebound rate: the share of opponents' misses the player grabs while on the floor.",
   stl_pct: "Steal rate: steals per 100 opponent possessions while on the floor.",
   blk_pct: "Block rate: the share of opponents' two-point shots the player blocks while on the floor.",
-  avail: `Chance the player plays in the next game, from ${IS_W ? "recent missed games and hand-entered reports" : "injury reports and recent missed games"}.`,
+  avail: `Chance the player plays in the next game, from ${IS_W ? "conference availability reports" : "injury reports"} and recent missed games.`,
   cls: IS_PRO ? "Years in the league. R is a rookie." : "Class: freshman, sophomore, junior, or senior.",
   ht: "Height.", pos: "Position.", role: "The player's role, from stats and height.",
   rec: "Recruiting score from 0 to 100, based on high school ranking. Higher is better.",

@@ -999,17 +999,20 @@ CARDS = [
     {"id": "availability", "group": "players", "leagues": ALL, "name": "Availability",
      "purpose": "Each player's chance of playing, and what an absence costs.",
      "method": avail_method,
-     "inputs": {"mens": "Injury reports, box scores, and hand edits: report status, games missed, minutes share, and "
-                        "player value.",
-                "womens": "Box scores and hand edits: games missed, minutes share, and player value.",
+     "inputs": {"mens": "Injury reports, conference availability reports from 2025–26 on, box scores, and hand edits: "
+                        "report status, games missed, minutes share, and player value.",
+                "womens": "Conference availability reports from 2025–26 on, box scores, and hand edits: report status, "
+                          "games missed, minutes share, and player value.",
                 "nba": "Official injury reports from 2021–22 on, box scores, today's rosters, and hand edits: report "
                        "status, games missed, first playoff game, minutes share, and player value.",
                 "wnba": "Injury reports, box scores, today's rosters, and hand edits: report status, games missed, first "
                         "playoff game, minutes share, and player value."},
      "perf": perf_none(),
      "eval": None,
-     "limits": {"womens": "No injury feed, so it learns of an absence only from missed games.",
-                "mens": "The injury list misses many college absences and can go days without an update.",
+     "limits": {"womens": "Seven conferences report who's out, and only for conference games. In other games it learns of "
+                          "an absence from missed games.",
+                "mens": "Seven conferences report who's out, and only for conference games. The injury list for other "
+                        "games misses many absences and can go days without an update.",
                 "pro": "News in the last half hour before tip-off can come too late."},
      "trained": ("data", "refit with every update"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
@@ -1028,7 +1031,9 @@ CARDS = [
                  ("minor", "2026-12-24", ("nba",), "Past seasons follow midseason trades, as this season does."),
                  ("minor", "2026-12-25", ("mens",), "A listing ends once the player gets back on the floor."),
                  ("minor", "2026-12-25", ("nba",), "Reads the league's official injury report before tonight's games."),
-                 ("patch", "2026-12-25", PRO, "Updates shortly before tip-off, not just as games finish.")]},
+                 ("patch", "2026-12-25", PRO, "Updates shortly before tip-off, not just as games finish."),
+                 ("minor", "2026-12-26", COLLEGE, "Reads seven conferences' availability reports, and updates once the "
+                  "last one before a game is out.")]},
 
     # ------------------------------------------------------------- bracket / playoffs
     {"id": "bracket", "group": "post", "leagues": COLLEGE, "name": "NCAA bracket odds",

@@ -66,7 +66,7 @@ last list seen is kept in `news/state/<league>.json`.
 No model reads the log yet. With enough of it, we can measure how far a line moves on a piece of news and how fast. The
 live check does use it for timing: a change on a team's list in the 3 hours before its game starts a refresh. College
 lists aren't logged, because ESPN's college football list is dead and its college basketball lists are empty. The NBA's
-official reports aren't either, because the league keeps past ones online.
+official reports and the college conferences' aren't either, because past ones stay online.
 
 ## Where it goes
 
@@ -217,7 +217,8 @@ the result.
 ## Limits
 
 Our forecast only changes when the site publishes, which is overnight and as games finish. NBA and WNBA forecasts also
-refresh shortly before tip-off and on injury news close to a game. News at any other time moves the line but not our
+refresh shortly before tip-off and on injury news close to a game, and college games with conference availability
+reports refresh once the last report is out. News at any other time moves the line but not our
 number, so some line moves will look like they went against us when we just hadn't updated yet. Those pregame
 refreshes started in late December 2026. Until then, the typical NBA forecast was about 13 hours old at tip-off. The
 live chain also stops if no basketball league is in season, which leaves a short gap in early October if the WNBA

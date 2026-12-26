@@ -22,6 +22,9 @@ games since 2022-23.
 `nba_pbp/` holds the NBA's own play-by-play for completed seasons, two files a season. The `floor` command reads them
 too. `hoop2vec/sources/nba_pbp.py` says where they come from.
 
+`injuries/conference/archive/` holds the college conferences' availability reports, one file per season and conference.
+The source only keeps last season and this one, so S3 has the only copy of anything older.
+
 ## How to use it
 
 `scripts/s3_data.sh` does the copying. It needs the AWS CLI and four environment variables: `AWS_ACCESS_KEY_ID`,

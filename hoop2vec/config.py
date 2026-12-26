@@ -54,7 +54,8 @@ USER_AGENT = os.environ.get("HOOP2VEC_UA", "hoop2vec-research/1.0 (non-commercia
 # minimum seconds between requests to a host (barttorvik.com asks for a 10s crawl delay)
 HOST_MIN_INTERVAL = {"barttorvik.com": 10.0, "basketball-reference.com": 6.0,  # robots: 10s, 3s crawl delays
                      "sports-reference.com": 6.0,  # same rules as basketball-reference.com
-                     "teamrankings.com": 10.0}  # robots: 10s
+                     "teamrankings.com": 10.0,  # robots: 10s
+                     "hdintelligence.com": 1.0}
 
 
 EASTERN = ZoneInfo("America/New_York")

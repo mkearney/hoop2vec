@@ -5,9 +5,9 @@ the next one; see .github/workflows/live.yml):
 
 check     Standard library only (nothing to install): reads ESPN's scoreboard for yesterday and today (US Eastern)
           for every league in season and prints the leagues with a finished game that the last live publish had
-          not seen. A run with nothing new ends here, in a few seconds. The pros also get a refresh shortly before
-          tip-off, and when a team's injury list changes in the hours before it (pregame_due), since who plays often
-          isn't known until then.
+          not seen. A run with nothing new ends here, in a few seconds. Some games also get a refresh shortly before
+          tip-off (pregame_due), since who plays often isn't known until then: pro games, which get another when a
+          team's injury list changes in the hours before, and college games whose conference makes both teams report.
 run       ``python -m hoop2vec live --<league>``: the daily pipeline in its live form (pipeline.run("live")): only the
           new games are fetched, past seasons come from the cache, and slow pieces that a game doesn't move (NBA
           prospects, the model training) are skipped. Then the league's site data is kept under live/<league>/
@@ -36,12 +36,17 @@ from .news import team_changes
 LIVE = ROOT / "live"
 EASTERN = ZoneInfo("America/New_York")  # ESPN's scoreboard dates are US Eastern
 PRO_TYPES = {2, 3, 5}  # regular season, playoffs, NBA play-in (the same filter as the ingest)
+# ESPN's ids for the college conferences that post availability reports, and the reports' own codes for them
+REPORTING = {"23": "SEC", "2": "ACC", "8": "B12", "7": "B10", "4": "BE", "3": "A10", "18": "MVC"}
 
 # Refreshes before a pro game, in minutes before tip-off. The two in PREGAME catch the day's injury reports (the NBA
 # posts one every 15 minutes) and the last of the game-time decisions. A forecast made up to SLACK minutes early counts.
 # NEWS is how early a change on either team's injury list starts to call for a refresh of its own. None starts with less
 # than LEAD minutes to go, because it takes about 5 to finish.
 PREGAME, SLACK, NEWS, LEAD = (75, 35), 10, 180, 12
+# The same for a college game with availability reports. The last report comes out about 90 minutes before tip-off, so a
+# forecast made any earlier than the first mark hasn't seen it. The second is for a report that's late.
+COLLEGE = (85, 45)
 
 
 def state_dir(league: str = LEAGUE) -> Path:
@@ -112,34 +117,46 @@ def _utc(s: str) -> dt.datetime:
 
 
 def pregame_due(now: dt.datetime | None = None) -> list[str]:
-    """ESPN ids of today's games that need a new forecast before they start (pro leagues in season). A game does when a
-    PREGAME mark has passed since the last refresh, or when either team's injury list has changed since then."""
-    if not PRO_LEAGUE or not in_season():
+    """ESPN ids of today's games that need a new forecast before they start (in season). A game does when one of its marks
+    has passed since the last refresh, or in the pros when either team's injury list has changed since then. College games
+    have a mark only when their conference posts availability reports (sources/conference_reports.py)."""
+    if not in_season():
         return []
     now = now or dt.datetime.now(dt.timezone.utc)
     last = refreshed() or dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    news = {t: _utc(v) for t, v in team_changes(now).get(LEAGUE, {}).items()}
+    news = {t: _utc(v) for t, v in team_changes(now).get(LEAGUE, {}).items()} if PRO_LEAGUE else {}
+    marks, slack = (PREGAME, SLACK) if PRO_LEAGUE else (COLLEGE, 0)
+    out = []
+    for gid, tip, teams, conf in upcoming(now):
+        left = (tip - now).total_seconds() / 60
+        if not LEAD <= left <= NEWS or not (PRO_LEAGUE or conf):
+            continue
+        times = [tip - dt.timedelta(minutes=m) for m in marks]
+        stale = any(now >= t and last < t - dt.timedelta(minutes=slack) for t in times)
+        if stale or any(t in news and last < news[t] for t in teams):
+            out.append(gid)
+    return out
+
+
+def upcoming(now: dt.datetime) -> list[tuple[str, dt.datetime, list[str], str | None]]:
+    """Today's games that haven't started: ESPN id, tip-off, the two team ids, and in college the conference whose
+    availability reports cover the game (None when there isn't one)."""
     out = []
     for e in _scoreboard(now.astimezone(EASTERN).date()).get("events", []):
         c = (e.get("competitions") or [{}])[0]
         state = ((c.get("status") or e.get("status") or {}).get("type") or {}).get("state")
         if state != "pre" or not e.get("date") or c.get("timeValid") is False or (
-                (e.get("season") or {}).get("type") not in PRO_TYPES):
+                PRO_LEAGUE and (e.get("season") or {}).get("type") not in PRO_TYPES):
             continue
-        tip = _utc(e["date"])
-        left = (tip - now).total_seconds() / 60
-        if not LEAD <= left <= NEWS:
-            continue
-        marks = [tip - dt.timedelta(minutes=m) for m in PREGAME]
-        stale = any(now >= m and last < m - dt.timedelta(minutes=SLACK) for m in marks)
-        teams = [str((t.get("team") or {}).get("id")) for t in c.get("competitors", [])]
-        if stale or any(t in news and last < news[t] for t in teams):
-            out.append(str(e["id"]))
+        teams = [t.get("team") or {} for t in c.get("competitors", [])]
+        confs = {str(t.get("conferenceId")) for t in teams}
+        conf = REPORTING.get(confs.pop()) if len(confs) == 1 and not PRO_LEAGUE else None
+        out.append((str(e["id"]), _utc(e["date"]), [str(t.get("id")) for t in teams], conf))
     return out
 
 
 def check_all() -> tuple[list[str], bool]:
-    """Leagues that need a refresh (new finished games, or pro games about to start), and whether any league is in
+    """Leagues that need a refresh (new finished games, or games about to start), and whether any league is in
     season (or couldn't be checked).
 
     Each league is checked in its own process (config is per league)."""
