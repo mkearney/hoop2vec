@@ -123,8 +123,12 @@ function panelTop(g) {
 // One row of a court or a field: what it's about, what it comes to, and the drawing (court.js, field.js). tip says more
 // (see say). note: a few words before the number.
 const strip = (label, art, right, tip = "", note = "") => `<div class="strip"${say(tip)}><span>${esc(label)}</span><b>${note ? `<small>${note}</small>` : ""}${right}</b>${art}</div>`;
-// The same numbers for two teams, with the better one heavier. rows: [label, a, b, which is better ("a", "b", or ""), tip]
-const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) => `<span class="${better === "a" ? "up" : better === "b" ? "dn" : ""}">${a}</span><span${say(tip)}>${esc(l)}</span><span class="${better === "b" ? "up" : better === "a" ? "dn" : ""}">${b}</span>`).join("")}</div>`;
+// The same numbers for two teams, with the better one heavier unless both read the same. rows: [label, a, b, which is
+// better ("a", "b", or ""), tip]
+const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) => {
+  const best = `${a}` === `${b}` ? "" : better, how = (k) => (best ? (best === k ? "up" : "dn") : "");
+  return `<span class="${how("a")}">${a}</span><span${say(tip)}>${esc(l)}</span><span class="${how("b")}">${b}</span>`;
+}).join("")}</div>`;
 
 // A small table that doesn't sort: the names of its columns, and rows of cells. The first column is words.
 const minus = (x) => String(x).replace(/(^|>)-(?=\d)/g, `$1${MINUS}`);

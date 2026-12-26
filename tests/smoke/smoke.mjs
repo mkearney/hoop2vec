@@ -192,6 +192,12 @@ async function newRendered(page, view) {
   await page.waitForTimeout(300);
   await fits(page, "sideways");
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
+  const tie = await page.evaluate(() => {
+    const cells = [...document.querySelectorAll("#app .tape > *")];
+    const i = cells.findIndex((c, n) => n % 3 === 0 && c.textContent === cells[n + 2].textContent && (c.className || cells[n + 2].className));
+    return i < 0 ? "" : cells[i + 1].textContent;
+  });
+  if (tie) throw new Error(`${tie} reads the same for both teams, but one is marked as better`);
 }
 // An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
 // number has to stay on its color.
