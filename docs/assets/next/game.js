@@ -1,11 +1,12 @@
 // A game's own page for basketball: what its parts say. gamepage.js draws them.
 
-import { esc, isNum, ord, pct, timeFmt } from "../js/util.js";
+import { esc, isNum, ord, pct, clamp, timeFmt } from "../js/util.js";
 import { href } from "../js/league.js";
 import { get, teams, BY_ESPN, labHref } from "../js/data.js";
 import { LIVE_ON, FEED, REG, QLEN, OTLEN, GAME_S, HALVES, isOT, LIVE, liveModel, feedNick, isOther, pregameFor, readGame } from "../js/live.js";
 import { qName, qLong, qOf, otName, swingsOf, nameIn, momentText, boxTeams } from "../js/moments.js";
-import { logo } from "./colors.js";
+import { logo, logoUrl, gameVars, css } from "./colors.js";
+import { floor } from "../js/court.js";
 import { slab, spread } from "./parts.js";
 import { open } from "./shell.js";
 import { gamePage } from "./gamepage.js";
@@ -104,6 +105,7 @@ async function viewGame([id]) {
     has: (G) => (paused(G) ? null : G.poss),
     before: (G) => ({ a: G.pg && isNum(G.pg.pts_away) ? Math.round(G.pg.pts_away) : "", b: G.pg && isNum(G.pg.pts_home) ? Math.round(G.pg.pts_home) : "" }),
     aside: () => "",
+    scene: (G) => (G.state === "pre" && G.pg ? `<div class="wood" style="${css(gameVars(G.away, G.home, G.neutral ? "" : "b"))}">${floor(clamp(G.pg.pre / 10, -1, 1), logoUrl(G.away), logoUrl(G.home))}</div>` : ""),
     forecast({ pg: f, home, away }) {
       if (!f) return null;
       const fav = f.p_home >= 0.5 ? home : away;

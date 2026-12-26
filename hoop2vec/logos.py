@@ -1,15 +1,16 @@
 """Small copies of the team logos, served from the site (docs/logos/) instead of ESPN's 500-pixel originals.
 
-Pages show logos at 16 to 72 pixels, but ESPN's files are 500 pixels and 40 to 100 KB each. On a ratings page they
-were most of what the browser downloaded. Each publish writes two sizes for every logo in the league data, as WebP
-(about 2 KB and 7 KB): 64 pixels for table rows and 160 pixels for the big ones (class "lg"), each in a light and a
-dark-background version. The dark
-version is ESPN's 500-dark file, or the usual one when a team has none.
+Pages show logos at 16 to 120 pixels, but ESPN's files are 500 pixels and 40 to 100 KB each. On a ratings page they
+were most of what the browser downloaded. Each publish writes three sizes for every logo in the league data, as WebP:
+64 pixels for lists and tables (about 2 KB), 160 for the big ones in the old look (class "lg", about 7 KB), and 240 for
+the top of a page in the new look (about 11 KB). Each has a version for dark backgrounds, which is ESPN's 500-dark file,
+or the usual one when a team has none.
 
-Files: docs/logos/<espn league>/<id>.webp, <id>-dark.webp, <id>-lg.webp and <id>-lg-dark.webp, named after ESPN's URL,
-so the front end maps a logo URL in the data to its small copy (logoSrc in assets/js/colors.js). A logo the site
-doesn't have falls back to ESPN's URL. The originals and the small copies are kept in data/logos (the Pages workflow
-caches that folder), so a publish only downloads and resizes logos it hasn't seen.
+Files: docs/logos/<espn league>/<id>.webp, <id>-lg.webp, and <id>-xl.webp, each with a -dark.webp beside it, named after
+ESPN's URL, so the front end maps a logo URL in the data to its small copy (logoSrc in assets/js/colors.js and
+assets/next/colors.js). A logo the site doesn't have falls back to ESPN's URL. The originals and the small copies are
+kept in data/logos (the Pages workflow caches that folder), so a publish only downloads and resizes logos it hasn't
+seen.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from .config import SITE_ROOT
 from .share import LOGO_CACHE, _logo_file, fetch_logos
 
 URL = re.compile(r"https://a\.espncdn\.com/i/teamlogos/([a-z]+)/500/([\w-]+)\.png")
-SIZES = {"": 64, "-lg": 160}
+SIZES = {"": 64, "-lg": 160, "-xl": 240}
 OUT = SITE_ROOT / "logos"
 SMALL = LOGO_CACHE / "site"
 

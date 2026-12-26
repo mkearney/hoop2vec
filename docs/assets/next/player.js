@@ -6,8 +6,8 @@ import { get, teams, TEAMS } from "../js/data.js";
 import { strip as court } from "../js/court.js";
 import { FEW, shotChart } from "../js/shots.js";
 import { teamVars, css, TRAIL } from "./colors.js";
-import { banner, stack, nums, pick, words, strip, hurt } from "./parts.js";
-import { key, ledger, slides } from "./profile.js";
+import { lead, pick, words, strip, hurt } from "./parts.js";
+import { facts, key, ledger, slides } from "./profile.js";
 import { textOf } from "./table.js";
 import { keep } from "./shell.js";
 
@@ -77,16 +77,17 @@ async function viewPlayer([slug, id], params) {
     const [s, from] = at, spots = from.shots && from.shots[s], L = lg && lg.seasons[String(s)], mode = spots ? S.chart : "zones";
     const broad = L && L.scheme !== "full" ? `The play-by-play didn’t record ${L.scheme === "coarse" ? "shot distances or locations" : "court locations"} this season, so the zones are broader.` : !spots && L ? "Exact spots weren’t kept for this season, so the chart shows zones." : "";
     const chart = shotChart(String(s), mode, from, lg, false, 0);
-    return `<section class="sec"><div class="hd"><h2>Shot chart</h2><div class="picks">${charts.length > 1 ? pick("season", charts.map((c) => [nameOf(c), `${seasonLabel(c[0])}${c[1] === post ? " playoffs" : ""}`]), S.season, "Season") : ""}${spots ? words("chart", [["loc", "Shots"], ["zones", "Zones"]], mode) : ""}</div></div>
+    return `<section class="sec shots"><div class="hd"><h2 class="sr">Shot chart</h2><div class="picks">${charts.length > 1 ? pick("season", charts.map((c) => [nameOf(c), `${seasonLabel(c[0])}${c[1] === post ? " playoffs" : ""}`]), S.season, "Season") : ""}${spots ? words("chart", [["loc", "Shots"], ["zones", "Zones"]], mode) : ""}</div></div>
       ${chart}${key("Better than average there", "Worse", chart.includes(FEW) && "Too few to say")}${broad ? `<p class="acc">${broad}</p>` : ""}</section>`;
   };
   const html = () => {
     const at = t ? `<a href="${href("team", slugify(team))}">${esc(team)}</a>` : esc(team || ""), who = p ? [DOES[p.role] || DOES[p.pos], p.ht ? feet(p.ht) : "", YEAR[p.cls] || (p.cls ? `${ord(Number(p.cls))} year` : "")] : [], n = d.players.filter((x) => isNum(x.impact)).length;
     const rank = p ? profile(p, d.players) : "", x = p && p.status ? injury(p) : null;
-    return `${banner(t, { name: stack(name), sub: [at, ...who.filter(Boolean).map(esc)].join(", "), big: sgn(p ? p.impact : last.val), cap: p ? `Impact${isNum(p.impact_rank) ? `, ${ord(p.impact_rank)} of ${n.toLocaleString()}` : ""}` : `Value in ${seasonLabel(last.season)}` })}
+    return `<div class="open"><div><div>${lead(t, { name, sub: [at, ...who.filter(Boolean).map(esc)].join(", "), num: sgn(p ? p.impact : last.val), cap: p ? `Impact${isNum(p.impact_rank) ? `, ${ord(p.impact_rank)} of ${n.toLocaleString()}` : ""}` : `Value in ${seasonLabel(last.season)}` })}
       ${x ? `<div class="line"><b>${hurt(x.maybe)} ${esc(injuryText(p))}</b></div>` : ""}
-      ${p ? nums([["Points", fmt(p.ppg), "", PDEF.ppg], ["Rebounds", fmt(p.rpg), "", PDEF.rpg], ["Assists", fmt(p.apg), "", PDEF.apg], ["Minutes", fmt(p.mpg), `${p.g} games`, PDEF.mpg]]) : ""}
-      <div class="both">${shots()}${rank ? `<section class="sec"><div class="hd"><h2>Ranks</h2><span>Among players with 15+ minutes</span></div><div class="strips wood many" style="${css(teamVars(t, TRAIL))}">${rank}</div></section>` : ""}</div>
+      ${p ? facts([["Points", fmt(p.ppg), "", PDEF.ppg], ["Rebounds", fmt(p.rpg), "", PDEF.rpg], ["Assists", fmt(p.apg), "", PDEF.apg], ["Minutes", fmt(p.mpg), `${p.g} games`, PDEF.mpg]]) : ""}</div>
+        ${rank ? `<section class="sec"><div class="hd"><h2>Ranks</h2><span>Among players with 15+ minutes</span></div><div class="strips wood" style="${css(teamVars(t, TRAIL))}">${rank}</div></section>` : ""}</div>
+      <div>${shots()}</div></div>
       <section class="sec"><div class="hd"><h2>Career</h2>${post.career.length ? words("phase", [["", "Regular season"], ["post", "Playoffs"]], S.phase) : ""}</div>${career((S.phase ? post : rec).career)}</section>`;
   };
   const set = (k) => (v) => { S[k] = v; if (k !== "phase") keep({ season: charts[0] && S.season === nameOf(charts[0]) ? "" : S.season, view: S.chart === "zones" ? "zones" : "" }); return ""; };

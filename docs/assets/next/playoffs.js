@@ -4,7 +4,7 @@
 import { esc, isNum, fmt, pct, ord, slugify } from "../js/util.js";
 import { LEAGUE, seasonLabel } from "../js/league.js";
 import { get, teams, TEAMS, labHref } from "../js/data.js";
-import { banner, gameList, whole, sheet, fold } from "./parts.js";
+import { lead, gameList, whole, sheet, fold, fitSides } from "./parts.js";
 import { keep, roomy } from "./shell.js";
 import { teamTabs, teamRow, confPick, confAsked } from "./teams.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
@@ -56,13 +56,13 @@ async function viewPlayoffs(args, params) {
   const rows = d.teams.filter((t) => TEAMS[t.team] && (d.phase === "regular" || t.p_playoffs > 0));   // once the playoffs start, only the teams in them
   const chance = (t) => (before ? t.pre_title : t.p_title) || 0, won = rows.find((t) => t.team === d.champion);
   const html = () => `<h1 class="sr">Playoffs</h1>${teamTabs("playoffs", S.conf)}
-    ${won ? banner(TEAMS[won.team], { tag: "h2", name: esc(won.team), sub: `${esc(seasonLabel(d.season))} champions`, big: `${whole(chance(won))}<sup>%</sup>`, cap: `Our chance going in, ${ord(1 + rows.filter((t) => chance(t) > chance(won)).length)}` }) : ""}
+    ${won ? lead(TEAMS[won.team], { tag: "h2", name: won.team, sub: `${esc(seasonLabel(d.season))} champions`, num: `${whole(chance(won))}%`, cap: `Our chance going in, ${ord(1 + rows.filter((t) => chance(t) > chance(won)).length)}` }) : ""}
     ${table({ id: "playoffs", all: rows, rows: rows.filter((t) => !S.conf || TEAMS[t.team].conf === S.conf), cols: columns(d, before), main: "title", state: S, first: confPick(S.conf), who: (t) => teamRow(TEAMS[t.team]) })}
     <p class="acc">${before ? "These are the odds from before the playoffs." : `From ${d.n_sims.toLocaleString()} simulated ${d.phase === "regular" ? `seasons, with ${d.remaining_games.toLocaleString()} games left` : "playoffs"}.`}</p>
     ${d.series.length ? `<section class="sec"><h2>Series</h2>${seriesList(d)}</section>` : ""}
     <section class="sec">${method(d)}</section>`;
   const set = (f) => (v) => { f(v); keep({ conf: S.conf, sort: S.sort, flip: S.flip }); return "glide"; };
-  return { title: `${seasonLabel(d.season)} ${LEAGUE.toUpperCase()} playoffs`, html, after: settle, set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, "title")) } };
+  return { title: `${seasonLabel(d.season)} ${LEAGUE.toUpperCase()} playoffs`, html, after() { settle(); fitSides(); }, set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, "title")) } };
 }
 
 export { viewPlayoffs };

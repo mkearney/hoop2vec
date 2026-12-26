@@ -5,9 +5,11 @@ import { LEAGUE, IS_PRO, href } from "../js/league.js";
 import { get, teams, TEAMS, labHref } from "../js/data.js";
 import { LIVE_ON, REG, HALVES, isOT, liveModel, aIsHome } from "../js/live.js";
 import { SB, boardWP, boardFor, sbTick } from "../js/scoreboard.js";
+import { loadModel } from "../js/model.js";
 import { board } from "./board.js";
 import { pick, spread, whole } from "./parts.js";
 import { gamePanel } from "./matchup.js";
+import { wide } from "./shell.js";
 
 // ---------------------------------------------------------------- one game, in the shape the lists use
 // the clock as briefly as it reads: "3rd 4:12", "Half", "End 3rd", "OT 1:20"
@@ -53,7 +55,7 @@ const line = (g) => { const f = g.m > 0 ? g.a : g.b; return g.state === "in" ? [
   : [timeFmt(g.start), `${Math.abs(g.m) < 0.05 ? "Even" : `${short(f)} ${spread(g.m)}`}, ${g.a.pts}–${g.b.pts}`]; };
 
 async function viewGames() {
-  const [d] = await Promise.all([get("games.json"), teams(), LIVE_ON ? liveModel() : null]);
+  const [d] = await Promise.all([get("games.json"), teams(), LIVE_ON ? liveModel() : null, wide.matches ? loadModel().catch(() => {}) : null]);
   const same = (x) => `${x.date}|${x.team_a}|${x.team_b}`, today = boardDay(), rk = (n) => (TEAMS[n] || {}).rank || 999, conf = (n) => (TEAMS[n] || {}).conf;
   const over = d.recent.map((x) => ({ ...x, final: true })), done = new Set(over.map(same)), byDay = {};
   // upcoming still holds last night's late games until the day rolls over at 4 a.m.

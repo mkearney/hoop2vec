@@ -1,9 +1,9 @@
-// The pieces every page is built from: icons, the big tabs, menus that look like words, the two-color field, the slab,
-// and a list of games.
+// The pieces every page is built from: icons, the big tabs, menus that look like words, the slab, the top of a page, and a
+// list of games.
 
 import { $, $$, esc, isNum, pct, clamp, art } from "../js/util.js";
 import { app } from "../js/league.js";
-import { logo, badge, teamVars, gameVars, bannerVars, css } from "./colors.js";
+import { logo, badge, teamVars, gameVars, css } from "./colors.js";
 
 const icon = (box, d, w = 1.8) => `<svg class="ico" viewBox="0 0 ${box} ${box}" aria-hidden="true" stroke-width="${w}"><path d="${d}"/></svg>`;
 const ICON = {
@@ -65,28 +65,24 @@ const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+
 // a number below average, and "miss" is gray, for a favorite that lost.
 const slab = (text, g, i = 0, cls = "") => `<span class="slab ${cls}" style="--n:${+runs(text).toFixed(1)};--g:${clamp(g || 0, 0, 1).toFixed(3)};--i:${i}">${text}</span>`;
 
-// ---------------------------------------------------------------- the two-color field
-// Two colors (c, from colors.js) that meet at p, a share of the width. When they need different inks, the words are drawn
-// once in each, and they change where the cut crosses them.
-function field(c, p, cls, inner) {
-  const same = c["--ta-on"] === c["--tb-on"];
-  return `<div class="field ${cls}" style="${css(c)};--s:${(100 * clamp(p, 0, 1)).toFixed(1)}%"><div class="fa">${same ? "" : inner}</div><div class="fb" aria-hidden="true" inert>${same ? "" : inner}</div>${same ? `<div class="fw">${inner}</div>` : ""}</div>`;
+// ---------------------------------------------------------------- the top of a page
+// The top of a team's or a player's page is the row a reader tapped to get there, set bigger: the logo, the name, and the
+// one number on the team's color. photo: a cutout of the player that takes the logo's place, unless it doesn't load
+const lead = (t, { name, sub, num, cap, photo = "", tag = "h1" }) => `<header class="lead${photo ? " posed" : ""}" style="${css(teamVars(t))}">${badge(t)}${photo ? `<img class="face" src="${esc(photo)}" alt="" onerror="this.parentElement.classList.remove('posed');this.remove()">` : ""}
+  <div class="nm-box"><${tag} class="nm">${esc(curly(name))}</${tag}><p>${sub}</p></div><div class="mark"><span>${cap}</span>${slab(num, 1)}</div></header>`;
+// Two teams at the top of a page, a line each, the way a list of games has them. The better chance is on that team's color,
+// and after a final the winning score is. Each side: { t: team, name, num: its score, p: its chance to win, and if they
+// apply url (the name is a link), has (the ball), more (after the name), mark (instead of a logo), and fresh (the number
+// just changed) }. state: "pre", "in" or "post". menus: the names open a menu. own: each in its own color, where nothing
+// else on the page needs the two to differ.
+function versus(a, b, { home = "", menus, own, state = "pre" } = {}) {
+  const more = (k) => (a[k] === b[k] ? null : a[k] > b[k] ? a : b), over = state === "post", up = over ? more("num") : more("p") || a, lead = state === "pre" ? up : more("num");
+  return `<div class="versus ${state}"${own ? "" : ` style="${css(gameVars(a.t, b.t, home))}"`}>${[a, b].map((x) => {
+    const tag = x.url ? "a" : "div", cls = x === up ? "" : "off", fresh = x.fresh ? " fresh" : "";
+    return `<div class="tm ${own ? "" : x === a ? "for-a" : "for-b"}${x === lead ? " fav" : ""}"${own ? ` style="${css(teamVars(x.t))}"` : ""}>${x.mark || badge(x.t)}<${tag} class="nm-row"${x.url ? ` href="${esc(x.url)}"` : ""}><span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${x.more || ""}${menus ? ICON.down : ""}</${tag}>
+    ${over || x.num === undefined ? "" : `<span class="pts${fresh}">${x.num}</span>`}<span class="p${over ? fresh : ""}">${over ? slab(x.num, 1, 0, cls) : isNum(x.p) ? slab(`${whole(x.p)}%`, 1, 0, cls) : ""}</span></div>`;
+  }).join("")}</div>`;
 }
-// Two teams on a field, one in each corner, cut at the first one's chance to win. Each side: { t: team, name, big, under }, and if they apply url (the name is a
-// link), has (the ball), and fresh (the number just changed). menus: the names open a menu.
-const duel = (a, b, { p, home = "", cls = "", menus }) => field(gameVars(a.t, b.t, home), p, cls, `<div class="duel">${[[a, ""], [b, " r"]].map(([x, cls]) => {
-  const tag = x.url ? "a" : "div";
-  return `<div class="side${cls}"><${tag} class="who${x.name.length > 10 ? " long" : ""}"${x.url ? ` href="${esc(x.url)}"` : ""}>${badge(x.t)}<span class="nm">${esc(curly(x.name))}</span>${x.has ? HAS_BALL : ""}${menus ? ICON.down : ""}</${tag}>
-    <div class="big${x.fresh ? " fresh" : ""}">${x.big}</div>${x.under ? `<div class="under">${x.under}</div>` : ""}</div>`;
-}).join("")}</div>`);
-const share = (p) => `${whole(p)}<sup>%</sup>`;
-// One team, or one of its players, on the team's own two colors, with one number as big as it gets. photo: a cutout of the
-// player that takes the logo's place, unless it doesn't load
-const banner = (t, { name, sub, big, cap, photo = "", tag = "h1" }) => field(bannerVars(t), 0.72, `hero${photo ? " posed" : ""}`, `<div class="solo"><${tag} class="nm">${name}</${tag}><div class="sub">${sub}</div><div class="big">${big}</div><div class="cap">${cap}</div>${badge(t, "xl")}${photo ? `<img class="face" src="${esc(photo)}" alt="" onerror="this.remove()">` : ""}</div>`);
-// a person's name on two lines, or on one where a phone's on its side and there's room (fitSides)
-const stack = (name) => { const cut = name.indexOf(" "); return cut > 0 ? `${esc(name.slice(0, cut))} <br>${esc(name.slice(cut + 1))}` : esc(name); };
-// plain numbers, four to a row: [name, number, a few words under it, tip]
-const nums = (xs) => `<div class="nums">${xs.map(([k, v, under, tip]) => `<div${say(tip)}><span>${esc(k)}</span><b>${minus(v)}</b><i>${under || ""}</i></div>`).join("")}</div>`;
 
 // ---------------------------------------------------------------- a list of games
 // Every page that lists games uses the same shape, made by each site's games.js:
@@ -121,12 +117,6 @@ const gameList = (columns, groups, score = "Score") => {
     return `<div class="cols ${state}"><b>${label}</b>${heads.join("")}</div>${gs.map((g) => gameRow(g, i++)).join("")}`;
   }).join("")}</div>`;
 };
-// the day's best game, full width, with one line under it
-const feature = (g, left, right) => {
-  const side = (k) => { const x = g[k], p = k === "a" ? g.p : 1 - g.p, on = g.state === "in"; return { t: x.t, name: x.name, big: on ? x.pts : share(p), under: on ? `${whole(p)}%` : "" }; };
-  return `<a class="feature ${g.state}" href="${esc(g.href)}" data-game="${esc(g.id)}">${duel(side("a"), side("b"), { p: g.p, home: g.home, cls: g.state })}<span class="line"><b>${left}</b><span>${right}</span></span></a>`;
-};
-
 // ---------------------------------------------------------------- strips and the tape
 // One row of a court or a field: what it's about, the number at the end if there is one, and the drawing (court.js,
 // field.js). tip says more (see say).
@@ -157,11 +147,10 @@ function fitNames(of = $$(".games .who, .tbl .who, .seeds .who", app)) {
   const names = lines.map(({ w, n }) => [n, w.getBoundingClientRect().right - n.getBoundingClientRect().left - beside(n), n.scrollWidth]).filter(([, room, need]) => need > room - 1);   // scrollWidth is rounded, and half a pixel is enough to lose a letter
   for (const [n, room, need] of names) n.style.fontStretch = squeeze(room, need);
 }
-// the same for the names on a field
+// the same for the names at the top of a page
 function fitSides() {
-  const all = $$(".duel .nm, .solo .nm", app);
-  all.forEach((n) => { n.style.fontStretch = n.style.fontSize = ""; n.classList.remove("two"); });
-  all.filter((n) => n.scrollWidth > 1.3 * n.clientWidth && $("br", n)).forEach((n) => n.classList.add("two"));
+  const all = $$(".lead .nm, .versus .nm", app);
+  all.forEach((n) => (n.style.fontStretch = n.style.fontSize = ""));
   const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, squeeze(n.clientWidth, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))]);
   for (const [n, to] of long) n.style.fontStretch = to;
   // the few that are still too long at the narrowest letters get smaller ones
@@ -169,4 +158,4 @@ function fitSides() {
   for (const [n, px] of still) n.style.fontSize = `${px.toFixed(1)}px`;
 }
 
-export { ICON, MINUS, say, curly, hurt, whole, percent, spread, signed, heft, runs, tabs, title, pick, words, slab, duel, share, banner, stack, nums, gameRow, gameList, feature, strip, tape, sheet, fold, fitNames, fitSides };
+export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, heft, runs, tabs, title, pick, words, slab, versus, lead, gameRow, gameList, strip, tape, sheet, fold, fitNames, fitSides };

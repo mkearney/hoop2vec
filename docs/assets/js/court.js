@@ -104,4 +104,24 @@ function shotCourt(g, top, id, label) {
     <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g></svg>`;
 }
 
-export { strip, floorRow, heatGrid, shotCourt };
+// ---------------------------------------------------------------- the whole floor
+// The same court from higher up, for the top of a matchup: each team's color on its end, its logo on its half, and the
+// ball where the forecast puts it. f: -1 at the left basket, 1 at the right one.
+const BIG = { W: 1000, H: 318, FAR: 12, NEAR: 292, EDGE: 312, INSET: 112 }, RIM = 3.6, LANE = 41;
+function floor(f, logoA = "", logoB = "") {
+  const { W, H, FAR, NEAR, EDGE, INSET } = BIG, u = (X) => (X + RIM) / (94 + 2 * RIM), v = (Y) => (Y + RIM) / (50 + 2 * RIM);
+  const at = (X, Y) => { const t = v(Y) ** 1.12, l = INSET * (1 - t), r = W - l; return [+(l + u(X) * (r - l)).toFixed(1), +(FAR + t * (NEAR - FAR)).toFixed(1)]; };
+  const path = (pts, z = "") => "M" + pts.map((p) => at(...p).join(" ")).join("L") + z, flip = (pts) => pts.map(([x, y]) => [94 - x, y]);
+  const ang = Math.asin(22 / 23.75), key = [[0, 17], [19, 17], [19, 33], [0, 33]], three = [[0, 3], ...arc(5.25, 25, 23.75, -ang, ang, 40), [0, 47]], ft = arc(19, 25, 6, -Math.PI / 2, Math.PI / 2);
+  const rim = (m) => { const X = (x) => (m ? 94 - x : x); return path([[X(-RIM), -RIM], [X(47), -RIM], [X(47), 0], [X(0), 0], [X(0), 50], [X(47), 50], [X(47), 50 + RIM], [X(-RIM), 50 + RIM]], "Z"); };
+  const wood = path([[0, 0], [94, 0], [94, 50], [0, 50]], "Z"), planks = Array.from({ length: 13 }, (_, i) => path([[0, (i + 1) * 50 / 14], [94, (i + 1) * 50 / 14]])).join("");
+  const lines = [path([[0, 0], [94, 0], [94, 50], [0, 50]], "Z"), path([[47, 0], [47, 50]]), path(arc(47, 25, 6, 0, 2 * Math.PI, 48)), ...[key, three, ft].flatMap((x) => [path(x), path(flip(x))])].join("");
+  const mark = (src, X) => { if (!src) return ""; const [x0] = at(X - 8, 25), [x1] = at(X + 8, 25), [, t] = at(X, 16.5), [, b] = at(X, 33.5); return `<image href="${src}" x="${x0}" y="${t}" width="${(x1 - x0).toFixed(1)}" height="${(b - t).toFixed(1)}" preserveAspectRatio="none"/>`; };
+  const [bx, by] = at(47 + 41.75 * f, LANE), left = (100 * bx) / W, top = (100 * by) / H;
+  return `<div class="floor"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="floor-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="w0"/><stop offset="1" class="w1"/></linearGradient></defs>
+    <path class="floor-front" d="M0 ${NEAR}H${W}V${EDGE}H0Z"/><path class="floor-a" d="${rim(false)}"/><path class="floor-b" d="${rim(true)}"/><path class="floor-top" d="${wood}" fill="url(#floor-wood)"/><path class="floor-planks" d="${planks}"/>
+    <path class="floor-a" d="${path(key, "Z")}"/><path class="floor-b" d="${path(flip(key), "Z")}"/>${mark(logoA, 33)}${mark(logoB, 61)}<path class="floor-lines" d="${lines}"/></svg>
+    <span class="floor-shadow" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%"></span><span class="floor-ball" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%">${BALL}</span></div>`;
+}
+
+export { strip, floor, floorRow, heatGrid, shotCourt };

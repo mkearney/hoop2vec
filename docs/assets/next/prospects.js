@@ -6,7 +6,8 @@ import { IS_W, PRO, RATE_SRC, seasonLabel, href } from "../js/league.js";
 import { get, teams, TEAMS } from "../js/data.js";
 import { strip as court } from "../js/court.js";
 import { teamVars, css, TRAIL } from "./colors.js";
-import { ICON, tabs, pick, banner, stack, nums, percent, share, strip, sheet, say } from "./parts.js";
+import { ICON, tabs, pick, lead, percent, whole, strip, sheet, say, fitSides } from "./parts.js";
+import { facts } from "./profile.js";
 import { keep } from "./shell.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
 import { playerHref } from "./player.js";
@@ -49,19 +50,19 @@ function one(d, p) {
   const so = (c) => (c.seasons >= w ? "" : `<small>${c.done ? `${c.seasons} of ${w} years` : `${c.seasons} ${c.seasons === 1 ? "season" : "seasons"}`}</small>`);
   const years = (c) => { const [a, b] = c.years.split("–"); return a === b ? a : c.years; }, name = (c, note, tip) => `<span${say(tip)}><b>${esc(c.name)}</b><small>${esc(note)}</small></span>`;
   const floor = ([k, label]) => { const x = (p.proj_pct || {})[k], v = k === "tov_pct" && isNum(x) ? 1 - x : x; return isNum(v) ? strip(label, court(0, 1.5 + 91 * v), ord(Math.max(1, Math.min(99, 100 * v)))) : ""; };   // turnovers flip to ball security, so further is always better
-  return `${banner(t, { name: stack(p.name), sub: esc([[CLASS[p.cls], SAY[POS[p.role]]].filter(Boolean).join(" "), p.team].filter(Boolean).join(", ")), big: share(p[`p${T[FIRST]}`]), cap: `Chance to go in the first round` })}
-    ${nums([...T.map((t, i) => [NAMES[i], p[`p${t}`], i === 3 ? `Chance of being drafted at all in ${MONTH}.` : `Chance of being one of the first ${t} picks in ${MONTH}.`]).filter((x, i) => i !== FIRST).map(([k, v, tip]) => [k, pct(v), "", tip]), ["Board", ord(p.board), "", "Our projected order for the draft, among college players."],
+  return `<div class="open"><div><div>${lead(t, { name: p.name, sub: esc([[CLASS[p.cls], SAY[POS[p.role]]].filter(Boolean).join(" "), p.team].filter(Boolean).join(", ")), num: `${whole(p[`p${T[FIRST]}`])}%`, cap: "First-round pick" })}
+    ${facts([...T.map((t, i) => [NAMES[i], p[`p${t}`], i === 3 ? `Chance of being drafted at all in ${MONTH}.` : `Chance of being one of the first ${t} picks in ${MONTH}.`]).filter((x, i) => i !== FIRST).map(([k, v, tip]) => [k, pct(v), "", tip]), ["Board", ord(p.board), "", "Our projected order for the draft, among college players."],
       ["Success", pct(p.p_success), "", `Chance of ${d.success_ws} or more Win Shares in the first ${w} ${PRO} seasons: a steady rotation player.`], ["Star", pct(p.p_star), "", `Chance of ${d.star_ws} or more Win Shares in the first ${w} ${PRO} seasons.`], ["Win Shares", fmt(p.exp_ws), "", `Expected over the first ${w} ${PRO} seasons.`],
       ["Look-alikes", pct(r.nba), `made the ${PRO}`, `Of the ${like}, ${percent(r.nba)} reached the ${PRO}, and ${percent(r.success)} became rotation players.`]])}
-    <div class="line"><a class="link" href="${playerHref(p.team, p.pid)}">This season’s stats ${ICON.right}</a></div>
-    <div class="two"><section class="sec"><div class="hd"><h2>${PRO} profile</h2><span>Percentile among ${PRO} players</span></div><div class="strips wood" style="${css(teamVars(t, TRAIL))}">${PROFILE.map(floor).join("")}</div></section>
-    <div><section class="sec"><h2>College comps</h2>${(p.college || []).length ? sheet(["", "Pick", `${PRO} Win Shares`], p.college.map((c) => [name(c, `${c.team}, ${seasonLabel(c.season)}`, `${line(c.line)}. Similarity ${c.sim} of 100.`), c.pick || "–", `${so(c)}<b>${fmt(c.ws, 1)}</b>`])) : `<p class="acc">Nobody in our records is close.</p>`}</section>
-    <section class="sec"><h2>Plays like</h2>${sheet(["", IS_W ? "Win Shares per 40" : "BPM"], (p.style || []).map((c) => [name(c, [c.pos, years(c)].filter(Boolean).join(", "), line(c.line)), `<b>${IS_W ? fmt(c.ws_per_40, 3) : sgn(c.bpm)}</b>`]))}</section></div></div>`;
+    <div class="line"><a class="link" href="${playerHref(p.team, p.pid)}">This season’s stats ${ICON.right}</a></div></div>
+    <section class="sec"><h2>College comps</h2>${(p.college || []).length ? sheet(["", "Pick", `${PRO} Win Shares`], p.college.map((c) => [name(c, `${c.team}, ${seasonLabel(c.season)}`, `${line(c.line)}. Similarity ${c.sim} of 100.`), c.pick || "–", `${so(c)}<b>${fmt(c.ws, 1)}</b>`])) : `<p class="acc">Nobody in our records is close.</p>`}</section>
+    <section class="sec"><h2>Plays like</h2>${sheet(["", IS_W ? "Win Shares per 40" : "BPM"], (p.style || []).map((c) => [name(c, [c.pos, years(c)].filter(Boolean).join(", "), line(c.line)), `<b>${IS_W ? fmt(c.ws_per_40, 3) : sgn(c.bpm)}</b>`]))}</section></div>
+    <div><section class="sec"><div class="hd"><h2>${PRO} profile</h2><span>Percentile among ${PRO} players</span></div><div class="strips wood" style="${css(teamVars(t, TRAIL))}">${PROFILE.map(floor).join("")}</div></section></div></div>`;
 }
 
 // ---------------------------------------------------------------- how the models work, and how they've done
 function method(d) {
-  const { draft: D, success: S, comps: C } = d.backtest, T = d.thresholds, first = NAMES[FIRST].toLowerCase(), n = (v) => v.toLocaleString();
+  const { draft: D, success: S, comps: C } = d.backtest, T = d.thresholds, n = (v) => v.toLocaleString();
   // the best number in each row is heavier. low: less is better
   const test = (label, xs, dp, low) => { const top = (low ? Math.min : Math.max)(...xs.filter(isNum)); return [label, ...xs.map((x) => (!isNum(x) ? "–" : x === top ? `<b>${fmt(x, dp)}</b>` : fmt(x, dp)))]; };
   const part = (title, body, under = "") => `<section class="sec"><h2>${title}</h2><div class="prose">${body}</div>${under}</section>`;
@@ -94,7 +95,7 @@ function method(d) {
 async function viewProspects(args, params) {
   const [d] = await Promise.all([get("prospects.json"), teams()]), P = d.players.slice().sort((a, b) => a.board - b.board), title = `${d.draft_year} ${PRO} draft`;
   const p = P.find((x) => String(x.pid) === params.get("player"));
-  if (p) return { title: `${p.name}, ${title}`, html: () => one(d, p) };
+  if (p) return { title: `${p.name}, ${title}`, html: () => one(d, p), after: fitSides };
   const V = views(d), read = (k, xs) => (xs.includes(params.get(k)) ? params.get(k) : ""), confs = [...new Set(P.map((x) => x.conf).filter(Boolean))].sort();
   const S = { view: params.get("view") === "method" ? "method" : read("view", Object.keys(V)) || "draft", conf: read("conf", confs), class: read("class", YEARS), ...opened(params) };
   const list = () => {
