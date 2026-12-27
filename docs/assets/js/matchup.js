@@ -55,14 +55,14 @@ function seasonTape(a, b) {
     return [label, f(x * a[k], dd), f(x * b[k], dd), Math.abs(gap) < 1e-9 ? "" : gap > 0 ? "a" : "b", tip];
   });
   const record = (t) => `${t.wins}–${t.losses}`, by = a.rank < b.rank ? "a" : "b";
-  return tape([["Power rank", ord(a.rank), ord(b.rank), by, "Our ranking of every team in the league"], ["Record", record(a), record(b), ""], ...rows]);
+  return tape([["Power rank", ord(a.rank), ord(b.rank), by, "Our ranking of every team in the league"], ["Record", record(a), record(b), ""], ...rows], a, b);
 }
 // the team styles that differ most, or all of them, each as a word at either end
 const pole = (f, p) => (p < 0.34 ? f.low : p > 0.66 ? f.high : "Middle");
-function styleTape(ca, cb, all) {
+function styleTape(ta, tb, ca, cb, all) {
   let rows = BLOCKS.flatMap(([k]) => STYLE.blocks[k].factors.map((f, i) => ({ f, a: ca.blocks[k].pct[i], b: cb.blocks[k].pct[i] })));
   if (!all) rows = rows.sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b)).slice(0, 5);
-  return tape([["Roster", ...[ca, cb].map((c) => esc(arch("roster", c.blocks.roster.primary).name)), ""], ...rows.map(({ f, a, b }) => [f.name, esc(pole(f, a)), esc(pole(f, b)), "", f.desc])]);
+  return tape([["Roster", ...[ca, cb].map((c) => esc(arch("roster", c.blocks.roster.primary).name)), ""], ...rows.map(({ f, a, b }) => [f.name, esc(pole(f, a)), esc(pole(f, b)), "", f.desc])], ta, tb);
 }
 
 // ---------------------------------------------------------------- a playoff series
@@ -111,8 +111,8 @@ async function viewMatchup(args, params) {
   const card = (t) => (ids && t.espn_id ? ids.byId[String(t.espn_id)] : null);
   const late = {
     styles() {
-      const ca = card(T[st.a]), cb = card(T[st.b]);
-      return STYLE && ca && cb ? `<div class="hd"><h2>Styles</h2>${words("styles", [["0", "Biggest gaps"], ["1", "All"]], S.styles ? "1" : "0")}</div>${styleTape(ca, cb, S.styles)}` : "";
+      const a = T[st.a], b = T[st.b], ca = card(a), cb = card(b);
+      return STYLE && ca && cb ? `<div class="hd"><h2>Styles</h2>${words("styles", [["0", "Biggest gaps"], ["1", "All"]], S.styles ? "1" : "0")}</div>${styleTape(a, b, ca, cb, S.styles)}` : "";
     },
     shots() {
       const a = T[st.a], b = T[st.b], has = lg && more.a === st.a && more.b === st.b && more.fa && more.fb && more.fa.shots && more.fb.shots && lg.seasons[String(lg.season)];

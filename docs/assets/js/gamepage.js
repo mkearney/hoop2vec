@@ -12,8 +12,8 @@ import { redraw, follow } from "./shell.js";
 const HOME = (G) => (G.neutral ? "" : "b");   // the home team is on the right
 
 // ---------------------------------------------------------------- win probability through the game
-// The visitors' color above the line, the home team's below it, so at any moment each color's share of the height is that
-// team's chance to win.
+// The home team's chance, from 0 at the bottom to 100 percent at the top. The space between the line and the middle is in
+// the color of the team that's ahead: the home team's above the middle, the visitors' below it.
 // plan: { total: seconds, marks: [where a period starts], labels: [[middle, name]], dots: [points to mark] }
 function chart(el, G, plan, about) {
   const pts = G.points;
@@ -21,12 +21,13 @@ function chart(el, G, plan, about) {
   const W = Math.round(el.clientWidth || 390), H = W < 640 ? 200 : 260, foot = 24;
   const x = (t) => (clamp(t, 0, plan.total) / plan.total) * W, y = (w) => (1 - w) * H;   // w is the home team's chance
   const last = pts[pts.length - 1], end = x(last.t).toFixed(1), n = (v) => v.toFixed(1);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${n(x(p.t))} ${n(y(p.wp))}`).join("");
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${n(x(p.t))} ${n(y(p.wp))}`).join(""), area = `${line}V${H / 2}H${n(x(pts[0].t))}Z`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H + foot}" role="img" aria-label="${esc(`Win probability through the game. ${G.home.nick} ${pct(last.wp)}, ${G.away.nick} ${pct(1 - last.wp)}${G.final ? " at the end" : " now"}.`)}">
-    <rect class="wp-rest" width="${W}" height="${H}"/><rect class="wp-b" width="${end}" height="${H}"/><path class="wp-a" d="${line}V0H${n(x(pts[0].t))}Z"/>
-    ${plan.marks.map((t) => `<path class="wp-mark" d="M${n(x(t))} 0V${H}"/>`).join("")}<path class="wp-half" d="M0 ${H / 2}H${W}"/><path class="wp-line" d="${line}"/>
+    <clipPath id="wp-up"><rect width="${W}" height="${H / 2}"/></clipPath><clipPath id="wp-down"><rect y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath>
+    ${plan.marks.map((t) => `<path class="wp-mark" d="M${n(x(t))} 0V${H}"/>`).join("")}<path class="wp-b" clip-path="url(#wp-up)" d="${area}"/><path class="wp-a" clip-path="url(#wp-down)" d="${area}"/>
+    <path class="wp-half" d="M0 ${H / 2}H${W}"/><path class="wp-line" d="${line}"/>
     ${(plan.dots || []).map((p) => `<circle class="wp-dot" cx="${n(x(p.t))}" cy="${n(y(p.wp))}" r="3.2"/>`).join("")}
-    <text class="wp-ab a" x="10" y="20">${esc(G.away.abbr)}</text><text class="wp-ab b" x="10" y="${H - 11}">${esc(G.home.abbr)}</text>
+    <text class="wp-ab" x="10" y="20">${esc(G.home.abbr)}</text><text class="wp-ab" x="10" y="${H - 11}">${esc(G.away.abbr)}</text>
     ${plan.labels.map(([t, name]) => `<text class="wp-q" x="${n(x(t))}" y="${H + 17}">${esc(name)}</text>`).join("")}
     ${G.state === "in" ? `<circle class="wp-now" cx="${end}" cy="${n(y(last.wp))}" r="5"/>` : ""}
     <g class="wp-hover" visibility="hidden"><path d="M0 0V${H}"/><circle r="5"/></g><rect class="wp-hit" width="${W}" height="${H}"/></svg>`;
@@ -93,8 +94,8 @@ async function gamePage(site) {
     return `<h1 class="sr">${esc(G.away.nick)} at ${esc(G.home.nick)}</h1><div class="live" style="${css(gameVars(G.away, G.home, HOME(G)))}">
       <div class="open"><div><div>${versus(side("a"), side("b"), { home: HOME(G), state: G.state })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
         <div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div></div>
-        ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G))}<p class="acc">${esc(site.where(G))}</p></section>` : ""}
-        ${xs.length ? section("Biggest swings", swings(G, xs), "Win probability") : ""}${rows ? section("Team stats", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
+        ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G), G.away, G.home)}<p class="acc">${esc(site.where(G))}</p></section>` : ""}
+        ${xs.length ? section("Biggest swings", swings(G, xs), "Win probability") : ""}${rows ? section("Team stats", tape(rows, G.away, G.home)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
       <div>${site.scene(G)}${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said, "chance") : ""}${section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays")}</div></div></div>`;
   };
   const after = () => { const el = $(".wp"); if (el) chart(el, G, site.plan(G), site.about); fitNames(); };
