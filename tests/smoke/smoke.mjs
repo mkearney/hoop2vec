@@ -56,8 +56,9 @@ function report(label, errors) {
 const browser = await chromium.launch({ args: ["--font-render-hinting=full"] }), UPRIGHT = { width: 390, height: 844 }, SIDEWAYS = { width: 852, height: 393 };
 const COMPUTER = { width: 1440, height: 900 }, LAPTOP = { width: 1024, height: 768 };
 // opens path on a phone and runs check(page). feed: answers the live game feed. scores: answers the scoreboard. now: the
-// time it is, as the page sees it. bets: answers the record of bets. players: answers the list of players.
-function visit(label, path, check, { feed, scores, now, bets, players, js = true } = {}) {
+// time it is, as the page sees it. bets: answers the record of bets. players: answers the list of players. home: opened from an
+// iPhone's Home Screen.
+function visit(label, path, check, { feed, scores, now, bets, players, home, js = true } = {}) {
   if (WHICH && !WHICH.test(label)) return;
   jobs.push(async () => {
     const ctx = await browser.newContext({ viewport: UPRIGHT, javaScriptEnabled: js }), page = await ctx.newPage(), errors = [];
@@ -68,6 +69,7 @@ function visit(label, path, check, { feed, scores, now, bets, players, js = true
     if (feed) await answer(/site\.api\.espn\.com\/.*\/summary/, feed);
     if (scores) await answer(/site\.api\.espn\.com\/.*\/scoreboard/, scores);
     if (now) await page.clock.setFixedTime(now);
+    if (home) await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
     if (bets) await answer(/\/bets\.json$/, bets);
     if (players) await answer(/\/data\/players\.json$/, players);
     try {
@@ -309,6 +311,20 @@ for (const lg of leagues) {
     await drawn(page, "ratings");
     if (!(await page.evaluate(() => window.sameDoc))) throw new Error("the page reloaded");
   });
+  // Opened from an iPhone's Home Screen, the menu, the tabs, and the column names stay put while a long table scrolls, and the
+  // table still grows if it has more rows. The page itself can't scroll there: that's when an iPhone lets go of them.
+  visit(`${lg} from the Home Screen`, at("players"), async (page) => {
+    await drawn(page, "players");
+    const rows = ".wt .body tr[data-row]", before = await page.locator(rows).count(), more = await page.locator(".wt + .rest").count();
+    const spots = (y) => page.evaluate((to) => {
+      document.querySelector("#pane").scrollTo(0, to);
+      return ["#nav", ".tabs", ".wt .head"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)).join(", ");
+    }, y);
+    const high = await spots(600), low = await spots(2500);
+    if (high !== low) throw new Error(`the menu, tabs, and column names were at ${high}, then ${low}`);
+    if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)) throw new Error("the page scrolls too");
+    if (more) await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > n, [rows, before], { timeout: 5000 });
+  }, { home: true });
   // search finds a team by its city or full name, and a tap opens its page
   const best = teams[0];
   visit(`${lg} search`, at("method"), async (page) => {

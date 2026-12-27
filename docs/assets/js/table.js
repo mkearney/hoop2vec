@@ -146,9 +146,11 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
 
 // Once the table is on the page: the names of the columns follow the rows sideways, names that don't fit get narrower
 // letters, and a long table grows as its end comes near.
-const eye = new IntersectionObserver((seen) => { if (more && seen.some((x) => x.isIntersecting)) more(); }, { rootMargin: "1200px" });
+let eye = null;
 function settle() {
-  const box = $(".wt", app); fitNames(); eye.disconnect();
+  const box = $(".wt", app); fitNames();
+  eye = eye || new IntersectionObserver((seen) => { if (more && seen.some((x) => x.isIntersecting)) more(); }, { root: $("#pane"), rootMargin: "1200px" });   // #pane: what scrolls, when it isn't the page (shell.js)
+  eye.disconnect();
   if (!box) return;
   const head = $(".head", box), body = $(".body", box);
   const follow = () => { head.scrollLeft = body.scrollLeft; box.classList.toggle("end", body.scrollLeft >= body.scrollWidth - body.clientWidth - 2); };

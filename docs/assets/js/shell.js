@@ -14,6 +14,10 @@ const wide = matchMedia("(width >= 900px) and (height >= 480px)"), roomy = match
 // how many pixels a page has between its margins
 const room = () => app.clientWidth - 2 * (parseFloat(getComputedStyle(root).getPropertyValue("--pad")) || 16);
 let SITE = null;   // what start() was given
+// Opened from an iPhone's Home Screen, the page scrolls in a pane of its own with the menu outside it. There an iPhone can lose
+// track of what's pinned while a page with a long table scrolls, and the menu goes off with the rows.
+let pane = null;   // Everywhere else the page scrolls by itself.
+const down = () => (pane ? pane.scrollTop : scrollY), jumpTo = (y) => (pane || window).scrollTo(0, y);
 const named = (league) => SITE.leagues.find(([k]) => k === league)[1];
 
 // ---------------------------------------------------------------- motion
@@ -104,7 +108,7 @@ function choose(key, value) {
   const how = f(value);
   if (how === false) return;
   // a new tab, or a table in a new order, starts at its top with the tabs still in view
-  if ((how === "fade" || how === "glide") && $(".tabs", app)) { const top = $(".top").offsetHeight; if (scrollY > top) scrollTo(0, top); }
+  if ((how === "fade" || how === "glide") && $(".tabs", app)) { const top = $(".top").offsetHeight; if (down() > top) jumpTo(top); }
   redraw(how);
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); if (b && app.contains(b)) choose(b.dataset.set, b.dataset.v); });
@@ -117,7 +121,7 @@ const parts = (path) => (path in SITE.outside ? [SITE.outside[path]] : path.star
 const missing = () => ({ title: "No page here", html: () => `<div class="nowhere"><p aria-hidden="true">4${art("ball")}4</p><h1>No page here</h1><a class="then" href="/">Home${ICON.right}</a></div>` });
 const inApp = (path) => path in SITE.outside || (path.startsWith(BASE) && (parts(path)[0] || "ratings") in SITE.routes);
 // the entry the reader is on keeps their place in the page for the back button
-const stay = () => { try { history.replaceState({ ...(history.state || {}), y: scrollY }, ""); } catch (e) { /* ignore */ } };
+const stay = () => { try { history.replaceState({ ...(history.state || {}), y: down() }, ""); } catch (e) { /* ignore */ } };
 async function route(back = false) {
   const me = ++turn, [name = "ratings", ...args] = parts(location.pathname);
   if (name !== "missing" && !(name in SITE.routes)) { location.replace(BASE); return; }   // no page has this name: show the league's front page
@@ -145,7 +149,7 @@ async function route(back = false) {
   page = next; app.dataset.view = name;
   document.title = (name === "home" ? [SITE.site, SITE.titles.home] : [page.title || SITE.titles[name], location.pathname.startsWith(BASE) ? SITE.name : "", SITE.site]).filter(Boolean).join(" · ");
   const draw = () => {
-    root.classList.remove("still"); paint(); showTab(true); scrollTo(0, (back && history.state && history.state.y) || 0);
+    root.classList.remove("still"); paint(); showTab(true); jumpTo((back && history.state && history.state.y) || 0);
     if (!first && from !== here) land(back && $$("a[href]", app).find((a) => a.getAttribute("href") === from));
   };
   if (first) draw(); else await swap(draw);
@@ -184,7 +188,7 @@ document.addEventListener("click", (e) => {
   if (u.origin !== location.origin || !inApp(u.pathname)) { stay(); if (row && !e.target.closest("a")) location.href = a.href; return; }
   e.preventDefault();
   shut();
-  if (u.pathname + u.search === location.pathname + location.search) return;
+  if (u.pathname + u.search === location.pathname + location.search) { if (a.closest("#nav")) (pane || window).scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); return; }   // the page you're on, tapped in the menu: back to its top
   open(u.pathname + u.search);
 });
 
@@ -215,12 +219,12 @@ function shut(focus = false) {
 function drop(btn, html, cls = "") {
   const same = menu && menu.btn === btn;
   shut(); if (same) return;
-  const el = document.createElement("div"), r = btn.getBoundingClientRect();
+  const el = document.createElement("div"), r = btn.getBoundingClientRect(), on = btn.closest("#pane") || document.body;
   el.className = `pop ${cls}`;
   el.innerHTML = html;
-  document.body.append(el);
+  on.append(el);
   el.style.setProperty("--x", `${Math.max(8, Math.min(r.left - 14, innerWidth - el.offsetWidth - 8))}px`);
-  el.style.setProperty("--y", `${r.bottom + scrollY}px`);
+  el.style.setProperty("--y", `${r.bottom + down()}px`);
   btn.setAttribute("aria-expanded", "true");
   menu = { el, btn };
   if (btn.matches(":focus-visible")) { const a = $("a, button", el); if (a) a.focus(); }
@@ -334,6 +338,12 @@ document.addEventListener("keydown", (e) => {
 // ---------------------------------------------------------------- start
 // The top bar and the menu are in the page as built (site.py), so they show before any of this has loaded.
 function frame() {
+  if (navigator.standalone || ("standalone" in navigator && matchMedia("(display-mode: standalone)").matches)) {   // an iPhone, from the Home Screen
+    const top = $(".top"), nav = $("#nav"), side = matchMedia("(width >= 900px) or ((width >= 640px) and (height < 480px))");   // where the menu is in the top bar (style.css)
+    const dock = () => { if (side.matches) $(".home", top).after(nav); else document.body.append(nav); };
+    pane = document.createElement("div"); pane.id = "pane"; top.before(pane); pane.append(top, app);
+    dock(); side.addEventListener("change", dock);
+  }
   $(".skip").addEventListener("click", (e) => { e.preventDefault(); land(); });
   $(".league").addEventListener("click", (e) => leagueMenu(e.currentTarget));
   $("[data-route=more]").addEventListener("click", (e) => moreMenu(e.currentTarget));
