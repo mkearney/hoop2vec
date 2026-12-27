@@ -1,6 +1,7 @@
 """Team colors and logos where the feed doesn't have them (teamcolors.py, games.team_meta)."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from hoop2vec import games
 from hoop2vec.teamcolors import COLORS, college_colors
@@ -8,6 +9,12 @@ from hoop2vec.teamcolors import COLORS, college_colors
 NEW, OLD = "https://a.espncdn.com/i/teamlogos/wnba/500/hou.png", "https://a.espncdn.com/i/teamlogos/wnba/500/con.png"
 DONE = pd.DataFrame({"home_id": ["18", "4"], "home_location": ["Connecticut", "Houston"], "home_name": ["Connecticut Sun", "Houston Comets"],
                      "home_abbr": ["CON", "HOU"], "season": 2026, "neutral": "False", "city": ["Uncasville", "Houston"], "state": ["CT", "TX"]})
+
+
+@pytest.fixture(autouse=True)
+def no_map(monkeypatch):
+    """team_meta also looks up where each city is, in a list it downloads. Nothing here needs that."""
+    monkeypatch.setattr(games.geo, "geocode", lambda city, state: None)
 
 
 def table(rows):
