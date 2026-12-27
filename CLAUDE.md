@@ -17,8 +17,10 @@ feel or announce that something is important, surprising, or honest. Prefer conc
 Never use em dashes (use periods, commas, colons, semicolons, or parentheses), exclamation points, bold text, emojis,
 rhetorical questions, "it's not X, it's Y," fake-suspense setups like "here's the thing," or groups of three just for
 rhythm. Skip words like delve, journey, landscape, navigate, realm, crucial, robust, leverage, unlock, seamless,
-testament, nuanced, profound, and vibrant. In longer prose like the README, count points off in sentences instead of
-bullet lists, and keep headers few and plain.
+testament, nuanced, profound, and vibrant. In longer prose, count points off in
+sentences instead of bullet lists, and keep headers few and plain.
+
+The README is bare bones: a one-line description, commands, and short lists. No paragraphs.
 
 The site never names its data sources. It describes the type of data (play-by-play, box scores, aggregated season
 stats). The one exception is the men's Ratings Compared page, which names the other rating sites it compares. It can say, briefly, that it's free, has no ads, and is open source. The README can name the specific sources.
