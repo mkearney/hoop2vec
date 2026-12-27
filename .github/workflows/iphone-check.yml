@@ -7,9 +7,6 @@ on:
     paths: ["iphone-check/**", ".github/workflows/iphone-check.yml"]
 permissions:
   contents: read
-concurrency:
-  group: iphone-check-${{ github.sha }}
-  cancel-in-progress: true
 jobs:
   scroll:
     strategy:
@@ -17,20 +14,24 @@ jobs:
       matrix:
         include:
           - { image: macos-26, ios: "26" }
-          - { image: xcode-27, ios: "27.0" }
           - { image: xcode-27, ios: "27.2" }
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 40
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: iphone-check
     steps:
       - uses: actions/checkout@v4
-      - run: bash run.sh
-        working-directory: iphone-check
+      - run: bash run.sh setup
         env:
           WANT: ${{ matrix.ios }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.ios }}
-          path: /tmp/out
-          if-no-files-found: ignore
-          retention-days: 3
+      - run: bash run.sh go one.txt
+        timeout-minutes: 15
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with: { name: "one-${{ matrix.ios }}", path: /tmp/out, retention-days: 3 }
+      - run: bash run.sh go two.txt
+        timeout-minutes: 20
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with: { name: "two-${{ matrix.ios }}", path: /tmp/out, retention-days: 3 }

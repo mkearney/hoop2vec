@@ -1,0 +1,36 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		AAAAAAAA0000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pin.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAAAAAAA0000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PinTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAAAAAAA0000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		AAAAAAAA0000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+		AAAAAAAA0000000000000005 = {isa = PBXGroup; children = (AAAAAAAA0000000000000003, AAAAAAAA0000000000000004, AAAAAAAA0000000000000006, ); sourceTree = "<group>"; };
+		AAAAAAAA0000000000000006 = {isa = PBXGroup; children = (AAAAAAAA0000000000000001, AAAAAAAA0000000000000002, ); name = Products; sourceTree = "<group>"; };
+		AAAAAAAA000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAA000000000000000B = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAA000000000000000C = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAA000000000000000D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAA000000000000000E = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAA000000000000000F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AAAAAAAA0000000000000011 = {isa = PBXContainerItemProxy; containerPortal = AAAAAAAA0000000000000009; proxyType = 1; remoteGlobalIDString = AAAAAAAA0000000000000007; remoteInfo = Pin; };
+		AAAAAAAA0000000000000010 = {isa = PBXTargetDependency; target = AAAAAAAA0000000000000007; targetProxy = AAAAAAAA0000000000000011; };
+		AAAAAAAA0000000000000007 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAA0000000000000013; buildPhases = (AAAAAAAA000000000000000A, AAAAAAAA000000000000000B, AAAAAAAA000000000000000C, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (AAAAAAAA0000000000000003, ); name = Pin; productName = Pin; productReference = AAAAAAAA0000000000000001; productType = "com.apple.product-type.application"; };
+		AAAAAAAA0000000000000008 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAA0000000000000014; buildPhases = (AAAAAAAA000000000000000D, AAAAAAAA000000000000000E, AAAAAAAA000000000000000F, ); buildRules = (); dependencies = (AAAAAAAA0000000000000010, ); fileSystemSynchronizedGroups = (AAAAAAAA0000000000000004, ); name = PinTests; productName = PinTests; productReference = AAAAAAAA0000000000000002; productType = "com.apple.product-type.bundle.ui-testing"; };
+		AAAAAAAA0000000000000009 = {isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; TargetAttributes = { AAAAAAAA0000000000000007 = { CreatedOnToolsVersion = 26.0; }; AAAAAAAA0000000000000008 = { CreatedOnToolsVersion = 26.0; TestTargetID = AAAAAAAA0000000000000007; }; }; }; buildConfigurationList = AAAAAAAA0000000000000012; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = AAAAAAAA0000000000000005; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = AAAAAAAA0000000000000006; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAA0000000000000007, AAAAAAAA0000000000000008, ); };
+		AAAAAAAA000000000000001E = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CODE_SIGNING_ALLOWED = NO; TARGETED_DEVICE_FAMILY = 1; ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		AAAAAAAA000000000000001F = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CODE_SIGNING_ALLOWED = NO; TARGETED_DEVICE_FAMILY = 1; ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; ONLY_ACTIVE_ARCH = YES; }; name = Release; };
+		AAAAAAAA0000000000000020 = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = Pin; PRODUCT_BUNDLE_IDENTIFIER = test.pin.Pin; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = "Pin-Info.plist"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; }; name = Debug; };
+		AAAAAAAA0000000000000021 = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = Pin; PRODUCT_BUNDLE_IDENTIFIER = test.pin.Pin; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = "Pin-Info.plist"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; }; name = Release; };
+		AAAAAAAA0000000000000022 = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = PinTests; PRODUCT_BUNDLE_IDENTIFIER = test.pin.PinTests; GENERATE_INFOPLIST_FILE = YES; TEST_TARGET_NAME = Pin; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; }; name = Debug; };
+		AAAAAAAA0000000000000023 = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = PinTests; PRODUCT_BUNDLE_IDENTIFIER = test.pin.PinTests; GENERATE_INFOPLIST_FILE = YES; TEST_TARGET_NAME = Pin; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; }; name = Release; };
+		AAAAAAAA0000000000000012 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAA000000000000001E, AAAAAAAA000000000000001F, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		AAAAAAAA0000000000000013 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAA0000000000000020, AAAAAAAA0000000000000021, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		AAAAAAAA0000000000000014 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAA0000000000000022, AAAAAAAA0000000000000023, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+	};
+	rootObject = AAAAAAAA0000000000000009;
+}

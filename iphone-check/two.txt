@@ -1,0 +1,5 @@
+games | app | http://localhost:9000/mens/games/ | wait:7 shot:top drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b back wait:2.5 shot:d
+nfl | app | http://localhost:9005/nfl/players/ | wait:7 shot:top drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b flick wait:2.5 shot:c slant wait:2 shot:s side wait:2 flick wait:2 shot:e back wait:2.5 shot:d
+iso | app | http://localhost:9001/mens/ | wait:7 drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b flick wait:2.5 shot:c back wait:2.5 shot:d
+nosticky | app | http://localhost:9002/mens/ | wait:7 drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b flick wait:2.5 shot:c back wait:2.5 shot:d
+novt | app | http://localhost:9003/mens/ | wait:7 drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b flick wait:2.5 shot:c back wait:2.5 shot:d
