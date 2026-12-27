@@ -56,8 +56,8 @@ function report(label, errors) {
 const browser = await chromium.launch({ args: ["--font-render-hinting=full"] }), UPRIGHT = { width: 390, height: 844 }, SIDEWAYS = { width: 852, height: 393 };
 const COMPUTER = { width: 1440, height: 900 }, LAPTOP = { width: 1024, height: 768 };
 // opens path on a phone and runs check(page). feed: answers the live game feed. scores: answers the scoreboard. now: the
-// time it is, as the page sees it. bets: answers the record of bets.
-function visit(label, path, check, { feed, scores, now, bets, js = true } = {}) {
+// time it is, as the page sees it. bets: answers the record of bets. players: answers the list of players.
+function visit(label, path, check, { feed, scores, now, bets, players, js = true } = {}) {
   if (WHICH && !WHICH.test(label)) return;
   jobs.push(async () => {
     const ctx = await browser.newContext({ viewport: UPRIGHT, javaScriptEnabled: js }), page = await ctx.newPage(), errors = [];
@@ -69,6 +69,7 @@ function visit(label, path, check, { feed, scores, now, bets, js = true } = {}) 
     if (scores) await answer(/site\.api\.espn\.com\/.*\/scoreboard/, scores);
     if (now) await page.clock.setFixedTime(now);
     if (bets) await answer(/\/bets\.json$/, bets);
+    if (players) await answer(/\/data\/players\.json$/, players);
     try {
       await page.goto(base + path, { waitUntil: "load", timeout: 30000 });
       await check(page);
@@ -145,6 +146,41 @@ async function fits(page, way) {
     return tight ? `${name(tight)} is wider than its column` : "";
   });
   if (bad) throw new Error(`${way}: ${bad}`);
+  const ragged = await page.evaluate(uneven);
+  if (ragged) throw new Error(`${way}: ${ragged}`);
+}
+// Numbers in a column line up, because a digit is as wide as any other, bold or not. This looks at digits 100 pixels tall,
+// since this browser rounds each letter to a whole pixel.
+function uneven() {
+  const shown = (q) => [...document.querySelectorAll(`#app ${q}`)].filter((el) => el.checkVisibility()), probe = document.body.appendChild(document.createElement("span")), known = new Map();
+  probe.style.cssText = "position: absolute; font-size: 100px;";
+  const wide = (x) => { probe.textContent = x; return probe.getBoundingClientRect().width; };
+  const digit = ({ fontWeight, fontStretch, fontVariantNumeric }) => {
+    const key = `${fontWeight} ${fontStretch} ${fontVariantNumeric}`;
+    if (!known.has(key)) { Object.assign(probe.style, { fontWeight, fontStretch, fontVariantNumeric }); known.set(key, Math.abs(wide("1") - wide("0")) > 1 ? NaN : wide("0")); }
+    return known.get(key);
+  };
+  const columns = [".tape > :nth-child(3n + 1):not(.say)", ".tape > :nth-child(3n):not(.say)", ".versus .pts", ".versus .slab", ".seeds small", ".then-it", "summary .chg"].map(shown);
+  for (const table of shown(":is(.tbl, .lines)")) {
+    const cols = [];
+    for (const row of [...table.rows].slice(0, 60)) [...row.cells].forEach((c, i) => { if (c.matches("td:not(.time, [colspan])")) (cols[i] ||= []).push(...(c.matches(".l") ? c.querySelectorAll(".pts, .ledger .who b") : [c])); });
+    columns.push(...cols);
+  }
+  const name = (el) => `${el.className || el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 14)}"`;
+  let off = "";
+  for (const column of columns.filter(Boolean)) {
+    const first = new Map();   // by size, since a note beside a number is smaller
+    for (const el of column) for (const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); w.nextNode();) {
+      const at = w.currentNode.parentElement; if (!/\d/.test(w.currentNode.data) || at.closest(".sr, .clock")) continue;
+      const style = getComputedStyle(at), d = digit(style);
+      if (!first.has(style.fontSize)) first.set(style.fontSize, [d, el]);
+      const [was, other] = first.get(style.fontSize);
+      if (Number.isNaN(d)) off ||= `${name(el)} has a 1 narrower than its other digits`;
+      else if (Math.abs(d - was) > 1) off ||= `the digits in ${name(el)} aren't as wide as in ${name(other)}`;
+    }
+  }
+  probe.remove();
+  return off;
 }
 // A computer shows what each part of a forecast is worth. Together they come to the spread beside them, for the team in bold.
 async function addsUp(page) {
@@ -234,11 +270,16 @@ for (const lg of leagues) {
     await whole(page, "team");
     for (const [what, sel] of [["ranks", ".strip"], ["players", ".wt .body tbody tr"], ["games", ".sched tbody tr"]]) await least(page, 1, what, sel);
   });
-  const p = longest((await json(lg, "data", "players.json")).players.filter((x) => (x.pid || x.id) && slugOf(x.team)), "name");
+  const { players, ...list } = await json(lg, "data", "players.json"), p = longest(players.filter((x) => (x.pid || x.id) && slugOf(x.team)), "name");
   visit(`${lg} player`, `/${lg}/player/${slugOf(p.team)}/${p.pid || p.id}/`, async (page) => {
     await whole(page, "player");
     if (!/\d/.test(await page.locator(".lead .slab").first().innerText())) throw new Error("no number under the name");
   });
+  // the list of players with every one of them hurt. Whoever gets hurt next, their name still fits beside the mark.
+  if ("avail" in players[0]) visit(`${lg} players hurt`, at("players"), async (page) => {
+    await whole(page, "players");
+    await least(page, 1, "injury marks", ".wt .hurt");
+  }, { players: { ...list, players: players.map((x) => ({ ...x, status: "Out (Knee)" })) } });
   // the top 25 fits on one phone screen; leagues without one, like any address in a league with no page, show their front page
   const t25 = await there(lg, "top25", "index.html");
   visit(`${lg} top 25`, `/${lg}/top25/`, async (page) => {

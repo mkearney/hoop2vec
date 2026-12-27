@@ -37,7 +37,7 @@ function widthOf(c, rows, big, digit) {
   const ends = nums.length && !c.show ? [rows[xs.indexOf(Math.max(...nums))], rows[xs.indexOf(Math.min(...nums))]] : rows.slice(0, 400);
   // words take two lines on a phone
   const longest = Math.max(0, ...ends.map((r) => (c.d !== "word" ? digit * runs(textOf(c, r)) : big ? 6.6 * runs(textOf(c, r)) : 6 * Math.max(...String(value(c, r) || "").split(" ").map(runs), runs(textOf(c, r)) / 2 + 2))));
-  return Math.ceil(Math.max(6 * runs(c.label), longest) + (c.d === "word" ? 18 : 8));
+  return Math.ceil(Math.max((big ? 6.5 : 6) * runs(c.label), longest) + (c.d !== "word" ? 8 : big ? 28 : 18));
 }
 
 // ---------------------------------------------------------------- sorting
@@ -98,7 +98,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   let nm = 240, over = 0;   // over: what's left at the end of a row that every column fits in with room to spare
   if (big) {
     const spare = () => Math.floor(have - k - nm - sum(w));
-    nm -= clamp(-spare(), 0, 50);   // a small window takes room from the name before a column slides off
+    nm -= clamp(-spare(), 0, 60);   // a small window takes room from the name before a column slides off
     const extra = Math.max(0, spare()) / w.length;
     w.forEach((x, i) => (w[i] = Math.floor(Math.max(x, Math.min(x + extra, names[i].d === "word" ? 220 : 130)))));
     const left = spare();

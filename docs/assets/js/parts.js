@@ -163,8 +163,9 @@ const fold = (title, inner) => `<details class="fold"><summary><span>${esc(title
 // ---------------------------------------------------------------- names
 // A name too long for its line gets narrower letters. When that isn't enough, the note after it goes (a rank, a record, or a
 // quarterback), and then the letters narrow all the way to the font's limit, get smaller, and give way to the team's
-// initials, which can take the room of the rank before them and get smaller too. A list that's .short goes by initials from
-// the start where it's narrow. A note under a name only gets narrower.
+// initials or a player's first one, which can take the room of the rank before them and get smaller too. A player's last
+// name goes alone when even that doesn't fit. A list that's .short goes by initials from the start where it's narrow. A note
+// under a name only gets narrower.
 const NARROWEST = 40, NEAT = 62;
 const span = document.createRange(), room = (n) => n.getBoundingClientRect().width, need = (n) => { span.selectNodeContents(n); return span.getBoundingClientRect().width; };
 const cut = (n) => need(n) > room(n) + 0.2;
@@ -179,6 +180,9 @@ function squeeze(ns, least = NARROWEST) {
   for (let over = long; (over = over.filter((n) => width(n) > least && cut(n))).length;) for (const n of over) n.style.fontStretch = `${Math.max(least, width(n) - 2)}%`;
   return long;
 }
+// The few that are still too long get smaller letters. Some browsers round every letter to a whole pixel, so a size that
+// should fit might not, and it comes down until it does.
+function shrink(n) { for (let px = parseFloat(getComputedStyle(n).fontSize); cut(n) && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, room(n) / need(n))).toFixed(1)}px`; }
 function fitNames(of = $$(".who", app)) {
   const all = of.map((w) => ({ n: $(".nm", w), note: $("small", w), rank: $("i", w) })).filter(({ n }) => n && n.offsetParent), slim = $$(".short").filter((t) => t.clientWidth < 460);
   const initials = (n) => { n.dataset.name = n.textContent; n.textContent = n.dataset.abbr; };
@@ -196,15 +200,14 @@ function fitNames(of = $$(".who", app)) {
     initials(x.n); x.n.style.fontSize = ""; again([x]);
     if (cut(x.n) && x.rank) { x.rank.hidden = true; again([x]); }
     if (cut(x.n)) { x.n.style.fontSize = "var(--t2)"; again([x]); }
+    if (cut(x.n)) { x.n.textContent = x.n.textContent.replace(/^\S\. /, ""); again([x]); shrink(x.n); }
   }
 }
 // the same for the names at the top of a page
 function fitSides() {
   const all = $$(".lead .nm, .versus .nm", app);
   all.forEach((n) => (n.style.fontStretch = n.style.fontSize = ""));
-  // The few that are still too long get smaller letters. Some browsers round every letter to a whole pixel, so a size that
-  // should fit might not, and it comes down until it does.
-  for (const n of squeeze(all, NEAT)) for (let px = parseFloat(getComputedStyle(n).fontSize); cut(n) && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, room(n) / need(n))).toFixed(1)}px`;
+  squeeze(all, NEAT).forEach(shrink);
 }
 
 export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, runs, DIGIT, BOLD, WIDE, tabs, title, pick, words, versus, lead, gameRow, gameList, across, worth, tenths, OURS, strip, tape, sheet, fold, fitNames, fitSides };
