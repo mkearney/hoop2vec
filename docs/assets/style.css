@@ -36,12 +36,14 @@
   --end: var(--pad);                          /* the space after the number in a slab */
   --bar: 48px; --tabs: 44px; --nav: 48px; --row: 34px;   /* --row: a line of a list */
   --face: "Google Sans", system-ui, sans-serif;
-  /* type: seven sizes, three weights, and one width besides the normal one */
-  --t1: 12px; --t2: 13px;                     /* column names and notes; filters and second lines */
+  /* type: eight sizes, three weights, and a narrow width for numbers */
+  --t0: 11px;                                 /* the names of columns, and how a rank moved; 12px on a computer */
+  --t1: 12px; --t2: 13px;                     /* notes; filters and second lines */
   --t3: 15px; --t4: 17px;                     /* names, numbers, and text; the number a list is sorted by */
   --t5: 19px; --t6: 24px; --t7: 34px;         /* a section's name; who or what a page is about; the score at its top */
   --read: 410; --mid: 560; --bold: 660;
   --narrow: 70%;                              /* numbers, which a computer has more room for */
+  --narrow-mid: 63%; --narrow-bold: 56.75%;   /* a heavier number in a column of lighter ones: its digits take the same room */
   --round: 8px;                               /* what floats over the page */
   --cut: .65;                                 /* the logo brackets' slope: across per 1 down */
   --ease: cubic-bezier(.22, .9, .24, 1);
@@ -59,7 +61,7 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
 body { margin: 0; min-height: 100vh; overflow-x: clip; background: var(--bg); color: var(--ink); font: var(--read) var(--t3)/1.35 var(--face); -webkit-font-smoothing: antialiased; }
 /* digits line up where numbers sit in a column */
-.tbl, .lines, .pts, .play, .t25 li { font-variant-numeric: tabular-nums; } .tbl :is(.l, .time) { font-variant-numeric: normal; }
+.tbl, .lines, .pts, .play, .chg, .swings b, .tape, .seeds :is(i, small), .versus .slab, .t25 li { font-variant-numeric: tabular-nums; } .tbl :is(.l, .time) { font-variant-numeric: normal; }
 main { display: block; min-height: 100vh; padding-bottom: calc(var(--nav) + 48px + env(safe-area-inset-bottom)); }
 a { color: inherit; text-decoration: none; } small { font-size: var(--t1); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -163,9 +165,9 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .versus { container-type: inline-size; padding: 8px 0 2px; } .versus .tm { display: flex; align-items: center; height: 44px; padding-left: var(--pad); }
 .versus .badge { width: 34px; height: 34px; margin-right: 12px; } .versus .nm-row { position: relative; display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; } .versus .nm-row .ico { color: var(--ink-3); }
 .versus .tm .nm { flex: 0 1 auto; min-width: 0; font-size: var(--t6); line-height: 1.2; font-weight: var(--bold); letter-spacing: -.014em; white-space: nowrap; overflow: hidden; } .versus .tm:not(.fav) .nm { font-weight: var(--mid); }
-.versus .tm .pts { flex: none; margin: 0 14px 0 10px; font-size: var(--t7); line-height: 1; font-stretch: var(--narrow); font-weight: var(--bold); color: var(--ink); } .versus .tm:not(.fav) .pts { font-weight: var(--read); color: var(--ink-2); }
+.versus .tm .pts { flex: none; margin: 0 14px 0 10px; font-size: var(--t7); line-height: 1; font-stretch: var(--narrow-bold); font-weight: var(--bold); color: var(--ink); } .versus .tm:not(.fav) .pts { font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); }
 .versus .nm-row small { flex: none; font-size: var(--t2); color: var(--ink-3); }
-.versus .p { flex: none; width: calc(76px + var(--end)); }
+.versus .p { flex: none; width: calc(76px + var(--end)); } .versus .slab:not(.off) { font-stretch: var(--narrow-bold); }
 @container (width < 330px) { .versus .badge { width: 28px; height: 28px; margin-right: 9px; } .versus .nm-row { gap: 5px; } .versus .tm .pts { margin: 0 9px 0 6px; } .versus .p { width: calc(66px + var(--end)); } }   /* leaves the names more room */
 
 /* the whole floor (court.js) */
@@ -199,26 +201,27 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 /* Every list is one of these. Its lines start and end at the page's margins, like every line in a page. Names are in ink,
    numbers are in gray at the right, and the number a list goes by is in bold (.main). */
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; } .plain { width: calc(100% - 2 * var(--pad)); margin-inline: var(--pad); }
-.tbl th { height: 32px; padding: 0; font-size: var(--t1); font-weight: var(--read); text-align: right; white-space: nowrap; color: var(--ink-3); background: var(--bg); }
-.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: var(--bold); color: var(--ink); }
+.tbl th { height: 32px; padding: 0; font-weight: var(--read); text-align: right; white-space: nowrap; color: var(--ink-3); background: var(--bg); }
+.tbl th, .tbl .cols > :not(:first-child), .lines thead th, .t25-h span { font-size: var(--t0); letter-spacing: .02em; }   /* the names of columns */
+.tbl th button { width: 100%; height: 32px; letter-spacing: inherit; text-align: inherit; } .tbl th :is(b, .pick) { letter-spacing: normal; } .tbl th:is(.on, .by) { font-weight: var(--bold); color: var(--ink); }
 .tbl td { height: var(--row); padding: 0; font-size: var(--t3); font-stretch: var(--narrow); text-align: right; color: var(--ink-2); border-top: 1px solid var(--line); }
 .tbl :is(th, td).l { text-align: left; font-stretch: 100%; color: var(--ink); } .tbl td.l { padding-right: 5px; }
 .tbl td.k { line-height: 1; font-weight: var(--mid); text-align: left; color: var(--ink-3); }   /* a rank, a seed, or a date */
 .tbl :is(th, td).t { padding-left: 12px; text-align: left; } .tbl td.t { font-size: var(--t1); line-height: 1.15; text-wrap: balance; } .one { white-space: nowrap; }   /* words */
-.tbl td.main { font-size: var(--t4); font-weight: var(--bold); color: var(--ink); } .tbl .best { font-weight: var(--mid); }   /* .best: the best few in a column (bestFew in table.js) */
+.tbl td.main { font-size: var(--t4); font-weight: var(--bold); color: var(--ink); } .tbl .best { font-weight: var(--mid); font-stretch: var(--narrow-mid); }   /* .best: the best few in a column (bestFew in table.js) */
 .tbl .go { cursor: pointer; }
 /* the first line of a group: its name, and the names of the numbers under it */
-.tbl .cols > :is(th, td) { height: 32px; padding-bottom: 6px; border: 0; vertical-align: bottom; font-size: var(--t1); font-stretch: 100%; line-height: 1.2; white-space: nowrap; color: var(--ink-3); } .tbl .cols > :first-child { font-size: var(--t2); font-weight: var(--mid); color: var(--ink-2); } .tbl tbody + tbody .cols > * { height: 42px; }
+.tbl .cols > :is(th, td) { height: 32px; padding-bottom: 6px; border: 0; vertical-align: bottom; font-stretch: 100%; line-height: 1.2; white-space: nowrap; color: var(--ink-3); } .tbl .cols > :first-child { font-size: var(--t2); font-weight: var(--mid); letter-spacing: normal; color: var(--ink-2); } .tbl tbody + tbody .cols > * { height: 42px; }
 
 /* a team or a player: the logo, then the name, with a few words before or after it */
 .who { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; color: inherit; } .who > :not(.nm, .id) { flex: none; } .who .logo { width: 21px; height: 21px; }
 .id { display: flex; align-items: baseline; gap: 5px; min-width: 0; } .id > * { flex: none; } .id i { font-style: normal; font-size: var(--t2); color: var(--ink-3); } .id small { color: var(--ink-3); }
 .who .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: var(--t3); font-weight: var(--mid); }
-.moved { display: flex; align-items: center; gap: 2px; margin-top: 1px; line-height: 1; font-stretch: var(--narrow); } .moved::before { content: ""; width: 7px; height: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .moved.dn::before { rotate: 180deg; }
+.moved { display: flex; align-items: center; gap: 1px; margin-top: -2px; font-size: var(--t0); line-height: 1; font-stretch: var(--narrow); } .moved::before { content: ""; flex: none; width: 7px; height: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .moved.dn::before { rotate: 180deg; }
 .hurt { flex: none; width: 9px; height: 9px; margin-left: -2px; overflow: visible; fill: var(--bad); } .hurt.maybe path { fill: none; stroke: var(--bad); stroke-width: 1.2; }
 
 /* a small table of words and numbers, as wide as what's in it */
-.sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td b { font-weight: var(--bold); color: var(--ink); } .sheet td:not(.l) :is(b, small) { white-space: nowrap; }
+.sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td b { font-weight: var(--bold); color: var(--ink); } .sheet td:not(.l) b { font-stretch: var(--narrow-bold); } .sheet td:not(.l) :is(b, small) { white-space: nowrap; }
 .sheet small { display: inline-block; margin-inline: 0 7px; font-size: var(--t1); color: var(--ink-3); } .sheet .l small { margin: 0; } .sheet .l :has(+ small) { margin-right: 7px; }
 
 /* The big tables (table.js). On a phone the rank, the name, and the main number stay in place while the columns between them
@@ -243,10 +246,10 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .gt tr { --high: var(--row); } .gt .two { --high: 46px; } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: var(--gap); height: calc(var(--high) - 1px); line-height: 1.25; }
 .gt .nm { font-weight: var(--read); } .gt .fav .nm { font-weight: var(--bold); } .gt td.at { font-size: var(--t2); text-align: left; color: var(--ink-3); }
 .gt .v b:not(.clock) { font-weight: var(--bold); color: var(--ink); }
-.gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
+.gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-stretch: var(--narrow-bold); font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
 .tag { display: block; width: 100cqw; margin-bottom: -5px; padding-top: 6px; font-size: var(--t1); line-height: 1.3; white-space: normal; text-wrap: pretty; color: var(--ink-3); } .tag b { margin-right: 7px; font-weight: var(--mid); color: var(--ink-2); }
 .under { overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.gt th.v.last { width: 52px; } .timed th:nth-last-child(2) { width: max(68px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
+.gt th.v.last { width: 52px; } .timed th:nth-last-child(2) { width: max(68px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); font-stretch: var(--narrow-bold); }
 @container (width >= 460px) { .gt { --v: 60px; --p: 55px; } .gt th.v.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
 @container (width >= 620px) { .gt { --v: 84px; --p: 79px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } }
 /* football where a line is short: the quarterback goes under the team, as far as there's room, and the ball under the score */
@@ -313,7 +316,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 var(--pad) 8px; } .hd > span:not(.words, .pick) { font-size: var(--t1); color: var(--ink-3); } .hd a, .line a { display: inline-flex; align-items: center; gap: 5px; } .hd a .ico, .line a .ico { width: 11px; height: 11px; }
 /* two teams' numbers with the name of each between them */
 .tape { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 var(--pad); } .tape > * { display: flex; align-items: center; gap: 5px; min-height: 34px; padding-block: 5px; border-top: 1px solid var(--line); font-size: var(--t4); line-height: 1.1; font-stretch: var(--narrow); text-wrap: balance; }
-.tape > :nth-child(3n+2) { justify-content: center; padding-inline: 10px; font-size: var(--t2); font-stretch: 100%; color: var(--ink-2); text-align: center; } .tape > :nth-child(3n) { justify-content: flex-end; text-align: right; } .tape .say { font-size: var(--t3); font-stretch: 100%; line-height: 1.25; } .tape .up { font-weight: var(--bold); } .tape .dn { color: var(--ink-3); }
+.tape > :nth-child(3n+2) { justify-content: center; padding-inline: 10px; font-size: var(--t2); font-stretch: 100%; color: var(--ink-2); text-align: center; } .tape > :nth-child(3n) { justify-content: flex-end; text-align: right; } .tape .up { font-stretch: var(--narrow-bold); font-weight: var(--bold); } .tape .dn { color: var(--ink-3); } .tape .say { font-size: var(--t3); font-stretch: 100%; line-height: 1.25; }
 .sec.first { padding-top: 14px; } .sec.first h2 { position: absolute; clip-path: inset(50%); }
 
 /* a team's or a player's own page (profile.js) */
@@ -321,14 +324,14 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .key { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 9px var(--pad) 4px; font-size: var(--t1); color: var(--ink-2); } .key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); } .key .bad::before { background: var(--bad); } .key .few::before { background: var(--shot-few); }
 .picks { display: flex; gap: 18px; } .hd .pick { font-size: var(--t2); }
 .hurts { list-style: none; margin: 0; padding: 0 0 8px; } .hurts li { padding: 7px 0; } .hurts div { display: flex; align-items: center; gap: 8px; font-size: var(--t3); } .hurts :is(a, b) { font-weight: var(--mid); } .hurts small { font-size: var(--t1); color: var(--ink-3); } .hurts div > span { margin-left: auto; font-size: var(--t1); color: var(--ink-2); white-space: nowrap; } .hurts p { margin: 3px 0 0 17px; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .hurts .hurt { margin: 0; }
-.sched col:first-child { width: 50px; } .sched col:last-child { width: 48px; } .sched .main { white-space: nowrap; } .sched .main small { font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .tbl .lost .main { font-weight: var(--read); color: var(--ink-3); }
+.sched col:first-child { width: 50px; } .sched col:last-child { width: 48px; } .sched .main { white-space: nowrap; } .sched .main small { font-size: var(--t1); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-3); } :is(.sched, .slips) .main { font-stretch: var(--narrow-bold); } .tbl .lost .main { font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-3); }
 .run svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .run-line { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .run-line.also { stroke: var(--ink-4); stroke-width: 1.5; } .run-wash { fill: var(--tc); opacity: .12; } .run-zero { stroke: var(--ink-4); stroke-dasharray: 5 4; }
 .as-line { fill: none; stroke: var(--ink-4); stroke-width: 3; }
 .run-grid { stroke: var(--line); } .run-dot { fill: var(--tc); stroke: var(--bg); stroke-width: 2; } .run-dot.also { fill: var(--ink-3); } .run text { font-size: var(--t1); fill: var(--ink-3); } .run .run-now { font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); fill: var(--ink); } .run .run-now.also { font-weight: var(--mid); fill: var(--ink-2); }
 .run-hover path { stroke: var(--ink-3); } .run-hover circle { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .run-hit { fill: transparent; }
 .slide { margin: 0 var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .slide::-webkit-scrollbar { display: none; } .slide.more { mask: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
-.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding: 0 2px 0 0; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); }
+.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding: 0 2px 0 0; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); } .ledger .total td:not(.l) { font-stretch: var(--narrow-bold); }
 #app:not(:has(.tabs)) .wt .head { top: 0; }
 
 /* a chart with a team at every point (plot.js) */
@@ -345,7 +348,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .last-fold { margin-top: 26px; } .last-fold .fold { border-bottom: 1px solid var(--line); } .mixes .facts { --pad: 0px; margin-top: 6px; } .mixes .facts > div { min-height: 30px; font-size: var(--t2); } .mixes section { margin-top: 18px; } .mixes h3 { padding: 0; } .mixes p { font-size: var(--t2); }
 
 /* home: the day's best games, and the top five in every league */
-.now > .hd { padding-top: 14px; padding-bottom: 0; } .fives .hd { align-items: center; } .five col:first-child { width: 24px; } .five col:last-child { width: 72px; }
+.now > .hd { padding-top: 14px; padding-bottom: 0; } .fives .hd { align-items: center; } .fives .hd > span { font-size: var(--t0); letter-spacing: .02em; } .five col:first-child { width: 24px; } .five col:last-child { width: 72px; }
 
 /* an address with nothing at it: 404, with the ball for a zero */
 .nowhere { display: grid; place-content: center; justify-items: center; min-height: calc(100svh - var(--bar) - var(--nav) - 40px); }
@@ -357,7 +360,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .t25 { --pad: 16px; --hd: 88px; --row: clamp(17px, calc((100svh - var(--hd) - 8px) / 25), 34px); max-width: 460px; min-height: 0; margin: 0 auto; padding: 0; } .js .t25:not([data-view]) ol { visibility: hidden; }
 .t25 header { display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 var(--pad); } .t25 header p { font-size: var(--t1); line-height: 1.35; text-align: right; color: var(--ink-3); } .t25 header :is(b, span) { display: block; } .t25 header b { font-weight: var(--bold); color: var(--ink); }
 .t25-h, .t25 li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 46px 64px; align-items: center; margin: 0 var(--pad); }
-.t25-h { align-items: end; height: calc(var(--hd) - 46px); padding-bottom: 7px; } .t25-h h1 { grid-column: 1 / 3; font-size: var(--t6); line-height: .9; font-weight: var(--bold); letter-spacing: -.014em; } .t25-h span { font-size: var(--t1); line-height: 1; text-align: right; color: var(--ink-3); }
+.t25-h { align-items: end; height: calc(var(--hd) - 46px); padding-bottom: 7px; } .t25-h h1 { grid-column: 1 / 3; font-size: var(--t6); line-height: .9; font-weight: var(--bold); letter-spacing: -.014em; } .t25-h span { line-height: 1; text-align: right; color: var(--ink-3); }
 .t25 ol { list-style: none; margin: 0; padding: 0; } .t25 li { height: var(--row); border-top: 1px solid var(--line); font-size: clamp(11.5px, calc(var(--row) * .54), 16px); } .t25 li > i { font-style: normal; font-size: .93em; font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); } .t25 li > :is(span, b) { font-stretch: var(--narrow); text-align: right; color: var(--ink-2); } .t25 li > b { font-size: 1.13em; font-weight: var(--bold); color: var(--ink); }
 .t25 .who { gap: .5em; } .t25 .who .logo { width: 1.45em; height: 1.45em; } .t25 .nm { font-size: inherit; } .t25 em { flex: none; font-style: normal; font-size: .68em; font-weight: var(--mid); } .t25 .up { color: var(--good); } .t25 .dn { color: var(--bad); }
 
@@ -368,12 +371,12 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 
 /* Bracket: a row for every team in the order they meet, with its chance to reach each round, in bold as far as it's picked to go */
 .bk { --c: 43px; --row: 32px; padding-top: 28px; } .bks { padding-bottom: 6px; } .bk h2 { position: relative; height: 32px; margin-bottom: -32px; padding: 6px var(--pad) 0; } .bk th.k { width: 23px; } .bk th.r { width: var(--c); }
-.bk .in { font-weight: var(--bold); color: var(--ink); } .bk .next td { border-color: transparent; } .bk .site td { height: 30px; vertical-align: bottom; padding-bottom: 4px; font-size: var(--t1); color: var(--ink-3); border: 0; }
+.bk .in { font-stretch: var(--narrow-bold); font-weight: var(--bold); color: var(--ink); } .bk .next td { border-color: transparent; } .bk .site td { height: 30px; vertical-align: bottom; padding-bottom: 4px; font-size: var(--t1); color: var(--ink-3); border: 0; }
 .ups col:nth-child(odd) { width: 23px; } .ups col:nth-child(2) { width: 46%; } .ups col:last-child { width: 50px; } .ups .l + .k + .l .nm { font-weight: var(--read); color: var(--ink-2); }
 
 /* Ratings Compared: a line for every team, with a dot for each site and the ball for us */
 .tbl .drawn { padding: 0 10px 0 6px; vertical-align: top; } .spots { display: block; position: relative; height: 100%; min-height: 28px; } .spots > * { position: absolute; top: 50%; translate: -50% -50%; } .spots u { top: 0; bottom: -1px; width: 1px; translate: 0; background: var(--line); }
-.spots s { height: 2px; translate: 0 -50%; background: var(--ink-4); opacity: .55; } .spots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-4); } .spots i.on { width: 10px; height: 10px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); } .spots b { width: 15px; height: 15px; border-radius: 50%; background: var(--bg); } .spots b svg { display: block; width: 100%; height: 100%; } .spots em { font-style: normal; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); }
+.spots s { height: 2px; translate: 0 -50%; background: var(--ink-4); opacity: .55; } .spots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-4); } .spots i.on { width: 10px; height: 10px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); } .spots b { width: 15px; height: 15px; border-radius: 50%; background: var(--bg); } .spots b svg { display: block; width: 100%; height: 100%; } .spots em { font-style: normal; font-size: var(--t0); font-weight: var(--read); color: var(--ink-3); }
 
 /* Method: one model after another, each with the same five parts */
 .model { scroll-margin-top: var(--tabs); margin: 0 var(--pad); padding: 26px 0 6px; } .model > * { --pad: 0px; } .model + .model { border-top: 1px solid var(--line); } .model .hd { padding-bottom: 10px; }
@@ -385,7 +388,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 /* seeds, one list or two side by side */
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: var(--t3); font-weight: var(--bold); }
 .seeds { margin: 0; padding: 0; list-style: none; } .seeds li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; height: 34px; border-top: 1px solid var(--line); } .seeds i { font-style: normal; font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); }
-.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 6px; padding-right: 6px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
+.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 6px; padding-right: 6px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); font-stretch: var(--narrow); color: var(--ink-3); white-space: nowrap; }
 
 /* matchups */
 .hold { position: relative; } .tap { position: absolute; inset: 0 0 50%; width: 100%; height: 50%; opacity: 0; font-size: var(--t3); cursor: pointer; } .tap.b { inset: 50% 0 0; }
@@ -396,7 +399,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .fresh { animation: fresh .5s var(--ease); }
 .line.in b { color: var(--bad); }
 .lines { width: calc(100% - 2 * var(--pad)); margin: 4px var(--pad) 0; border-collapse: collapse; table-layout: fixed; font-size: var(--t3); font-stretch: var(--narrow); }
-.lines :is(th, td) { height: 30px; padding: 0; text-align: right; font-weight: var(--read); color: var(--ink-2); border-top: 1px solid var(--line); } .lines thead th { height: 22px; border: 0; font-size: var(--t1); font-stretch: 100%; color: var(--ink-3); }
+.lines :is(th, td) { height: 30px; padding: 0; text-align: right; font-weight: var(--read); color: var(--ink-2); border-top: 1px solid var(--line); } .lines thead th { height: 22px; border: 0; font-stretch: 100%; color: var(--ink-3); }
 .lines small { margin-left: 6px; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .lines tr > :first-child { width: 112px; white-space: nowrap; text-align: left; font-stretch: 100%; font-size: var(--t3); font-weight: var(--mid); color: var(--ink); } .lines .logo { width: 19px; height: 19px; margin-right: 8px; vertical-align: -4px; }
 
 /* win probability: the visitors' color above the line, the home team's below */
@@ -419,10 +422,10 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .prose { max-width: calc(66ch + 2 * var(--pad)); padding: 2px var(--pad) 20px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; } .prose > * + * { margin-top: .8em; } .prose h3 { padding-top: 10px; font-size: var(--t3); font-weight: var(--bold); color: var(--ink); } .prose .tbl { --pad: 0px; }
 .fold .ico { color: var(--ink-3); transition: rotate .2s; } .fold[open] .ico { rotate: 180deg; }
 .play { display: grid; grid-template-columns: 40px 18px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 7px 0; font-size: var(--t3); line-height: 1.3; border-top: 1px solid var(--line); } .play .logo { width: 18px; height: 18px; }
-.play:not(:has(.logo)) { grid-template-columns: 44px minmax(0, 1fr) auto; } .heads { padding-block: 5px; } .heads .then-it { grid-column: 3; font-size: var(--t1); } .heads .chg { font-size: var(--t1); font-weight: var(--read); }   /* a drive is one team's, so its plays carry no logo */
+.play:not(:has(.logo)) { grid-template-columns: 44px minmax(0, 1fr) auto; } .heads { padding-block: 5px; } .heads .then-it { grid-column: 3; font-size: var(--t1); } .heads .chg { font-size: var(--t1); font-stretch: var(--narrow); font-weight: var(--read); }   /* a drive is one team's, so its plays carry no logo */
 .at { font-size: var(--t3); font-stretch: var(--narrow); color: var(--ink-3); } .at small { display: block; font-size: var(--t1); } .then-it { min-width: 46px; text-align: right; font-size: var(--t3); font-stretch: var(--narrow); color: var(--ink-3); }
-.scored .did { font-weight: var(--bold); } .scored .then-it { color: var(--ink); font-weight: var(--mid); } .quiet { color: var(--ink-3); }
-.chg { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-2); white-space: nowrap; } .then-it .chg { display: block; color: var(--ink-3); } .then-it .big { font-weight: var(--bold); color: var(--ink); }
+.scored .did { font-weight: var(--bold); } .scored .then-it { font-stretch: var(--narrow-mid); font-weight: var(--mid); color: var(--ink); } .quiet { color: var(--ink-3); }
+.chg { font-size: var(--t3); font-stretch: var(--narrow-mid); font-weight: var(--mid); color: var(--ink-2); white-space: nowrap; } .then-it .chg { display: block; color: var(--ink-3); } .then-it .big { font-stretch: var(--narrow-bold); font-weight: var(--bold); color: var(--ink); }
 
 /* ================================================================ motion */
 @keyframes fresh { from { translate: 0 .16em; opacity: 0; } }
@@ -492,7 +495,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 
 /* a computer: a list sits beside what it opens */
 @media (width >= 900px) and (height >= 480px) {
-  :root { --pad: max(32px, calc((100vw - 1240px) / 2)); --bar: 56px; --tabs: 48px; --row: 40px; --t5: 20px; --t6: 28px; --t7: 40px; --narrow: 80%; }
+  :root { --pad: max(32px, calc((100vw - 1240px) / 2)); --bar: 56px; --tabs: 48px; --row: 40px; --t0: 12px; --t5: 20px; --t6: 28px; --t7: 40px; --narrow: 80%; --narrow-mid: 74.5%; --narrow-bold: 69.75%; }
   .home svg { height: 22px; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 24px; } .tabs > div > :hover, .words button:hover { color: var(--ink); } :is(.then, .hd a, .line a):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -509,11 +512,11 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 
   /* tables: words get a line each, and the row under the pointer stands out a little past the text */
   .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; } .wt.fits .body { overflow: visible; }
-  .tbl :is(th, td).t { padding-left: 26px; } .tbl td.t { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .who .logo { width: 23px; height: 23px; }
+  .tbl :is(th, td).t { padding-left: 24px; } .tbl td.t { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .who .logo { width: 23px; height: 23px; }
   .tbl .go:hover td { background: var(--soft); } .tbl .go:hover td:first-child { box-shadow: -12px 0 var(--soft); } .tbl .go:hover td:last-child { box-shadow: 12px 0 var(--soft); } .tbl tr:not(.go) a.who:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
   .courts { grid-template-columns: 1fr 1fr; gap: 36px 56px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
-  @container (width < 460px) { .gt { --v: 46px; --p: 42px; } }   /* numbers are wider here */
+  @container (width < 460px) { .gt { --v: 46px; --p: 42px; } .gt th.v.last { width: 56px; } }   /* numbers and names are wider here */
 }
 
 /* home, where there's room: the day's games beside the top fives */

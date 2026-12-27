@@ -145,6 +145,41 @@ async function fits(page, way) {
     return tight ? `${name(tight)} is wider than its column` : "";
   });
   if (bad) throw new Error(`${way}: ${bad}`);
+  const ragged = await page.evaluate(uneven);
+  if (ragged) throw new Error(`${way}: ${ragged}`);
+}
+// Numbers in a column line up, because a digit is as wide as any other, bold or not. This looks at digits 100 pixels tall,
+// since this browser rounds each letter to a whole pixel.
+function uneven() {
+  const shown = (q) => [...document.querySelectorAll(`#app ${q}`)].filter((el) => el.checkVisibility()), probe = document.body.appendChild(document.createElement("span")), known = new Map();
+  probe.style.cssText = "position: absolute; font-size: 100px;";
+  const wide = (x) => { probe.textContent = x; return probe.getBoundingClientRect().width; };
+  const digit = ({ fontWeight, fontStretch, fontVariantNumeric }) => {
+    const key = `${fontWeight} ${fontStretch} ${fontVariantNumeric}`;
+    if (!known.has(key)) { Object.assign(probe.style, { fontWeight, fontStretch, fontVariantNumeric }); known.set(key, Math.abs(wide("1") - wide("0")) > 1 ? NaN : wide("0")); }
+    return known.get(key);
+  };
+  const columns = [".tape > :nth-child(3n + 1):not(.say)", ".tape > :nth-child(3n):not(.say)", ".versus .pts", ".versus .slab", ".seeds small", ".then-it", "summary .chg"].map(shown);
+  for (const table of shown(":is(.tbl, .lines)")) {
+    const cols = [];
+    for (const row of [...table.rows].slice(0, 60)) [...row.cells].forEach((c, i) => { if (c.matches("td:not(.time, [colspan])")) (cols[i] ||= []).push(...(c.matches(".l") ? c.querySelectorAll(".pts") : [c])); });
+    columns.push(...cols);
+  }
+  const name = (el) => `${el.className || el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 14)}"`;
+  let off = "";
+  for (const column of columns.filter(Boolean)) {
+    const first = new Map();   // by size, since a note beside a number is smaller
+    for (const el of column) for (const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); w.nextNode();) {
+      const at = w.currentNode.parentElement; if (!/\d/.test(w.currentNode.data) || at.closest(".sr, .clock")) continue;
+      const style = getComputedStyle(at), d = digit(style);
+      if (!first.has(style.fontSize)) first.set(style.fontSize, [d, el]);
+      const [was, other] = first.get(style.fontSize);
+      if (Number.isNaN(d)) off ||= `${name(el)} has a 1 narrower than its other digits`;
+      else if (Math.abs(d - was) > 1) off ||= `the digits in ${name(el)} aren't as wide as in ${name(other)}`;
+    }
+  }
+  probe.remove();
+  return off;
 }
 // A computer shows what each part of a forecast is worth. Together they come to the spread beside them, for the team in bold.
 async function addsUp(page) {
