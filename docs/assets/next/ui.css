@@ -223,6 +223,8 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .wt .head { position: sticky; top: var(--tabs); z-index: 9; overflow: hidden; background: var(--bg); }
 .wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; } .wt .body .sr { left: 0; }
 .wt :is(td.k, td.l, th.l, .pin) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt .pin { right: 0; }
+/* on a screen whose scale isn't a whole number, a hairline of the sliding columns can show at a pinned one's edge: this covers it */
+:is(.wt :is(td.k, th.l, .pin), .ledger .l) { box-shadow: -3px 0 0 -1px var(--bg), 3px 0 0 -1px var(--bg); }
 .wt th.l b { font-weight: var(--mid); font-size: var(--t2); }
 .wt + .rest { height: 1px; }
 .wt th.pin::before { content: "›"; position: absolute; left: 6px; top: 50%; transform: translateY(-54%); font-size: var(--t3); font-weight: var(--read); line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.pin::before { opacity: 0; }
