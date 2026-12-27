@@ -4,7 +4,7 @@ set -ux
 mkdir -p /tmp/out && cp plan.txt /tmp/plan.txt
 { sw_vers; xcodebuild -version; xcrun simctl list runtimes; xcrun simctl list devicetypes | grep iPhone; } > /tmp/out/machine.txt 2>&1
 cat /tmp/out/machine.txt
-rt=$(xcrun simctl list runtimes -j | python3 -c 'import json, sys; r = [x for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and x["identifier"].split(".")[-1].startswith("iOS")]; print(max(r, key=lambda x: [int(n) for n in x["version"].split(".")])["identifier"])')
+rt=$(xcrun simctl list runtimes -j | WANT="${WANT:-}" python3 -c 'import json, os, re, sys; r = [x for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and re.search(r"iOS-[0-9]+-[0-9]+$", x["identifier"]) and x["version"].startswith(os.environ["WANT"])]; print(max(r, key=lambda x: [int(n) for n in x["version"].split(".")])["identifier"])')
 for kind in "iPhone 15 Pro" "iPhone 16" "iPhone 17"; do udid=$(xcrun simctl create pin "$kind" "$rt") && break; done
 echo "$rt $kind $udid" | tee /tmp/out/device.txt
 xcrun simctl boot "$udid" &

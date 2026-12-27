@@ -8,24 +8,29 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: iphone-check
+  group: iphone-check-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   scroll:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-26, xcode-27]
+        include:
+          - { image: macos-26, ios: "26" }
+          - { image: xcode-27, ios: "27.0" }
+          - { image: xcode-27, ios: "27.2" }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: bash run.sh
         working-directory: iphone-check
+        env:
+          WANT: ${{ matrix.ios }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.image }}
+          name: shots-${{ matrix.ios }}
           path: /tmp/out
           if-no-files-found: ignore
           retention-days: 3
