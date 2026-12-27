@@ -162,7 +162,7 @@ function uneven() {
   const columns = [".tape > :nth-child(3n + 1):not(.say)", ".tape > :nth-child(3n):not(.say)", ".versus .pts", ".versus .slab", ".seeds small", ".then-it", "summary .chg"].map(shown);
   for (const table of shown(":is(.tbl, .lines)")) {
     const cols = [];
-    for (const row of [...table.rows].slice(0, 60)) [...row.cells].forEach((c, i) => { if (c.matches("td:not(.time, [colspan])")) (cols[i] ||= []).push(...(c.matches(".l") ? c.querySelectorAll(".pts") : [c])); });
+    for (const row of [...table.rows].slice(0, 60)) [...row.cells].forEach((c, i) => { if (c.matches("td:not(.time, [colspan])")) (cols[i] ||= []).push(...(c.matches(".l") ? c.querySelectorAll(".pts, .ledger .who b") : [c])); });
     columns.push(...cols);
   }
   const name = (el) => `${el.className || el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 14)}"`;
