@@ -2,8 +2,8 @@
 // hoop2vec/bets.py keeps the record, bets.json, on the repository's bets branch. The copy deployed with the site stands in
 // when that can't be reached. One unit is $100.
 
-import { $, esc, isNum, pct, inTZ, etTime } from "../js/util.js";
-import { app } from "../js/league.js";
+import { $, esc, isNum, pct, inTZ, etTime } from "./util.js";
+import { app } from "./league.js";
 import { isDark } from "./colors.js";
 import { title, pick, sheet, fold, say, MINUS } from "./parts.js";
 import { facts, season } from "./profile.js";
@@ -21,8 +21,8 @@ const usd = (units) => { const v = Math.round(units * 100); return `${v > 0 ? "+
 const num = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const tally = (x) => (x && x.n ? [x.w, x.l, ...(x.push ? [x.push] : [])].join("–") : "0–0");
 const plural = (n, one) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
-const day = (iso) => inTZ(new Date(iso), { month: "short", day: "numeric" }, "toLocaleDateString");
-const start = (iso) => `${inTZ(new Date(iso), { weekday: "short" }, "toLocaleDateString")} ${inTZ(new Date(iso), { hour: "numeric", minute: "2-digit" })}`;
+const day = (iso) => inTZ(new Date(iso), { month: "short", day: "numeric" });
+const start = (iso) => `${inTZ(new Date(iso), { weekday: "short" })} ${inTZ(new Date(iso), { hour: "numeric", minute: "2-digit" })}`;
 const pays = (odds) => (odds < 0 ? 100 / -odds : odds / 100);
 // the line for the side we picked, "+7.5" or "51.5". line is the home team's.
 function lineOf(r, line) {

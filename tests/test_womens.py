@@ -115,10 +115,9 @@ def test_site_pages(tmp_path, monkeypatch):
     from PIL import Image
     assert Image.open(tmp_path / "nba" / "share.png").size == (1200, 630)
     home = (tmp_path / "index.html").read_text()
-    assert 'rel="canonical" href="https://hoop2vec.net/"' in home and "1. Spurs" in home
-    assert 'href="mens/"' in home and 'href="womens/"' in home
+    assert 'rel="canonical" href="https://hoop2vec.net/"' in home and "<li>Spurs, +7.0</li>" in home
     for lg in ("mens", "womens", "nba", "wnba"):
-        assert f'href="{lg}/"' in home
+        assert f'href="/{lg}/"' in home
         page = (tmp_path / lg / "index.html").read_text()
         assert f'data-league="{lg}"' in page and '"/assets/app.js' in page
         assert all(f'href="/{o}/"' in page for o in ("mens", "womens", "nba", "wnba"))

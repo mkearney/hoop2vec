@@ -2,9 +2,9 @@
 // then the win probability chart, the biggest swings, the team stats, and every play. Each site's game.js reads its feed and
 // hands over the parts that depend on the sport.
 
-import { $, esc, isNum, pct, clamp, slugify } from "../js/util.js";
-import { href } from "../js/league.js";
-import { showTip, hideTip } from "../js/tooltip.js";
+import { $, esc, isNum, pct, clamp, slugify } from "./util.js";
+import { href } from "./league.js";
+import { showTip, hideTip } from "./tooltip.js";
 import { gameVars, css, logo } from "./colors.js";
 import { versus, tape, fitNames, ICON } from "./parts.js";
 import { redraw, follow } from "./shell.js";
@@ -65,7 +65,7 @@ const rowsOf = (G, f, head) => (head ? `<li class="play heads"><span class="then
 const fold = (G, f, open, head) => {
   const t = f.team && G.T[f.team];
   return `<details class="fold" data-key="${esc(f.key)}"${open ? " open" : ""}><summary>${t ? logo(t) : ""}<span><b>${esc(f.title)}</b><small>${esc(f.sub)}</small></span>${
-    isNum(f.d) && Math.abs(f.d) >= 0.005 ? `<span class="chg">${f.who ? `${esc(f.who)} ` : f.d > 0 ? "+" : "−"}${point(f.d)}</span>` : ""}${ICON.down}</summary><ol>${open ? rowsOf(G, f, head) : ""}</ol></details>`;
+    isNum(f.d) && Math.abs(f.d) >= 0.005 ? `<span class="chg">${f.who ? `${esc(f.who)} +` : f.d > 0 ? "+" : "−"}${point(f.d)}</span>` : ""}${ICON.down}</summary><ol>${open ? rowsOf(G, f, head) : ""}</ol></details>`;
 };
 
 // ---------------------------------------------------------------- the page
@@ -128,4 +128,4 @@ async function gamePage(site) {
   return page;
 }
 
-export { gamePage, point };
+export { gamePage };

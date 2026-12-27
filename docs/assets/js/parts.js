@@ -1,8 +1,8 @@
 // The pieces every page is built from: icons, the big tabs, menus that look like words, the top of a page, and a list of
 // games.
 
-import { $, $$, esc, isNum, pct, clamp, art } from "../js/util.js";
-import { app } from "../js/league.js";
+import { $, $$, esc, isNum, pct, clamp, art } from "./util.js";
+import { app } from "./league.js";
 import { logo, badge, teamVars, gameVars, css } from "./colors.js";
 
 const icon = (box, d, w = 1.8) => `<svg class="ico" viewBox="0 0 ${box} ${box}" aria-hidden="true" stroke-width="${w}"><path d="${d}"/></svg>`;
@@ -11,15 +11,15 @@ const ICON = {
   find: icon(20, "M14.5 8.6a5.9 5.9 0 1 1-11.8 0 5.9 5.9 0 0 1 11.8 0M13.2 13.2l4.3 4.3"), close: icon(20, "m4 4 12 12M16 4 4 16"),
 };
 // a plus beside a player who's out (solid) or might be (hollow)
-const hurt = (maybe, tip = maybe ? "Questionable" : "Out") => `<svg class="hurt${maybe ? " maybe" : ""}" viewBox="0 0 9 9" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"><path d="M3 0h3v3h3v3H6v3H3V6H0V3h3z"/></svg>`;
+const hurt = (maybe, tip = maybe ? "Questionable" : "Out") => `<svg class="hurt${maybe ? " maybe" : ""}" viewBox="0 0 9 9" role="img" aria-label="${esc(curly(tip))}" data-tip="${esc(curly(tip))}"><path d="M3 0h3v3h3v3H6v3H3V6H0V3h3z"/></svg>`;
 // the logo's ball beside the team that has it
 const HAS_BALL = art("dot", "poss") + `<span class="sr"> with the ball</span>`;
 
 // a line that explains something, for an attribute: it shows under a mouse or a tapping finger (shell.js)
-const say = (text) => (text ? ` data-tip="${esc(text)}" aria-description="${esc(text)}"` : "");
+const say = (text) => (text ? ` data-tip="${esc(curly(text))}" aria-description="${esc(curly(text))}"` : "");
 
-// the data has straight apostrophes and quotes
-const curly = (s) => String(s ?? "").replace(/'(?=\d\d)|(?<=\w)'(?=\w|\s|$)/g, "’").replace(/"([^"]*)"/g, "“$1”");
+// The data has straight apostrophes and quotes. A height (6'11") keeps its marks.
+const curly = (s) => String(s ?? "").replace(/(?<!\d)'(?=\d\d)|(?<=\p{L})'|(?<=\d)'(?=s\b)/gu, "’").replace(/(?<=^|[\s(])"([^"]*)"/g, "“$1”");
 
 // ---------------------------------------------------------------- numbers
 const MINUS = "−";
@@ -45,15 +45,17 @@ const title = (name) => `<div class="tabs"><div><h1 class="on">${esc(name)}</h1>
 // [value, label, shorter label for the word], or { label, opts } for a group.
 const pick = (key, opts, cur, label) => {
   const flat = opts.flatMap((o) => (Array.isArray(o) ? [o] : o.opts)), on = flat.find((o) => String(o[0]) === String(cur)) || flat[0];
-  const opt = (o) => `<option value="${esc(o[0])}"${on === o ? " selected" : ""}>${esc(o[1])}</option>`;
-  return `<span class="pick"><span>${esc(on ? on[2] || on[1] : "")}</span>${ICON.down}<select data-set="${key}" aria-label="${esc(label)}">${
+  const opt = (o) => `<option value="${esc(o[0])}"${on === o ? " selected" : ""}>${esc(curly(o[1]))}</option>`;
+  return `<span class="pick"><span>${esc(on ? curly(on[2] || on[1]) : "")}</span>${ICON.down}<select data-set="${key}" aria-label="${esc(label)}">${
     opts.map((o) => (Array.isArray(o) ? opt(o) : `<optgroup label="${esc(o.label)}">${o.opts.map(opt).join("")}</optgroup>`)).join("")}</select></span>`;
 };
 // two or three short words in a row, the current one in ink
 const words = (key, opts, cur) => `<span class="words" role="group">${opts.map(([v, l]) => `<button data-set="${key}" data-v="${esc(v)}" class="${String(v) === String(cur) ? "on" : ""}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join("")}</span>`;
 
-// How many digits a text is as wide as, to size what holds it before it's drawn
-const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "<")].reduce((t, x) => t + (/[.,:'’ il]/.test(x) ? 0.5 : /[%A-Zmw]/.test(x) ? 1.5 : 1), 0);
+// How many digits a text is as wide as, to size what holds it before it's drawn, and how wide a digit is, in pixels: in a
+// phone's list, in the number that list goes by, and in that one on a computer
+const DIGIT = 7.8, BOLD = 9.6, WIDE = 10.2;
+const runs = (html) => [...String(html).replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "<")].reduce((t, x) => t + (/[.,:'’ il]/.test(x) ? 0.5 : /[A-Zmw]/.test(x) ? 1.5 : 1), 0);
 
 // ---------------------------------------------------------------- the top of a page
 // The slab: the one number a page is about, on its team's color. off: plain, for the side that isn't ahead.
@@ -117,7 +119,7 @@ function gameRow(g, { made = true, big = null, time = "" } = {}) {
 function across(have, spreads, groups, partsOf = () => null) {
   const games = groups.flatMap(([, gs]) => gs), rows = new Map(games.map((g) => [g.id, partsOf(g)]).filter(([, xs]) => xs)), first = [...rows.values()][0] || [];
   const used = first.map((_, i) => i).filter((i) => [...rows.values()].some((xs) => Math.abs(xs[i][2]) >= 0.05)), said = new Map([...rows].map(([id, xs]) => { const g = games.find((x) => x.id === id); return [id, used.map((i) => worth(g.a.t, g.b.t, xs[i][2]))]; }));
-  const numbers = spreads.length + 1 + games.some((g) => g.made), time = 16 + 7 * Math.max(...groups.map(([label]) => runs(label)), ...games.map((g) => (g.state === "in" ? Math.max(8.5, runs(g.clock)) : 0))), part = 10 + 6.6 * Math.max(9.5, ...[...said.values()].flat().map(runs));
+  const numbers = spreads.length + 1 + games.some((g) => g.made), time = 16 + 7 * Math.max(...groups.map(([label]) => runs(label)), ...games.map((g) => (g.state === "in" ? Math.max(8.5, runs(g.clock)) : 0))), part = 8 + 7 * Math.max(9.5, ...[...said.values()].flat().map(runs));
   // A clock is never much longer than "2nd 10:56". A number needs 60 pixels, and a name 170, or 186 to look right beside the
   // parts. A score and the ball make a name's column longer. Every number gets the same bit of what's left.
   const names = have - time - 20 - 60 * numbers, all = names - part * used.length >= 2 * 186, left = all ? names - part * used.length : names, name = Math.min(games.some((g) => g.state === "in") ? 236 : 206, left / 2);
@@ -146,9 +148,9 @@ function gameList(spreads, groups, { end = CHANCE, short = false, big = null } =
 // (see say). note: a few words before the number.
 const strip = (label, art, right, tip = "", note = "") => `<div class="strip"${say(tip)}><span>${esc(label)}</span><b>${note ? `<small>${note}</small>` : ""}${right}</b>${art}</div>`;
 // The same numbers for two teams, with the better one heavier unless both read the same. rows: [label, a, b, which is
-// better ("a", "b", or ""), tip]
+// better ("a", "b", or ""), tip]. Some have words in place of numbers (.say).
 const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) => {
-  const best = `${a}` === `${b}` ? "" : better, how = (k) => (best ? (best === k ? "up" : "dn") : "");
+  const best = `${a}` === `${b}` ? "" : better, words = /[a-z]{3}/i.test(`${a} ${b}`.replace(/<[^>]+>|&\w+;/g, "")), how = (k) => [best && (best === k ? "up" : "dn"), words && "say"].filter(Boolean).join(" ");
   return `<span class="${how("a")}">${a}</span><span${say(tip)}>${esc(l)}</span><span class="${how("b")}">${b}</span>`;
 }).join("")}</div>`;
 
@@ -161,38 +163,48 @@ const fold = (title, inner) => `<details class="fold"><summary><span>${esc(title
 // ---------------------------------------------------------------- names
 // A name too long for its line gets narrower letters. When that isn't enough, the note after it goes (a rank, a record, or a
 // quarterback), and then the letters narrow all the way to the font's limit, get smaller, and give way to the team's
-// initials, which can take the room of the rank before them. A list that's .short goes by initials from the start where it's
-// narrow. A note under a name only gets narrower.
-const NARROWEST = 62, NEAT = 76, squeeze = (room, need, from = 100) => Math.max(NARROWEST, Math.floor(from * (Math.max(room - 2, 1) / need) ** 1.25));
+// initials, which can take the room of the rank before them and get smaller too. A list that's .short goes by initials from
+// the start where it's narrow. A note under a name only gets narrower.
+const NARROWEST = 40, NEAT = 62;
 const span = document.createRange(), room = (n) => n.getBoundingClientRect().width, need = (n) => { span.selectNodeContents(n); return span.getBoundingClientRect().width; };
 const cut = (n) => need(n) > room(n) + 0.2;
+// Narrows the ones that are too long, and returns those. A line gets shorter evenly as its letters narrow, so how long it is
+// at both ends says how narrow it has to be. Some computers round every letter to a whole pixel, so a line that should fit
+// might not, and it narrows until it does.
+function squeeze(ns, least = NARROWEST) {
+  const long = ns.filter(cut), have = long.map((n) => room(n) - 1), full = long.map(need), width = (n) => parseFloat(n.style.fontStretch);
+  for (const n of long) n.style.fontStretch = `${least}%`;
+  const to = long.map(need).map((x, i) => clamp(Math.floor(least + (100 - least) * (have[i] - x) / (full[i] - x)), least, 100));
+  long.forEach((n, i) => (n.style.fontStretch = `${to[i]}%`));
+  for (let over = long; (over = over.filter((n) => width(n) > least && cut(n))).length;) for (const n of over) n.style.fontStretch = `${Math.max(least, width(n) - 2)}%`;
+  return long;
+}
 function fitNames(of = $$(".who", app)) {
   const all = of.map((w) => ({ n: $(".nm", w), note: $("small", w), rank: $("i", w) })).filter(({ n }) => n && n.offsetParent), slim = $$(".short").filter((t) => t.clientWidth < 460);
   const initials = (n) => { n.dataset.name = n.textContent; n.textContent = n.dataset.abbr; };
   for (const { n, note, rank } of all) { if (rank) rank.hidden = false; if (n.dataset.name) { n.textContent = n.dataset.name; delete n.dataset.name; } n.style.fontStretch = n.style.fontSize = ""; if (note) { note.hidden = false; note.style.fontStretch = ""; } if (n.dataset.abbr && slim.includes(n.closest(".short"))) initials(n); }
-  const below = ({ n, note }) => note && note.matches(".under") && note.offsetTop > n.offsetTop + n.offsetHeight / 2, under = all.filter(below).filter(({ note }) => cut(note)).map(({ note }) => [note, squeeze(room(note), need(note))]);
-  const long = all.filter(({ n }) => cut(n)).map((x) => ({ ...x, to: squeeze(room(x.n), need(x.n)) })), tight = long.filter((x) => x.to < NEAT && x.note && !below(x));
-  for (const [note, to] of under) note.style.fontStretch = `${to}%`;
+  const under = all.filter(({ n, note }) => note && note.matches(".under") && note.offsetTop > n.offsetTop + n.offsetHeight / 2).map(({ note }) => note);
+  const again = (xs) => { for (const { n } of xs) n.style.fontStretch = ""; squeeze(xs.map(({ n }) => n)); };
+  const narrowed = new Set(squeeze([...under, ...all.map(({ n }) => n)])), long = all.filter(({ n }) => narrowed.has(n));
+  const tight = long.filter(({ n, note }) => note && !under.includes(note) && parseFloat(n.style.fontStretch) < NEAT);
   for (const { note } of tight) note.hidden = true;
-  for (const x of tight) x.to = Math.min(100, squeeze(room(x.n), need(x.n)));
-  for (const { n, to } of long) n.style.fontStretch = `${to}%`;
+  again(tight);
   const still = long.filter(({ n }) => cut(n));
-  for (const { n } of still) { n.style.fontStretch = `${NARROWEST}%`; n.style.fontSize = "var(--t2)"; }
-  for (const { n, rank } of still.filter(({ n }) => n.dataset.abbr && !n.dataset.name && cut(n))) {
-    const fits = () => { n.style.fontStretch = ""; if (cut(n)) n.style.fontStretch = `${squeeze(room(n), need(n))}%`; return !cut(n); };
-    initials(n); n.style.fontSize = "";
-    if (!fits() && rank) { rank.hidden = true; fits(); }
+  for (const { n } of still) n.style.fontSize = "var(--t2)";
+  again(still);
+  for (const x of still.filter(({ n }) => n.dataset.abbr && !n.dataset.name && cut(n))) {
+    initials(x.n); x.n.style.fontSize = ""; again([x]);
+    if (cut(x.n) && x.rank) { x.rank.hidden = true; again([x]); }
+    if (cut(x.n)) { x.n.style.fontSize = "var(--t2)"; again([x]); }
   }
 }
 // the same for the names at the top of a page
 function fitSides() {
   const all = $$(".lead .nm, .versus .nm", app);
   all.forEach((n) => (n.style.fontStretch = n.style.fontSize = ""));
-  const long = all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => [n, `${squeeze(n.clientWidth, n.scrollWidth, parseFloat(getComputedStyle(n).fontStretch))}%`]);
-  for (const [n, to] of long) n.style.fontStretch = to;
-  // The few that are still too long at the narrowest letters get smaller ones. Some browsers round every letter to a whole
-  // pixel, so a size that should fit might not, and it comes down until it does.
-  for (const [n] of long) for (let px = parseFloat(getComputedStyle(n).fontSize); n.scrollWidth > n.clientWidth && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, n.clientWidth / n.scrollWidth)).toFixed(1)}px`;
+  // The few that are still too long get smaller letters. Some browsers round every letter to a whole pixel, so a size that
+  // should fit might not, and it comes down until it does.
+  for (const n of squeeze(all, NEAT)) for (let px = parseFloat(getComputedStyle(n).fontSize); cut(n) && px > 9;) n.style.fontSize = `${(px *= Math.min(0.985, room(n) / need(n))).toFixed(1)}px`;
 }
 
-export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, runs, tabs, title, pick, words, versus, lead, gameRow, gameList, across, worth, tenths, OURS, strip, tape, sheet, fold, fitNames, fitSides };
+export { ICON, MINUS, minus, say, curly, hurt, whole, percent, spread, signed, runs, DIGIT, BOLD, WIDE, tabs, title, pick, words, versus, lead, gameRow, gameList, across, worth, tenths, OURS, strip, tape, sheet, fold, fitNames, fitSides };

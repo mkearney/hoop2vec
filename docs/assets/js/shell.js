@@ -1,12 +1,12 @@
 // The frame around every page: the top bar, the menu and its ball, the league and More menus, search, motion, and the
 // router. Both sites share this file. Each site's app.js hands it the pages and the words (start, at the end).
 
-import { $, $$, esc, etTime } from "../js/util.js";
-import { app, LEAGUE, BASE, href } from "../js/league.js";
-import { get } from "../js/data.js";
-import { logo } from "./colors.js";
-import { showTip, hideTip } from "../js/tooltip.js";
-import { ICON, words, fitSides } from "./parts.js";
+import { $, $$, esc, etTime, art } from "./util.js";
+import { app, LEAGUE, BASE, href } from "./league.js";
+import { get, grab } from "./data.js";
+import { THEMES, isDark, logo } from "./colors.js";
+import { showTip, hideTip } from "./tooltip.js";
+import { ICON, words, curly, fitSides } from "./parts.js";
 
 const root = document.documentElement;
 // wide: a computer. roomy: that, a tablet, or a phone on its side.
@@ -34,7 +34,9 @@ const clearNames = () => $$("[style*='view-transition-name']").forEach((x) => (x
 // ---------------------------------------------------------------- pages
 // A page is { title, html, set, after, leave }: html() draws all of it from the page's own state, set holds a function
 // for every choice on the page (data-set), after() runs once the HTML is in, and leave() stops anything still running.
-let page = null, turn = 0, here = "";   // here: the address of the page on screen
+let page = null, drawn = null, turn = 0, here = "";   // drawn: the page whose HTML is in. here: the address of the page on screen
+// whether a page is the one on the screen. One that fills in late asks before it does.
+const showing = (p) => p === drawn;
 
 // What the first page looks like until its data is here, in gray. A list has its tabs, or home's heading, and rows. A page
 // about one team, player, or game has its name, its chart or court, and rows, side by side on a computer.
@@ -54,7 +56,7 @@ const maybe = (name) => get(name).catch((e) => { if (/HTTP 404/.test(e.message))
 async function newest(...urls) {
   let down = null;
   for (const url of urls) {
-    try { const r = await fetch(url, { cache: "no-cache" }); if (r.ok) return await r.json(); down = null; } catch (e) { down = e; }
+    try { const r = await grab(url); if (r.ok) return await r.json(); down = null; } catch (e) { down = e; }
   }
   if (down) throw down;
   return null;
@@ -64,7 +66,7 @@ function paint() {
   const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
   const kept = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, [el.scrollLeft, el.open]]));
   const f = document.activeElement, key = f && f.dataset && f.dataset.set, val = f && f.dataset && f.dataset.v;
-  app.innerHTML = page.html();
+  app.innerHTML = page.html(); drawn = page;
   $$("[data-keep]", app).forEach((el) => { const [left, open] = kept[el.dataset.keep] || []; if (left) el.scrollLeft = left; if (open !== undefined) el.open = open; });
   fitSides();
   if (page.after) page.after();
@@ -110,14 +112,16 @@ document.addEventListener("change", (e) => { const s = e.target.closest("select[
 
 // ---------------------------------------------------------------- the router
 // home, and any other page outside the leagues' folders, is in SITE.outside: its address, then its name
-const parts = (path) => (path in SITE.outside ? [SITE.outside[path]] : path.slice(BASE.length).split("/").filter(Boolean).map(decodeURIComponent));
+const parts = (path) => (path in SITE.outside ? [SITE.outside[path]] : path.startsWith(BASE) ? path.slice(BASE.length).split("/").filter(Boolean).map(decodeURIComponent) : ["missing"]);
+// an address outside the leagues' folders that nothing is at
+const missing = () => ({ title: "No page here", html: () => `<div class="nowhere"><p aria-hidden="true">4${art("ball")}4</p><h1>No page here</h1><a class="then" href="/">Home${ICON.right}</a></div>` });
 const inApp = (path) => path in SITE.outside || (path.startsWith(BASE) && (parts(path)[0] || "ratings") in SITE.routes);
 // the entry the reader is on keeps their place in the page for the back button
 const stay = () => { try { history.replaceState({ ...(history.state || {}), y: scrollY }, ""); } catch (e) { /* ignore */ } };
 async function route(back = false) {
   const me = ++turn, [name = "ratings", ...args] = parts(location.pathname);
-  if (!(name in SITE.routes)) { location.replace(BASE); return; }   // no page has this name: show the league's front page
-  if (!(location.pathname in SITE.outside)) try { localStorage.setItem("league", LEAGUE); } catch (e) { /* storage blocked */ }   // home opens in the last one
+  if (name !== "missing" && !(name in SITE.routes)) { location.replace(BASE); return; }   // no page has this name: show the league's front page
+  if (location.pathname.startsWith(BASE)) try { localStorage.setItem("league", LEAGUE); } catch (e) { /* storage blocked */ }   // home opens in the last one
   const fresh = SITE.fresh ? SITE.fresh() : null;
   if (page) await fresh;   // the first page has nothing older to replace, so it doesn't wait for the check
   if (page && page.leave) { page.leave(); page.leave = null; }
@@ -128,7 +132,7 @@ async function route(back = false) {
   app.setAttribute("aria-busy", "true");
   let next;
   try {
-    next = await SITE.routes[name](args, new URLSearchParams(location.search));
+    next = await (SITE.routes[name] || missing)(args, new URLSearchParams(location.search));
   } catch (e) {
     console.error(e);
     next = failed(name);
@@ -139,7 +143,7 @@ async function route(back = false) {
   const first = !page, from = here;
   here = location.pathname + location.search;
   page = next; app.dataset.view = name;
-  document.title = [page.title || SITE.titles[name], location.pathname in SITE.outside ? "" : SITE.name, SITE.site].filter(Boolean).join(" · ");
+  document.title = (name === "home" ? [SITE.site, SITE.titles.home] : [page.title || SITE.titles[name], location.pathname.startsWith(BASE) ? SITE.name : "", SITE.site]).filter(Boolean).join(" · ");
   const draw = () => {
     root.classList.remove("still"); paint(); showTab(true); scrollTo(0, (back && history.state && history.state.y) || 0);
     if (!first && from !== here) land(back && $$("a[href]", app).find((a) => a.getAttribute("href") === from));
@@ -232,7 +236,7 @@ const themeNow = () => root.dataset.theme || "auto";
 async function moreMenu(btn) {
   const meta = await get("meta.json", true);
   drop(btn, `<nav aria-label="More">${SITE.more.map(([k, l]) => `<a href="${href(k)}"${k === parts(location.pathname)[0] ? ` class="on" aria-current="page"` : ""}>${esc(l)}</a>`).join("")}</nav>
-    <div class="set"><span>Theme</span>${words("theme", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], themeNow())}</div>
+    ${THEMES ? `<div class="set"><span>Theme</span>${words("theme", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], themeNow())}</div>` : ""}
     <p>${meta && meta.updated ? `Updated ${esc(etTime(meta.updated))}` : ""}<span>${SITE.links.map(([l, u]) => `<a href="${esc(u)}">${esc(l)}</a>`).join("")}</span></p>`, "more");
 }
 function setTheme(t) {
@@ -243,8 +247,7 @@ function setTheme(t) {
 }
 // the browser's own bars take the page's color
 function bars() {
-  const dark = themeNow() === "dark" || (themeNow() === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-  $$('meta[name="theme-color"]').forEach((m) => (m.content = dark ? "#000000" : "#ffffff"));
+  $$('meta[name="theme-color"]').forEach((m) => (m.content = isDark() ? "#000000" : "#ffffff"));
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { bars(); redraw(); });
 document.addEventListener("click", (e) => { const b = e.target.closest(".pop [data-set=theme]"); if (b) setTheme(b.dataset.v); });
@@ -286,11 +289,14 @@ function find(then) {
   const choose = typeof then === "function" ? then : null;
   shut();
   let d = $("#find");
-  if (!d) { d = document.createElement("dialog"); d.id = "find"; d.className = "find"; document.body.append(d); }
+  if (!d) {
+    d = document.createElement("dialog"); d.id = "find"; d.className = "find"; document.body.append(d);
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  }
   d.innerHTML = `<form method="dialog"><input type="search" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" enterkeyhint="go" placeholder="${choose ? "Team" : "Team or player"}" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="${choose ? "Pick a team" : "Search teams and players"}">
     <button type="button" class="icon" aria-label="Close">${ICON.close}</button></form><div class="found" id="found" role="listbox" aria-label="Results"></div>`;
   const input = $("input", d), out = $(".found", d), all = {};   // all: teams, then players, whose file is a lot bigger
-  let on = -1;
+  let on = -1, shown = [], down = false;   // down: a list that couldn't be reached
   const flat = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();   // Doncic finds Dončić
   const mark = (i) => {
     on = i;
@@ -302,8 +308,9 @@ function find(then) {
     const starts = (x) => (flat(x.name).startsWith(q) || flat(x.name).includes(" " + q) ? 0 : 1);
     const top = (list, n) => list.filter(hit).sort((a, b) => starts(a) - starts(b)).slice(0, n);
     const xs = choose ? (q ? top(teams, 40) : teams.slice(0, 40)) : q ? [...top(teams, 6), ...top(players, 14)] : teams.slice(0, 12);
-    out.innerHTML = xs.map((x, i) => `<a href="${esc(x.href)}" id="found-${i}" role="option" tabindex="-1">${logo(x.team)}<b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></a>`).join("")
-      || (all.teams && (choose || all.players) ? `<p class="none">Nothing by that name.</p>` : q ? `<p class="none">Loading players</p>` : "");
+    shown = xs;
+    out.innerHTML = xs.map((x, i) => `<a href="${esc(x.href)}" id="found-${i}" role="option" tabindex="-1">${logo(x.team)}<b>${esc(curly(x.name))}</b><small>${esc(curly(x.note))}</small></a>`).join("")
+      || (all.teams && (choose || all.players) ? `<p class="none">Nothing by that name.</p>` : down ? `<p class="none">Search didn’t load.</p>` : q ? `<p class="none">Loading players</p>` : "");
     mark(q && xs.length ? 0 : -1);   // return opens the best match
   };
   const step = (by) => { const xs = $$("a", out); if (!xs.length) return; mark(on < 0 ? (by > 0 ? 0 : xs.length - 1) : (on + by + xs.length) % xs.length); xs[on].scrollIntoView({ block: "nearest" }); };
@@ -312,13 +319,12 @@ function find(then) {
   $("form", d).addEventListener("submit", (e) => { e.preventDefault(); const a = $("a.on", out); if (a) a.click(); });
   out.addEventListener("click", (e) => {
     const a = e.target.closest("a"); if (!a) return;
-    if (choose) { e.preventDefault(); choose($("b", a).textContent); }
+    if (choose) { e.preventDefault(); choose(shown[$$("a", out).indexOf(a)].name); }
     d.close();
   });
   $(".icon", d).addEventListener("click", () => d.close());
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
   d.showModal(); input.focus();
-  for (const [k, list] of Object.entries(SITE.search())) list.then((xs) => { all[k] = xs; draw(); }).catch(() => {});
+  for (const [k, list] of Object.entries(SITE.search())) list.then((xs) => { all[k] = xs; draw(); }, () => { down = true; draw(); });
 }
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target.tagName || ""));
@@ -326,53 +332,40 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------------------------------------------------------------- start
-// The logo comes from the page as built, since it holds the one copy of the ball (brand.py). The bar shows only its mark,
-// so the letters go, along with the room they took. Everything else in the built page's top bar and footer gives way to
-// these.
+// The top bar and the menu are in the page as built (site.py), so they show before any of this has loaded.
 function frame() {
-  const name = SITE.name, mark = $(".brand-logo"), [x, y, , h] = mark.getAttribute("viewBox").split(" ");
-  $$(":scope > path", mark).forEach((p) => p.remove());
-  ["width", "height"].forEach((k) => mark.removeAttribute(k));   // ui.css sizes it
-  mark.setAttribute("viewBox", `${x} ${y} ${2 * $(":scope > g", mark).transform.baseVal[0].matrix.e} ${h}`);
-  const top = document.createElement("header");
-  top.className = "top";
-  top.innerHTML = `<a class="skip" href="#app">Skip to content</a><a class="home" href="/" aria-label="${SITE.site} home"></a>
-    <nav id="nav" class="nav" aria-label="Sections"><div>${SITE.main.map(([k, l]) => `<a href="${href(k)}" data-route="${k}">${l}</a>`).join("")}<button data-route="more" aria-expanded="false">More</button>
-      <span class="ball" aria-hidden="true"><svg viewBox="${SITE.round ? "-100 -100 200 200" : "-56 -36 112 72"}"><use href="#h2v-dot"/></svg></span></div></nav>
-    <div class="tools"><button class="league" aria-expanded="false" aria-label="League: ${esc(name)}"><span>${esc(name).replace(" college", "<i> college</i>")}</span>${ICON.down}</button>
-      <button class="icon search" aria-label="Search">${ICON.find}</button></div>`;
-  $(".home", top).append(mark);
-  $(".skip", top).addEventListener("click", (e) => { e.preventDefault(); land(); });
-  $$(".topbar, .footer").forEach((x) => x.remove());
-  document.body.prepend(top);
-  $(".league", top).addEventListener("click", (e) => leagueMenu(e.currentTarget));
-  $("[data-route=more]", top).addEventListener("click", (e) => moreMenu(e.currentTarget));
-  $(".search", top).addEventListener("click", () => find());
+  $(".skip").addEventListener("click", (e) => { e.preventDefault(); land(); });
+  $(".league").addEventListener("click", (e) => leagueMenu(e.currentTarget));
+  $("[data-route=more]").addEventListener("click", (e) => moreMenu(e.currentTarget));
+  $(".search").addEventListener("click", () => find());
 }
 // Safari runs the page under an iPhone's camera when it's on its side, so the margins have to clear it (.bleed in
-// ui.css). Other browsers keep the page clear by themselves, and it's narrower than the screen.
+// style.css). Other browsers keep the page clear by themselves, and it's narrower than the screen.
 const bleed = () => root.classList.toggle("bleed", root.clientWidth >= Math.max(screen.width, screen.height));
-function start(site) {
+async function start(site) {
   SITE = site;
   SITE.name = named(LEAGUE);
-  root.dataset.site = SITE.site;
   bars(); bleed(); frame();
   // iPhone Safari zooms in when a reader taps a box or menu with type under 16px, and stays zoomed. A maximum scale
   // stops that zoom, and Safari still lets readers pinch to zoom.
   const vp = $('meta[name="viewport"]'), apple = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  if (vp) vp.content += `${apple ? ", maximum-scale=1" : ""}, viewport-fit=cover`;
+  if (vp && apple) vp.content += ", maximum-scale=1";
   // links from before the sites had a page per view put it after a #
   if (location.hash.startsWith("#/")) {
     const [p, q] = location.hash.slice(2).split("?");
     history.replaceState(null, "", href(...p.split("/").filter(Boolean)) + (q ? `?${q}` : ""));
   }
-  let w = innerWidth, timer = 0;
+  const shape = () => `${innerWidth} ${innerWidth >= 640 && innerHeight < 480}`;   // what the layouts in style.css go by
+  let was = shape(), timer = 0;
   addEventListener("resize", () => {   // a turned phone or a dragged window gets a new layout
     clearTimeout(timer);
-    timer = setTimeout(() => { if (innerWidth === w) return; w = innerWidth; bleed(); shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
+    timer = setTimeout(() => { if (shape() === was) return; was = shape(); bleed(); shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
   });
   if (document.fonts) document.fonts.ready.then(() => { const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } fitSides(); if (page && page.after) page.after(); });
-  return route(true);
+  await route(true);
+  // the other pages' code, and what the More menu says, so the next tap doesn't wait
+  const rest = () => { for (const r of Object.values(SITE.routes)) r.load().catch(() => {}); get("meta.json", true); };
+  if (window.requestIdleCallback) requestIdleCallback(rest); else setTimeout(rest, 300);
 }
 
-export { start, open, keep, maybe, newest, find, follow, redraw, swap, named, room, wide, roomy, calm };
+export { start, open, keep, maybe, newest, find, follow, redraw, showing, named, room, wide, roomy, calm };

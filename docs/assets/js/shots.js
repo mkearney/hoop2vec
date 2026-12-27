@@ -39,12 +39,12 @@ function courtLines(c, P) {
       <line x1="22" y1="${sy(-1.25)}" x2="28" y2="${sy(-1.25)}" class="board"/><circle cx="25" cy="${sy(0)}" r=".75"/></g>`;
 }
 // a shot from a zone with too few of them to say how the shooting there compares
-const FEW = "var(--shot-few, var(--surface-3))";
+const FEW = "var(--shot-few)";
 // FG% vs league in points -> diverging fill (blue above, red below, gray near average)
 const zoneFill = (d, floor = 18) => {
-  if (!isNum(d)) return "var(--surface-3)";
+  if (!isNum(d)) return "var(--soft)";
   const t = Math.max(-1, Math.min(1, d / 10));
-  return `color-mix(in srgb, ${t >= 0 ? "var(--heat-pos)" : "var(--heat-neg)"} ${Math.round(floor + (80 - floor) * Math.abs(t))}%, var(--surface-2))`;
+  return `color-mix(in srgb, ${t >= 0 ? "var(--good)" : "var(--bad)"} ${Math.round(floor + (80 - floor) * Math.abs(t))}%, var(--soft))`;
 };
 function zoneStats(pz, lz, keys) {
   const tot = keys.reduce((s, k) => s + (pz[k] ? pz[k][0] : 0), 0), ltot = keys.reduce((s, k) => s + (lz[k] ? lz[k][0] : 0), 0);

@@ -1,11 +1,11 @@
-// Which league this page is for (body[data-league]), and the words and constants that change with it.
+// Which league this page is for (html[data-league]), and the words and constants that change with it.
 
 import { $ } from "./util.js";
 
 const app = $("#app");
 const cache = {};
 // league: the same app serves the men's and women's sites
-const LEAGUE = document.body.dataset.league || "mens";
+const LEAGUE = document.documentElement.dataset.league;
 const IS_W = LEAGUE === "womens";                       // women's college
 const IS_PRO = LEAGUE === "nba" || LEAGUE === "wnba";   // pro leagues: playoffs instead of a bracket, no prospects
 const FEMALE = LEAGUE === "womens" || LEAGUE === "wnba";

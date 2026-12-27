@@ -1,9 +1,8 @@
 // What happened in a game, in words and numbers: the names of its periods, its biggest swings, and the team box score.
 
-import { isNum, ord } from "./util.js";
+import { ord } from "./util.js";
 import { REG, HALVES, isOT, isFT, isOther } from "./live.js";
 
-const dpct = (d) => (!isNum(d) ? "" : Math.abs(d) < 0.005 ? "0%" : `${d > 0 ? "+" : "−"}${Math.round(Math.abs(d) * 100)}%`);
 const otName = (q) => (q === REG + 1 ? "OT" : `${q - REG}OT`);
 const qName = (q) => (isOT(q) ? otName(q) : HALVES ? `${q}H` : ord(q));
 const qLong = (q) => (isOT(q) ? (q === REG + 1 ? "Overtime" : otName(q)) : `${ord(q)} ${HALVES ? "half" : "quarter"}`);
@@ -66,4 +65,4 @@ function boxTeams(G) {
   return out;
 }
 
-export { dpct, otName, qName, qLong, qOf, swingsOf, nameIn, momentText, boxTeams };
+export { otName, qName, qLong, qOf, swingsOf, nameIn, momentText, boxTeams };

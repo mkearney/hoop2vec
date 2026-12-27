@@ -5,7 +5,7 @@ import { IS_PRO } from "./league.js";
 import { get } from "./data.js";
 import { LIVE_ON, FEED, BOARD_Q, secs, LIVE, liveModel, wpOf, possAfter, feedNick, playOf } from "./live.js";
 
-// ---------------------------------------------------------------- the scoreboard (Games page cards, nav dot)
+// ---------------------------------------------------------------- the scoreboard (the lists of games, the nav's dot)
 // Read only while a game could be on: from ten minutes before tip-off to four hours after, by the schedule in
 // games.json.
 const SB = { map: new Map(), names: new Map(), at: 0, timer: 0, subs: new Set() };

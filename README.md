@@ -43,7 +43,7 @@ player numbers, and every play. Men's and women's college games get the same pag
 by Power going into the game, and so does every conference tournament and NCAA tournament game. The pipeline decides
 which games qualify (`live_events` in `hoop2vec/pipeline.py`) and gives only those an ESPN id in the site data. The
 reader's browser polls ESPN's live game feed every 20 seconds while the game is on. No server is involved, so there's
-nothing to scale on a busy night. The Games page cards update the same way, from the scoreboard feed. The WNBA
+nothing to scale on a busy night. The Games page updates the same way, from the scoreboard feed. The WNBA
 doesn't have game pages yet.
 
 Win probability comes from the site's own model. It's a gradient-boosted classifier (scikit-learn's
@@ -162,10 +162,10 @@ game models never see a line. `hoop2vec/bets.py` saves a pick for each game befo
 model expects to make money, and grades them. The record lives on the `bets` branch, one commit per change, and the
 site shows it at `/bets/`. `design/market.md` has the rules.
 
-Each league's Track record tab reads the same picks. It compares the forecast we locked about 12 hours before each
+Each league's Track record page reads the same picks. It compares the forecast we locked about 12 hours before each
 game with the line posted at that moment. It shows how often ours was closer to the final margin, the average miss for
 each, and our side against the spread. A model update can't change a past result, because the picks are never
-edited. `bets.py` writes the summary to `track.json` on the `bets` branch, and hike2vec's tab reads the football
+edited. `bets.py` writes the summary to `track.json` on the `bets` branch, and hike2vec's page reads the football
 leagues from the same file.
 
 Site data changes several times a day, so it lives on the `site-data` branch instead of `main`. To preview locally,

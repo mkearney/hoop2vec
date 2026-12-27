@@ -2,8 +2,8 @@
 // last. When every game is over, a computer has two lists side by side. Each site's games.js turns its own data into the
 // shape parts.js lists (see gameRow) and hands it over.
 
-import { $, esc } from "../js/util.js";
-import { app } from "../js/league.js";
+import { $, esc } from "./util.js";
+import { app } from "./league.js";
 import { tabs, gameRow, gameList, across, fitNames, ICON } from "./parts.js";
 import { redraw, room, wide } from "./shell.js";
 

@@ -1,9 +1,9 @@
 // Home, which both sites share: the day's four best games, and the top five in every league. Each site's home.js hands
 // it one league's games. The top fives come from home.json, which the build writes for all of them.
 
-import { $, esc, inTZ, dayKey, boardDay } from "../js/util.js";
-import { LEAGUE, app, href } from "../js/league.js";
-import { SB, sbTick } from "../js/scoreboard.js";
+import { $, esc, inTZ, dayKey, boardDay } from "./util.js";
+import { LEAGUE, app, href } from "./league.js";
+import { SB, sbTick } from "./scoreboard.js";
 import { logo } from "./colors.js";
 import { pull } from "./board.js";
 import { ICON, say, curly, signed, gameList, across, fitNames } from "./parts.js";

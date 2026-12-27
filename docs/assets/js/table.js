@@ -2,10 +2,10 @@
 // it's sorted by in bold. On a phone the rank, the name, and the number in bold stay in place while the ones between them
 // slide.
 
-import { $, esc, isNum, clamp } from "../js/util.js";
-import { app } from "../js/league.js";
+import { $, esc, isNum, clamp } from "./util.js";
+import { app } from "./league.js";
 import { logo } from "./colors.js";
-import { say, whole, runs, curly, fitNames, MINUS } from "./parts.js";
+import { say, whole, runs, DIGIT, BOLD, WIDE, curly, fitNames, MINUS } from "./parts.js";
 import { room, wide } from "./shell.js";
 
 // ---------------------------------------------------------------- columns
@@ -24,7 +24,7 @@ function textOf(c, r) {
   const v = value(c, r);
   if (!has(v)) return "–";
   if (c.show) return c.show(r);
-  if (c.d === "word") return v.split(" ").map((x) => (x.includes("-") ? `<span class="one">${esc(x)}</span>` : esc(x))).join(" ");   // a line never breaks at a hyphen
+  if (c.d === "word") return curly(v).split(" ").map((x) => (x.includes("-") ? `<span class="one">${esc(x)}</span>` : esc(x))).join(" ");   // a line never breaks at a hyphen
   if (c.d === "%") return v > 0 ? `${whole(v)}%` : "–";
   const s = digits(v, c.d), zero = !/[1-9]/.test(s);
   return (zero ? "" : v < 0 ? MINUS : c.sign ? "+" : "") + s;
@@ -81,7 +81,6 @@ const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < M
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
 // what a name comes down to where there's no room for it: a team's initials, or a player's first initial and last name
 const brief = (x) => (x.team && x.team.team === x.name ? x.team.abbr || "" : x.name.replace(/^(\S)\S* /, "$1. "));
-const DIGIT = 7.5, BOLD = 8.8;   // how wide a digit is, in pixels, and one of the bigger ones in bold
 let more = null;
 function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, empty = "" }) {
   more = null;
@@ -95,7 +94,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // The widths. On a phone the name gets what's left beside as many whole columns as fit. When they all fit, or on a
   // computer, every column gets an even part of what's left, up to a point: numbers too far apart are hard to follow.
   const have = room(), count = String(all.length).length;
-  const k = (big ? 24 : 7) + (big ? 9 : 7) * count, w = names.map((c) => widthOf(c, all, big, big ? BOLD : DIGIT)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
+  const k = (big ? 24 : 7) + (big ? 9 : 7) * count, w = names.map((c) => widthOf(c, all, big, big ? WIDE : DIGIT)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
   let nm = 240, over = 0;   // over: what's left at the end of a row that every column fits in with room to spare
   if (big) {
     const spare = () => Math.floor(have - k - nm - sum(w));

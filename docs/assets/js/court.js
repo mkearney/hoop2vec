@@ -2,7 +2,7 @@
 // prospect profiles use it for percentiles (the ball rolls from the left baseline, further for a higher number) and
 // Matchups uses it for edges (the ball rolls from half court toward the team the edge favors).
 
-import { esc, art } from "./util.js";
+import { art } from "./util.js";
 
 // The floor is drawn in a 1000 x 72 box that scales with the row, so the court keeps its shape at any width. The
 // playing surface narrows toward the far edge; a darker band below it is the floor's front edge. Court units are
@@ -63,47 +63,6 @@ function strip(x0, x1, cls = "") {
     <span class="fc-shadow" style="left:${b.left.toFixed(1)}%;top:${b.top.toFixed(1)}%"></span><span class="fc-ball" style="left:${b.left.toFixed(1)}%;top:${b.top.toFixed(1)}%">${BALL}</span></div>`;
 }
 
-// One percentile: the ball rolls from the left baseline, all the way to the right one at 100. right is the text at
-// the end of the row (a stat or a rank); tip is the hover text.
-function floorRow(lab, p, right, tip = "") {
-  const has = p !== null && p !== undefined && !Number.isNaN(p);
-  const x = 1.5 + 91 * Math.max(0, Math.min(1, has ? p : 0));
-  return `<div class="fr-row"${tip ? ` title="${esc(tip)}"` : ""}><span class="fr-lab">${esc(lab)}</span>${has ? strip(0, x) : `<div class="fc"></div>`}<span class="fr-r num">${right}</span></div>`;
-}
-
-// ---------------------------------------------------------------- team shot charts
-// Made-shot points (or attempts, mode "fga") by one-foot cell, blurred into a heat map in the team color. Matchups
-// and team pages use it. Cells are [x, y, points, attempts].
-const HW = 51, HH = 32, SIGMA = 2;   // grid: x 0..50 ft, y -5..26 ft from the basket
-const KERNEL = (() => { const k = []; for (let i = -6; i <= 6; i++) k.push(Math.exp(-0.5 * (i / SIGMA) ** 2)); const t = k.reduce((x, y) => x + y); return k.map((v) => v / t); })();
-function heatGrid(cells, mode = "pts") {
-  const k = mode === "fga" ? 3 : 2;
-  let g = new Float64Array(HW * HH), tot = 0;
-  for (const c of cells) { const [x, y] = c, p = c[k] || 0; const r = y + 5; if (x >= 0 && x < HW && r >= 0 && r < HH) { g[r * HW + x] += p; tot += p; } }
-  const pass = (src, dx, dy) => { const out = new Float64Array(HW * HH);
-    for (let r = 0; r < HH; r++) for (let c = 0; c < HW; c++) { let v = 0;
-      for (let i = -6; i <= 6; i++) { const rr = r + i * dy, cc = c + i * dx; if (rr >= 0 && rr < HH && cc >= 0 && cc < HW) v += src[rr * HW + cc] * KERNEL[i + 6]; }
-      out[r * HW + c] = v; }
-    return out; };
-  g = pass(pass(g, 1, 0), 0, 1);
-  if (tot) for (let i = 0; i < g.length; i++) g[i] /= tot;
-  return g;
-}
-// white pixels whose alpha is the heat; used as a mask over a team-color rect, so it follows the theme
-function heatImage(g, top) {
-  const cv = document.createElement("canvas"); cv.width = HW; cv.height = HH;
-  const cx = cv.getContext("2d"), im = cx.createImageData(HW, HH);
-  for (let i = 0; i < g.length; i++) { im.data.set([255, 255, 255, Math.round(255 * 0.92 * Math.min(1, g[i] / top) ** 0.6)], i * 4); }
-  cx.putImageData(im, 0, 0);
-  return cv.toDataURL();
-}
-// half court, baseline on top, 10 units to the foot, cut at 31 feet; the image's pixel centers sit on whole feet
-function shotCourt(g, top, id, label) {
-  return `<svg class="court" viewBox="0 0 500 312" role="img" aria-label="${esc(label)}"><mask id="${id}"><image href="${heatImage(g, top)}" x="-5" y="-2.5" width="${HW * 10}" height="${HH * 10}" preserveAspectRatio="none"/></mask>
-    <rect width="500" height="312" class="base"/><rect width="500" height="312" class="tint" mask="url(#${id})"/>
-    <g class="lines"><path d="M0 0H500V312H0Z"/><path d="M190 0V190H310V0"/><path d="M190 190A60 60 0 0 0 310 190"/><path d="M33.5 0V98.8A221.5 221.5 0 0 0 466.5 98.8V0"/><path d="M220 40H280"/><circle cx="250" cy="52" r="7.5"/></g></svg>`;
-}
-
 // ---------------------------------------------------------------- the whole floor
 // The same court from higher up, for the top of a matchup: each team's color on its end, its logo on its half, and the
 // ball where the forecast puts it. f: -1 at the left basket, 1 at the right one.
@@ -124,4 +83,4 @@ function floor(f, logoA = "", logoB = "") {
     <span class="floor-shadow" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%"></span><span class="floor-ball" style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%">${BALL}</span></div>`;
 }
 
-export { strip, floor, floorRow, heatGrid, shotCourt };
+export { strip, floor };

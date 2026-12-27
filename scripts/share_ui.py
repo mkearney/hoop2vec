@@ -14,9 +14,9 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SHARED = ["cards.py", "teamcolors.py", "fonts/archivo.woff2", "fonts/archivo-ext.woff2", "fonts/OFL.txt"] + [
-    f"next/{f}" for f in ("ui.css", "colors.js", "parts.js", "shell.js", "table.js", "board.js", "homepage.js", "gamepage.js", "profile.js", "recordpage.js",
-                          "methodpage.js", "stylespage.js", "plot.js", "top25.js")]
+SHARED = ["cards.py", "teamcolors.py", "logos.py", "fonts/google-sans.woff2", "fonts/google-sans-ext.woff2", "fonts/OFL.txt", "style.css"] + [
+    f"js/{f}.js" for f in ("util", "tooltip", "colors", "parts", "shell", "table", "board", "homepage", "gamepage", "profile", "recordpage", "methodpage",
+                           "stylespage", "plot", "top25")]
 
 
 def path(repo: Path, f: str) -> Path:
@@ -34,7 +34,7 @@ if __name__ == "__main__":
         raise SystemExit(f"check out {other.name} beside {ROOT.name} first")
     now = json.dumps(hashes(ROOT), indent=1) + "\n"
     same = [(path(ROOT, f), path(other, f)) for f in SHARED] + [
-        (ROOT / f, other / f) for f in ("scripts/share_ui.py", "tests/test_shared.py", "tests/test_cards.py")]
+        (ROOT / f, other / f) for f in ("scripts/share_ui.py", "tests/test_shared.py", "tests/test_cards.py", "tests/test_frame.py", "tests/smoke/smoke.mjs")]
     for source, to in same:
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, to)

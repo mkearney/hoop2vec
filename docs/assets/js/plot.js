@@ -1,8 +1,8 @@
 // A chart with a team at every point (Styles, and football's EPA). The teams a page is about show their logos, and the
 // rest are faint dots. Picking another axis or season moves every one of them to its new place.
 
-import { $, $$, esc, clamp } from "../js/util.js";
-import { showTip, hideTip } from "../js/tooltip.js";
+import { $, $$, esc, clamp } from "./util.js";
+import { showTip, hideTip } from "./tooltip.js";
 import { logo } from "./colors.js";
 import { ICON } from "./parts.js";
 import { open, calm } from "./shell.js";

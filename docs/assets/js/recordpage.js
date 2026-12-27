@@ -4,8 +4,8 @@
 // Our forecast is locked next to the line before every game and never edited, so a change to a model can't change a past
 // result. One file, track.json on hoop2vec's bets branch, sums it up for both sites.
 
-import { $, esc, isNum, fmt, pct, art, inTZ, etTime, slugify } from "../js/util.js";
-import { app, LEAGUE, href } from "../js/league.js";
+import { $, esc, isNum, fmt, pct, art, inTZ, etTime, slugify } from "./util.js";
+import { app, LEAGUE, href } from "./league.js";
 import { isDark } from "./colors.js";
 import { ICON, title, versus, gameList, OURS, fitNames, fitSides } from "./parts.js";
 import { facts, season } from "./profile.js";
@@ -30,7 +30,7 @@ function groupBy(xs, f) {
   for (const x of xs) { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
   return [...m];
 }
-const dayOf = (r) => inTZ(new Date(r.start), { weekday: "short", month: "short", day: "numeric" }, "toLocaleDateString");
+const dayOf = (r) => inTZ(new Date(r.start), { weekday: "short", month: "short", day: "numeric" });
 const startOf = (r) => { const d = new Date(r.start); return `${inTZ(d, { weekday: "short" }, "toLocaleDateString")} ${inTZ(d, { hour: "numeric", minute: "2-digit" })}`; };   // these all start within half a day
 
 // ---------------------------------------------------------------- the page
