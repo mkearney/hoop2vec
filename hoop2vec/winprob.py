@@ -72,7 +72,7 @@ def seconds_left(q, clock, league: str = LEAGUE):
 
 def features(diff, pre, q, clock, poss, home, league: str = LEAGUE) -> pd.DataFrame:
     """The model's inputs, from the home team's view. ``poss`` is 1 when the home team has the ball, -1 the visitors,
-    0 nobody. ``home`` is 1, or 0.5 on a neutral floor. The browser builds the same row (wpOf in app.js)."""
+    0 nobody. ``home`` is 1, or 0.5 on a neutral floor. The browser builds the same row (wpOf in js/live.js)."""
     reg, _, game = clock_rules(league)
     diff, pre, poss = (np.asarray(x, float) for x in (diff, pre, poss))
     left = seconds_left(q, clock, league)
@@ -257,7 +257,7 @@ def predict(wp, X, temp: float = 1.0) -> np.ndarray:
 
 
 def forest_predict(spec: dict, X: np.ndarray) -> np.ndarray:
-    """The browser's tree walk (app.js), in Python: base plus the leaf each row reaches in every tree."""
+    """The browser's tree walk (js/live.js), in Python: base plus the leaf each row reaches in every tree."""
     X = np.asarray(X, float)
     out = np.full(len(X), spec["base"])
     for f, t, lt, rt in spec["trees"]:

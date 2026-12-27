@@ -76,7 +76,7 @@ def draft_value(df):
     """Projected draft order: the probability-weighted value of where a player lands, on a steep pick-value curve
     (pick 1 = 1, pick 5 ~ .5, pick 14 ~ .2, last pick ~ .05, undrafted = 0; scaled to the draft's length).
     Unlike draft_score (the plain sum of the cumulative tier probabilities, kept for the backtests), it puts the
-    likeliest high picks first. app.js computes the same thing for older prospects.json files."""
+    likeliest high picks first."""
     import numpy as np
     s = 4 * THRESHOLDS[-1] / 60
     val = lambda k: 1 / (1 + (k - 1) / s)  # noqa: E731

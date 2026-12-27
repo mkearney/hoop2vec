@@ -413,7 +413,7 @@ def _track_row(r: dict) -> dict:
 
 def track(ledger: dict[str, dict], now: dt.datetime, recent: int = 400) -> dict:
     """track.json: for each league, how our locked spread forecasts did against the line they were locked next to.
-    Both sites' Track record tabs read it (hoop2vec here, hike2vec for football). It only reads the ledger, whose
+    Both sites' Track record pages read it (hoop2vec here, hike2vec for football). It only reads the ledger, whose
     picks never change, so a model update can't change a past result."""
     leagues = {}
     for lg in LEAGUE_ORDER:

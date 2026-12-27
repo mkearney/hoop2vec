@@ -1,16 +1,14 @@
 """Small copies of the team logos, served from the site (docs/logos/) instead of ESPN's 500-pixel originals.
 
-Pages show logos at 16 to 120 pixels, but ESPN's files are 500 pixels and 40 to 100 KB each. On a ratings page they
-were most of what the browser downloaded. Each publish writes three sizes for every logo in the league data, as WebP:
-64 pixels for lists and tables (about 2 KB), 160 for the big ones in the old look (class "lg", about 7 KB), and 240 for
-the top of a page in the new look (about 11 KB). Each has a version for dark backgrounds, which is ESPN's 500-dark file,
-or the usual one when a team has none.
+Most logos on a page are 20 to 30 pixels, but ESPN's files are 500 pixels and 40 to 100 KB each. On a ratings page they
+were most of what the browser downloaded. Each publish writes small copies of every logo in the league data, as WebP: 64
+pixels for lists and tables (about 2 KB), and 240 for the top of a page (about 11 KB). Both have a version for dark
+backgrounds, which is ESPN's 500-dark file, or the usual one when a team has none.
 
-Files: docs/logos/<espn league>/<id>.webp, <id>-lg.webp, and <id>-xl.webp, each with a -dark.webp beside it, named after
-ESPN's URL, so the front end maps a logo URL in the data to its small copy (logoSrc in assets/js/colors.js and
-assets/next/colors.js). A logo the site doesn't have falls back to ESPN's URL. The originals and the small copies are
-kept in data/logos (the Pages workflow caches that folder), so a publish only downloads and resizes logos it hasn't
-seen.
+Files: docs/logos/<espn league>/<id>.webp, <id>-dark.webp, <id>-xl.webp, and <id>-xl-dark.webp, named after ESPN's URL,
+so the front end maps a logo URL in the data to its small copy (logoSrc in assets/js/colors.js). A logo the site doesn't
+have falls back to ESPN's URL. The originals and the small copies are kept in data/logos (the Pages workflow caches that
+folder), so a publish only downloads and resizes logos it hasn't seen.
 """
 from __future__ import annotations
 
@@ -22,21 +20,12 @@ from .config import SITE_ROOT
 from .share import LOGO_CACHE, _logo_file, fetch_logos
 
 URL = re.compile(r"https://a\.espncdn\.com/i/teamlogos/([a-z]+)/500/([\w-]+)\.png")
-SIZES = {"": 64, "-lg": 160, "-xl": 240}
 OUT = SITE_ROOT / "logos"
 SMALL = LOGO_CACHE / "site"
 
 
 def dark_url(url: str) -> str:
     return url.replace("/500/", "/500-dark/", 1)
-
-
-def site_logo(url: str | None) -> str | None:
-    """The site path of a logo's small copy ("/logos/ncaa/150.webp"), or None if the site doesn't have it."""
-    m = URL.fullmatch(url or "")
-    if not m or not (OUT / m[1] / f"{m[2]}.webp").exists():
-        return None
-    return f"/logos/{m[1]}/{m[2]}.webp"
 
 
 def urls() -> set[str]:
@@ -76,18 +65,18 @@ def write() -> int:
             continue
         dark = _logo_file(dark_url(u))
         lg, name = URL.fullmatch(u).groups()
-        for theme, src in (("", light), ("-dark", dark if dark.exists() else light)):
-            for suffix, size in SIZES.items():
-                fn = f"{name}{suffix}{theme}.webp"
-                cached = SMALL / lg / fn
-                if not cached.exists() or cached.stat().st_mtime < src.stat().st_mtime:
-                    try:
-                        data = _small(src.read_bytes(), size)
-                    except Exception:   # a broken download: the page falls back to ESPN's URL
-                        continue
-                    cached.parent.mkdir(parents=True, exist_ok=True)
-                    cached.write_bytes(data)
-                (OUT / lg).mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(cached, OUT / lg / fn)
+        for size, night in ((64, False), (64, True), (240, False), (240, True)):
+            src = dark if night and dark.exists() else light
+            fn = f"{name}{'-xl' if size > 64 else ''}{'-dark' if night else ''}.webp"
+            cached = SMALL / lg / fn
+            if not cached.exists() or cached.stat().st_mtime < src.stat().st_mtime:
+                try:
+                    data = _small(src.read_bytes(), size)
+                except Exception:   # a broken download: the page falls back to ESPN's URL
+                    continue
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                cached.write_bytes(data)
+            (OUT / lg).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(cached, OUT / lg / fn)
         n += 1
     return n

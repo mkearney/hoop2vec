@@ -1,11 +1,11 @@
 // What a team's page and a player's page are made of, beyond parts.js: short facts, who's hurt, a schedule, a rating
 // through the season, and tables that run season by season. Both sites share this file.
 
-import { $, $$, esc, isNum, ord, clamp } from "../js/util.js";
-import { app } from "../js/league.js";
-import { showTip } from "../js/tooltip.js";
+import { $, $$, esc, isNum, ord, clamp } from "./util.js";
+import { app } from "./league.js";
+import { showTip } from "./tooltip.js";
 import { logo } from "./colors.js";
-import { ICON, MINUS, minus, say, curly, hurt, whole } from "./parts.js";
+import { ICON, MINUS, minus, say, curly, hurt, whole, runs, BOLD, WIDE } from "./parts.js";
 import { wide, follow } from "./shell.js";
 
 // ---------------------------------------------------------------- short facts
@@ -32,7 +32,7 @@ function injuries(xs, title = "Injuries") {
   if (!xs.length) return "";
   const kinds = new Map();
   for (const x of xs) kinds.set(x.kind, (kinds.get(x.kind) || 0) + 1);
-  const line = (x) => `<li><div>${hurt(x.maybe, x.kind)}${x.href ? `<a href="${esc(x.href)}">${esc(x.name)}</a>` : `<b>${esc(x.name)}</b>`}<small>${esc(x.what || "")}</small><span>${esc(x.back || "")}</span></div>${x.note ? `<p>${esc(news(x.note))}</p>` : ""}</li>`;
+  const line = (x) => `<li><div>${hurt(x.maybe, x.kind)}${x.href ? `<a href="${esc(x.href)}">${esc(curly(x.name))}</a>` : `<b>${esc(curly(x.name))}</b>`}<small>${esc(curly(x.what))}</small><span>${esc(x.back || "")}</span></div>${x.note ? `<p>${esc(curly(news(x.note)))}</p>` : ""}</li>`;
   return `<details class="fold" data-keep="injuries"${wide.matches && xs.length <= 5 ? " open" : ""}><summary><span><b>${esc(title)}</b><small>${[...kinds].map(([k, n]) => `${n} ${esc(k)}`).join(", ")}</small></span>${ICON.down}</summary><ul class="hurts">${xs.map(line).join("")}</ul></details>`;
 }
 
@@ -46,7 +46,8 @@ function schedule(groups) {
     return `<tr data-row="g-${esc(g.id)}" class="${[g.href && "go", g.won === false && "lost"].filter(Boolean).join(" ")}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}<span class="id">${mark ? `<i>${mark}</i>` : ""}<span class="nm" data-abbr="${esc(g.t.abbr || "")}">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</span></${tag}></td>
       <td class="main">${g.res}${g.ot ? " <small>OT</small>" : ""}</td><td>${isNum(g.p) ? `${whole(g.p)}%` : ""}</td></tr>`;
   };
-  return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l">${label}</th><th scope="col">${mid}</th><th scope="col"><span${say("This team’s chance to win, as we saw it before the game.")}>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
+  const longest = Math.max(...groups.flatMap(([, , games]) => games.map((g) => runs(g.res) + (g.ot ? 2.5 : 0))));   // a spread or a score
+  return `<table class="tbl plain sched"><colgroup><col><col><col style="width:${Math.ceil(longest * (wide.matches ? WIDE : BOLD)) + 8}px"><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l">${label}</th><th scope="col">${mid}</th><th scope="col"><span${say("This team’s chance to win, as we saw it before the game.")}>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
 }
 
 // the months or weeks along the bottom of a chart. One that would touch the next gives way. xs: [where, name, centered]
@@ -140,7 +141,7 @@ function season(el, { names, rows, ticks, zero = true, base = "Average", show = 
 function ledger(cols, rows, total, what = "") {
   const cells = (xs) => xs.map((x) => `<td>${x}</td>`).join("");
   return `<div class="slide" data-keep="ledger-${esc(what)}"><table class="tbl ledger"><thead><tr><th scope="col" class="l">${what ? `<b>${esc(what)}</b>` : "Season"}</th>${cols.map(([name, tip]) => `<th scope="col"><span${say(tip)}>${esc(name)}</span></th>`).join("")}</tr></thead>
-    <tbody>${rows.map((r) => `<tr><td class="l"><span class="who"><b>${esc(r.season)}</b>${r.href ? `<a href="${esc(r.href)}" aria-label="${esc(r.name)}">${logo(r.t)}<span class="nm">${esc(r.name)}</span></a>` : `<small>${esc(r.name)}</small>`}</span></td>${cells(r.cells)}</tr>`).join("")}
+    <tbody>${rows.map((r) => `<tr><td class="l"><span class="who"><b>${esc(r.season)}</b>${r.href ? `<a href="${esc(r.href)}" aria-label="${esc(r.name)}">${logo(r.t)}<span class="nm">${esc(curly(r.name))}</span></a>` : `<small>${esc(curly(r.name))}</small>`}</span></td>${cells(r.cells)}</tr>`).join("")}
     ${total ? `<tr class="total"><td class="l"><b>Career</b></td>${cells(total)}</tr>` : ""}</tbody></table></div>`;
 }
 

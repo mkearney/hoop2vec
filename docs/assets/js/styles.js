@@ -1,101 +1,39 @@
-// Styles: the map of team identities, and the style guide.
+// Styles: this site's side of stylespage.js.
 
-import { $, $$, esc, ord, slugify, art, go } from "./util.js";
-import { app, seasonLabel, BLOCKS, href } from "./league.js";
-import { showTip, hideTip } from "./tooltip.js";
-import { get, BY_ESPN, teams, STYLE, style, identities, arch } from "./data.js";
+import { LG, IS_PRO, BLOCKS, seasonLabel, href } from "./league.js";
+import { get, teams, BY_ESPN, STYLE, style, identities } from "./data.js";
+import * as page from "./stylespage.js";
+import { maybe } from "./shell.js";
 
-// ================================================================ STYLES (map) & GUIDE
-async function viewStyles(_, params) {
-  await style();
-  await teams();
-  if (!STYLE) { app.innerHTML = `<div class="card">Style identities are not available yet.</div>`; return; }
-  const seasons = await get("seasons.json");
-  const s = Number(params.get("season")) || seasons.current;
-  const d = await identities(s);
-  const M = (b) => STYLE.blocks[b];
-  app.innerHTML = `
-      <div class="page-head"><div><h1>Team styles</h1><p class="sub"><a href="${href("guide")}">Style guide →</a></p></div>${art("latent")}</div>
-      <section class="card"><div class="section-head"><h2 style="margin:0">Style map</h2>
-          <select id="season" aria-label="Season">${seasons.seasons.slice().reverse().map((x) => `<option value="${x}" ${x === s ? "selected" : ""}>${seasonLabel(x)}</option>`).join("")}</select></div>
-        <div class="controls"><label class="small faint" for="mx">X</label><select id="mx"></select><label class="small faint" for="my">Y</label><select id="my"></select><input type="search" id="mq" placeholder="Find a team…" style="flex:1;min-width:140px" aria-label="Find a team"></div>
-        <div class="controls"><div class="chips" id="mchips"></div></div>
-        <div class="map-wrap" id="map"></div></section>
-      <section class="section grid g3" id="archsum"></section>`;
-  const opts = [];
-  BLOCKS.forEach(([b, lab]) => M(b).factors.forEach((f, i) => opts.push([`${b}:${i}`, `${lab}: ${f.name}`])));
-  const optHtml = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("");
-  $("#mx").innerHTML = optHtml; $("#my").innerHTML = optHtml; $("#mx").value = "offense:0"; $("#my").value = "defense:0";
-  let hl = null;
-  const chips = [];
-  BLOCKS.forEach(([b, lab]) => M(b).archetypes.forEach((a, i) => chips.push([`${b}:${i}`, a.name, lab])));
-  $("#mchips").innerHTML = chips.map(([k, n, l]) => `<button class="chip" data-k="${k}" title="${l}">${esc(n)}</button>`).join("");
-  $("#mchips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; hl = hl === c.dataset.k ? null : c.dataset.k; $$("#mchips .chip").forEach((x) => x.classList.toggle("on", x.dataset.k === hl)); draw(); });
-  const draw = () => styleMap($("#map"), d, $("#mx").value, $("#my").value, hl, $("#mq").value.trim().toLowerCase(), s);
-  ["mx", "my"].forEach((id) => $("#" + id).addEventListener("change", draw)); $("#mq").addEventListener("input", draw);
-  $("#season").addEventListener("change", (e) => { go(`${href("styles")}?season=${e.target.value}`); });
-  draw();
-  const ro = new ResizeObserver(() => { if (!document.body.contains(ro.el)) return ro.disconnect(); draw(); });
-  ro.el = $("#map"); ro.observe(ro.el);
-  $("#archsum").innerHTML = BLOCKS.map(([b, lab]) => {
-    const counts = M(b).archetypes.map((a, i) => [a, d.teams.filter((t) => t.blocks[b].primary === i)]);
-    return `<div class="card"><h2>${lab} archetypes</h2><ul class="clean arrow">${counts.map(([a, ts]) => {
-      const top = ts.sort((x, y) => y.blocks[b].members[a.idx] - x.blocks[b].members[a.idx]).slice(0, 3);
-      return `<li><b>${esc(a.name)}</b> <span class="faint small">${ts.length} teams</span><br><span class="small muted">${top.map((t) => idLink(t, s)).join(", ")}</span></li>`;
-    }).join("")}</ul></div>`;
-  }).join("");
+const FULL = { E: "East", W: "West" };
+const model = () => Object.fromEntries(BLOCKS.map(([side]) => [side, {
+  scales: STYLE.blocks[side].factors.map((f) => ({ name: f.name, what: f.desc, low: f.low, high: f.high, parts: f.loadings.slice(0, 6).map((l) => [l.label, l.w]) })),
+  styles: STYLE.blocks[side].archetypes.map((a) => ({ name: a.name, what: a.desc, tags: a.signature, before: a.history })),
+}]));
+
+async function open(params, guide) {
+  const [seasons] = await Promise.all([get("seasons.json"), maybe("style.json").then(style), teams()]);
+  if (!STYLE) return { title: "Styles", html: () => `<h1 class="sr">Styles</h1><p class="none">The style models for this league haven’t run yet.</p>` };
+  let of = [];   // the season's teams
+  const confs = () => [...new Set(of.map((t) => t.conf).filter(Boolean))].sort().map((c) => [c, FULL[c] || c]);
+  return page.viewStyles({
+    sides: BLOCKS.map(([side, name]) => [side, name]), model: model(), current: seasons.current, usual: IS_PRO ? "" : "top",
+    seasons: seasons.seasons.slice().reverse().map((s) => [s, seasonLabel(s)]),
+    groups: () => [...(IS_PRO ? [] : [["top", "Top 25"]]), ["", IS_PRO ? "All teams" : "All of Division I"], ...confs()],
+    within: (t, group) => (group === "top" ? t.rank <= 25 : !group || t.conf === group),
+    async load(season) {
+      const d = await identities(season), now = season === seasons.current;
+      // this season's ranks are the site's own, and an old season's come with its styles
+      of = d.teams.map((c) => {
+        const t = BY_ESPN[String(c.id)];
+        return { id: c.id, t: t || c, name: c.short || c.name, href: t ? `${href("team", t.slug)}${now ? "" : `?season=${season}`}` : "", conf: now && t ? t.conf : c.conf, rank: now && t ? t.rank : c.rank,
+          on: Object.fromEntries(Object.entries(c.blocks).map(([side, b]) => [side, { at: b.scores, style: b.primary, fit: b.members[b.primary] }])) };
+      });
+      return of;
+    },
+    how: `<p>Each scale is a mix of stats from the play-by-play, compared with ${IS_PRO ? `every ${LG} team` : "all of Division I"}. The weights go from −1 to 1. The further one is from zero, the more that stat counts, and a minus means less of it.</p>`,
+  }, params, guide);
 }
-function idLink(card, season) {
-  const t = BY_ESPN[String(card.id)];
-  const nm = card.short || card.name;
-  if (!t) return esc(nm);
-  return `<a href="${href("team", slugify(t.team))}${season ? `?season=${season}` : ""}">${esc(nm)}</a>`;
-}
-function styleMap(el, d, xk, yk, hl, q, season) {
-  const [xb, xi] = xk.split(":"), [yb, yi] = yk.split(":");
-  const W = el.clientWidth || 800, H = Math.max(320, Math.min(560, W * 0.62)), m = { l: 18, r: 18, t: 22, b: 30 };
-  const ts = d.teams;
-  const xs = ts.map((t) => t.blocks[xb].scores[xi]), ys = ts.map((t) => t.blocks[yb].scores[yi]);
-  const lim = Math.max(2.5, ...xs.map(Math.abs), ...ys.map(Math.abs)) * 1.05;
-  const sx = (v) => m.l + ((v + lim) / (2 * lim)) * (W - m.l - m.r), sy = (v) => H - m.b - ((v + lim) / (2 * lim)) * (H - m.t - m.b);
-  const fx = STYLE.blocks[xb].factors[xi], fy = STYLE.blocks[yb].factors[yi];
-  const [hb, hi] = hl ? hl.split(":") : [null, null];
-  let dots = "", labels = "";
-  const order = ts.map((t, i) => i).sort((a, b) => (hb && ts[a].blocks[hb].primary == hi) - (hb && ts[b].blocks[hb].primary == hi));
-  for (const i of order) {
-    const t = ts[i], isH = hb && t.blocks[hb].primary == hi, isQ = q && ((t.name || "").toLowerCase().includes(q) || (t.abbr || "").toLowerCase() === q);
-    dots += `<circle class="dotm${isH ? " hl" : ""}${isQ ? " sel" : ""}" data-i="${i}" cx="${sx(xs[i]).toFixed(1)}" cy="${sy(ys[i]).toFixed(1)}" r="${isQ ? 7 : isH ? 5.5 : 4.5}"/>`;
-    if (isQ) labels += `<text x="${sx(xs[i]) + 9}" y="${sy(ys[i]) + 4}" style="font-size:12px;font-weight:600;fill:var(--text)">${esc(t.short || t.name)}</text>`;
-  }
-  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Teams by ${esc(fx.name)} and ${esc(fy.name)}">
-      <g class="axis"><line x1="${sx(0)}" x2="${sx(0)}" y1="${m.t}" y2="${H - m.b}"/><line x1="${m.l}" x2="${W - m.r}" y1="${sy(0)}" y2="${sy(0)}"/></g>
-      <text x="${m.l}" y="${H - 8}" style="font-size:12px">← ${esc(fx.low)}</text><text x="${W - m.r}" y="${H - 8}" text-anchor="end" style="font-size:12px">${esc(fx.high)} →</text>
-      <text x="${sx(0) + 6}" y="${m.t - 6}" style="font-size:12px">↑ ${esc(fy.high)}</text><text x="${sx(0) + 6}" y="${H - m.b - 6}" style="font-size:12px">↓ ${esc(fy.low)}</text>${dots}${labels}</svg>`;
-  const svg = $("svg", el);
-  svg.addEventListener("mousemove", (e) => {
-    const c = e.target.closest("circle"); if (!c) return hideTip();
-    const t = ts[c.dataset.i];
-    showTip(`<b>${esc(t.name)}</b> · ${esc(t.conf || "")}<br>O: ${esc(arch("offense", t.blocks.offense.primary).name)}<br>D: ${esc(arch("defense", t.blocks.defense.primary).name)}<br>${esc(fx.name)}: ${ord(t.blocks[xb].pct[xi] * 100)} pct<br>${esc(fy.name)}: ${ord(t.blocks[yb].pct[yi] * 100)} pct`, e);
-  });
-  svg.addEventListener("mouseleave", hideTip);
-  svg.addEventListener("click", (e) => { const c = e.target.closest("circle"); if (!c) return; const t = BY_ESPN[String(ts[c.dataset.i].id)]; if (t) go(`${href("team", slugify(t.team))}?season=${season}`); });
-}
-async function viewGuide() {
-  await style();
-  await teams();
-  if (!STYLE) { app.innerHTML = `<div class="card">Style identities are not available yet.</div>`; return; }
-  const d = await identities();
-  const lead = (b, i, dir) => d.teams.slice().sort((x, y) => dir * (y.blocks[b].scores[i] - x.blocks[b].scores[i])).slice(0, 4).map((t) => idLink(t)).join(", ");
-  app.innerHTML = `<div class="page-head"><div><h1>Style guide</h1></div>${art("latent")}</div>
-      ${BLOCKS.map(([b, lab]) => `<section class="section"><h2>${lab} dimensions</h2><div class="grid g3">${STYLE.blocks[b].factors.map((f, i) => `<div class="card factor-card">
-          <h2 style="font-size:16px">${esc(f.name)}</h2><p class="small muted" style="margin:2px 0 6px">${esc(f.desc)}</p><div class="poles2"><span>← ${esc(f.low)}</span><span>${esc(f.high)} →</span></div>
-          <div class="loads">${f.loadings.slice(0, 6).map((l) => `<div class="load"><span>${esc(l.label)}</span><span class="bar"><i style="${l.w >= 0 ? `left:50%;width:${Math.min(50, Math.abs(l.w) * 50)}%;background:var(--accent)` : `right:50%;width:${Math.min(50, Math.abs(l.w) * 50)}%;background:var(--hot)`}"></i></span></div>`).join("")}</div>
-          <div class="examples"><b>Most:</b> ${lead(b, i, 1)}<br><b>Least:</b> ${lead(b, i, -1)}</div></div>`).join("")}</div>
-        <h2 style="margin-top:20px">${lab} archetypes</h2><div class="grid g3">${STYLE.blocks[b].archetypes.map((a, i) => {
-        const mem = d.teams.filter((t) => t.blocks[b].primary === i).sort((x, y) => y.blocks[b].members[i] - x.blocks[b].members[i]);
-        return `<div class="card"><h2 style="font-size:16px">${esc(a.name)}</h2><p class="small muted" style="margin:2px 0 8px">${esc(a.desc)}</p><div class="chips">${a.signature.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</div>
-            <div class="examples"><b>${mem.length} teams this season</b>${mem.length ? ": " + mem.slice(0, 6).map((t) => idLink(t)).join(", ") : ""}</div>${a.history ? `<div class="examples"><b>Historical examples:</b> ${esc(a.history)}</div>` : ""}</div>`;
-      }).join("")}</div></section>`).join("")}`;
-}
+const viewStyles = (_, params) => open(params, false), viewGuide = (_, params) => open(params, true);
 
 export { viewStyles, viewGuide };

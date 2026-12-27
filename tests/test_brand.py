@@ -15,7 +15,7 @@ def no_data(tmp_path, monkeypatch):
 
 
 def test_every_ball_points_at_the_one_in_the_logo():
-    pages = {"home": site.chooser_page(), "league": site.league_page("nba"), "top 25": site.top25_page("mens"),
+    pages = {"home": site.home_page(), "league": site.league_page("nba"), "top 25": site.top25_page("mens"),
              "missing page": site.fallback_page(), "bets": site.bets_page(), "favicon": brand.favicon().replace("'", '"')}
     for name, page in pages.items():
         ids = re.findall(r'id="(h2v-[a-z]+)"', page)
@@ -43,4 +43,4 @@ def test_the_ball_is_drawn_and_its_panels_leave_clean_seams():
 def test_the_ball_is_one_flat_orange_everywhere():
     assert "Gradient" not in brand.logo() + brand.favicon()
     css = (Path(__file__).resolve().parents[1] / "docs" / "assets" / "style.css").read_text()
-    assert re.search(r"--brand: (#\w+);", css).group(1) == brand.BRAND      # the light theme's, which comes first
+    assert re.search(r"--brand: light-dark\((#\w+),", css).group(1) == brand.BRAND      # the light theme's, which comes first

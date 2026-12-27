@@ -1,121 +1,106 @@
-// The tournament bracket, picked by the model, with an upset mode.
+// Bracket (men's and women's): the tournament as the model picks it. Every team has a row, in the order they meet, with its
+// chance to reach each round, in bold as far as it's picked to go. js/bracketmodel.js has the math.
 
-import { $, esc, isNum, fmt, pct, slugify } from "./util.js";
-import { app, ROUND_NAMES, href } from "./league.js";
-import { logo } from "./colors.js";
-import { seg, onSeg } from "./controls.js";
-import { get, teams, teamLink } from "./data.js";
+import { esc, fmt, slugify } from "./util.js";
+import { ROUND_NAMES, href } from "./league.js";
+import { get, teams, TEAMS } from "./data.js";
 import { UPSET_LEVELS, bracketModel, upsetBracket, poolScore } from "./bracketmodel.js";
+import { logo } from "./colors.js";
+import { tabs, pick, words, versus, sheet, fold, say, whole, curly, fitNames, fitSides } from "./parts.js";
+import { facts } from "./profile.js";
+import { keep, roomy } from "./shell.js";
+import { col, table, settle, sortBy, opened } from "./table.js";
 
-// ================================================================ BRACKET
-let bracketMode = "pool", upsetLevel = 2, upsetVersion = 1;
-async function viewBracket() {
-  const b = await get("bracket.json");
-  const T = await teams();
-  const hasUpsets = !!(b.pairs && b.upsets && b.upsets.strength);
-  if (bracketMode === "upset" && !hasUpsets) bracketMode = "pool";
-  const adv = b.advancement;
-  const ep = b.expected_points || {};
-  const U = b.upsets, M = hasUpsets ? bracketModel(b) : null;
-  const modes = [["pool", "Pool-optimal", `The likeliest champion, then the likeliest team to reach each game given those picks.${isNum(ep.pool) ? ` Expected ${fmt(ep.pool, 1)} points in a 1-2-4-8-16-32 pool.` : ""}`],
-    ["likely", "Most likely", `The favorite in every game.${isNum(ep.likely) ? ` Expected ${fmt(ep.likely, 1)} points in a 1-2-4-8-16-32 pool.` : ""}`],
-    ...(hasUpsets ? [["upset", "Upsets", upsetNote(U)]] : [])];
-  app.innerHTML = `
-      <div class="page-head"><div><h1>${b.projected ? `<span class="def" title="${esc(b.note)}">Projected</span> ` : ""}${b.season} NCAA Tournament</h1></div>
-        ${seg("mode", modes, bracketMode)}</div>
-      ${bracketMode === "upset" ? `<div class="upctl">
-        <label><span class="muted">Upset level</span> <input type="range" id="uplevel" min="0" max="${UPSET_LEVELS.length - 1}" step="1" value="${upsetLevel}" aria-label="Upset level"> <b id="uplabel"></b> <span class="faint small" id="updesc"></span></label>
-        <div><span class="muted">Version</span> ${seg("upver", [1, 2, 3, 4, 5].map((v) => [String(v), String(v)]), String(upsetVersion))}</div></div>
-        <div class="grid g2 top" id="upsum" style="margin:14px 0 4px"></div>` : ""}
-      <div id="bk"></div>
-      <div class="section-head" style="margin-top:8px"><h2 style="margin:0">Advancement odds</h2><input type="search" id="bq" placeholder="Filter…" aria-label="Filter teams"></div>
-      <div class="card flush tbl-wrap"><table id="advt"></table></div>`;
-  const draw = () => {
-    let tree = b[bracketMode];
-    if (bracketMode === "upset") {
-      const [name, q, desc] = UPSET_LEVELS[upsetLevel];
-      $("#uplabel").textContent = name;
-      $("#updesc").textContent = desc;
-      tree = upsetBracket(b, M, q, upsetVersion);
-      $("#upsum").innerHTML = upsetSummary(b, M, tree);
-    }
-    $("#bk").innerHTML = bracketHtml(b, tree, T);
-  };
-  draw();
-  const drawAdv = () => {
-    const q = ($("#bq").value || "").toLowerCase();
-    const rows = adv.filter((a) => !q || a.team.toLowerCase().includes(q));
-    const cell = (a, k) => `<td><span class="heat num" style="background:color-mix(in srgb, var(--accent) ${Math.round(Math.min(1, a[k] * (k === "champ" ? 4 : k === "final" ? 3 : k === "f4" ? 2 : 1)) * 30)}%, transparent)">${a[k] < 0.001 ? "<span class='faint'>&lt;0.1%</span>" : pct(a[k], 1)}</span></td>`;
-    $("#advt").innerHTML = `<thead><tr><th class="l nosort">Team</th><th class="nosort">Seed</th><th class="l hide-sm nosort">Region</th>${[["R32", "the round of 32"], ["S16", "the Sweet 16"], ["E8", "the Elite Eight"], ["F4", "the Final Four"], ["Final", "the title game"], ["Champ", ""]].map(([h, r]) => `<th class="nosort" title="${r ? `Chance to reach ${r}.` : "Chance to win the title."}">${h}</th>`).join("")}</tr></thead>
-        <tbody>${rows.map((a) => `<tr><td class="l">${teamLink(a.team, T[a.team])}${a.main < 0.999 ? ` <span class="pill">opening rd ${pct(a.main)}</span>` : ""}</td><td class="faint">${a.seed ?? ""}</td><td class="l faint hide-sm">${esc(a.region || "")}</td>${["r32", "s16", "e8", "f4", "final", "champ"].map((k) => cell(a, k)).join("")}</tr>`).join("")}</tbody>`;
-  };
-  $("#bq").addEventListener("input", drawAdv);
-  drawAdv();
-  onSeg("mode", (v) => { bracketMode = v; viewBracket(); });
-  if (bracketMode === "upset") {
-    $("#uplevel").addEventListener("input", (e) => { upsetLevel = +e.target.value; draw(); });
-    onSeg("upver", (v) => { upsetVersion = +v; draw(); });
+const STEPS = [["r32", "R32", "reach the round of 32"], ["s16", "S16", "reach the Sweet 16"], ["e8", "E8", "reach the Elite Eight"], ["f4", "F4", "reach the Final Four"], ["final", "Final", "reach the title game"], ["champ", "Title", "win the title"]];
+const LEVELS = UPSET_LEVELS.map((x) => x[0].toLowerCase());
+const games = (n) => (n.children ? [...n.children.flatMap(games), n] : []);   // every game in a part of the bracket, the first ones first
+const sides = (n) => n.children.map((x) => x.pick || x.team), loser = (n) => sides(n).find((t) => t !== n.pick);
+
+async function viewBracket(args, params) {
+  const [b] = await Promise.all([get("bracket.json"), teams()]), odds = Object.fromEntries(b.advancement.map((a) => [a.team, a]));
+  const M = b.pairs && b.upsets && b.upsets.strength ? bracketModel(b) : null, gap = M ? b.upsets.upset_gap || 2 : 2;
+  const views = [["", "Bracket"], ...(M ? [["upsets", "Upsets"]] : []), ["odds", "Odds"]], has = (k, xs, or) => (xs.includes(params.get(k)) ? params.get(k) : or);
+  const S = { view: has("view", views.map((v) => v[0]), ""), picks: has("picks", ["likely"], "pool"), level: LEVELS.indexOf(has("level", LEVELS, "typical")), version: Number(has("version", ["2", "3", "4", "5"], "1")), region: has("region", b.regions, ""), ...opened(params) };
+  const tree = () => (S.view === "upsets" ? upsetBracket(b, M, UPSET_LEVELS[S.level][1], S.version) : b[S.picks]);
+  const seed = (t) => (odds[t] || {}).seed, upset = (n) => n.round > 0 && seed(n.pick) - seed(loser(n)) >= gap;
+  const url = (t) => href("team", slugify(t));
+
+  // ---------------------------------------------------------------- the picks
+  // a team's line. far: how many of these steps it's picked to reach. won: the teams that win an upset. top: the first of the
+  // two in a game
+  const line = (steps, t, far, won, top) => `<tr data-row="${slugify(t)}" class="go${top ? "" : " next"}"><td class="k">${seed(t) ?? ""}</td><td class="l"><a class="who" href="${url(t)}">${logo(TEAMS[t])}<span class="id"><span class="nm">${esc(curly(t))}</span>${won.has(t) ? "<small>upset</small>" : ""}</span></a></td>${
+    steps.map(([k], i) => `<td${i < far ? ` class="in"` : ""}>${whole((odds[t] || {})[k])}%</td>`).join("")}</tr>`;
+  const pair = (steps, g, far, won) => sides(g).map((t, i) => line(steps, t, far(t), won, !i)).join("");
+  // pods: [where they play, or nothing, and the lines of the games there]
+  const grid = (steps, name, pods, at = "") => `<h2>${esc(name)}</h2><table class="tbl plain"><thead><tr><th scope="col" class="k"><span class="sr">Seed</span></th><th scope="col" class="l"><span class="sr">Team</span></th>${
+    steps.map(([, label, what], i) => `<th scope="col" class="r"><span${say(`Chance to ${what}${at && i > 0 ? `, in ${at}` : ""}.`)}>${label}</span></th>`).join("")}</tr></thead>${pods.map(([site, body]) => `<tbody>${site ? `<tr class="site"><td class="l" colspan="${2 + steps.length}">${esc(site)}</td></tr>` : ""}${body}</tbody>`).join("")}</table>`;
+  const upsetsIn = (n) => new Set(games(n).filter(upset).map((x) => x.pick));
+  function region(root) {
+    const first = games(root).filter((n) => n.round === 1), far = (t) => games(root).filter((n) => n.round >= 1 && n.pick === t).length, won = upsetsIn(root), steps = STEPS.slice(0, 4);
+    const pods = [0, 1, 2, 3].map((i) => first.slice(2 * i, 2 * i + 2));   // four teams play the first two rounds in one place
+    return `<section class="bk">${grid(steps, root.region, pods.map((gs) => [gs[0].site, gs.map((g) => pair(steps, g, far, won)).join("")]), root.site)}</section>`;
   }
-}
-function bracketHtml(b, tree, T) {
-  const adv = b.advancement;
-  const regionsByName = {};
-  (function collect(n) { if (!n) return; if (n.round === 4 && n.region) regionsByName[n.region] = n; (n.children || []).forEach(collect); })(tree);
-  const ff = tree.children;
-  const champ = tree.pick ? T[tree.pick] : null;
-  const opening = [];
-  (function findOpen(n) { if (!n) return; if (n.round === 0 && n.children) opening.push(n); (n.children || []).forEach(findOpen); })(tree);
-  return `
-      <div class="grid g3" style="margin:14px 0 22px">
-        <div class="card champ-card"><h3>Champion pick</h3>${champ ? logo(champ, "lg") : ""}<div style="font-size:22px;font-weight:800;margin-top:6px">${esc(tree.pick || "–")}</div>
-          <div class="muted">${tree.pick ? pct((adv.find((a) => a.team === tree.pick) || {}).champ, 1) + " to win it all" : ""}</div></div>
-        <div class="card" style="grid-column: span 2"><h3>Title odds</h3>${adv.slice(0, 8).map((a) => `
-          <div class="odds-row">${teamLink(a.team, T[a.team])}<div class="pbar"><span style="width:${(100 * a.champ / adv[0].champ).toFixed(1)}%"></span></div><div class="num" style="text-align:right;font-weight:600">${pct(a.champ, 1)}</div></div>`).join("")}</div>
-      </div>
-      <h2>Final Four · ${esc((ff[0] && ff[0].site) || "")}</h2>
-      <div class="ff" style="margin-bottom:24px">${matchCard(ff[0], T, "National semifinal")}${matchCard(tree, T, "Championship")}${matchCard(ff[1], T, "National semifinal")}</div>
-      ${opening.length ? `<h2>Opening Round</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:24px">${opening.map((n) => matchCard(n, T)).join("")}</div>` : ""}
-      ${b.regions.map((r) => regionHtml(regionsByName[r], r, T)).join("")}`;
-}
+  function finalFour(t) {
+    const steps = STEPS.slice(3), semis = t.children, won = new Set([...semis, t].filter(upset).map((n) => n.pick));
+    return `<section class="bk">${grid(steps, "Final Four", [["", semis.map((g) => pair(steps, g, (x) => 1 + (g.pick === x) + (t.pick === x), won)).join("")]], t.site)}</section>`;
+  }
+  // the games that decide the last seeds, by the region they lead to and where they're played
+  function opening(t) {
+    const gs = games(t).filter((n) => n.round === 0), at = (n) => `${n.region}, ${/\(/.test(n.site) ? "at" : "in"} ${n.site}`; if (!gs.length) return "";
+    const step = [["main", "Win %", "win this game and reach the round of 64"]];
+    return `<section class="bk">${grid(step, "Opening round", [...new Set(gs.map(at))].map((place) => [place, gs.filter((n) => at(n) === place).map((n) => pair(step, n, (x) => (n.pick === x ? 1 : 0), new Set())).join("")]))}</section>`;
+  }
 
-// ---------------------------------------------------------------- upset mode
-const upsetNote = (U) => `An upset is a win by a team seeded ${U.upset_gap} or more lines worse. Past tournaments set how many per round; the model picks which games. Version 1 takes the model's favorite underdogs; the others draw at random, weighted by the model's odds.`;
-function upsetSummary(b, M, tree) {
-  const U = b.upsets, picked = [0, 0, 0, 0, 0, 0, 0], list = [];
-  (function rec(n) {
-    if (!n.children) return;
-    n.children.forEach(rec);
-    if (n.upset) {
-      picked[n.round]++;
-      const loser = n.children.map((x) => x.pick).find((t) => t !== n.pick);
-      list.push({ r: n.round, w: n.pick, l: loser, p: n.pick_prob });
-    }
-  })(tree);
-  list.sort((x, y) => x.r - y.r || y.p - x.p);
-  const rows = [1, 2, 3, 4, 5, 6].map((r) => `<tr><td class="l">${ROUND_NAMES[r]}</td><td class="num">${fmt((U.rounds[String(r)] || {}).mean, 1)}</td><td class="num">${fmt(M.expected[r], 1)}</td><td class="num" style="font-weight:600">${picked[r]}</td></tr>`).join("");
-  const short = ["", "R64", "R32", "S16", "E8", "F4", "Final"];
-  return `<div class="card flush"><div style="padding:16px 20px 6px"><h2>Upsets by round</h2></div>
-        <div class="tbl-wrap"><table><thead><tr><th class="l nosort">Round</th><th class="nosort" title="Average per tournament since ${U.seasons[0]}">Past</th><th class="nosort" title="What the game model expects in this bracket">Model</th><th class="nosort">Picked</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <p class="note" style="padding:0 20px 14px">Pool score ${fmt(poolScore(M, tree), 1)} <span class="faint">vs ${fmt(poolScore(M, b.pool), 1)} pool-optimal</span></p></div>
-      <div class="card"><h2>Upset picks</h2>${list.length ? list.map((x) => `<div class="up-row"><span class="faint small">${short[x.r]}</span><span class="ellip"><span class="faint">${M.seed[x.w]}</span> <a href="${href("team", slugify(x.w))}">${esc(x.w)}</a> over <span class="faint">${M.seed[x.l]}</span> ${esc(x.l)}</span><span class="num muted" title="The model's chance for this upset, if the game happens">${pct(x.p)}</span></div>`).join("") : `<p class="muted">No upsets at this level.</p>`}</div>`;
-}
-function matchCard(n, T, title = "") {
-  if (!n) return "";
-  const ents = (n.children || []).map((c) => c.pick || c.team);
-  const top = Object.fromEntries(n.top || []);
-  const seedOf = (c) => { let s = null; (function f(x) { if (!x || s) return; if (x.team === c) s = x.seed; (x.children || []).forEach(f); })(n); return s; };
-  const row = (t) => t ? `<div class="row ${n.pick === t ? (n.upset ? "w upset" : "w") : ""}"><span class="seed">${seedOf(t) ?? ""}</span>${logo(T[t])}<span class="ellip">${esc(t)}</span><span class="p">${top[t] != null ? pct(top[t]) : ""}</span></div>` : `<div class="row"><span></span><span></span><span class="faint">TBD</span><span></span></div>`;
-  return `<div class="mu">${title ? `<div class="site" style="border-top:0;border-bottom:1px solid var(--border)">${title}</div>` : ""}${row(ents[0])}${row(ents[1])}${n.site || n.upset ? `<div class="site">${esc(n.site || "")}${n.upset ? `${n.site ? " · " : ""}upset` : ""}${n.pick_prob ? ` · pick ${pct(n.pick_prob)}` : ""}</div>` : ""}</div>`;
-}
-function regionHtml(rootNode, name, T) {
-  if (!rootNode) return "";
-  const ordered = { 1: [], 2: [], 3: [], 4: [] };
-  (function walk(n) { if (!n || !n.children) return; walk(n.children[0]); if (n.round >= 1) ordered[n.round].push(n); walk(n.children[1]); })(rootNode);
-  const winner = rootNode.pick;
-  return `<div class="region"><div class="region-title"><h2 style="margin:0">${esc(name)}</h2><span class="faint small">${esc((ordered[3][0] && ordered[3][0].site) || "")}</span></div>
-      <div class="bracket-scroll"><div class="rounds rounds-head">${[1, 2, 3, 4].map((r) => `<h4>${ROUND_NAMES[r]}</h4>`).join("")}<h4>Regional champion</h4></div>
-      <div class="rounds">${[1, 2, 3, 4].map((r) => `<div class="round-col">${ordered[r].map((n) => matchCard(n, T)).join("")}</div>`).join("")}
-        <div class="round-col"><div class="mu"><div class="row w"><span></span>${logo(T[winner])}<span class="ellip">${esc(winner || "")}</span><span></span></div></div></div></div></div></div>`;
+  const past = M ? Object.values(b.upsets.rounds).reduce((s, r) => s + r.mean, 0) : 0;
+  function top(t) {
+    const [x, y] = sides(t), cx = (odds[x] || {}).champ || 0, cy = (odds[y] || {}).champ || 0, p = M ? M.prob(t, x, y) : cx / (cx + cy || 1), side = (name, q) => ({ t: TEAMS[name], name, url: url(name), p: q, more: `<small>${seed(name)} seed</small>` });
+    const score = M ? poolScore(M, t) : (b.expected_points || {})[S.picks], all = M ? games(t).filter(upset).length : null;
+    return `<div class="open"><div><div>${versus(side(x, p), side(y, 1 - p), { own: true })}<div class="line"><b${b.projected ? say(curly(b.note)) : ""}>${b.projected ? "Projected " : ""}${b.season} title game</b><span>${esc(t.site || "")}</span></div></div>
+      ${facts([["Pool points", fmt(score, 1), "192 possible", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
+        ...(M ? [["Upsets", all, `${fmt(past, 0)} is usual`, `Wins by a team seeded ${gap} or more lines worse. Tournaments since ${b.upsets.seasons[0]} have averaged ${fmt(past, 1)}.`]] : [])])}</div><div>${finalFour(t)}</div></div>`;
+  }
+
+  // ---------------------------------------------------------------- upsets
+  function upsets(t) {
+    const all = games(t).filter(upset), rounds = [1, 2, 3, 4, 5, 6], U = b.upsets.rounds;
+    const list = rounds.filter((r) => all.some((n) => n.round === r)).map((r) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l">${ROUND_NAMES[r]}</th><th scope="col" colspan="2" class="l">Over</th><th scope="col"><span${say("The model’s chance for this upset if the two teams meet.")}>Chance</span></th></tr>${
+      all.filter((n) => n.round === r).map((n) => ({ w: n.pick, l: loser(n), p: M.prob(n, n.pick, loser(n)) })).sort((x, y) => y.p - x.p).map((x) => `<tr data-row="${slugify(x.w)}-${r}" class="go"><td class="k">${seed(x.w)}</td><td class="l"><a class="who" href="${url(x.w)}">${logo(TEAMS[x.w])}<span class="nm">${esc(curly(x.w))}</span></a></td><td class="k">${seed(x.l)}</td><td class="l"><span class="who"><span class="nm">${esc(curly(x.l))}</span></span></td><td class="main">${whole(x.p)}%</td></tr>`).join("")}</tbody>`).join("");
+    return `<div class="both"><section class="sec"><h2>Upset picks</h2>${list ? `<table class="tbl plain ups"><colgroup><col><col><col><col><col></colgroup>${list}</table>` : `<p class="none">None at this level.</p>`}</section>
+      <section class="sec"><h2>Upsets by round</h2>${sheet(["", "Picked", "Model", "Past"], rounds.map((r) => [ROUND_NAMES[r], all.filter((n) => n.round === r).length, fmt(M.expected[r], 1), fmt((U[r] || {}).mean, 1)]))}
+        <p class="acc">Model is how many it expects in this bracket. Past is the average since ${b.upsets.seasons[0]}.</p></section></div>`;
+  }
+
+  // ---------------------------------------------------------------- odds
+  const step = Object.fromEntries(STEPS.map(([k, label, what]) => [k, col(k, label, "%", 1, `Chance to ${what}.`)]));
+  const seeds = col("seed", "Seed", 0, -1, "Seed in the region, 1 to 16."), where = col("region", "Region", "word", 0, "Where the first four rounds lead.");
+  // in the order of the tournament, and on a phone with the first rounds last
+  const cols = () => (roomy.matches ? [seeds, where, ...STEPS.map(([k]) => step[k])] : [seeds, step.e8, step.f4, step.final, step.champ, step.s16, step.r32, where]);
+  const oddsTable = () => table({ id: "odds", all: b.advancement, rows: b.advancement.filter((a) => !S.region || a.region === S.region), cols: cols(), main: "champ", state: S, first: pick("region", [["", "All regions"], ...b.regions.map((r) => [r, r])], S.region, "Region"),
+    who: (a) => ({ id: a.slug || slugify(a.team), href: url(a.team), team: TEAMS[a.team], name: a.team }) });
+
+  // ---------------------------------------------------------------- the page
+  const how = () => fold("How the picks are made", `<p>Best for a pool starts with the likeliest champion, then takes the likeliest team to reach each game given those picks. Every favorite takes the better chance in every game. Pool points are what a set of picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 points for each game, round by round.</p>
+    ${M ? `<p>An upset is a win by a team seeded ${gap} or more lines worse. Past tournaments set how many there are in each round, and the model picks which games. ${UPSET_LEVELS.map(([name, , what]) => `${name}: ${what[0].toLowerCase()}${what.slice(1)}`).join(" ")} Version 1 takes the underdogs the model likes best. The others draw at random, weighted by the model’s odds.</p>` : ""}
+    ${b.projected ? `<p>${esc(curly(b.note))}</p>` : ""}`);
+  const filters = () => (S.view === "upsets" ? words("level", UPSET_LEVELS.map(([name], i) => [i, name]), S.level) + pick("version", [1, 2, 3, 4, 5].map((v) => [v, `Version ${v}`]), S.version, "Version") : words("picks", [["pool", "Best for a pool"], ["likely", "Every favorite"]], S.picks));
+  const html = () => {
+    const head = `<h1 class="sr">${b.season} bracket</h1>${tabs("view", views, S.view)}`;
+    if (S.view === "odds") return head + oddsTable() + how();
+    const t = tree(), roots = Object.fromEntries(games(t).filter((n) => n.round === 4).map((n) => [n.region, n]));
+    return `${head}<div class="filters">${filters()}</div>${top(t)}${S.view === "upsets" ? upsets(t) : ""}
+      <div class="bks">${b.regions.map((r) => region(roots[r])).join("")}${opening(t)}</div>
+      <section class="sec">${how()}</section>`;
+  };
+  const after = () => { if (S.view === "odds") settle(); else { fitSides(); fitNames(); } };
+  const set = (f, how = "fade") => (v) => {
+    f(v);
+    keep({ view: S.view, picks: S.view === "" && S.picks !== "pool" ? S.picks : "", ...(S.view === "upsets" ? { level: S.level === 2 ? "" : LEVELS[S.level], version: S.version === 1 ? "" : S.version } : {}), ...(S.view === "odds" ? { region: S.region, sort: S.sort, flip: S.flip } : {}) });
+    return how;
+  };
+  return { title: `${b.season} bracket`, html, after, set: {
+    view: set((v) => { S.view = v; }), picks: set((v) => { S.picks = v; }), level: set((v) => { S.level = Number(v); }), version: set((v) => { S.version = Number(v); }),
+    region: set((v) => { S.region = v; }, "glide"), sort: set((k) => sortBy(S, k, "champ"), "glide"),
+  } };
 }
 
 export { viewBracket };

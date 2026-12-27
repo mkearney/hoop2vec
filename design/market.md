@@ -180,7 +180,7 @@ line would have done.
 The record lives on the `bets` branch: `ledger.jsonl` (one pick per line) and `bets.json` (the summary the site's
 page reads). `scripts/bets_data.sh` pulls and pushes it. Each change is a normal commit on top of the last, so every
 pick has a public commit time before its game started. The page is `docs/bets/`, built by `hoop2vec/site.py` and
-drawn by `docs/assets/bets.js`.
+drawn by `docs/assets/js/bets.js`.
 
 ### Alerts
 
@@ -196,7 +196,7 @@ repository owner, so GitHub sends the email instead.
 the spread pick's locked forecast (`model`) with the line it was locked next to (`line`). It counts how often each
 was closer to the final margin and averages each one's miss in points. It also has our side's record against the
 spread, the share of picks where the line moved our way, a running average miss by day, the locked games still to
-play, and the graded games. Each league's Track record tab (`/mens/record/` and so on) draws it, on hoop2vec and on hike2vec.
+play, and the graded games. Each league's Track record page (`/mens/record/` and so on) draws it, on hoop2vec and on hike2vec.
 Since it's rebuilt from picks that never change, retraining a model can't move a past result.
 
 Spread picks also lock our win chance (`model_p`), the no-vig moneyline chance (`market_p`), and both teams' ESPN ids,

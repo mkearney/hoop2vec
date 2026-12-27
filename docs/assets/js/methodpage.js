@@ -2,9 +2,9 @@
 // cards come from docs/<league>/data/models.json, which each site's model_cards.py builds at every deploy, and each site's
 // method.js says which backtest tables to show.
 
-import { $, esc, isNum, fmt, sgn, pct, slugify } from "../js/util.js";
-import { app } from "../js/league.js";
-import { get } from "../js/data.js";
+import { $, esc, isNum, fmt, sgn, pct, slugify } from "./util.js";
+import { app } from "./league.js";
+import { get } from "./data.js";
 import { tabs, say, curly, fold } from "./parts.js";
 import { facts, slides } from "./profile.js";
 import { keep, maybe, wide } from "./shell.js";

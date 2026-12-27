@@ -1,8 +1,7 @@
 // Loading the league's data files, and the team data most pages need.
 
-import { esc, sgn, slugify } from "./util.js";
+import { slugify } from "./util.js";
 import { cache, BLOCKS, BASE, href } from "./league.js";
-import { logo } from "./colors.js";
 
 // ---------------------------------------------------------------- utils
 // conference names as fans say them. The men's data has Torvik's codes ("B10", "Slnd") and the women's ESPN's
@@ -16,13 +15,17 @@ function confNames(d) {
   }
   return d;
 }
-// A file asked for twice while it loads is fetched once. The page head starts the first view's files before the modules
-// load (window.EARLY, hoop2vec/site.py early_data), and the first get() of each takes that response.
+// Fetches a file. The page head asks for the first view's files before the modules load (window.EARLY, hoop2vec/site.py
+// START_JS), and the first request for each takes that answer.
+async function grab(url) {
+  const early = window.EARLY && window.EARLY[url];
+  if (early) delete window.EARLY[url];
+  return (early && (await early)) || fetch(url, { cache: "no-cache" });
+}
+// A league's file, or the site's own when the name starts with a slash. One asked for twice while it loads is fetched once.
 const loading = {};
 async function load(name) {
-  const early = window.EARLY && window.EARLY[name];
-  if (early) delete window.EARLY[name];
-  const r = (early && (await early)) || (await fetch(`${BASE}data/${name}`, { cache: "no-cache" }));
+  const r = await grab(name[0] === "/" ? name : `${BASE}data/${name}`);
   if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
   return (cache[name] = confNames(await r.json()));
 }
@@ -36,7 +39,6 @@ async function get(name, optional = false) {
     return null;
   }
 }
-const locWord = (l) => (l > 0 ? "vs" : l < 0 ? "@" : "N");
 // ---------------------------------------------------------------- shared data
 let TEAMS = {}, BY_ESPN = {}, RATINGS = null;
 async function teams() {
@@ -45,13 +47,6 @@ async function teams() {
   RATINGS.teams.forEach((t) => { TEAMS[t.team] = t; if (t.espn_id) BY_ESPN[t.espn_id] = t; });
   return TEAMS;
 }
-// availability vs usual participation, in points per game: negative = injuries/absences, positive = players back
-const availChip = (t) => Math.abs(t.injury_pts || 0) < 0.1 ? `<span class="pill">usual lineup</span>`
-  : t.injury_pts < 0 ? `<span class="pill bad" title="Players out vs their usual participation">✚ injuries ${sgn(t.injury_pts)} pts</span>`
-    : `<span class="pill good" title="Players back who missed earlier games">↑ returning ${sgn(t.injury_pts)} pts</span>`;
-const teamLink = (name, t = TEAMS[name]) => `<a href="${href("team", slugify(name))}" class="teamcell" title="${esc(name)}">${logo(t)}<span class="nm">${esc(name)}</span></a>`;
-// the Matchups page's symbol, a flask: on every link into Matchups, so a win chance with a flask reads as "open in Matchups"
-const LAB_ICON = `<svg class="lab-ico" viewBox="0 0 16 16" aria-hidden="true"><path class="liq" d="M4.4 9.4h7.2l1.5 2.9a1.1 1.1 0 0 1-1 1.6H3.9a1.1 1.1 0 0 1-1-1.6z"/><path d="M5.8 1.9h4.4M6.7 1.9v4.2l-3.9 6.3a1.1 1.1 0 0 0 1 1.6h8.4a1.1 1.1 0 0 0 1-1.6L9.3 6.1V1.9"/></svg>`;
 // loc: 1 = Team A at home, -1 = Team B at home, 0 = neutral. type: the Matchups page's game type (reg, ncaa, conf)
 const labHref = (a, b, loc, type = "reg") => `${href("matchup")}?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&site=${loc > 0 ? "a" : loc < 0 ? "b" : "neutral"}&type=${type}`;
 let STYLE = null;
@@ -71,5 +66,17 @@ async function identities(season) {
 }
 const arch = (b, i) => (STYLE && i !== null && i !== undefined ? STYLE.blocks[b].archetypes[i] : null);
 
-export { get, locWord, TEAMS, BY_ESPN, RATINGS, teams, availChip, teamLink, LAB_ICON, labHref, STYLE, style,
-  identities, arch };
+// ---------------------------------------------------------------- players
+const playerHref = (team, pid) => href("player", slugify(team), pid);
+// A label from the injury report, like "Out (Hip)", in parts. A team's file also has the news behind it (inj_note) and when
+// the player should be back (inj_ret). Some labels hold the news instead, and that gets split the same way.
+function injury(p) {
+  const s = String(p.status || ""), i = s.indexOf(" (");
+  let part = i < 0 ? "" : s.slice(i + 2).replace(/\)$/, ""), note = p.inj_note || "";
+  if (part.length > 30) { note = note || part; const m = /\(([^()]{1,30})\)/.exec(part); part = m ? m[1] : ""; }
+  const kind = (i < 0 ? s : s.slice(0, i)).toLowerCase().replaceAll("-", " ");
+  return { kind, part: part.toLowerCase(), note, back: p.inj_ret || "", maybe: !/^out/.test(kind) };
+}
+const injuryText = (p) => { const x = injury(p); return `${x.kind[0].toUpperCase()}${x.kind.slice(1)}${x.part ? `, ${x.part}` : ""}`; };
+
+export { grab, get, TEAMS, BY_ESPN, RATINGS, teams, labHref, STYLE, style, identities, arch, playerHref, injury, injuryText };

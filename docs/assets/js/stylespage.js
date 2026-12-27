@@ -1,8 +1,8 @@
 // Styles: how teams play, apart from how well. Both sites share this page, and each site's styles.js turns its own data
 // into the one shape used here.
 
-import { $, esc, isNum, ord, sgn } from "../js/util.js";
-import { app, href } from "../js/league.js";
+import { $, esc, isNum, ord, sgn } from "./util.js";
+import { app, href } from "./league.js";
 import { logo } from "./colors.js";
 import { tabs, pick, say, curly, fold } from "./parts.js";
 import { facts } from "./profile.js";
@@ -10,7 +10,7 @@ import { plot, draw, span } from "./plot.js";
 import { keep, redraw, wide, roomy } from "./shell.js";
 
 const LOGOS = 34, MANY = 60;   // the most logos a chart has room for, on a phone and on a computer
-const logos = (ts) => `<span class="logos">${ts.map((t) => (t.href ? `<a href="${esc(t.href)}" aria-label="${esc(t.name)}"${say(t.name)}>${logo(t.t)}</a>` : `<span${say(t.name)}>${logo(t.t)}</span>`)).join("")}</span>`;
+const logos = (ts) => `<span class="logos">${ts.map((t) => (t.href ? `<a href="${esc(t.href)}" aria-label="${esc(curly(t.name))}"${say(t.name)}>${logo(t.t)}</a>` : `<span${say(t.name)}>${logo(t.t)}</span>`)).join("")}</span>`;
 
 // site: { sides: [[key, name]], model: { side: { scales: [{ name, what, low, high, parts: [[label, weight]] }],
 //   styles: [{ name, what, tags, before }] } }, seasons: [[season, label]], current, usual: the group a page starts with,
@@ -42,7 +42,7 @@ async function viewStyles(site, params, guide = false) {
     const about = all.filter((t) => isNum(at(t, ax)) && isNum(at(t, ay))).filter((t) => (S.style === "" ? site.within(t, S.group) : String(mine(t).style) === S.style && (S.group === site.usual || site.within(t, S.group)))).sort(better);
     const show = new Map(about.map((t, i) => [t.id, i < room ? 2 : 1]));
     const pts = all.filter((t) => isNum(at(t, ax)) && isNum(at(t, ay))).map((t) => ({ id: String(t.id), t: t.t, href: t.href, x: at(t, ax), y: at(t, ay), show: show.get(t.id) || 0,
-      tip: `<b>${esc(t.name)}</b>${mine(t).style !== undefined ? `<span>${esc(curly(M().styles[mine(t).style].name))}</span>` : ""}${lean(t, ax)}${ay.name === ax.name ? "" : lean(t, ay)}` }));
+      tip: `<b>${esc(curly(t.name))}</b>${mine(t).style !== undefined ? `<span>${esc(curly(M().styles[mine(t).style].name))}</span>` : ""}${lean(t, ax)}${ay.name === ax.name ? "" : lean(t, ay)}` }));
     return { pts, x: { ...span(pts, "x"), mid: 0 }, y: { ...span(pts, "y"), mid: 0 } };
   };
   const axisPick = (key, cur, label) => pick(key, site.sides.map(([side, name]) => ({ label: name, opts: site.model[side].scales.map((s, i) => [`${side}.${i}`, s.name]) })), cur, label);
@@ -52,7 +52,7 @@ async function viewStyles(site, params, guide = false) {
     return `<ol class="kinds">${M().styles.map((s, i) => {
       const on = S.style === String(i), they = all.filter((t) => mine(t).style === i).sort(typical), few = near.filter((t) => mine(t).style === i).sort(typical), some = on ? they.slice(0, 12) : [];
       return `<li${on ? ` class="on"` : ""}><button data-set="style" data-v="${on ? "" : i}" aria-pressed="${on}"${say(s.tags && s.tags.length ? s.tags.join(", ") : "")}><b>${esc(curly(s.name))}</b><span>${they.length} team${they.length === 1 ? "" : "s"}</span></button>
-        <p>${esc(curly(s.what))}</p>${on && they.length > few.length ? `<div class="most">${some.map((t) => `<a${t.href ? ` href="${esc(t.href)}"` : ""}>${logo(t.t)}<span class="nm">${esc(t.name)}</span></a>`).join("")}</div>` : few.length ? logos(few) : ""}
+        <p>${esc(curly(s.what))}</p>${on && they.length > few.length ? `<div class="most">${some.map((t) => `<a${t.href ? ` href="${esc(t.href)}"` : ""}>${logo(t.t)}<span class="nm">${esc(curly(t.name))}</span></a>`).join("")}</div>` : few.length ? logos(few) : ""}
         ${on && s.before ? `<p class="small">Before: ${esc(curly(s.before))}.</p>` : ""}</li>`;
     }).join("")}</ol>`;
   };

@@ -1,10 +1,10 @@
 // Teams: every team and its numbers, with a tab for each set of columns. The address and the data call this page
 // "ratings".
 
-import { IS_PRO, LG, GAME_MIN, href } from "../js/league.js";
-import { teams, RATINGS, style, arch } from "../js/data.js";
+import { IS_PRO, LG, GAME_MIN, href } from "./league.js";
+import { teams, RATINGS, style, arch } from "./data.js";
 import { ICON, tabs, pick } from "./parts.js";
-import { keep } from "./shell.js";
+import { keep, redraw, showing } from "./shell.js";
 import { col, table, settle, sortBy, opened, moved } from "./table.js";
 
 // ---------------------------------------------------------------- the columns
@@ -64,8 +64,10 @@ const confAsked = (params) => (confs().includes(params.get("conf")) ? params.get
 const teamRow = (t) => ({ id: t.slug, href: href("team", t.slug), team: t, name: t.team });
 
 async function viewTeams(args, params) {
-  await Promise.all([teams(), style()]);
+  await teams();
+  const names = style();   // of the styles, which only the Identity tab shows
   const S = { view: VIEWS[params.get("view")] ? params.get("view") : "ratings", conf: confAsked(params), ...opened(params) };
+  if (S.view === "identity") await names; else names.then(() => { if (S.view === "identity" && showing(page)) redraw(); });
   const html = () => {
     const V = VIEWS[S.view], byPower = V.main === "power";
     return `<h1 class="sr">Teams</h1>${teamTabs(S.view, S.conf)}
@@ -73,7 +75,8 @@ async function viewTeams(args, params) {
       ${S.view === "identity" ? `<a class="then" href="${href("styles")}">What each style means${ICON.right}</a>` : ""}`;
   };
   const set = (f, how = "glide") => (v) => { f(v); keep({ view: S.view === "ratings" ? "" : S.view, conf: S.conf, sort: S.sort, flip: S.flip }); return how; };
-  return { title: "Teams", html, after: settle, set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)), view: set((v) => { S.view = v; S.sort = ""; S.flip = false; }, "fade") } };
+  const page = { title: "Teams", html, after: settle, set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)), view: set((v) => { S.view = v; S.sort = ""; S.flip = false; }, "fade") } };
+  return page;
 }
 
 export { viewTeams, teamTabs, teamRow, confPick, confAsked };

@@ -1,1246 +1,537 @@
-/* hoop2vec — one design system for ratings, identities, matchups and the bracket.
-   Palette: validated categorical slots (blue = accent, orange = brand), each team's own colors wherever teams face off
-   (app.js picks them: --ta and --tb for the two teams, --tc for one; blue and orange stand in for a team without colors),
-   diverging blue <-> red heat with a neutral midpoint, status red for injuries (always with a label). */
+/* The look hoop2vec and hike2vec share. Both repos keep the same copy of this file (tests/test_shared.py).
+
+   Content runs edge to edge on white by day and true black at night, with no boxes around it. One typeface does
+   everything, at its normal width for words and a narrow one for numbers. Every list is a plain
+   table. Color belongs to the teams: their logos, their charts, and the one number at the top of a page of theirs.
+
+   In order: tokens, base, frame, choices, the top of a page, tables, games, strips and charts, pages, motion, more room
+   (a phone on its side, then a computer). */
+
+/* the second file has the rarer accented letters, and loads only for a name with one (hoop2vec's scripts/cut_font.py) */
+@font-face { font-family: "Google Sans"; font-weight: 400 700; font-stretch: 40% 100%; font-display: swap; src: url("fonts/google-sans.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00B0, U+00B2, U+00B7, U+00BD, U+00D7, U+00E1, U+00E4, U+00E9, U+00EB, U+00ED, U+00F1, U+00F3, U+00F6-00F7, U+00FA, U+00FC, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2039-203A, U+2212; }
+@font-face { font-family: "Google Sans"; font-weight: 400 700; font-stretch: 40% 100%; font-display: swap; src: url("fonts/google-sans-ext.woff2") format("woff2");
+  unicode-range: U+00A1, U+00AA, U+00BA, U+00BF-00D6, U+00D8-00E0, U+00E2-00E3, U+00E5-00E8, U+00EA, U+00EC, U+00EE-00F0, U+00F2, U+00F4-00F5, U+00F8-00F9, U+00FB, U+00FD-0107, U+010A-0113, U+0116-011B, U+011E-0123, U+0126-012B, U+012E-0133, U+0136-0137, U+0139-0148, U+014C-014D, U+0150-015B, U+015E-0165, U+0168-017E, U+0218-021B, U+02BB-02BC, U+1E9E; }
+
+/* the page's side margins, a length so table.js can read what it comes to */
+@property --pad { syntax: "<length>"; inherits: true; initial-value: 16px; }
+
+/* ================================================================ tokens */
 :root {
-  color-scheme: light;
-  --bg: #f6f6f4;
-  --surface: #fcfcfb;
-  --surface-2: #f0efec;
-  --surface-3: #e7e6e2;
-  --border: #e3e2de;
-  --text: #0b0b0b;
-  --text-2: #52514e;
-  --text-3: #6b6a65;
-  --accent: #2a78d6;      /* series 1: links, highlights */
-  --accent-soft: #cde2fb;
-  --accent-ink: #1c5cab;
-  --hot: #eb6834;         /* series 2: brand */
-  --hot-soft: #fde3d7;
-  --brand: #f75f11;       /* the logo's ball and its 2, and the rims in the spot art */
-  --good: #0c7a0c;        /* status text */
-  --bad: #c03434;
-  --heat-pos: #2a78d6;    /* diverging poles */
-  --heat-neg: #e34948;
-  --dot: #c3c2bb;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .04);
-  --edge-shade: rgba(0, 0, 0, .16);   /* the shadow at the edge of a sideways-scrolling table */
-  --ctl-bg: var(--surface);           /* inputs, chips, and buttons: a border by day, a lighter fill at night */
-  --ctl-border: var(--border);
-  --ctl-on: var(--surface);           /* the picked button in a segmented control: raised out of its track */
-  --radius: 14px;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #000);
+  --ink: light-dark(#0b0c0e, #f2f4f7);
+  --ink-2: light-dark(#545b65, #aeb7c3);      /* second lines, plain numbers */
+  --ink-3: light-dark(#6a727c, #828d9b);      /* column names, notes */
+  --ink-4: light-dark(#a7adb6, #4e5866);      /* lines on a court, marks no one has to read */
+  --line: light-dark(#e5e7ea, #1d232c);
+  --soft: light-dark(#f3f4f6, #0f131a);       /* a row under the pointer, a court's floor */
+  --float: light-dark(#fff, #10141b);         /* menus that float over the page */
+  --shade: light-dark(rgba(0, 0, 0, .16), transparent);
+  --good: light-dark(#1f6fd6, #4b93f0); --bad: light-dark(#d8462a, #ef6a4c);
+  --brand: light-dark(#f75f11, #ff691a);
+  --ball-hi: light-dark(#cc7434, #dc8c4c); --ball-mid: light-dark(#a5501d, #bd672c); --ball-lo: light-dark(#702a07, #984616);
+  --pad: max(16px, var(--clear));             /* the page's side margins */
+  --clear: 0px;                               /* what a phone's camera takes from each side (see .bleed) */
+  --end: var(--pad);                          /* the space after the number in a slab */
+  --bar: 48px; --tabs: 44px; --nav: 48px; --row: 34px;   /* --row: a line of a list */
+  --face: "Google Sans", system-ui, sans-serif;
+  /* type: seven sizes, three weights, and one width besides the normal one */
+  --t1: 12px; --t2: 13px;                     /* column names and notes; filters and second lines */
+  --t3: 15px; --t4: 17px;                     /* names, numbers, and text; the number a list is sorted by */
+  --t5: 19px; --t6: 24px; --t7: 34px;         /* a section's name; who or what a page is about; the score at its top */
+  --read: 410; --mid: 560; --bold: 660;
+  --narrow: 70%;                              /* numbers, which a computer has more room for */
+  --round: 8px;                               /* what floats over the page */
+  --cut: .65;                                 /* the logo brackets' slope: across per 1 down */
+  --ease: cubic-bezier(.22, .9, .24, 1);
+  --shot-few: light-dark(#b3b9c2, #566070);   /* a spot with too few shots to say */
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #000000; --surface: #0d1015; --surface-2: #161b22; --surface-3: #1f2630; --border: #1c222b;
-    --text: #eef1f5; --text-2: #b4bdc9; --text-3: #808b9a;
-    --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-    --hot: #d95926; --hot-soft: #3d2215; --brand: #ff691a;
-    --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #39424f;
-    --shadow: none; --edge-shade: rgba(0, 0, 0, .7);
-    --ctl-bg: var(--surface-2); --ctl-border: transparent; --ctl-on: var(--surface-3);
-  }
+/* On its side, an iPhone reports how much its camera covers. That only matters when the page runs under the camera,
+   which it does in Safari and not in other browsers, so shell.js checks. */
+.bleed { --clear: max(env(safe-area-inset-left), env(safe-area-inset-right)); }
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+[data-site="hike2vec"] { --brand: light-dark(#98481a, #d07a3e); }
+
+/* ================================================================ base */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+body { margin: 0; min-height: 100vh; overflow-x: clip; background: var(--bg); color: var(--ink); font: var(--read) var(--t3)/1.35 var(--face); -webkit-font-smoothing: antialiased; }
+/* digits line up where numbers sit in a column */
+.tbl, .lines, .pts, .play, .t25 li { font-variant-numeric: tabular-nums; } .tbl :is(.l, .time) { font-variant-numeric: normal; }
+main { display: block; min-height: 100vh; padding-bottom: calc(var(--nav) + 48px + env(safe-area-inset-bottom)); }
+a { color: inherit; text-decoration: none; } small { font-size: var(--t1); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2; font-weight: var(--bold); letter-spacing: -.01em; } h3 { font-size: var(--t3); font-weight: var(--bold); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ico { width: 10px; height: 10px; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.none { padding: 28px var(--pad); color: var(--ink-2); text-wrap: pretty; } .sec .none { padding-block: 2px 0; }
+.link { font-weight: var(--mid); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-weight: var(--mid); } .none .btn { margin-top: 14px; }
+/* a link inside other words */
+:is(.hd, .lead p, .facts, .hurts, .sheet .l) a { position: relative; } :is(.hd, .lead p, .facts, .hurts, .sheet .l) a::after { content: ""; position: absolute; inset: -7px -4px; }
+:is(.lead p, .facts, .hurts, .sheet .l) a { text-decoration: underline; text-decoration-color: var(--ink-4); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* the top of a page takes the keyboard's place when the page opens, and doesn't need a ring */
+[tabindex="-1"]:focus-visible { outline: 0; }
+/* the plain page that search engines and readers without JavaScript get (site.py). It never shows anywhere else. */
+.js #app:not([data-view]) > :not(.wait), html:not(.js) :is(.top button, .ball) { display: none; }
+/* The outline of the first page. A page that loads quickly never shows it. */
+.wait { padding: 0 var(--pad); animation: wait .2s .3s both; } @keyframes wait { from { opacity: 0; } }
+.wait :is(i, b) { flex: none; width: 34%; height: 9px; border-radius: 2px; background: var(--soft); } .wait b { width: 22px; height: 22px; border-radius: 50%; }
+.wait h2 { width: 120px; height: 14px; margin: 26px 0 20px; border-radius: 2px; background: var(--soft); } .wait figure { height: 168px; margin: 12px 0; background: var(--soft); }
+.wait nav { display: flex; align-items: center; gap: 24px; height: var(--tabs); margin-bottom: 32px; border-bottom: 1px solid var(--line); } .wait nav i { width: 52px; }
+.wait p { display: flex; align-items: center; gap: 9px; height: 34px; } .wait p:nth-child(3n) i { width: 26%; } .wait p :last-child { width: 48px !important; margin-left: auto; }
+.wait header { display: flex; align-items: center; gap: 14px; padding: 12px 0; } .wait header b { width: 64px; height: 64px; } .wait header i { height: 16px; }
+.basic { max-width: 780px; padding: 12px var(--pad); color: var(--ink-2); } .basic > * + * { margin-top: 12px; } .basic a { text-decoration: underline; text-underline-offset: 3px; }
+.basic :is(h1, h2) { color: var(--ink); } .basic table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 13px; } .basic :is(th, td) { padding: 4px 16px 4px 0; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.basic noscript { display: block; } nav.basic { display: flex; flex-wrap: wrap; gap: 10px 18px; } nav.basic a { margin: 0; }
+
+/* the logo and every ball, drawn once in the page (brand.py) */
+.f-ball { fill: var(--brand); } .f-seam { fill: var(--seam, none); } .f-ink { fill: var(--ink); } .f-brand { fill: var(--brand); }
+.ball-hi { stop-color: var(--ball-hi); } .ball-mid { stop-color: var(--ball-mid); } .ball-lo { stop-color: var(--ball-lo); }
+.f-lace { fill: var(--lace, var(--bg)); } .s-lace { stroke: var(--lace, var(--bg)); }
+
+/* ================================================================ frame: top bar, menu, search */
+/* the logo alone at one end, and the league and search at the other */
+.top { position: relative; z-index: 20; display: flex; align-items: center; justify-content: space-between; height: var(--bar); padding: 0 var(--pad); background: var(--bg); }
+.skip { position: absolute; z-index: 1; left: var(--pad); top: 4px; display: grid; place-items: center; height: 40px; padding: 0 14px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-weight: var(--mid); } .skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+.top .home { padding: 14px 14px 14px 0; } .home svg { display: block; width: auto; height: 20px; overflow: visible; } .t25 .home svg { height: 26px; }
+.tools { display: flex; align-items: center; gap: 4px; margin-right: -10px; }
+.league { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 6px; font-size: var(--t3); font-weight: var(--mid); white-space: nowrap; } .league i { font-style: normal; } .league .ico { color: var(--ink-3); }
+.icon { display: grid; place-items: center; width: 40px; height: 40px; } .icon .ico { width: 20px; height: 20px; }
+
+/* on a phone the menu sits under your thumb, and the ball rests on its top edge */
+.nav { position: fixed; z-index: 20; inset: auto 0 0; padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--line); }
+.nav::after { content: ""; position: absolute; inset: 100% 0 auto; height: 80px; background: inherit; }   /* and nothing shows below it */
+.nav > div { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow-x: clip; }   /* until a turned phone moves the ball, it could hang off the side, and then the whole page shrinks to fit */
+.nav [data-route] { display: grid; place-items: center; height: var(--nav); font-size: var(--t1); font-weight: var(--mid); color: var(--ink-3); transition: color .2s; }
+.nav .on { color: var(--ink); }
+.nav .has-live::after { content: ""; position: absolute; width: 6px; height: 6px; margin: -10px 0 0 46px; border-radius: 50%; background: var(--bad); }
+.nav .ball { position: absolute; left: 0; top: 0; width: 20px; height: 20px; margin: -10.5px 0 0 -10px; pointer-events: none; opacity: 0; }
+.nav .ball::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; background: var(--bg); }   /* a gap in the line under the ball */
+.nav .ball svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
+.nav .ball, .nav .ball svg { transition: transform .62s cubic-bezier(.34, 1.16, .5, 1); }
+[data-site="hike2vec"] .nav .ball { width: 26px; margin-left: -13px; } [data-site="hike2vec"] .nav .ball::before { inset: 0 -2px; }
+
+.pop { position: absolute; z-index: 30; left: var(--x); top: var(--y); min-width: 190px; padding: 6px; background: var(--float); border: 1px solid var(--line); border-radius: var(--round); box-shadow: 0 8px 24px var(--shade); }
+.pop a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px; border-radius: 4px; font-weight: var(--mid); } .pop a.on::after { content: ""; width: 6px; height: 11px; margin: -3px 3px 0 0; border: solid var(--ink); border-width: 0 2px 2px 0; rotate: 42deg; } .pop a:hover { background: var(--soft); }
+.pop .set, .pop p { display: flex; justify-content: space-between; gap: 18px; } .pop .set { align-items: center; font-size: var(--t3); } .pop p { font-size: var(--t1); color: var(--ink-3); } .pop p span { display: flex; gap: 14px; }
+.pop p a { display: inline; padding: 0; font: inherit; } .pop p a:hover { background: none; color: var(--ink); }
+
+.find { width: 100%; max-width: 640px; height: 100dvh; max-height: 100dvh; margin: 0 auto; border: 0; padding: 0; background: var(--bg); color: var(--ink); overflow: hidden auto; }
+.find::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
+.find form { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 12px var(--pad); background: inherit; border-bottom: 1px solid var(--line); }
+.find input { flex: 1; min-width: 0; appearance: none; font: inherit; font-size: var(--t4); border: 0; outline: 0; background: none; color: var(--ink); }
+.find input::placeholder { color: var(--ink-4); } .find input::-webkit-search-cancel-button { display: none; } .find .icon { margin-right: -10px; }
+.found a { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 var(--pad); text-align: left; } .found a:is(:hover, .on) { background: var(--soft); }
+.found .logo { width: 24px; height: 24px; } .found b { font-weight: var(--mid); } .found small { margin-left: auto; font-size: var(--t2); color: var(--ink-3); }
+
+/* ================================================================ choices */
+/* a page's tabs, with a line under the one it's on. A page with one view has its name there instead. */
+.tabs { position: sticky; top: 0; z-index: 10; background: var(--bg); } .tabs:not(:has(h1)) { box-shadow: inset 0 -1px var(--line); }
+.tabs > div { display: flex; align-items: stretch; gap: 20px; height: var(--tabs); padding: 0 var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  mask: linear-gradient(90deg, transparent, #000 var(--pad) calc(100% - var(--pad)), transparent); }   /* the words fade out at the page's margins */
+.tabs > div::-webkit-scrollbar { display: none; }
+.tabs > div > * { flex: none; display: flex; align-items: center; font-weight: var(--mid); color: var(--ink-3); } .tabs > div > :not(h1).on { box-shadow: inset 0 -2px var(--ink); }
+.tabs .on { color: var(--ink); } .tabs h1 { font-size: var(--t6); font-weight: var(--bold); letter-spacing: -.014em; }
+.filters { display: flex; gap: 20px; height: 40px; padding: 8px var(--pad) 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; mask: linear-gradient(90deg, transparent, #000 var(--pad) calc(100% - var(--pad)), transparent); } .filters::-webkit-scrollbar { display: none; }
+.filters > * { flex: none; height: 24px; align-items: center; font-size: var(--t2); }
+/* a word with an arrow, with the phone's own list behind it */
+.pick { position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: var(--t2); font-weight: var(--mid); white-space: nowrap; } .pick .ico { width: 9px; height: 9px; }
+.pick select { position: absolute; inset: -9px -6px; width: calc(100% + 12px); height: calc(100% + 18px); opacity: 0; font-size: var(--t3); cursor: pointer; }
+.pick:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.words { display: inline-flex; gap: 14px; font-size: var(--t2); line-height: 1; font-weight: var(--mid); color: var(--ink-3); } .words button { padding: 8px 0; margin: -8px 0; } .words .on { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* ================================================================ the top of a page */
+/* Who a page is about and their numbers, then the thing itself: a season, a court, a chart. Where there's room they're side
+   by side. A phone has one column: the first part of each side, then the rest of each. */
+.open { display: flex; flex-direction: column; } .open > div { display: contents; } .open > div > * { min-width: 0; }
+.open > :first-child > :not(:first-child) { order: 2; } .open > :last-child > :not(:first-child) { order: 3; }
+.open.late > :first-child > :not(:first-child) { order: 4; } .open.pic > :last-child > :first-child { order: -1; }   /* late: the rest of the second side goes first. pic: so does its first part */
+.logo { flex: none; object-fit: contain; }
+.badge { flex: none; object-fit: contain; }
+
+/* the top of a team's or a player's page: the row that was tapped, set bigger */
+.lead { display: grid; grid-template: "pic id" 1fr "pic mark" auto / auto minmax(0, 1fr); gap: 0 14px; padding: 12px 0 0 var(--pad); }
+.lead .badge { grid-area: pic; align-self: center; width: 64px; height: 64px; } .lead .face { grid-area: pic; align-self: end; width: 92px; height: 84px; margin-left: -10px; object-fit: cover; object-position: 50% 100%; } .badge:has(+ .face) { display: none; }
+.nm-box { grid-area: id; min-width: 0; padding-right: var(--pad); } .lead .nm { font-size: var(--t6); line-height: 1.05; white-space: nowrap; font-weight: var(--bold); letter-spacing: -.014em; } .lead p { margin-top: 4px; font-size: var(--t2); color: var(--ink-2); }
+.mark { grid-area: mark; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; font-size: var(--t2); text-align: right; text-wrap: balance; color: var(--ink-3); } .mark .slab { flex: none; width: calc(96px + var(--end)); }
+
+/* two teams at the top of a page, a line each */
+.versus { container-type: inline-size; padding: 8px 0 2px; } .versus .tm { display: flex; align-items: center; height: 44px; padding-left: var(--pad); }
+.versus .badge { width: 34px; height: 34px; margin-right: 12px; } .versus .nm-row { position: relative; display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; } .versus .nm-row .ico { color: var(--ink-3); }
+.versus .tm .nm { flex: 0 1 auto; min-width: 0; font-size: var(--t6); line-height: 1.2; font-weight: var(--bold); letter-spacing: -.014em; white-space: nowrap; overflow: hidden; } .versus .tm:not(.fav) .nm { font-weight: var(--mid); }
+.versus .tm .pts { flex: none; margin: 0 14px 0 10px; font-size: var(--t7); line-height: 1; font-stretch: var(--narrow); font-weight: var(--bold); color: var(--ink); } .versus .tm:not(.fav) .pts { font-weight: var(--read); color: var(--ink-2); }
+.versus .nm-row small { flex: none; font-size: var(--t2); color: var(--ink-3); }
+.versus .p { flex: none; width: calc(76px + var(--end)); }
+@container (width < 330px) { .versus .badge { width: 28px; height: 28px; margin-right: 9px; } .versus .nm-row { gap: 5px; } .versus .tm .pts { margin: 0 9px 0 6px; } .versus .p { width: calc(66px + var(--end)); } }   /* leaves the names more room */
+
+/* the whole floor (court.js) */
+.floor { position: relative; margin-top: 6px; container-type: inline-size; } .floor svg { display: block; width: 100%; height: auto; overflow: visible; }
+.floor-front { fill: var(--w-edge); } .floor-a { fill: var(--ta); } .floor-b { fill: var(--tb); } .floor-planks { fill: none; stroke: var(--w-grain); vector-effect: non-scaling-stroke; } .floor-lines { fill: none; stroke: var(--w-mark); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.floor-ball { --seam: #111; position: absolute; width: clamp(34px, 9cqw, 64px); aspect-ratio: 1; transform: translate(-50%, -82%); } .floor-ball svg { width: 100%; height: 100%; } .floor-shadow { position: absolute; width: clamp(32px, 8.4cqw, 60px); height: clamp(9px, 2.4cqw, 17px); transform: translate(-46%, -30%); border-radius: 50%; background: rgba(40, 20, 0, .34); filter: blur(2.5px); }
+.floor-ball, .floor-shadow { transition: left .8s var(--ease), top .8s var(--ease); }
+
+.field-lines { fill: none; stroke: var(--yard); stroke-width: 1.4; vector-effect: non-scaling-stroke; } .field-hash { fill: none; stroke: var(--yard); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.field-num text { fill: var(--yard-n); font-family: var(--face); font-weight: var(--bold); text-anchor: middle; dominant-baseline: central; } .field-name { font-family: var(--face); font-weight: var(--bold); text-anchor: middle; dominant-baseline: central; } .field-name.a { fill: var(--ta-on); } .field-name.b { fill: var(--tb-on); }
+.field-first { fill: none; stroke: #ffd21f; stroke-width: 2.5; vector-effect: non-scaling-stroke; }   /* where a first down is, as TV draws it */
+.field-post, .field-post-shadow { fill: none; stroke: #e9bd18; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .field-post-shadow { stroke: rgba(0, 0, 0, .18); }
+.grid .floor-ball { --lace: #fff; width: clamp(38px, 10.5cqw, 72px); aspect-ratio: 112 / 72; transform: translate(-50%, -72%); }
+
+/* a season, game by game */
+.slate { margin: 14px 0 12px; } .slate svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.slate .up { fill: var(--tc); } .slate .down { fill: var(--ink-4); } .slate .next { opacity: .32; } .slate-zero { stroke: var(--ink-3); }
+.slate text { font-size: var(--t1); fill: var(--ink-3); } .slate .slate-tag { font-size: var(--t1); font-weight: var(--mid); text-anchor: middle; fill: var(--ink); } .slate .slate-n { font-size: var(--t1); font-stretch: var(--narrow); font-weight: var(--mid); text-anchor: middle; fill: var(--ink-2); } .slate .slate-n.next { fill: var(--ink-3); font-weight: var(--read); }
+.slate-hover rect { fill: var(--ink); opacity: .1; }
+
+/* The slab: the one number a page is about, on its team's color. It runs through the page's margin to the edge of the screen. */
+.slab { --high: 34px; display: flex; align-items: center; justify-content: flex-end; height: var(--high); padding-right: var(--end); background: var(--tc); color: var(--tc-on);
+  font-size: var(--t5); line-height: 1; font-stretch: var(--narrow); font-weight: var(--bold); clip-path: polygon(calc(var(--high) * var(--cut)) 0, 100% 0, 100% 100%, 0 100%); }
+.slab.off { clip-path: none; background: none; color: var(--ink-3); font-weight: var(--read); }
+
+.line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 11px var(--pad) 9px; font-size: var(--t3); } .line b { font-weight: var(--bold); white-space: nowrap; } .line > span { display: flex; gap: 12px; color: var(--ink-2); } .line .pick { color: var(--ink); }
+.then { display: flex; align-items: center; gap: 7px; padding: 16px var(--pad); font-size: var(--t3); font-weight: var(--mid); } .then .ico { width: 13px; height: 13px; }
+.acc { padding: 8px var(--pad) 0; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .acc .link { white-space: nowrap; } .acc + .wt { margin-top: 10px; } .plot + .acc { padding-top: 16px; }
+
+/* ================================================================ tables */
+/* Every list is one of these. Its lines start and end at the page's margins, like every line in a page. Names are in ink,
+   numbers are in gray at the right, and the number a list goes by is in bold (.main). */
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; } .plain { width: calc(100% - 2 * var(--pad)); margin-inline: var(--pad); }
+.tbl th { height: 32px; padding: 0; font-size: var(--t1); font-weight: var(--read); text-align: right; white-space: nowrap; color: var(--ink-3); background: var(--bg); }
+.tbl th button { width: 100%; height: 32px; text-align: inherit; } .tbl th:is(.on, .by) { font-weight: var(--bold); color: var(--ink); }
+.tbl td { height: var(--row); padding: 0; font-size: var(--t3); font-stretch: var(--narrow); text-align: right; color: var(--ink-2); border-top: 1px solid var(--line); }
+.tbl :is(th, td).l { text-align: left; font-stretch: 100%; color: var(--ink); } .tbl td.l { padding-right: 5px; }
+.tbl td.k { line-height: 1; font-weight: var(--mid); text-align: left; color: var(--ink-3); }   /* a rank, a seed, or a date */
+.tbl :is(th, td).t { padding-left: 12px; text-align: left; } .tbl td.t { font-size: var(--t1); line-height: 1.15; text-wrap: balance; } .one { white-space: nowrap; }   /* words */
+.tbl td.main { font-size: var(--t4); font-weight: var(--bold); color: var(--ink); } .tbl .best { font-weight: var(--mid); }   /* .best: the best few in a column (bestFew in table.js) */
+.tbl .go { cursor: pointer; }
+/* the first line of a group: its name, and the names of the numbers under it */
+.tbl .cols > :is(th, td) { height: 32px; padding-bottom: 6px; border: 0; vertical-align: bottom; font-size: var(--t1); font-stretch: 100%; line-height: 1.2; white-space: nowrap; color: var(--ink-3); } .tbl .cols > :first-child { font-size: var(--t2); font-weight: var(--mid); color: var(--ink-2); } .tbl tbody + tbody .cols > * { height: 42px; }
+
+/* a team or a player: the logo, then the name, with a few words before or after it */
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; color: inherit; } .who > :not(.nm, .id) { flex: none; } .who .logo { width: 21px; height: 21px; }
+.id { display: flex; align-items: baseline; gap: 5px; min-width: 0; } .id > * { flex: none; } .id i { font-style: normal; font-size: var(--t2); color: var(--ink-3); } .id small { color: var(--ink-3); }
+.who .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: var(--t3); font-weight: var(--mid); }
+.moved { display: flex; align-items: center; gap: 2px; margin-top: 1px; line-height: 1; font-stretch: var(--narrow); } .moved::before { content: ""; width: 7px; height: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .moved.dn::before { rotate: 180deg; }
+.hurt { flex: none; width: 9px; height: 9px; margin-left: -2px; overflow: visible; fill: var(--bad); } .hurt.maybe path { fill: none; stroke: var(--bad); stroke-width: 1.2; }
+
+/* a small table of words and numbers, as wide as what's in it */
+.sheet { table-layout: auto; } .sheet :is(th, td):not(:first-child) { padding-left: 14px; } .sheet td b { font-weight: var(--bold); color: var(--ink); } .sheet td:not(.l) :is(b, small) { white-space: nowrap; }
+.sheet small { display: inline-block; margin-inline: 0 7px; font-size: var(--t1); color: var(--ink-3); } .sheet .l small { margin: 0; } .sheet .l :has(+ small) { margin-right: 7px; }
+
+/* The big tables (table.js). On a phone the rank, the name, and the main number stay in place while the columns between them
+   slide. The column names sit in their own table above, which follows along, so they can also stay at the top of the
+   screen. */
+.wt { margin: 0 var(--pad); } .wt .tbl { width: var(--w); }
+.wt .head { position: sticky; top: var(--tabs); z-index: 9; overflow: hidden; background: var(--bg); }
+.wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; } .wt .body .sr { left: 0; }
+.wt :is(td.k, td.l, th.l, .pin) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt .pin { right: 0; }
+/* on a screen whose scale isn't a whole number, a hairline of the sliding columns can show past a pinned one, or between two
+   of them. These cover it, and nothing on the side the columns slide under, where numbers go right up to the edge. */
+.wt th.l { box-shadow: -3px 0 0 -1px var(--bg); } .wt .pin { box-shadow: 3px 0 0 -1px var(--bg); } .wt td.k { box-shadow: -3px 0 0 -1px var(--bg), 3px 0 0 -1px var(--bg); }
+.wt th.l b { font-weight: var(--mid); font-size: var(--t2); }
+.wt + .rest { height: 1px; }
+.wt th.pin::before { content: "›"; position: absolute; left: 6px; top: 50%; transform: translateY(-54%); font-size: var(--t3); font-weight: var(--read); line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.pin::before { opacity: 0; }
+
+/* ================================================================ a list of games */
+/* A line for each game: the visitor, the home team, and numbers about the one in bold (gameRow in parts.js). The table goes
+   by its own width, so it shows what it has room for wherever it is on a page. */
+.games { margin: 0 var(--pad); container-type: inline-size; }
+.gt { --at: 16px; --v: 43px; --p: 40px; --gap: 6px; } .gt th.at { width: var(--at); } .gt th.v { width: var(--v); } .gt th.v:last-child { width: var(--p); } .gt .made { display: none; } .gt thead th { height: 0; }
+.gt tr { --high: var(--row); } .gt .two { --high: 46px; } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: var(--gap); height: calc(var(--high) - 1px); line-height: 1.25; }
+.gt .nm { font-weight: var(--read); } .gt .fav .nm { font-weight: var(--bold); } .gt td.at { font-size: var(--t2); text-align: left; color: var(--ink-3); }
+.gt .v b:not(.clock) { font-weight: var(--bold); color: var(--ink); }
+.gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
+.tag { display: block; width: 100cqw; margin-bottom: -5px; padding-top: 6px; font-size: var(--t1); line-height: 1.3; white-space: normal; text-wrap: pretty; color: var(--ink-3); } .tag b { margin-right: 7px; font-weight: var(--mid); color: var(--ink-2); }
+.under { overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.gt th.v.last { width: 52px; } .timed th:nth-last-child(2) { width: max(68px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
+@container (width >= 460px) { .gt { --v: 60px; --p: 55px; } .gt th.v.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
+@container (width >= 620px) { .gt { --v: 84px; --p: 79px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } }
+/* football where a line is short: the quarterback goes under the team, as far as there's room, and the ball under the score */
+@container (width < 620px) {
+  .two .who { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 0; } .two .id { display: contents; }
+  .two .logo { grid-row: 1 / 3; align-self: center; margin-right: var(--gap); } .two i { margin-right: 5px; } .two .nm:first-child { grid-column: 2 / 4; } .two .pts { grid-area: 1 / 4; margin-left: var(--gap); line-height: 1; }
+  .two .under { grid-area: 2 / 2 / auto / -1; } .two .poss { position: absolute; right: 0; bottom: 7px; } .two .who:has(.poss) .under { margin-right: 21px; }
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #000000; --surface: #0d1015; --surface-2: #161b22; --surface-3: #1f2630; --border: #1c222b;
-  --text: #eef1f5; --text-2: #b4bdc9; --text-3: #808b9a;
-  --accent: #3987e5; --accent-soft: #1c3a5e; --accent-ink: #86b6ef;
-  --hot: #d95926; --hot-soft: #3d2215; --brand: #ff691a;
-  --good: #3fbf3f; --bad: #e66767; --heat-pos: #3987e5; --heat-neg: #e66767; --dot: #39424f;
-  --shadow: none; --edge-shade: rgba(0, 0, 0, .7);
-  --ctl-bg: var(--surface-2); --ctl-border: transparent; --ctl-on: var(--surface-3);
-}
+@container (width < 345px) { .gt .two .poss { width: 14px; height: 9px; bottom: 8px; } .two .who:has(.poss) .under { margin-right: 16px; } }
+/* in basketball the ball sits beside the name, and on a small phone the name needs that room more */
+@container (width < 335px) { .gt tr:not(.two) .poss { display: none; } }
+/* the narrowest phones, and half of a sideways one */
+@container (width < 345px) { .short { --gap: 4px; } .short .logo { width: 18px; height: 18px; } .short .pts { font-size: var(--t3); } }
+@container (width < 320px) { .gt { --at: 13px; --gap: 4px; } .gt .logo { width: 18px; height: 18px; } .gt .pts { font-size: var(--t3); } }
+@container (width < 300px) { .gt { --v: 33px; --p: 39px; } .short { --gap: 3px; } .gt [data-game] .v { font-size: var(--t2); } .gt th.v.last { width: 52px; } .gt th.v:nth-last-child(2):not(.v ~ .v) { width: 43px; } .timed .clock { font-size: inherit; } .timed th.v:nth-last-child(2):not(.v ~ .v) { width: 51px; } }   /* the last two are a spread with no other beside it, and one that gives way to a clock */
+/* with a column of start times (across in parts.js), the names of the columns stay in reach */
+.big .gt { --at: 20px; --v: auto; --p: auto; } .big th.l { width: var(--name); color: var(--ink-3); } .big th.time { width: var(--time); } .big th.part { width: var(--part); } .big th.made { width: auto; } .big thead th { position: sticky; top: var(--tabs); z-index: 2; height: 34px; } .big td.l { padding-right: 12px; }
+.big td.time { text-align: left; font-size: var(--t2); font-stretch: 100%; } .big .clock { font-size: inherit; } .big .tag { width: calc(100cqw - var(--time)); }
+.poss { width: 13px; height: 13px; } [data-site="hike2vec"] .poss { width: 17px; height: 11px; }
+.on-air { color: var(--bad); } .filters .on-air { display: inline-flex; margin-left: auto; font-weight: var(--mid); white-space: nowrap; } .filters .on-air .ico { margin-left: 5px; } .on-air::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
 
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-/* keep room for the scrollbar even when a page is short, so the centered layout never slides sideways when it appears;
-   stop iOS inflating text in wide table cells */
-html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body {
-  background: var(--bg); color: var(--text); font: 14.5px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1, "cv11" 1;
-}
-a { color: var(--accent-ink); text-decoration: none; }
-a:hover { text-decoration: underline; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
-h1, h2, h3 { line-height: 1.2; margin: 0 0 .4em; letter-spacing: -.01em; }
-h1 { font-size: 29px; font-weight: 750; letter-spacing: -.02em; }
-h2 { font-size: 18.5px; font-weight: 650; }
-h3 { font-size: 13px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
-p { margin: 0 0 .8em; }
-.muted { color: var(--text-2); }
-.faint { color: var(--text-3); }
-.small { font-size: 12.5px; }
-.mono { font-family: var(--mono); font-size: 12.5px; }
-.num { font-variant-numeric: tabular-nums; }
-.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* ================================================================ strips, courts, and charts */
+.strips { padding: 6px var(--pad) 0; }
+.strip { display: grid; grid-template-columns: 1fr auto; padding: 5px 0; } .strip > span { font-size: var(--t2); font-weight: var(--read); } .strip > b { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); } .strip small { margin-right: 10px; font-size: var(--t2); font-weight: var(--read); color: var(--ink-3); }
+.strip > :last-child { grid-column: 1 / -1; margin-top: 6px; } .turf .strip > :last-child { margin-top: -6px; }
 
-/* ------------------------------------------------------------------ top bar */
-/* frosted: the blur is in the glass section at the end of this file */
-.topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 85%, transparent);
-  border-bottom: 1px solid var(--border); }
-.topbar-inner { display: flex; align-items: center; gap: 14px; height: 58px; }
-/* the logo is one SVG (hoop2vec/brand.py): the mark, then the wordmark in JetBrains Mono ExtraBold, drawn as paths */
-.brand { display: flex; align-items: center; flex: none; border-radius: 6px; }
-.brand:hover { text-decoration: none; }
-.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.brand-logo { height: 28px; width: auto; }
-
-/* ------------------------------------------------------------------ logo + spot art (hoop2vec/brand.py)
-   The SVGs carry classes, not colors, so they follow the theme. --art-cut is whatever sits behind the art. The
-   ball's seams are gaps, unless --seam gives them a color. */
-.art { --art-cut: var(--bg); display: block; overflow: visible; }   /* visible: an edge at a part of a pixel would be cut flat */
-.art .s-ink { stroke: var(--text); } .art .f-ink { fill: var(--text); }
-.art .f-brand { fill: var(--brand); } .art .s-brand { stroke: var(--brand); }
-.art .s-cut { stroke: var(--art-cut); } .art .f-cut { fill: var(--art-cut); }
-.f-ball { fill: var(--brand); } .f-seam { fill: var(--seam, none); }
-.art .f-blue { fill: var(--accent); } .art .f-soft { fill: var(--hot-soft); }
-.card .art { --art-cut: var(--surface); }
-.page-head:has(> .spot) { flex-wrap: nowrap; align-items: center; }
-.page-head:has(> .spot) > div { min-width: 0; }
-.page-head .spot { width: 52px; height: 52px; flex: none; margin-left: auto; }
-.prose .page-head .spot { width: 48px; height: 36px; }
-@media (max-width: 720px) { .page-head .spot { display: none; } }
-.loading { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.loading .spot { height: 30px; width: auto; animation: h2v-pulse 1.4s ease-in-out infinite; }
-@keyframes h2v-pulse { 50% { opacity: .45; transform: scale(.94); } }
-@media (prefers-reduced-motion: reduce) { .loading .spot { animation: none; } }
-.nav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
-.nav a { color: var(--text-2); padding: 6px 9px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
-.nav a:hover { background: var(--surface-2); text-decoration: none; color: var(--text); }
-.nav a.active { color: var(--text); background: var(--surface-2); }
-.top-right { display: flex; gap: 10px; align-items: center; }
-.updated { white-space: nowrap; }
-.icon-btn { font: inherit; background: var(--ctl-bg); color: var(--text); border: 1px solid var(--ctl-border); border-radius: 9px;
-  width: 34px; height: 34px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-main.wrap { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }     /* main.wrap: beats .wrap's padding shorthand */
-/* The app view is always at least a screen tall. A short "Loading…" state used to pull the footer up into view (and drop
-   the scrollbar on desktop), and both jumped back when the data arrived: nearly all of the site's layout shift (CLS). */
-#app { min-height: 100vh; }
-.loading { padding: 80px 0; text-align: center; color: var(--text-3); }
-.footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; color: var(--text-3); font-size: 12.5px;
-  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
-.footer::before { content: ""; flex-basis: 100%; height: 1px; background: var(--border); margin-bottom: 4px; }   /* a rule above it, inside the gutters */
-.footer a:first-of-type { margin-left: auto; }   /* the links sit together at the right */
-.footer .gh { display: inline-flex; align-items: center; gap: 5px; }
-@media (max-width: 640px) { .footer .updated { flex-basis: 100%; } }   /* on a phone the links get their own line */
-
-/* ------------------------------------------------------------------ layout */
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-.sub { color: var(--text-2); margin: 4px 0 0; max-width: 78ch; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; }
-.card.flush { padding: 0; }
-.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
-.grid { display: grid; gap: 16px; }
-.grid > * { min-width: 0; }
-.grid.top { align-items: start; }
-.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.section { margin-top: 24px; }
-.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-.note { font-size: 12.5px; color: var(--text-3); margin: 8px 0 0; }
-.notice { padding: 12px 16px; border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  margin-bottom: 16px; font-size: 13.5px; }
-
-/* stat tiles */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
-.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; display: grid; gap: 1px; min-width: 0; }
-.tile .k { font-size: 12px; color: var(--text-3); font-weight: 500; }
-.tile .v { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
-.tile .r { font-size: 12px; color: var(--text-3); }
-
-/* controls */
-.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-select, input[type=search], input[type=text] { font: inherit; color: var(--text); background: var(--ctl-bg); border: 1px solid var(--ctl-border);
-  border-radius: 9px; padding: 7px 11px; outline: none; min-width: 0; }
-input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
-.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--text-2); padding: 5px 11px; border-radius: 8px; cursor: pointer; font-weight: 500; }
-.seg button.on { background: var(--ctl-on); color: var(--text); box-shadow: var(--shadow); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--ctl-border); background: var(--ctl-bg);
-  color: var(--text-2); cursor: pointer; }
-.chip:hover { border-color: var(--text-3); }
-.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
-  background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
-.pill.bad { background: color-mix(in srgb, var(--bad) 14%, var(--surface)); color: var(--bad); }
-.pill.good { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--good); }
-.pill.edge { background: var(--hot-soft); color: var(--text); }
-.pill.acc { background: var(--accent-soft); color: var(--accent-ink); }
-.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text); white-space: nowrap; }
-.tag.o { background: var(--hot-soft); }
-.tag.d { background: var(--accent-soft); }
-
-/* ------------------------------------------------------------------ tables */
-/* A table wider than its box scrolls sideways. A soft shadow at the right edge says there's more: the shadow stays put
-   (scroll) and a cover in the table's own color rides at the far end of the content (local) and hides it at the end. */
-.tbl-wrap { overflow-x: auto; border-radius: var(--radius); overscroll-behavior-x: contain; --tbl-bg: var(--surface);
-  background: linear-gradient(to right, transparent, var(--tbl-bg) 60%) 100% 0 / 36px 100% no-repeat local,
-    radial-gradient(farthest-side at 100% 50%, var(--edge-shade), transparent) 100% 0 / 12px 100% no-repeat scroll, var(--tbl-bg); }
-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
-th, td { padding: 8px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
-th:first-child, td:first-child { padding-left: 14px; }
-th:last-child, td:last-child { padding-right: 14px; }
-th { position: sticky; top: 0; background: var(--surface); color: var(--text-3); font-weight: 600; font-size: 11.5px; text-transform: uppercase;
-  letter-spacing: .04em; cursor: pointer; user-select: none; z-index: 1; }
-th:hover { color: var(--text); }
-th.sorted { color: var(--accent-ink); }
-th.nosort { cursor: default; }
-/* a dotted underline marks a header with a definition (app.js shows it on hover or tap) */
-thead th[title]:not([title=""]), thead th[data-tip] { text-decoration: underline dotted; text-underline-offset: 3px;
-  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
-.coltip { max-width: min(300px, calc(100vw - 16px)); text-transform: none; letter-spacing: 0; font-weight: 400; }
-/* floating copy of the header row of the table being scrolled (app.js floatHead) */
-.fhead { position: fixed; z-index: 15; overflow: hidden; background: var(--surface); box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .3); }
-.fhead table { table-layout: fixed; }
-tbody tr:last-child td { border-bottom: 0; }
-tbody tr:hover td { background: var(--surface-2); }
-th.l, td.l { text-align: left; }
-td.wrap { white-space: normal; }
-td.wrap .pill { white-space: normal; border-radius: 8px; }
-/* injury news under a player's name (team roster): two lines, tap for the rest */
-.inj-note { font-size: 12px; line-height: 1.4; color: var(--text-3); margin-top: 3px; max-width: 52ch; cursor: pointer;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-@media (max-width: 380px) { .hide-xs { display: none; } }
-.inj-note.open { display: block; -webkit-line-clamp: unset; line-clamp: unset; }
-.rk { color: var(--text-3); font-size: 10.5px; margin-left: 3px; display: inline-block; min-width: 18px; text-align: left; }
-.heat { border-radius: 6px; padding: 2px 6px; display: inline-block; min-width: 44px; text-align: right; }
-.mv { font-size: 10.5px; margin-left: 4px; font-weight: 600; }
-.mv.up { color: var(--good); } .mv.dn { color: var(--bad); }
-.pos { color: var(--good); } .neg { color: var(--bad); }
-.teamcell { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--text); font-weight: 600; }
-.teamcell:hover { text-decoration: none; color: var(--accent-ink); }
-.teamcell .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-.logo { width: 22px; height: 22px; object-fit: contain; flex: none; }
-.logo.md { width: 32px; height: 32px; }
-.logo.lg { width: 66px; height: 66px; }
-.rankcol { width: 44px; color: var(--text-2); font-weight: 600; }
-.rownum { width: 28px; color: var(--text-3); font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
-th.rownum { text-decoration: none !important; }
-/* player filters: a menu moved off its default is tinted, so a filter that hides players is easy to spot */
-.filters select.set { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); color: var(--accent-ink); }
-.controls > input[type=search], .filters input[type=search] { width: 220px; }
-.tbl-title { margin: 0; padding: 14px 16px 4px; }   /* a heading inside a flush table card */
-.fsum { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
-.fsum .chip[hidden] { display: none; }
-.ratings-table .teamcell { min-width: 150px; }
-/* players: logo and name in one link, like a team on the Teams page, with an injury mark after it */
-.pcell { display: flex; align-items: center; gap: 6px; }
-.players-table .teamcell { min-width: 0; }
-.pcell .pill { padding: 0 5px; }
-/* prospects: the arrow that opens a player's comps sits at the cell's right edge, so the arrows line up */
-.pcell .xtog { margin-left: auto; }
-/* pinned lead columns: rank and team (.stick2), or the team alone (.stick1), stay put while the other columns scroll
-   under them. tables.js measures the first column for the second one's offset (--stick-l). Once the table has moved,
-   the last pinned column casts a thin shadow (.more-l). */
-.stick1 :is(th, td:not([colspan])):first-child, .stick2 :is(th, td:not([colspan])):is(:first-child, :nth-child(2)) {
-  position: sticky; left: 0; z-index: 2; background: var(--tbl-bg, var(--surface)); }
-.stick2 :is(th, td:not([colspan])):nth-child(2) { left: var(--stick-l, 0); }
-.stick1 thead th:first-child, .stick2 thead th:is(:first-child, :nth-child(2)) { z-index: 3; }
-.stick1 tbody tr:hover td:first-child, .stick2 tbody tr:hover td:is(:first-child, :nth-child(2)) { background: var(--surface-2); }
-.more-l > .stick1 :is(th, td:not([colspan])):first-child, .more-l > .stick2 :is(th, td:not([colspan])):nth-child(2) { box-shadow: inset -1px 0 0 var(--border), 7px 0 7px -6px var(--edge-shade); }
-
-/* bars */
-.pbar { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; min-width: 60px; }
-.pbar > span { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 999px; }
-.split { display: flex; height: 40px; border-radius: 11px; overflow: hidden; font-weight: 700; color: #fff; gap: 2px; }
-.split > div { display: flex; align-items: center; padding: 0 12px; min-width: 0; white-space: nowrap; transition: width .35s ease; }
-.split > div:first-child { background: var(--ta, var(--accent)); color: var(--ta-on, #fff); }
-.split > div:last-child { background: var(--tb, var(--hot)); color: var(--tb-on, #fff); justify-content: flex-end; }
-.prob { height: 6px; border-radius: 4px; overflow: hidden; display: flex; gap: 2px; background: var(--surface-2); }
-.prob i { display: block; background: var(--ta, var(--accent)); }
-.prob i + i { background: var(--tb, var(--hot)); }
-
-/* ------------------------------------------------------------------ team page */
-.team-card { background: linear-gradient(120deg, color-mix(in srgb, var(--tc, var(--accent)) 22%, var(--surface)), var(--surface) 55%); }
-.team-hero { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
-.team-hero .meta { flex: 1; min-width: 220px; }
-.team-hero h1 { font-size: 32px; margin: 0; }
-.hero-line { display: flex; gap: 22px; }
-.hero-line div { display: grid; justify-items: center; }
-.hero-line b { font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
-.hero-line span { font-size: 11.5px; font-weight: 600; color: var(--text-3); letter-spacing: .06em; }
-.badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
-.headline { font-size: 15.5px; margin: 14px 0 0; }
-.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
-.chart .grid-line { stroke: var(--border); stroke-width: 1; }
-.chart text { fill: var(--text-3); font-size: 10.5px; font-family: Inter, sans-serif; }
-.chart .hover-line { stroke: var(--text-3); stroke-width: 1; }
-
-ul.clean { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-ul.clean li { padding-left: 22px; position: relative; font-size: 13.5px; }
-ul.clean li::before { position: absolute; left: 0; top: 0; font-weight: 700; }
-ul.plus li::before { content: "+"; color: var(--good); }
-ul.minus li::before { content: "−"; color: var(--bad); }
-ul.arrow li::before { content: "→"; color: var(--text-3); }
-ul.warn li::before { content: "Δ"; color: var(--hot); }
-ul.clean li.empty::before { content: ""; }
-
-/* ------------------------------------------------------------------ games */
-.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.game { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; display: grid; gap: 7px; }
-.g-team { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 34px; align-items: center; gap: 8px; font-weight: 500; }
-.g-team a { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-team b { text-align: right; }
-.g-team.fav a { font-weight: 700; }
-/* the home team, listed second, gets a small @ (none at a neutral site) */
-.at { color: var(--text-3); font-weight: 500; margin-right: 4px; }
-.g-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
-.g-meta .ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.g-meta .pill { flex: none; }
-.game.featured { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent-soft) 30%, var(--surface));
-  box-shadow: inset 3px 0 0 var(--accent), var(--shadow); }
-.g-foot { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
-.g-time { color: var(--text-2); font-weight: 600; }
-/* finals stay on the schedule (score, winner checked) until the day rolls over */
-.game.final { background: var(--surface-2); border-style: dashed; box-shadow: none; }
-.game.final.featured { box-shadow: inset 3px 0 0 var(--accent); }
-.game.final .prob { opacity: .35; }
-.game.final .g-team b { font-size: 15px; }
-.g-team.won a, .g-team.won b { font-weight: 800; color: var(--text); }
-.g-team.lost a, .g-team.lost b { color: var(--text-3); font-weight: 500; }
-.g-team.lost > :first-child { opacity: .5; }
-.win-check { color: var(--good); font-weight: 800; }
-.pill.final-pill { background: var(--text); color: var(--bg); text-transform: uppercase; letter-spacing: .05em; font-size: 10.5px; }
-h2.day { margin: 22px 0 10px; font-size: 16px; }
-.days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-top: 4px; }
-.days button { font: inherit; font-size: 13px; font-weight: 500; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 72px;
-  padding: 6px 10px; border: 1px solid var(--ctl-border); border-radius: 10px; background: var(--ctl-bg); color: var(--text-2); cursor: pointer; }
-.days button .n { font-size: 11.5px; color: var(--text-3, var(--text-2)); font-weight: 400; }
-.days button.on { border-color: var(--brand); color: var(--text); box-shadow: inset 0 0 0 1px var(--brand); }
-.days button.none { opacity: .55; }
-.res-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 64px minmax(0, 1fr) 92px; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.res-row:last-child { border-bottom: 0; }
-.res-row .r { text-align: right; }
-.res-row .sc { text-align: center; font-weight: 700; white-space: nowrap; }
-/* the loser of a final, faded (js/games.js resRow, same on both sites) */
-.res-row .lost .teamcell { color: var(--text-3); font-weight: 500; }
-.res-row .at-row { display: flex; align-items: center; min-width: 0; }
-/* grouped under a day heading, so no date column */
-.res-row.nod { grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 92px; }
-
-/* ------------------------------------------------------------------ matchups */
-.lab-pick { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: end; }
-.lab-pick label { display: block; color: var(--text-3); font-size: 12px; margin-bottom: 5px; font-weight: 500; }
-.vs-mid { font-weight: 700; color: var(--text-3); padding-bottom: 8px; }
-.combo { position: relative; }
-.combo input { width: 100%; }
-.combo .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; margin-top: 4px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; max-height: 300px; overflow: auto; box-shadow: var(--shadow); display: none; }
-.combo .list.open { display: block; }
-.combo .opt { padding: 7px 10px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
-.combo .opt:hover, .combo .opt.act { background: var(--surface-2); }
-.versus { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; }
-.versus .side { display: flex; gap: 12px; align-items: center; min-width: 0; }
-.versus .side.right { justify-content: flex-end; text-align: right; }
-.versus .side h2 { margin: 0; }
-.score { display: flex; align-items: baseline; gap: 16px; justify-content: center; }
-.score b { font-size: 42px; font-weight: 800; letter-spacing: -.03em; }
-
-/* ------------------------------------------------------------------ bracket */
-.bracket-scroll { overflow-x: auto; padding-bottom: 8px; }
-.region { margin-bottom: 22px; }
-.region-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-.rounds { display: grid; grid-template-columns: repeat(5, minmax(158px, 1fr)); gap: 12px; min-width: 846px; }
-.round-col { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; }
-.rounds-head h4 { margin: 0 0 4px; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; }
-.mu { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-.mu .row { display: grid; grid-template-columns: 20px 18px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 5px 8px; font-size: 12px; }
-.mu .row + .row { border-top: 1px solid var(--border); }
-.mu .row.w { font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
-.mu .row.w.upset { background: var(--hot-soft); }
-.upctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 12px; }
-.upctl label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.upctl input[type=range] { width: 160px; accent-color: var(--accent); }
-.upctl .seg { vertical-align: middle; margin-left: 6px; }
-.up-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; }
-.up-row + .up-row { border-top: 1px solid var(--border); }
-.up-row a { color: var(--text); font-weight: 600; }
-.mu .seed { color: var(--text-3); font-size: 11px; text-align: right; }
-.mu .p { color: var(--text-2); font-size: 11px; }
-.mu .site { font-size: 10.5px; color: var(--text-3); padding: 3px 8px; border-top: 1px solid var(--border); }
-.mu .logo { width: 16px; height: 16px; }
-.ff { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; align-items: center; max-width: 840px; }
-.champ-card { text-align: center; }
-.champ-card .logo { width: 72px; height: 72px; }
-.lb-row { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 110px) 48px !important; }
-.odds-row { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 54px; gap: 10px; align-items: center; padding: 4px 0; }
-
-/* ------------------------------------------------------------------ styles map & guide */
-.hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; align-items: end; margin-bottom: 8px; }
-.hero p { margin: 0; color: var(--text-2); max-width: 62ch; }
-.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.map-wrap { position: relative; }
-.map-wrap svg text { fill: var(--text-2); font-family: Inter, sans-serif; }
-.map-wrap .axis line { stroke: var(--border); }
-.dotm { fill: var(--dot); stroke: var(--surface); stroke-width: 1; cursor: pointer; }
-.dotm.hl { fill: var(--accent); }
-.dotm.sel { fill: var(--hot); }
-.dotm:hover { stroke: var(--text); }
-.factor-card .loads { display: grid; gap: 4px; margin-top: 8px; }
-.load { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-2); }
-.load .bar { height: 6px; position: relative; background: var(--surface-2); border-radius: 3px; }
-.load .bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-.poles2 { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; margin-top: 4px; gap: 10px; }
-.poles2 span:first-child { color: var(--text-3); }
-.examples { font-size: 12.5px; color: var(--text-2); margin-top: 8px; }
-
-.tooltip { position: fixed; pointer-events: none; z-index: 50; background: var(--text); color: var(--surface); padding: 8px 10px; border-radius: 8px;
-  font-size: 12.5px; line-height: 1.4; max-width: 280px; opacity: 0; transition: opacity .08s; }
-.tooltip.show { opacity: 1; }
-.prose { max-width: 80ch; }
-.prose p, .prose li { color: var(--text-2); }
-.prose h2 { margin-top: 1.5em; }
-.prose code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
-.best { font-weight: 700; color: var(--good); }
-
-/* ------------------------------------------------------------------ responsive */
-/* conference names may take two short lines rather than push the ratings table into sideways scrolling */
-.ratings-table td.conf { white-space: normal; font-size: 12.5px; line-height: 1.15; min-width: 64px; }
-@media (max-width: 1180px) { .ratings-table .rk { display: none; } }
-@media (max-width: 1080px) and (min-width: 861px) { .ratings-table .lowprio { display: none; } }
-@media (max-width: 900px) {
-  .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .versus { grid-template-columns: 1fr; }
-  .versus .side.right { justify-content: flex-start; text-align: left; flex-direction: row-reverse; }
-  .score b { font-size: 32px; }
-  .hero { grid-template-columns: 1fr; }
-}
-@media (max-width: 860px) {
-  .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
-  h1 { font-size: 24px; }
-  .team-hero h1 { font-size: 25px; }
-  .hero-line { gap: 0; width: 100%; justify-content: space-between; padding: 2px 6px 0; }
-  .hero-line b { font-size: 22px; }
-  .logo.lg { width: 50px; height: 50px; }
-  .ff { grid-template-columns: 1fr; }
-  .hide-sm { display: none; }
-  .teamcell .nm { max-width: 136px; }
-  .ratings-table .teamcell { min-width: 118px; }
-  th, td { padding: 7px 6px; }
-  th:first-child, td:first-child { padding-left: 10px; }
-  .res-row { grid-template-columns: 44px minmax(0, 1fr) 54px minmax(0, 1fr); }
-  .res-row.nod { grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr); }
-  .res-row .pre { display: none; }
-}
-/* The top bar is one row only while the logo, every section and the league menu fit side by side: about 1,160px for
-   the pro sites' eight sections and 1,250px for the college sites' nine. Narrower, the sections get their own row and
-   wrap, so none is ever cut off or hidden behind the league menu. */
-@media (max-width: 1160px) {
-  .topbar-inner { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 6px; }
-  .top-right { margin-left: auto; }
-  .nav { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow: visible; margin-left: -9px; }
-}
-@media (max-width: 1260px) {
-  body[data-league="mens"] .topbar-inner, body[data-league="womens"] .topbar-inner { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 6px; }
-  body[data-league="mens"] .top-right, body[data-league="womens"] .top-right { margin-left: auto; }
-  body[data-league="mens"] .nav, body[data-league="womens"] .nav { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow: visible; margin-left: -9px; }
-}
-@media (max-width: 640px) {
-  .seg { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .seg::-webkit-scrollbar { display: none; }
-  .seg button { flex: none; padding: 5px 9px; }
-  .topbar { position: static; }       /* a phone keeps its screen for the page; the menu is a scroll away */
-  .nav { margin-left: -9px; }
-  .nav a { padding: 6px 9px; }
-  .vs-mid { display: none; }
-  .odds-row { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) 50px; }
-  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .games { grid-template-columns: minmax(0, 1fr); }
-  .lb-row { grid-template-columns: 22px minmax(0, 1fr) 48px !important; }
-  .rownum { width: 20px; font-size: 11px; }
-  .lb-bar { display: none; }
-}
-
-/* prospect detail panel */
-.xdet { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); padding: 10px 4px 6px; }
-.xd-rate { display: flex; gap: 28px; margin-top: 12px; }
-.xd-rate div { display: grid; }
-.xd-rate b { font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
-.xd-rate span { font-size: 12px; color: var(--text-3); }
-.xdet td, .xdet th { white-space: normal; padding: 6px 6px; }
-.xdet table { background: var(--surface); border-radius: 10px; }
-.xdet .tbl-wrap { background: none; }   /* sits on the detail row's own color */
-@media (max-width: 1000px) {
-  .xdet { grid-template-columns: minmax(0, 1fr); position: sticky; left: 8px; width: min(100%, calc(100vw - 56px)); }
-}
-
-/* ---------- league menu (every league page) + home chooser (docs/index.html) */
-.leagues { display: flex; gap: 2px; padding: 2px; background: var(--surface-2); border-radius: 9px; flex: none; }
-.leagues a { font-size: 12.5px; font-weight: 600; color: var(--text-2); padding: 4px 9px; border-radius: 7px; white-space: nowrap; }
-.leagues a:hover { text-decoration: none; color: var(--text); }
-.leagues a.on { background: var(--ctl-on); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
-.chooser main { min-height: calc(100vh - 140px); }
-.choose-hero { text-align: center; max-width: 760px; margin: 56px auto 32px; }
-.hero-mark { height: 58px; width: auto; margin: 0 auto 20px; }
-.choose-hero h1 { font-size: clamp(28px, 5vw, 42px); letter-spacing: -.02em; margin: 0; }
-.choices { display: grid; grid-template-columns: 1fr; gap: 28px; max-width: 1180px; margin: 0 auto 56px; }
-.group-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.choices-head { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); margin: 0 0 10px; }
-.choice { display: flex; flex-direction: column; gap: 10px; padding: 22px 22px 20px; color: var(--text); border: 1px solid var(--border);
-  transition: border-color .15s, transform .15s, box-shadow .15s; }
-.choice:hover { text-decoration: none; border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0, 0, 0, .08); }
-.choice-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.choice .big { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
-.choice .go-arrow { color: var(--text-3); transition: color .15s, transform .15s; }
-.choice:hover .go-arrow { color: var(--accent); transform: translateX(3px); }
-.choice .top5 { display: flex; flex-direction: column; gap: 5px; font-size: 13.5px; min-height: 112px; }
-.choice .top5 .row { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.choice .top5 .logo { width: 18px; height: 18px; }
-@media (min-width: 1080px) { .choices { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 860px) { .leagues a { padding: 4px 7px; font-size: 12px; } }
-@media (max-width: 640px) { .group-cards { grid-template-columns: 1fr; } .choose-hero { margin-top: 32px; } .choice .top5 { min-height: 0; } }
-.hero .hero-spot { width: 40px; height: 40px; margin-bottom: 10px; }
-/* crawlable ratings table in the page shell (site.py crawl_summary): readers with JS get the app instead */
-.js .crawl { display: none; }
-.crawl table { border-collapse: collapse; font-size: 13px; margin: 12px 0; }
-.crawl th, .crawl td { padding: 3px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-/* style-slider legend: the same marks as the sliders */
-.slider-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-3); margin: -2px 0 12px; }
-.slider-key span { display: inline-flex; align-items: center; gap: 6px; }
-.slider-key i { display: inline-block; flex: none; }
-.slider-key .k-pt { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
-.slider-key .k-pt.r { width: 8px; height: 8px; background: var(--hot); }
-.slider-key .k-band { width: 18px; height: 6px; border-radius: 3px; background: var(--accent-soft); }
-.slider-key .k-line { width: 16px; border-radius: 2px; }
-.slider-key .k-sig { font-style: normal; color: var(--hot); font-size: 12px; line-height: 1; }
-/* ------------------------------------------------------------------ player pages: shot chart + career */
-.plink { color: inherit; }
-.plink:hover { color: var(--accent-ink); }
-/* prospect rows: the name opens the player page; the rest of the row, or the arrow button, opens the details */
-tr.xrow { cursor: pointer; }
-.xtog { font: inherit; font-size: 11px; line-height: 1; color: var(--text-3); background: none; border: 0; border-radius: 5px;
-  padding: 5px 6px; margin: -5px 0 -5px 2px; cursor: pointer; vertical-align: 1px; }
-.xtog:hover, tr.xrow:hover .xtog { color: var(--text); background: var(--surface-3); }
-/* a leaderboard row that is one link: the player link stretches over the whole row, so a tap anywhere opens it */
-.linkrow { position: relative; border-radius: 7px; margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
-.linkrow:hover { background: var(--surface-2); }
-.linkrow .stretch::after { content: ""; position: absolute; inset: 0; }
-.linkrow .stretch:hover { text-decoration: none; }
-.lb-nm > .plink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the Matchups page's flask, and a team schedule's win chance that opens the game there */
-.lab-ico { width: 12px; height: 12px; flex: none; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.5;
-  stroke-linecap: round; stroke-linejoin: round; }
-.lab-ico .liq { fill: currentColor; stroke: none; opacity: .3; }
-.lab-a .lab-ico { margin-right: 4px; }
-.lab-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--accent-ink); white-space: nowrap;
-  padding: 5px 6px; margin: -5px -6px; border-radius: 6px; }
-.lab-link:hover { text-decoration: none; background: var(--accent-soft); }
-.chart-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.chart-head h2 { margin: 0; }
-.chart-head .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.court { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
-.court-bg { fill: var(--surface-2); }
-.court-lines * { fill: none; stroke: var(--text-3); stroke-width: .16; }
-.court-lines .board { stroke-width: .32; stroke: var(--text-2); }
-.court .shot { stroke: var(--text-3); stroke-opacity: .55; stroke-width: .06; }
-.court .zlab { font: 700 1.9px Inter, system-ui, sans-serif; fill: var(--text); text-anchor: middle; }
-.court .zsub { font: 500 1.15px Inter, system-ui, sans-serif; fill: var(--text-2); text-anchor: middle; }
-.court .zlab.sm { font-size: 1.15px; }
-.court .zsub.sm { font-size: .85px; }
-table.career tr.total td { border-top: 1px solid var(--border); font-weight: 600; }
-
-/* static team pages (site.py team_page): one per team, for search engines and shared links */
-
-/* Method page: one compact card per model (model name, version and results first; details below) */
-.mc-group { margin-top: 26px; }
-.mc-group > h2 { margin: 0 0 10px; }
-.mc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 14px; }
-.mc { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; min-width: 0; }
-.mc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.mc-head h3 { margin: 0; font-size: 16.5px; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
-.mc-ver { flex: none; font-family: var(--mono); font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent-ink); }
-/* the five sections: Purpose, Performance, Method, Inputs, Limitations. Labels share one small-caps style */
-.mc-dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 5px 10px; margin: 0; font-size: 13px; line-height: 1.45; }
-.mc-dl dt, .mc-lab { padding-top: 2px; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
-.mc-dl dd { margin: 0; color: var(--text-2); }
-.mc-dl dd b { color: var(--text); font-weight: 600; }
-.mc-perf { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
-.mc-perf-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.mc-perf-h .mc-lab { padding: 0; }
-.mc-perf-h:last-child { margin-bottom: 0; }
-.mc-kind { cursor: help; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
-.mc-perf.oos .mc-kind { color: var(--good); }
-/* results grouped by what they measure: a small caption over each group's tiles */
-.mc-groups { display: flex; flex-wrap: wrap; gap: 8px 14px; }
-.mc-tg { flex: 1 1 auto; min-width: 0; }
-.mc-tg-h { font-size: 10.5px; color: var(--text-3); padding-bottom: 3px; margin-bottom: 5px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.mc-tiles { display: flex; gap: 10px; }
-.mc-tiles > div { flex: 1 1 0; min-width: 52px; cursor: help; }
-.mc-tiles b { display: block; font-size: 20px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; color: var(--text); }
-.mc-tiles span { display: block; font-size: 11.5px; line-height: 1.25; color: var(--text-3); }
-.mc-eval { margin: 8px 0 0; color: var(--text-3); }
-.mc-note { margin: 4px 0 0; }
-.mc-note b { color: var(--text); font-weight: 600; }
-.mc-sub { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); }
-.mc-sub-h { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
-.mc-sub-h span { text-transform: none; letter-spacing: 0; font-weight: 500; }
-.mc-stale { margin: 8px 0 0; padding-left: 8px; border-left: 3px solid var(--hot); }
-.mc-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
-.mc-foot b { color: var(--text-2); font-weight: 600; }
-.mc-log summary { margin-top: 4px; cursor: pointer; color: var(--accent-ink); width: max-content; }
-.mc-log ol { list-style: none; margin: 6px 0 0; padding: 0; }
-.mc-log li { margin: 4px 0; color: var(--text-2); line-height: 1.4; }
-.mc-log li b { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
-.mc-bt { margin-top: 14px; padding: 14px 18px; }
-/* a long method section folded under a page's data (Prospects) */
-.fold > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }
-.fold[open] > summary { margin-bottom: 12px; }
-.fold .card h2 { font-size: 16px; }
-.mc-bt > summary { cursor: pointer; font-weight: 600; }
-.mc-bt table { font-size: 13px; }
-.mc-bt-h { margin: 18px 0 6px; }
-@media (max-width: 480px) {
-  .mc { padding: 14px; }
-  .mc-dl { grid-template-columns: 1fr; gap: 1px 0; }
-  .mc-dl dd { margin-bottom: 6px; }
-  .mc-dl dd:last-child { margin-bottom: 0; }
-  .mc-tiles { gap: 8px; }
-  .mc-tiles b { font-size: 18px; }
-}
-
-/* ------------------------------------------------------------------ live games (NBA): the game page and live cards
-   Visitors are the first team color (--ta) and the home team the second (--tb), as in every win probability bar. */
-.live-pill { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .05em;
-  text-transform: uppercase; color: var(--bad); background: color-mix(in srgb, var(--bad) 11%, var(--surface)); padding: 2px 8px 2px 7px;
-  border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.live-pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: h2v-live 1.8s ease-in-out infinite; }
-@keyframes h2v-live { 50% { opacity: .35; } }
-.nav a.has-live::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 1px 6px; border-radius: 50%;
-  background: var(--bad); vertical-align: middle; animation: h2v-live 1.8s ease-in-out infinite; }
-svg.poss { display: inline-block; width: 13px; height: 13px; flex: none; margin-left: 6px; vertical-align: -1px; }
-
-/* live and final cards on the Games page open the game: the link stretches over the card, team links stay on top */
-.game { position: relative; }
-.game .stretch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.game .stretch:hover { text-decoration: none; }
-.game .g-team a, .game .g-meta { position: relative; z-index: 1; }
-.game:has(.stretch) { transition: border-color .15s, box-shadow .15s; }
-.game:has(.stretch):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow); }
-.game.live { border-color: color-mix(in srgb, var(--bad) 30%, var(--border)); box-shadow: var(--shadow); }
-.game.live .g-team b { font-size: 17px; font-weight: 800; }
-.game.live .g-team.fav a { font-weight: 700; }
-/* the home team, listed second, gets a small @ (none at a neutral site) */
-.at { color: var(--text-3); font-weight: 500; margin-right: 4px; }
-.game.live .g-team > .small { white-space: nowrap; }
-.game.live .g-team a { display: flex; align-items: center; min-width: 0; }
-.game.live .g-foot .red { color: var(--bad); font-weight: 600; }
-.prob i { transition: width .8s cubic-bezier(.2, .7, .2, 1); }
-.prob.stale { opacity: .4; }
-.res-row a.sc { color: var(--text); border-radius: 6px; padding: 2px 0; }
-.res-row a.sc:hover { background: var(--surface-2); text-decoration: none; }
-a.game-a { color: inherit; }
-a.game-a:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-/* the game page */
-.lg-page { --ta: var(--accent); --tb: var(--hot); --ta-ink: var(--accent-ink); --tb-ink: var(--brand); }
-.lg-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 24px; }
-.lg-top .back { color: var(--text-2); font-weight: 500; }
-.lg-state { display: flex; align-items: center; gap: 10px; }
-.lg-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px 28px; padding: 22px 26px 18px;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--ta) 14%, var(--surface)) 0%, var(--surface) 34%, var(--surface) 66%,
-    color-mix(in srgb, var(--tb) 14%, var(--surface)) 100%); }
-.lg-side { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-width: 0; }
-.lg-side .logo.lg { width: 58px; height: 58px; }
-.lg-side.home .logo { order: 3; }
-.lg-side.home .lg-name { order: 2; text-align: right; align-items: flex-end; }
-.lg-side.home .lg-score { order: 1; }
-.lg-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.lg-name .nm { display: flex; align-items: center; font-size: 22px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; min-width: 0; }
-.lg-name .nm a { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lg-side.home .nm { justify-content: flex-end; }
-.lg-side.home .nm svg.poss { order: -1; margin: 0 6px 0 0; }
-.lg-score { font-size: 54px; font-weight: 800; letter-spacing: -.045em; line-height: 1; min-width: 1.2em; text-align: center; }
-.lg-side.lost .lg-score, .lg-side.lost .nm a { color: var(--text-3); }
-.lg-score.bump { animation: h2v-bump 1.6s cubic-bezier(.2, .7, .2, 1); }
-.lg-side.away { --bump: var(--ta-ink); }
-.lg-side.home { --bump: var(--tb-ink); }
-@keyframes h2v-bump { 0% { transform: scale(1.18); color: var(--bump, var(--accent)); } 100% { transform: none; } }
-.lg-mid { display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; min-width: 180px; }
-.lg-clock { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
-.lg-dd { font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-2); padding: 3px 11px; border-radius: 999px; }
-.lg-dd.red { color: var(--bad); background: color-mix(in srgb, var(--bad) 11%, var(--surface)); }
-table.lg-lines { width: auto; font-size: 12px; margin-top: 2px; }
-.lg-lines th, .lg-lines td { padding: 2px 7px; border: 0; text-align: center; position: static; background: none; cursor: default;
-  font-variant-numeric: tabular-nums; color: var(--text-2); }
-.lg-lines thead th { font-size: 10.5px; color: var(--text-3); text-decoration: none; }
-.lg-lines tbody th { text-transform: none; font-size: 11.5px; font-weight: 650; color: var(--text-2); letter-spacing: 0; }
-.lg-lines .tot { font-weight: 750; color: var(--text); }
-.lg-wp { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 14px; margin-top: 2px; }
-.lg-wp-nums { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-weight: 600; color: var(--text-2); }
-.lg-wp-nums b { font-size: 24px; font-weight: 750; letter-spacing: -.02em; }
-.lg-wp-nums .a b { color: var(--ta-ink); }
-.lg-wp-nums .h b { color: var(--tb-ink); }
-.lg-wp-k { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); text-align: center; }
-.prob.lg-bar { height: 10px; border-radius: 6px; }
-.lg-wp-note { margin: 8px 0 0; text-align: center; }
-.lg-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
-.lg-main, .lg-side-col { display: grid; gap: 16px; min-width: 0; }
-.lg-grid .card > h2 { margin-bottom: 12px; }
-.lg-grid .section-head h2 { margin: 0; }
-.lg-empty { padding: 40px 0; text-align: center; margin: 0; }
-
-/* chart */
-.wp-svg { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.chart .wp-svg text.th, .chart .wp-svg .wp-team.h text { fill: var(--tb-ink); }
-.chart .wp-svg text.ta, .chart .wp-svg .wp-team.a text { fill: var(--ta-ink); }
-.wp-svg .wp-team text { font-size: 12px; font-weight: 700; }
-.wp-svg .mid-line { stroke: var(--text-3); stroke-dasharray: 3 3; opacity: .7; }
-.wp-svg .q-line { stroke: var(--border); }
-.wp-area.h { fill: color-mix(in srgb, var(--tb) 15%, transparent); }
-.wp-area.a { fill: color-mix(in srgb, var(--ta) 15%, transparent); }
-.wp-line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
-.wp-line.h { stroke: var(--tb); }
-.wp-line.a { stroke: var(--ta); }
-.score-pt { stroke: var(--surface); stroke-width: 1.6; }
-.score-pt.h, .hover-pt.h { fill: var(--tb); }
-.score-pt.a, .hover-pt.a { fill: var(--ta); }
-.hover-pt { stroke: var(--surface); stroke-width: 2; }
-.now-pt { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
-.now-ring { fill: none; stroke: var(--text); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: h2v-ring 2s ease-out infinite; }
-@keyframes h2v-ring { 0% { transform: scale(.45); opacity: .5; } 100% { transform: scale(1.4); opacity: 0; } }
-.wp-tip { display: grid; gap: 3px; min-width: 190px; }
-.wp-tip-h { display: flex; justify-content: space-between; gap: 12px; }
-.wp-tip .faint { color: inherit; opacity: .7; }
-.wp-tip-p { font-weight: 700; font-size: 14px; }
-.wp-tip-t { opacity: .85; font-size: 12px; }
-
-/* biggest swings */
-.swings { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.swings li { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px; align-items: start; }
-.sw-amt { display: flex; flex-direction: column; align-items: center; border-radius: 10px; padding: 6px 0 5px; font-weight: 750;
-  font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.sw-amt.h { background: color-mix(in srgb, var(--tb) 16%, var(--surface)); color: var(--tb-ink); }
-.sw-amt.a { background: color-mix(in srgb, var(--ta) 16%, var(--surface)); color: var(--ta-ink); }
-.sw-who { font-size: 10px; font-weight: 700; letter-spacing: .06em; opacity: .85; margin-top: 2px; }
-.sw-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sw-text { font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.sw-n { white-space: nowrap; }
-
-/* by the numbers, players */
-table.lg-num, table.lg-pl { font-size: 13.5px; }
-.lg-num th, .lg-num td, .lg-pl th, .lg-pl td { padding: 7px 6px; position: static; }
-.lg-num th:first-child, .lg-num td:first-child, .lg-pl th:first-child, .lg-pl td:first-child { padding-left: 0; }
-.lg-num th:last-child, .lg-num td:last-child, .lg-pl th:last-child, .lg-pl td:last-child { padding-right: 0; }
-.lg-num thead th { text-align: right; cursor: default; }
-.lg-num thead .logo { width: 24px; height: 24px; display: inline-block; vertical-align: middle; }
-.lg-num tbody th { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 500; color: var(--text-2); cursor: help; }
-.lg-num tbody tr:last-child th { border-bottom: 0; }
-.lg-num td { width: 66px; font-variant-numeric: tabular-nums; color: var(--text-2); }
-.lg-num td.lead { font-weight: 750; color: var(--text); }
-.lg-num td.lead.a { color: var(--ta-ink); }
-.lg-num td.lead.h { color: var(--tb-ink); }
-.lg-pl thead th { cursor: default; }
-.lg-pl .teamcell { gap: 8px; }
-.lg-pl .teamcell .logo { width: 18px; height: 18px; }
-.lg-pl .teamcell .nm { max-width: 150px; }
-.lg-pl tr.gap td { padding: 0; height: 8px; border-bottom: 1px dashed var(--border); }
-.lg-pre p { color: var(--text-2); }
-
-/* play-by-play, by quarter */
-.lg-pad { padding: 16px 20px 10px; margin: 0; }
-.lg-legend { display: flex; gap: 4px 14px; flex-wrap: wrap; }
-.per { border-top: 1px solid var(--border); }
-.per > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto 12px; gap: 12px; align-items: center;
-  padding: 11px 20px; cursor: pointer; }
-.per > summary::-webkit-details-marker { display: none; }
-.per > summary:hover { background: var(--surface-2); }
-.per > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.per.cur > summary { background: color-mix(in srgb, var(--bad) 5%, var(--surface)); }
-.per.cur .dr-main b { color: var(--bad); }
-.dr-main { display: flex; flex-direction: column; min-width: 0; }
-.dr-main b { font-weight: 650; }
-.dr-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dr-wp { font-size: 13px; font-weight: 650; color: var(--text-3); }
-.up { color: var(--good); }
-.dn { color: var(--bad); }
-.chev { width: 8px; height: 8px; border-right: 1.5px solid var(--text-3); border-bottom: 1.5px solid var(--text-3); transform: rotate(45deg) translateY(-3px);
-  transition: transform .15s; }
-.per[open] .chev { transform: rotate(225deg) translate(-2px, -1px); }
-.pls { list-style: none; margin: 0; padding: 0 0 6px; background: color-mix(in srgb, var(--surface-2) 50%, var(--surface)); }
-.pl { display: grid; grid-template-columns: 46px 18px minmax(0, 1fr) 62px 42px; gap: 4px 10px; padding: 8px 20px; font-size: 13px;
-  align-items: baseline; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-.pl-when { color: var(--text-3); font-size: 11.5px; line-height: 1.35; }
-.pl .logo { width: 16px; height: 16px; align-self: center; }
-.pl-text { line-height: 1.45; }
-.pl-sc, .pl-wp { text-align: right; font-size: 12.5px; font-weight: 650; }
-.pl.scoring .pl-text { font-weight: 650; }
-.pl.big.h { background: color-mix(in srgb, var(--tb) 9%, transparent); }
-.pl.big.a { background: color-mix(in srgb, var(--ta) 9%, transparent); }
-.pl.other { color: var(--text-3); font-size: 12px; }
-.pl.other .pl-text { grid-column: 3 / -1; }
-.pl-sc { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.pl.scoring .pl-sc { color: var(--text); font-weight: 650; }
-.lg-pl td.num { font-variant-numeric: tabular-nums; }
-
-@media (max-width: 960px) {
-  .lg-grid { grid-template-columns: minmax(0, 1fr); }
-  .lg-main, .lg-side-col { display: contents; }
-  .lg-chart-card { order: 1; }
-  .lg-side-col > :nth-child(1) { order: 2; }
-  .lg-side-col > :nth-child(2) { order: 3; }
-  .lg-plays { order: 4; }
-  .lg-side-col > :nth-child(3) { order: 5; }
-  .lg-side-col > :nth-child(4) { order: 6; }
-}
-@media (max-width: 720px) {
-  .lg-hero { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 16px 14px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--ta) 12%, var(--surface)), var(--surface) 30%, var(--surface) 55%,
-      color-mix(in srgb, var(--tb) 12%, var(--surface)) 82%, var(--surface)); }
-  .lg-side, .lg-side.home { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; }
-  .lg-side.home .logo, .lg-side.home .lg-name, .lg-side.home .lg-score { order: 0; }
-  .lg-side.home .lg-name { text-align: left; align-items: flex-start; }
-  .lg-side.home .nm { justify-content: flex-start; }
-  .lg-side.home .nm svg.poss { order: 0; margin: 0 0 0 6px; }
-  .lg-side .logo.lg { width: 40px; height: 40px; }
-  .lg-name .nm { font-size: 19px; }
-  .lg-score { font-size: 36px; text-align: right; }
-  .lg-mid { order: 3; flex-direction: row; flex-wrap: wrap; justify-content: center; min-width: 0; padding-top: 2px; }
-  .lg-side.home { order: 2; }
-  .lg-lines { display: none; }
-  .lg-wp { order: 4; }
-  .lg-wp-nums b { font-size: 20px; }
-}
-@media (max-width: 640px) {
-  .per > summary { padding: 11px 14px; gap: 10px; }
-  .pl { grid-template-columns: 40px 16px minmax(0, 1fr) auto; grid-template-areas: "when logo text wp" "when logo sc wp"; padding: 9px 14px; gap: 2px 10px; }
-  .pl-when { grid-area: when; }
-  .pl .logo { grid-area: logo; align-self: start; margin-top: 2px; }
-  .pl-text { grid-area: text; }
-  .pl-sc { grid-area: sc; text-align: left; font-size: 11.5px; }
-  .pl-wp { grid-area: wp; align-self: center; }
-  .pl.other { grid-template-areas: "when logo text"; grid-template-columns: 40px 16px minmax(0, 1fr); }
-  .pl.other .pl-text { grid-column: auto; }
-  .lg-pl .hide-xs { display: none; }
-  .lg-legend { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .live-pill i, .nav a.has-live::after, .now-ring, .lg-score.bump { animation: none; }
-  .prob i { transition: none; }
-}
-
-/* ------------------------------------------------------------------ simulated bets (docs/bets/, bets.js) */
-.bets-page main { padding-top: 24px; padding-bottom: 32px; }
-.bets-page .seg { margin-bottom: 14px; }
-/* the headline, and return per $100 for our bets, every pick, and guessing */
-.bet-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
-.bet-hero { display: flex; flex-direction: column; justify-content: center; }
-.bet-hero .k { font-size: 13px; font-weight: 600; color: var(--text-3); }
-.bet-hero .hero-v { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 8px; }
-.bet-hero .hero-v span { font-size: 19px; font-weight: 600; letter-spacing: 0; color: var(--text-2); margin-left: 10px; }
-.bet-hero p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.5; }
-.bet-hero p:last-child { margin-bottom: 0; }
-.bet-clv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.bet-clv h2 { margin: 0; }
-.bet-clv .num { font-size: 19px; font-weight: 650; }
-.bcmp { display: grid; gap: 12px; margin-top: 12px; }
-.bcmp-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 52px; align-items: center; gap: 10px; }
-.bcmp-k { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
-.bcmp-k span { display: block; font-size: 12px; font-weight: 400; color: var(--text-3); }
-.bcmp-bar { position: relative; height: 14px; }
-.bcmp-zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text-3); }
-.bcmp-fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 4px; }
-.bcmp-fill.neg { background: var(--heat-neg); }
-.bcmp-v { font-size: 14px; font-weight: 600; text-align: right; }
-.bets-page .page-head .sub { font-size: 14.5px; line-height: 1.5; }
-.bet-sub { display: block; font-size: 12px; font-weight: 400; color: var(--text-3); white-space: normal; }
-td.l .bet-sub { min-width: 130px; }
-.bets-page .card > p:not(.note) { font-size: 14.5px; line-height: 1.5; margin: 8px 0 0; }
-.bet-head { padding: 16px 20px 10px; }
-.bet-head h2 { margin: 0; }
-.bet-head .note { margin-top: 2px; }
-.bet-empty { padding: 0 20px 18px; margin: 0; color: var(--text-3); font-size: 13.5px; }
-.bet-more { margin: 0; padding: 10px 20px 14px; border-top: 1px solid var(--border); }
-.bet-more button { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-ink); background: none; border: 0; padding: 0; cursor: pointer; }
-.bets-page .chart { margin-top: 8px; }
-.bets-page .chart svg { touch-action: pan-y; }   /* a sideways drag reads the line; an up-and-down one still scrolls */
-/* bets grouped by league: header rows in Upcoming, a fold per league in Finished */
-tr.bet-grp-h th { background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 600; padding-top: 6px; padding-bottom: 6px; }
-.bet-grp-v { font-size: 14px; font-weight: 650; }
-.bet-grp > summary { padding-left: 20px; padding-right: 20px; }   /* lines up with the card's heading */
-.bet-grp > .tbl-wrap { border-top: 1px solid var(--border); border-radius: 0; }
-.chart .zero-line { stroke: var(--text-3); stroke-width: 1; }
-.chart text.end { fill: var(--text); font-weight: 600; font-size: 12px; }
-.chart text.end-k { font-size: 11px; }
-.chart .line-flat, .chart .line-sized { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.chart .line-sized { stroke: var(--hot); }
-.chart .dot-flat, .chart .dot-sized { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
-.chart .dot-sized { fill: var(--hot); }
-.bets-page .prose { max-width: none; }
-.bets-page .prose p { max-width: 80ch; }
-@media (max-width: 860px) { .bet-top { grid-template-columns: 1fr; } }
-/* ------------------------------------------------------------------ track record (/<league>/record/, js/record.js; same as hike2vec's) */
-/* the game: full names on one line; on a phone, the abbreviations stacked (home team under the away team) */
-.rec-game { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; }
-.rec-game > span { display: inline-flex; align-items: center; gap: 5px; }
-.rec-game .at { margin: 0 0 0 2px; }
-.rec-game .logo { width: 18px; height: 18px; }
-.rec-game a { color: inherit; text-decoration: none; }
-.rec-game a:hover { text-decoration: underline; }
-.rec-abbr { display: none; }
-@media (max-width: 640px) {
-  .rec-game { flex-direction: column; align-items: flex-start; gap: 3px; }
-  .rec-time { display: block; }
-  .rec-full { display: none; }
-  .rec-abbr { display: inline; }
-}
-table.rec td .pill { margin-left: 6px; min-width: 44px; justify-content: center; }
-.chart .rec-line-us { fill: none; stroke: var(--accent); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
-.chart .rec-line-mkt { fill: none; stroke: var(--text-3); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
-.chart .rec-dot-us { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
-.chart .rec-dot-mkt { fill: var(--text-3); stroke: var(--surface); stroke-width: 2; }
-.chart text.rec-end { fill: var(--text); font-weight: 600; font-size: 12px; }
-.rec-more { display: block; width: 100%; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-ink); background: none;
-  border: 0; border-top: 1px solid var(--border); padding: 11px 14px; cursor: pointer; text-align: left; }
-.rec-more:hover { background: var(--surface-2); }
-/* the simulated-bets page's rules (site.py bets_page) */
-.rules { max-width: 80ch; }
-.rules .mc-dl { grid-template-columns: 80px minmax(0, 1fr); gap: 8px 12px; font-size: 13.5px; }
-.rules-links { display: flex; gap: 18px; margin: 14px 0 0; font-size: 13px; font-weight: 600; }
-/* a word with hover text that explains it */
-.def { text-decoration: underline dotted var(--text-3); text-decoration-thickness: 1.5px; text-underline-offset: 6px; cursor: help; }
-h3.def { width: fit-content; text-underline-offset: 4px; }
-.rec-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
-.shot-key { display: inline-flex; gap: 14px; margin-right: 10px; }
-.shot-key span { display: inline-flex; align-items: center; gap: 6px; }
-.shot-key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-
-/* ------------------------------------------------------------------ page title meta
-   Season, count, and freshness sit in a small stack beside the h1 instead of a line of their own. */
-.title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
-.title-row h1 { margin: 0; }
-.stamp { display: flex; flex-direction: column; margin: 0; padding-left: 14px; border-left: 1px solid var(--border);
-  font-size: 12px; line-height: 1.4; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.stamp span:first-child { color: var(--text-2); font-weight: 600; }
-.stamp span[title] { cursor: help; }
-
-/* ------------------------------------------------------------------ phone top bar
-   On a phone the sections are one row that scrolls sideways instead of wrapping onto three. The row runs to the
-   screen edges and fades there, so a section cut off at the edge shows there's more. app.js keeps the active one in view. */
-@media (max-width: 640px) {
-  body .topbar-inner { padding-top: 10px; padding-bottom: 4px; row-gap: 4px; }
-  body .topbar-inner > .nav { order: 3; flex: 0 0 calc(100% + 24px); flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
-    margin: 0 -12px; padding: 0 12px 4px; scroll-padding: 0 32px; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent); }
-  body .topbar-inner > .nav::-webkit-scrollbar { display: none; }
-  body .topbar-inner > .nav a { padding: 7px 11px; }
-  body .topbar-inner > .nav a:first-child { margin-left: -11px; }   /* first label lines up with the logo */
-  main.wrap { padding-top: 14px; }
-  .page-head { margin-bottom: 12px; }
-}
-
-/* league menu on a phone: one button with the current league, opening the full list */
-.lg-pick { display: none; position: relative; }
-.lg-pick summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px;
-  border-radius: 9px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
-.lg-pick summary::-webkit-details-marker { display: none; }
-.lg-pick summary svg { color: var(--text-3); transition: transform .15s; }
-.lg-pick[open] summary svg { transform: rotate(180deg); }
-.lg-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 150px; padding: 4px; display: flex; flex-direction: column;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
-.lg-menu a { padding: 9px 12px; border-radius: 7px; color: var(--text-2); font-weight: 500; }
-.lg-menu a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
-.lg-menu a.on { color: var(--text); font-weight: 650; background: var(--surface-2); }
-@media (max-width: 640px) {
-  .top-right .leagues { display: none; }
-  .lg-pick { display: block; }
-  .top-right { gap: 8px; }
-}
-
-/* Hardwood. .wood (and .kf-card) set the floor colors for anything drawn on it: the court strips and the player
-   shot chart. Light wood by day, dark stained wood at night. */
-.kf-card, .wood { --w0: #efc893; --w1: #e2ab6d; --w-edge: #bd7d45; --w-line: rgba(255, 255, 255, .78); --w-grain: rgba(125, 70, 20, .16);
-  --w-paint: rgba(214, 112, 38, .2); --wood: #ecc28d; --wood-line: rgba(255, 255, 255, .92); }
-:root[data-theme="dark"] :is(.kf-card, .wood) { --w0: #6e4e2f; --w1: #573a20; --w-edge: #352212; --w-line: rgba(255, 255, 255, .3); --w-grain: rgba(0, 0, 0, .28);
-  --w-paint: rgba(255, 140, 60, .13); --wood: #5f4328; --wood-line: rgba(255, 255, 255, .42); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.kf-card, .wood) { --w0: #6e4e2f; --w1: #573a20; --w-edge: #352212;
-  --w-line: rgba(255, 255, 255, .3); --w-grain: rgba(0, 0, 0, .28); --w-paint: rgba(255, 140, 60, .13); --wood: #5f4328; --wood-line: rgba(255, 255, 255, .42); } }
-
-/* Court strip (court.js): a full court at a low angle, the logo's ball rolled along it, and an orange trail behind */
+/* hardwood (court.js) */
+.wood { --w0: light-dark(#efc893, #6e4e2f); --w1: light-dark(#e2ab6d, #573a20); --w-edge: light-dark(#bd7d45, #352212); --w-line: light-dark(rgba(255, 255, 255, .78), rgba(255, 255, 255, .3));
+  --w-grain: light-dark(rgba(125, 70, 20, .16), rgba(0, 0, 0, .28)); --w-paint: light-dark(rgba(214, 112, 38, .2), rgba(255, 140, 60, .13)); --w-mark: light-dark(#fff, rgba(255, 255, 255, .55)); }
 .fc { position: relative; aspect-ratio: 1000 / 72; min-width: 0; container-type: inline-size; }
-.fc-floor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .14)); }
-.fc:empty { aspect-ratio: auto; }
-.fc-floor .w0 { stop-color: var(--w0); } .fc-floor .w1 { stop-color: var(--w1); }
-.fc-front { fill: var(--w-edge); }
+.fc-floor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.w0 { stop-color: var(--w0); } .w1 { stop-color: var(--w1); } .fc-front { fill: var(--w-edge); } .fc-paint { fill: var(--w-paint); }
 .fc-grain { fill: none; stroke: var(--w-grain); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.fc-paint { fill: var(--w-paint); }
-.fc-lines { fill: none; stroke: var(--w-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-/* the trail: about a fifth more opaque along its length than the first version (.12 to .95, straight) */
-.fc-floor .t0 { stop-color: var(--brand); stop-opacity: .14; } .fc-floor .tm { stop-color: var(--brand); stop-opacity: .7; } .fc-floor .t1 { stop-color: var(--brand); stop-opacity: 1; }
-.fc-floor :is(.t0, .tm, .t1).a { stop-color: var(--ta, var(--accent)); } .fc-floor :is(.t0, .tm, .t1).b { stop-color: var(--tb, var(--hot)); }
-.fc-ball, .cs-ball { --seam: #111; }   /* black seams on the court and on Ratings Compared; everywhere else they're gaps */
-.fc-ball { position: absolute; width: clamp(15px, 4.5cqw, 30px); aspect-ratio: 1; transform: translate(-50%, -64%); z-index: 1; }
-.fc-ball svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
+.fc-lines { fill: none; stroke: var(--w-line); stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.fc-floor stop:is(.t0, .tm, .t1) { stop-color: var(--tc, var(--brand)); height: auto; padding: 0; } .fc-floor stop.a { stop-color: var(--ta); } .fc-floor stop.b { stop-color: var(--tb); }
+.fc-floor .t0 { stop-opacity: .14; } .fc-floor .tm { stop-opacity: .7; }
+.fc-ball { --seam: #111; position: absolute; z-index: 1; width: clamp(15px, 4.5cqw, 30px); aspect-ratio: 1; transform: translate(-50%, -64%); } .fc-ball svg, .fx-ball svg { display: block; width: 100%; height: 100%; }
 .fc-shadow { position: absolute; width: clamp(14.4px, 4.32cqw, 28.8px); height: clamp(4.8px, 1.2cqw, 8.4px); transform: translate(-46%, 30%); border-radius: 50%; background: rgba(40, 20, 0, .3); filter: blur(1.5px); }
 
-/* Matchups: edges. Each row is a court; the ball rolls from half court toward the team the edge favors */
-.kf { max-width: 880px; margin: 0 auto; }
-.kf-head, .kf-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; }
-.kf-head { margin-bottom: 2px; }
-.kf-head h2 { margin: 0; }
-.kf-names { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 2px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
-.kf-names span { display: flex; gap: 8px; align-items: center; }
-.kf-names .logo { width: 26px; height: 26px; }
-.kf-names .a { color: var(--ta-ink, var(--accent-ink)); }
-.kf-names .b { color: var(--tb-ink, var(--brand)); }
-.kf-grp { margin: 14px 0 2px; }
-.kf-row { padding: 3px 0; }
-.kf-lab { font-size: 14px; font-weight: 550; padding-right: 12px; }
-@media (max-width: 640px) {
-  .kf-head, .kf-row { grid-template-columns: minmax(0, 1fr); }
-  .kf-head .kf-lab { margin-bottom: 8px; }
-  .kf-row .kf-lab { font-size: 12.5px; font-weight: 500; color: var(--text-2); padding: 4px 0 2px; text-align: center; }
-  .kf-names { font-size: 13.5px; }
-  .kf-names .logo { width: 22px; height: 22px; }
-}
-/* Profile rows: one percentile per court. The higher the number, the further the ball rolls. */
-.fr-row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 52px; align-items: center; padding: 3px 0; }
-.fr-lab { font-size: 13px; color: var(--text-2); padding-right: 10px; }
-.fr-r { font-size: 13px; font-weight: 600; text-align: right; }
-@media (max-width: 640px) {
-  .fr-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab r" "court court"; padding: 4px 0; }
-  .fr-row .fr-lab { grid-area: lab; font-size: 12.5px; } .fr-row .fr-r { grid-area: r; font-size: 12.5px; } .fr-row .fc { grid-area: court; margin-top: 2px; }
-}
-/* Matchups: shot charts */
-.ball-h { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
-.ball-h h2 { margin: 0; }
-/* team page: one card per end of the floor, its shot chart over its court strips */
-.end-card .court { margin: 4px 0 0; }
-.end-card .note { margin: 6px 0 12px; }
-.end-card .chart-head { min-height: 48px; }   /* the same height with or without the Shots / Zones toggle */
-@media (min-width: 641px) { .end-card .fr-row { grid-template-columns: 150px minmax(0, 1fr) 52px; } }
-.shot-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.shot-pair h3 { margin: 0 0 6px; }
-.court { display: block; width: 100%; height: auto; border-radius: 8px; overflow: hidden; }
-.court .base { fill: var(--surface); }
-.court .tint { fill: var(--o); }
-.court .lines * { fill: none; stroke: var(--text-3); stroke-opacity: .55; stroke-width: 2.5; pointer-events: none; }
-@media (max-width: 640px) {
-  .shot-pair { gap: 8px; }
-}
-/* tale of the tape: team A's word, the dimension, team B's word */
-.tape-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, auto) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
-.tape-row:last-child { border-bottom: 0; }
-.tape-k { text-align: center; font-size: 12px; color: var(--text-3); }
-.tp { font-weight: 600; }
-.tp.a { color: var(--ta-ink, var(--accent-ink)); }
-.tp.b { color: var(--tb-ink, var(--brand)); text-align: right; }
-.tp.mid { color: var(--text-3); font-weight: 500; }
-.tp em { font-style: normal; font-weight: 400; font-size: 11px; color: var(--text-3); margin: 0 6px; }
-.tape-head { align-items: center; padding-top: 0; }
-.tape-head .tp { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
-.tape-head .tp.b { justify-content: flex-end; }
-.tape-grp { margin: 16px 0 2px; text-align: center; }
-.fold .tape { max-width: 780px; margin: 0 auto; }
-.shot-tog { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+/* turf (field.js) */
+.turf { --turf: color-mix(in srgb, #4f9a4c 22%, var(--bg)); --turf-2: color-mix(in srgb, #4f9a4c 30%, var(--bg)); --turf-edge: light-dark(#a2c1a0, #091308);
+  --chalk: light-dark(color-mix(in srgb, #fff 75%, var(--turf)), color-mix(in srgb, #fff 30%, var(--turf))); --fifty: light-dark(#fff, color-mix(in srgb, #fff 62%, var(--turf))); --num: light-dark(rgba(255, 255, 255, .85), rgba(255, 255, 255, .28));
+  --yard: light-dark(#fff, rgba(255, 255, 255, .42)); --yard-n: light-dark(#fff, rgba(255, 255, 255, .34)); }   /* the lines and numbers on the whole field */
+.fx { position: relative; aspect-ratio: 1000 / 116; min-width: 0; container-type: inline-size; }
+.fx-field { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.fx-front { fill: var(--turf-edge); } .fx-top { fill: var(--turf); } .fx-stripe { fill: var(--turf-2); }
+.fx-ez.a { fill: color-mix(in srgb, var(--ta, var(--tc)) 50%, var(--turf)); } .fx-ez.b { fill: color-mix(in srgb, var(--tb, var(--tc)) 50%, var(--turf)); } .one .fx-ez.a { fill: var(--turf-2); }
+.fx-line, .fx-hash, .fx-fifty { fill: none; stroke: var(--chalk); stroke-width: 1; vector-effect: non-scaling-stroke; } .fx-line.goal { stroke-width: 1.5; } .fx-hash { stroke-width: .8; opacity: .8; } .fx-fifty { stroke: var(--fifty); stroke-width: 2.2; }
+.fx-num text { fill: var(--num); font: var(--bold) 13px var(--face); text-anchor: middle; dominant-baseline: middle; letter-spacing: .5px; }
+.fx-post, .fx-post-shadow { fill: none; stroke: #e9bd18; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .fx-post-shadow { stroke: rgba(0, 0, 0, .18); }
+.fx-field .t0 { stop-opacity: .1; } .fx-field .t1 { stop-opacity: .95; } .fx-field stop.a { stop-color: var(--ta); } .fx-field stop.b { stop-color: var(--tb); } .fx-field stop.one { stop-color: var(--tc); }
+.fx-ball { --lace: #fff; position: absolute; z-index: 1; width: clamp(18.5px, 4.75cqw, 33px); aspect-ratio: 112 / 72; transform: translate(-50%, -66%); }
+.fx-shadow { position: absolute; width: clamp(15px, 3.8cqw, 26px); height: clamp(4px, 1cqw, 7px); transform: translate(-48%, 40%); border-radius: 50%; background: rgba(0, 20, 0, .28); filter: blur(1.5px); }
 
-/* ------------------------------------------------------------------ glass
-   Frosted glass for the few things that float above the page: the top bar, the league menu on a phone (hoop2vec),
-   and the team picker on matchups. Each gets a see-through fill, a blur, a hairline edge, and a faint light along
-   its top. Fills stay at least 80 percent opaque so the text on them stays easy to read. Tooltips, the floating table
-   header, and sticky columns stay solid, since they hold small text over numbers. Plain CSS: no script, no SVG
-   filters (Chrome only), no extra requests. This block is the same in hoop2vec and hike2vec. */
-:root {
-  --glass-fill: color-mix(in srgb, var(--surface) 80%, transparent);
-  --glass-blur: saturate(1.8) blur(20px);
-  --glass-edge: color-mix(in srgb, var(--text) 12%, transparent);
-  --glass-tint: color-mix(in srgb, var(--text) 7%, transparent);   /* hover and current item on glass */
-  --glass-hi: rgba(255, 255, 255, .7);
-  --glass-shadow: 0 10px 30px rgba(0, 0, 0, .12);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --glass-hi: rgba(255, 255, 255, .07); --glass-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
-}
-:root[data-theme="dark"] { --glass-hi: rgba(255, 255, 255, .07); --glass-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
-.topbar { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
-.lg-menu, .combo .list {
-  background: var(--glass-fill); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
-}
-.lg-menu a:hover, .lg-menu a.on, .combo .opt:hover, .combo .opt.act { background: var(--glass-tint); }
-/* On a phone the top bar scrolls away with the page, so nothing slides under it and it needs no blur. A blurred bar
-   would also hide the page from the league menu inside it: a blur only sees as far back as the nearest blurred parent. */
-@media (max-width: 640px) { .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; } }
-/* Solid fills where there's no blur (older browsers) or the reader asked for more contrast or less transparency.
-   Safari reports "Increase Contrast" but not "Reduce Transparency", which is why every fill above stays mostly opaque. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --glass-fill: var(--surface); }
-}
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  :root { --glass-fill: var(--surface); --glass-edge: var(--border); }
-  .topbar { background: var(--bg); }
-  .topbar, .lg-menu, .combo .list { -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
+/* shot charts */
+.court { display: block; width: 100%; height: auto; } .court-bg { fill: var(--soft); }
+.court-lines * { fill: none; stroke: var(--ink-4); stroke-width: .16; } .court-lines > rect:first-child { stroke: none; } .court-lines .board { stroke: var(--ink-3); stroke-width: .32; }
+.shot { stroke: var(--bg); stroke-opacity: .5; stroke-width: .05; }
+.zlab, .zsub { font: var(--bold) 1.9px var(--face); font-stretch: var(--narrow); text-anchor: middle; fill: var(--ink); } .zsub { font-size: 1.15px; font-weight: var(--read); fill: var(--ink-2); } .zlab.sm { font-size: 1.15px; } .zsub.sm { font-size: .85px; }
+.courts { display: grid; gap: 22px; } .courts figcaption { display: flex; align-items: center; gap: 7px; padding: 0 var(--pad) 8px; font-size: var(--t2); font-weight: var(--mid); } .courts .logo { width: 19px; height: 19px; }
 
-/* ------------------------------------------------------------------ top 25 (site.py top25_page, js/top25.js)
-   One screen tall, for a phone screenshot: the 25 rows share whatever height the browser shows, and the type grows a
-   little on a taller screen. The page is always light. */
-.t25-page { background: var(--surface); }
-.t25 { display: flex; flex-direction: column; max-width: 460px; min-height: 100vh; min-height: 100svh; margin: 0 auto;
-  padding: 10px 12px 6px; font-size: clamp(11.5px, 2svh, 15px); line-height: 1.25; }
-.t25-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.t25-top .brand-logo { height: 27px; }
-.t25-top .stamp { border: 0; padding: 0; text-align: right; font-size: 11.5px; line-height: 1.35; }
-.t25-head, .t25-row { display: grid; grid-template-columns: 1.6em 1.45em minmax(0, 1fr) 3.3em 3.5em; align-items: center;
-  column-gap: .6em; padding: 0 .5em; }
-.t25-head { margin: .7em 0 .25em; align-items: end; }
-.t25-head h1 { grid-column: 1 / 4; margin: 0; font-size: 1.75em; line-height: 1; }
-.t25-head span { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); text-align: right; }
-.t25-list { flex: 1; display: grid; grid-template-rows: repeat(25, minmax(1.55em, 1fr)); }
-.t25-row { border-radius: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
-.t25-row:nth-child(odd) { background: var(--surface-2); }
-.t25-row:hover { text-decoration: none; }
-.t25-row .rk { text-align: right; font-weight: 600; color: var(--text-3); }
-.t25-row .logo { width: 1.45em; height: 1.45em; }
-.t25-row .nm { display: flex; align-items: baseline; min-width: 0; font-weight: 600; }
-.t25-row .nm > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.t25-row .mv { flex: none; font-size: .75em; margin-left: .45em; }
-.t25-row .rec { text-align: right; color: var(--text-3); }
-.t25-row .pw { text-align: right; font-weight: 700; }
-/* the link to it, at the right of the Teams title: a share icon and "Top 25", and on a phone the icon alone, so the
-   title and its meta keep one line */
-.t25-link { flex: none; gap: 5px; margin-left: auto; padding: 3px 10px 3px 9px; font-size: 12px; color: var(--text); }
-.t25-link:hover { text-decoration: none; background: var(--surface-3); }
-.t25-link + .spot { margin-left: 0; }
-.t25-link + .t25-link { margin-left: -8px; }   /* the men's Compare link sits beside it */
-@media (max-width: 640px) {
-  .t25-link { width: 28px; height: 28px; padding: 0; justify-content: center; }
-  .t25-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .page-head:has(> .t25-link) .title-row { flex-wrap: nowrap; min-width: 0; }
-  .page-head:has(> .t25-link) h1 { flex: none; }
-  .page-head:has(> .t25-link) .stamp { min-width: 0; }
-  .page-head:has(> .t25-link) .stamp span { overflow: hidden; text-overflow: ellipsis; }
-}
-/* on a computer: a card one screen tall */
-@media (min-width: 640px) and (min-height: 600px) {
-  .t25-page { background: var(--bg); }
-  .t25 { min-height: 0; height: min(calc(100vh - 48px), 900px); margin: 24px auto; padding: 16px 18px 12px; background: var(--surface);
-    border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); font-size: clamp(12px, 1.75vh, 15px); }
-}
+/* ================================================================ parts of a page */
+.sec { padding-top: 32px; } .sec[hidden] { display: none; } .sec > h2 { padding: 0 var(--pad) 8px; }
+.hd { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 var(--pad) 8px; } .hd > span:not(.words, .pick) { font-size: var(--t1); color: var(--ink-3); } .hd a, .line a { display: inline-flex; align-items: center; gap: 5px; } .hd a .ico, .line a .ico { width: 11px; height: 11px; }
+/* two teams' numbers with the name of each between them */
+.tape { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 var(--pad); } .tape > * { display: flex; align-items: center; gap: 5px; min-height: 34px; padding-block: 5px; border-top: 1px solid var(--line); font-size: var(--t4); line-height: 1.1; font-stretch: var(--narrow); text-wrap: balance; }
+.tape > :nth-child(3n+2) { justify-content: center; padding-inline: 10px; font-size: var(--t2); font-stretch: 100%; color: var(--ink-2); text-align: center; } .tape > :nth-child(3n) { justify-content: flex-end; text-align: right; } .tape .say { font-size: var(--t3); font-stretch: 100%; line-height: 1.25; } .tape .up { font-weight: var(--bold); } .tape .dn { color: var(--ink-3); }
+.sec.first { padding-top: 14px; } .sec.first h2 { position: absolute; clip-path: inset(50%); }
 
-/* ------------------------------------------------------------------ phones
-   Small type and tight rows: a ratings table shows rank, logo, team, record, and rating across one phone screen, and
-   about 20 teams down it. Tables run edge to edge. Rows of tabs, menus, and days scroll sideways and fade at an edge
-   that has more (tables.js hint). This block is the same in hoop2vec and hike2vec. */
-.fsel { display: contents; }   /* the filter menus: inline with the search box on a wide screen, one scrolling row on a phone */
-.more-r:is(.seg, .days, .fsel) { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
-.more-l:is(.seg, .days, .fsel) { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
-.more-l.more-r:is(.seg, .days, .fsel) {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-@media (max-width: 640px) {
-  .wrap { padding: 0 12px; }   /* the top bar's section row (above) runs into these gutters */
-  .wrap.footer { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }   /* the shorthand above would zero it */
-  h1 { font-size: 22px; }
-  .page-head { gap: 10px; }
-  .section { margin-top: 18px; }
-  .card { padding: 14px 14px; }
-  /* controls: smaller, and a search box shares its row */
-  .controls { gap: 6px; margin-bottom: 10px; }
-  select, input[type=search], input[type=text] { font-size: 13px; padding: 6px 9px; border-radius: 8px; }
-  .controls > input[type=search] { flex: 1 1 140px; width: auto; }
-  .controls > select { flex: 0 1 auto; max-width: 48%; }
-  .controls > #shseason { max-width: none; }
-  .seg { border-radius: 9px; }
-  .seg button { font-size: 12.5px; padding: 4px 9px; border-radius: 7px; }
-  .filters { flex-wrap: wrap; }
-  .filters input[type=search] { flex: 1 1 100%; width: 100%; }
-  .fsel { display: flex; gap: 6px; flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .fsel::-webkit-scrollbar, .days::-webkit-scrollbar { display: none; }
-  .fsel select { flex: none; max-width: none; }
-  .fsum { margin-left: auto; }
-  /* tables */
-  table { font-size: 12.5px; }
-  th, td { padding: 5px 5px; line-height: 1.3; }
-  th { font-size: 10px; letter-spacing: .03em; }
-  th:first-child, td:first-child { padding-left: 12px; }
-  th:last-child, td:last-child { padding-right: 12px; }
-  td .logo { width: 18px; height: 18px; }
-  td .teamcell { gap: 7px; }
-  td .small { font-size: 11px; line-height: 1.25; }
-  .heat { min-width: 36px; padding: 1px 4px; border-radius: 5px; }
-  .rankcol { width: auto; padding-right: 3px; }
-  .rankcol .mv { font-size: 9px; margin-left: 2px; }
-  .rownum { width: auto; padding-right: 3px; font-size: 10.5px; }
-  .teamcell .nm, .ratings-table .teamcell .nm { max-width: 112px; }
-  .players-table .teamcell .nm { max-width: 128px; }
-  .ratings-table .teamcell { min-width: 0; }
-  .card.flush.tbl-wrap, .card.flush:has(> .tbl-wrap) { margin-left: -12px; margin-right: -12px; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
-  .card.flush:has(> .tbl-wrap) > .tbl-wrap { border-radius: 0; }
-  .card.flush.bet-done { margin-left: -12px; margin-right: -12px; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
-  /* stat tiles: three a row (two when there are four), and the last row's tiles stretch to fill it */
-  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .tiles:has(> .tile:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tiles:not(:has(> .tile:nth-child(4):last-child)) > .tile:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
-  .tiles:not(:has(> .tile:nth-child(4):last-child)) > .tile:last-child:nth-child(3n+2) { grid-column: span 2; }
-  .tile { padding: 7px 9px; border-radius: 10px; }
-  .tile .k, .tile .r { font-size: 11px; line-height: 1.3; }
-  .tile .v { font-size: 18px; }
-  /* matchups: the two team pickers side by side, the game settings on one row under them */
-  .lab-pick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  .lab-pick label { font-size: 11px; margin-bottom: 3px; }
-  .combo .list { width: max(100%, 250px); }
-  .lab-pick > div:last-child .combo .list { left: auto; }
-  .lab-pick ~ .controls > select { flex: 1 1 0; max-width: none; }
+/* a team's or a player's own page (profile.js) */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(152px, calc((100% - 21px) / 2)), 1fr)); gap: 0 20px; margin: 0 var(--pad); } .facts > div { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 5px; border-top: 1px solid var(--line); font-size: var(--t3); } .facts dd a { white-space: nowrap; } .facts > .wide { grid-column: 1 / -1; } .facts dt { flex: 1; color: var(--ink-2); } .facts :not(.wide) > dt { white-space: nowrap; } .facts dd { display: flex; flex-flow: row-reverse wrap; align-items: baseline; gap: 0 8px; margin: 0; text-align: right; font-weight: var(--mid); } .facts small { font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); }
+.key { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 9px var(--pad) 4px; font-size: var(--t1); color: var(--ink-2); } .key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); } .key .bad::before { background: var(--bad); } .key .few::before { background: var(--shot-few); }
+.picks { display: flex; gap: 18px; } .hd .pick { font-size: var(--t2); }
+.hurts { list-style: none; margin: 0; padding: 0 0 8px; } .hurts li { padding: 7px 0; } .hurts div { display: flex; align-items: center; gap: 8px; font-size: var(--t3); } .hurts :is(a, b) { font-weight: var(--mid); } .hurts small { font-size: var(--t1); color: var(--ink-3); } .hurts div > span { margin-left: auto; font-size: var(--t1); color: var(--ink-2); white-space: nowrap; } .hurts p { margin: 3px 0 0 17px; font-size: var(--t2); color: var(--ink-2); text-wrap: pretty; } .hurts .hurt { margin: 0; }
+.sched col:first-child { width: 50px; } .sched col:last-child { width: 48px; } .sched .main { white-space: nowrap; } .sched .main small { font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .tbl .lost .main { font-weight: var(--read); color: var(--ink-3); }
+.run svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.run-line { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .run-line.also { stroke: var(--ink-4); stroke-width: 1.5; } .run-wash { fill: var(--tc); opacity: .12; } .run-zero { stroke: var(--ink-4); stroke-dasharray: 5 4; }
+.as-line { fill: none; stroke: var(--ink-4); stroke-width: 3; }
+.run-grid { stroke: var(--line); } .run-dot { fill: var(--tc); stroke: var(--bg); stroke-width: 2; } .run-dot.also { fill: var(--ink-3); } .run text { font-size: var(--t1); fill: var(--ink-3); } .run .run-now { font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); fill: var(--ink); } .run .run-now.also { font-weight: var(--mid); fill: var(--ink-2); }
+.run-hover path { stroke: var(--ink-3); } .run-hover circle { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .run-hit { fill: transparent; }
+.slide { margin: 0 var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .slide::-webkit-scrollbar { display: none; } .slide.more { mask: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding: 0 2px 0 0; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); }
+#app:not(:has(.tabs)) .wt .head { top: 0; }
+
+/* a chart with a team at every point (plot.js) */
+.plot-y, .plot-x { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; padding: 0 var(--pad); font-size: var(--t1); line-height: 1.25; color: var(--ink-3); } .plot-y { align-items: center; height: 34px; } .plot-x { padding-top: 4px; } .plot-name { padding: 8px var(--pad) 0; text-align: center; } .plot .pick { color: var(--ink); }
+.way { display: inline-flex; align-items: center; gap: 4px; text-wrap: balance; } .way .ico { width: 10px; height: 10px; } .way.left .ico { rotate: 180deg; } .way.up .ico { rotate: -90deg; } .way.down .ico { rotate: 90deg; } .way.right { justify-self: end; text-align: right; } .way.down { max-width: 34vw; text-align: center; }
+.plot-in { position: relative; height: min(94vw, 60svh); overflow: clip; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .plot-in svg:not(.ico) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plot-mid { stroke: var(--ink-4); opacity: .7; } .plot .net { stroke: var(--ink-4); opacity: .55; stroke-dasharray: 2 4; } .plot text { font-size: var(--t1); fill: var(--ink-3); } .plot circle { fill: var(--ink-4); opacity: .45; } .plot circle.in { fill: var(--ink-3); opacity: 1; } .plot circle.on { fill: var(--ink); opacity: 1; }
+.pt { position: absolute; left: calc(var(--at) / -2); top: calc(var(--at) / -2); width: var(--at); height: var(--at); } .pt .logo { display: block; width: 100%; height: 100%; transition: scale .15s; } .pt.on { z-index: 2; } .pt.on .logo { scale: 1.4; }
+.still .pt, .still .plot circle { transition: transform .65s var(--ease); }
+.logos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; } .logos > * { display: block; } .logos .logo { display: block; width: 25px; height: 25px; }
+.kinds { list-style: none; margin: 0; padding: 0; } .kinds li { margin: 0 var(--pad); padding: 11px 0 13px; border-top: 1px solid var(--line); } .kinds li.on { margin-inline: calc(var(--pad) - 12px); padding-inline: 12px; background: var(--soft); } .kinds button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; text-align: left; } .kinds button b { font-size: var(--t3); font-weight: var(--bold); } .kinds button span { font-size: var(--t1); color: var(--ink-3); }
+.kinds p { margin-top: 2px; font-size: var(--t2); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; } .kinds .small { margin-top: 9px; font-size: var(--t1); color: var(--ink-3); } .most { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 8px; } .most a { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; } .most .logo { width: 21px; height: 21px; } .most .nm { font-size: var(--t2); font-weight: var(--mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scale { margin: 0 var(--pad); padding: 11px 0; border-top: 1px solid var(--line); } .scale h3 { margin-bottom: 2px; font-size: var(--t3); font-weight: var(--bold); } .scale > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 35px; } .scale p { font-size: var(--t3); color: var(--ink-2); text-wrap: balance; } .scale .logos { flex: none; flex-wrap: nowrap; margin: 0; }
+.last-fold { margin-top: 26px; } .last-fold .fold { border-bottom: 1px solid var(--line); } .mixes .facts { --pad: 0px; margin-top: 6px; } .mixes .facts > div { min-height: 30px; font-size: var(--t2); } .mixes section { margin-top: 18px; } .mixes h3 { padding: 0; } .mixes p { font-size: var(--t2); }
+
+/* home: the day's best games, and the top five in every league */
+.now > .hd { padding-top: 14px; padding-bottom: 0; } .fives .hd { align-items: center; } .five col:first-child { width: 24px; } .five col:last-child { width: 72px; }
+
+/* an address with nothing at it: 404, with the ball for a zero */
+.nowhere { display: grid; place-content: center; justify-items: center; min-height: calc(100svh - var(--bar) - var(--nav) - 40px); }
+.nowhere p { display: flex; align-items: center; font-size: min(39vw, 280px); line-height: .8; font-weight: 700; } .nowhere .art { width: auto; height: .62em; margin-left: .055em; }
+[data-site="hike2vec"] .nowhere p { font-size: min(34vw, 245px); }
+.nowhere h1 { margin: 34px 0 6px; font-size: var(--t6); font-weight: var(--bold); letter-spacing: -.014em; }
+
+/* The top 25: a page of its own that fits one phone screen, so the rows split what the heading leaves (top25.js) */
+.t25 { --pad: 16px; --hd: 88px; --row: clamp(17px, calc((100svh - var(--hd) - 8px) / 25), 34px); max-width: 460px; min-height: 0; margin: 0 auto; padding: 0; } .js .t25:not([data-view]) ol { visibility: hidden; }
+.t25 header { display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 var(--pad); } .t25 header p { font-size: var(--t1); line-height: 1.35; text-align: right; color: var(--ink-3); } .t25 header :is(b, span) { display: block; } .t25 header b { font-weight: var(--bold); color: var(--ink); }
+.t25-h, .t25 li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 46px 64px; align-items: center; margin: 0 var(--pad); }
+.t25-h { align-items: end; height: calc(var(--hd) - 46px); padding-bottom: 7px; } .t25-h h1 { grid-column: 1 / 3; font-size: var(--t6); line-height: .9; font-weight: var(--bold); letter-spacing: -.014em; } .t25-h span { font-size: var(--t1); line-height: 1; text-align: right; color: var(--ink-3); }
+.t25 ol { list-style: none; margin: 0; padding: 0; } .t25 li { height: var(--row); border-top: 1px solid var(--line); font-size: clamp(11.5px, calc(var(--row) * .54), 16px); } .t25 li > i { font-style: normal; font-size: .93em; font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); } .t25 li > :is(span, b) { font-stretch: var(--narrow); text-align: right; color: var(--ink-2); } .t25 li > b { font-size: 1.13em; font-weight: var(--bold); color: var(--ink); }
+.t25 .who { gap: .5em; } .t25 .who .logo { width: 1.45em; height: 1.45em; } .t25 .nm { font-size: inherit; } .t25 em { flex: none; font-style: normal; font-size: .68em; font-weight: var(--mid); } .t25 .up { color: var(--good); } .t25 .dn { color: var(--bad); }
+
+/* simulated bets: a pick, its game under it, and its numbers */
+.money .run-line.also { stroke: var(--ink-2); stroke-width: 2; } .money .run-dot.also { fill: var(--ink-2); }
+.slips { --row: 47px; } .slips .l :is(b, small) { display: block; } .slips .l b { font-weight: var(--mid); } .slips .l small { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); } .slips col { width: 68px; } .slips col:first-child { width: auto; } .slips col.more { width: 108px; }
+.sec:has(> .slips) { container-type: inline-size; } @container (width < 450px) { .slips .more { display: none; } } @container (width < 365px) { .slips .l small { font-stretch: var(--narrow); } }   /* the game and its score need the room more */
+
+/* Bracket: a row for every team in the order they meet, with its chance to reach each round, in bold as far as it's picked to go */
+.bk { --c: 43px; --row: 32px; padding-top: 28px; } .bks { padding-bottom: 6px; } .bk h2 { position: relative; height: 32px; margin-bottom: -32px; padding: 6px var(--pad) 0; } .bk th.k { width: 23px; } .bk th.r { width: var(--c); }
+.bk .in { font-weight: var(--bold); color: var(--ink); } .bk .next td { border-color: transparent; } .bk .site td { height: 30px; vertical-align: bottom; padding-bottom: 4px; font-size: var(--t1); color: var(--ink-3); border: 0; }
+.ups col:nth-child(odd) { width: 23px; } .ups col:nth-child(2) { width: 46%; } .ups col:last-child { width: 50px; } .ups .l + .k + .l .nm { font-weight: var(--read); color: var(--ink-2); }
+
+/* Ratings Compared: a line for every team, with a dot for each site and the ball for us */
+.tbl .drawn { padding: 0 10px 0 6px; vertical-align: top; } .spots { display: block; position: relative; height: 100%; min-height: 28px; } .spots > * { position: absolute; top: 50%; translate: -50% -50%; } .spots u { top: 0; bottom: -1px; width: 1px; translate: 0; background: var(--line); }
+.spots s { height: 2px; translate: 0 -50%; background: var(--ink-4); opacity: .55; } .spots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-4); } .spots i.on { width: 10px; height: 10px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); } .spots b { width: 15px; height: 15px; border-radius: 50%; background: var(--bg); } .spots b svg { display: block; width: 100%; height: 100%; } .spots em { font-style: normal; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); }
+
+/* Method: one model after another, each with the same five parts */
+.model { scroll-margin-top: var(--tabs); margin: 0 var(--pad); padding: 26px 0 6px; } .model > * { --pad: 0px; } .model + .model { border-top: 1px solid var(--line); } .model .hd { padding-bottom: 10px; }
+.model dl { margin: 0; } .model dl:not(.facts) > div { padding: 0 var(--pad) 12px; } .model dt { font-size: var(--t1); color: var(--ink-3); } .model dl:not(.facts) > div > dt { margin-bottom: 3px; } .model dt span { margin-left: 10px; font-weight: var(--mid); color: var(--ink); } .model dd { margin: 0; }
+.model dd p { font-size: var(--t3); line-height: 1.45; text-wrap: pretty; } .model dd .small { margin-top: 6px; font-size: var(--t2); color: var(--ink-2); } .model h3 { padding: 14px 0 6px; font-size: var(--t2); font-weight: var(--bold); }
+.model .facts > div { padding: 7px 0; } .model .facts dt { font-size: var(--t2); color: var(--ink-2); } .model .facts dd { max-width: 58%; font-size: var(--t2); text-wrap: balance; } .model .facts .under { display: block; } .model .hd > span { white-space: nowrap; } .model .acc { padding-top: 0; } .model .fold { margin-top: 10px; border: 0; }
+.model .fold li { padding: 5px 0; font-size: var(--t3); } .model .fold li b { font-weight: var(--bold); color: var(--ink); }
+
+/* seeds, one list or two side by side */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; padding: 0 var(--pad); } .pair h3 { padding: 6px 0; font-size: var(--t3); font-weight: var(--bold); }
+.seeds { margin: 0; padding: 0; list-style: none; } .seeds li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; height: 34px; border-top: 1px solid var(--line); } .seeds i { font-style: normal; font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-3); }
+.seeds .logo { width: 21px; height: 21px; } .seeds .who { gap: 6px; padding-right: 6px; } .seeds .nm { font-size: var(--t3); font-weight: var(--mid); } .seeds small { font-size: var(--t1); color: var(--ink-3); white-space: nowrap; }
+
+/* matchups */
+.hold { position: relative; } .tap { position: absolute; inset: 0 0 50%; width: 100%; height: 50%; opacity: 0; font-size: var(--t3); cursor: pointer; } .tap.b { inset: 50% 0 0; }
+.hold:has(.tap:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ================================================================ a game's own page */
+.outs { position: absolute; bottom: -6px; left: 1px; display: flex; gap: 3px; color: var(--ink-2); } .outs i { width: 9px; height: 4px; background: currentColor; opacity: .3; } .outs .on { opacity: 1; }   /* football: timeouts left, under the team's name as a broadcast has them */
+.fresh { animation: fresh .5s var(--ease); }
+.line.in b { color: var(--bad); }
+.lines { width: calc(100% - 2 * var(--pad)); margin: 4px var(--pad) 0; border-collapse: collapse; table-layout: fixed; font-size: var(--t3); font-stretch: var(--narrow); }
+.lines :is(th, td) { height: 30px; padding: 0; text-align: right; font-weight: var(--read); color: var(--ink-2); border-top: 1px solid var(--line); } .lines thead th { height: 22px; border: 0; font-size: var(--t1); font-stretch: 100%; color: var(--ink-3); }
+.lines small { margin-left: 6px; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .lines tr > :first-child { width: 112px; white-space: nowrap; text-align: left; font-stretch: 100%; font-size: var(--t3); font-weight: var(--mid); color: var(--ink); } .lines .logo { width: 19px; height: 19px; margin-right: 8px; vertical-align: -4px; }
+
+/* win probability: the visitors' color above the line, the home team's below */
+.wp svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.wp-rest { fill: var(--soft); } .wp-a { fill: var(--ta); } .wp-b { fill: var(--tb); } .wp-hit { fill: transparent; }
+.wp-line { fill: none; stroke: var(--bg); stroke-width: 2; stroke-linejoin: round; } .wp-mark, .wp-half { stroke: var(--bg); opacity: .35; } .wp-half { stroke-dasharray: 3 3; }
+.wp-ab { font-size: var(--t2); font-weight: var(--bold); } .wp-ab.a { fill: var(--ta-on); } .wp-ab.b { fill: var(--tb-on); } .wp-q { font-size: var(--t1); text-anchor: middle; fill: var(--ink-3); }
+.wp-dot, .wp-hover circle { fill: var(--bg); } .wp-now { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .wp-hover path { stroke: var(--ink); } .wp-hover circle { stroke: var(--ink); stroke-width: 2.5; }
+.tooltip { position: fixed; z-index: 50; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-size: var(--t2); line-height: 1.35; opacity: 0; transition: opacity .1s; pointer-events: none; } .tooltip.show { opacity: 1; } .tooltip p { opacity: .85; }
+
+.for-a { --tc: var(--ta); --tc-on: var(--ta-on); } .for-b { --tc: var(--tb); --tc-on: var(--tb-on); }   /* the slab in the color its team has on this page */
+.live .open > div > .lines { order: 1; } .live .open > div > .chance { order: 2; } .live .open > div > .sec:not(.first, .chance) { order: 3; } .live .open > div > .plays { order: 4; }   /* on a phone, the score by quarter goes above the chart, and every play goes last */
+
+.swings, .fold ol { list-style: none; margin: 0; padding: 0; }
+.swings li { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--pad); padding: 9px 0; border-top: 1px solid var(--line); } .swings small, .fold small { font-size: var(--t1); color: var(--ink-3); } .swings p { line-height: 1.3; text-wrap: pretty; } .swings b { flex: none; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); }
+.box th { width: 31px; } .box th:first-child { width: auto; } .box th:last-child { width: 50px; }
+
+.fold { margin: 0 var(--pad); border-top: 1px solid var(--line); } .fold > * { --pad: 0px; }
+.fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; list-style: none; cursor: pointer; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:not(.logo, .chg) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fold summary small { font-stretch: var(--narrow); } .fold summary b { font-weight: var(--bold); margin-right: 8px; } .fold summary .logo { width: 21px; height: 21px; }
+.prose { max-width: calc(66ch + 2 * var(--pad)); padding: 2px var(--pad) 20px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; } .prose > * + * { margin-top: .8em; } .prose h3 { padding-top: 10px; font-size: var(--t3); font-weight: var(--bold); color: var(--ink); } .prose .tbl { --pad: 0px; }
+.fold .ico { color: var(--ink-3); transition: rotate .2s; } .fold[open] .ico { rotate: 180deg; }
+.play { display: grid; grid-template-columns: 40px 18px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 7px 0; font-size: var(--t3); line-height: 1.3; border-top: 1px solid var(--line); } .play .logo { width: 18px; height: 18px; }
+.play:not(:has(.logo)) { grid-template-columns: 44px minmax(0, 1fr) auto; } .heads { padding-block: 5px; } .heads .then-it { grid-column: 3; font-size: var(--t1); } .heads .chg { font-size: var(--t1); font-weight: var(--read); }   /* a drive is one team's, so its plays carry no logo */
+.at { font-size: var(--t3); font-stretch: var(--narrow); color: var(--ink-3); } .at small { display: block; font-size: var(--t1); } .then-it { min-width: 46px; text-align: right; font-size: var(--t3); font-stretch: var(--narrow); color: var(--ink-3); }
+.scored .did { font-weight: var(--bold); } .scored .then-it { color: var(--ink); font-weight: var(--mid); } .quiet { color: var(--ink-3); }
+.chg { font-size: var(--t3); font-stretch: var(--narrow); font-weight: var(--mid); color: var(--ink-2); white-space: nowrap; } .then-it .chg { display: block; color: var(--ink-3); } .then-it .big { font-weight: var(--bold); color: var(--ink); }
+
+/* ================================================================ motion */
+@keyframes fresh { from { translate: 0 .16em; opacity: 0; } }
+@keyframes spin { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: no-preference) {
+  .busy .nav .ball svg { animation: spin .7s linear infinite; }
+}
+/* pages cross-fade, table rows glide, and the menu stays put while its ball rolls */
+.top { view-transition-name: top; } .nav { view-transition-name: nav; } .tabs { view-transition-name: tabs; } .wt .head { view-transition-name: head; }
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
+::view-transition-group(*) { animation-duration: .22s; animation-timing-function: var(--ease); }
+::view-transition-old(nav), ::view-transition-old(top) { display: none; } ::view-transition-new(nav), ::view-transition-new(top) { animation: none; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
+
+/* ================================================================ a phone's More menu: a sheet that rises from the bar */
+@media not ((width >= 900px) or ((width >= 640px) and (height < 480px))) {
+  .pop.more { position: fixed; inset: auto 0 calc(var(--nav) + env(safe-area-inset-bottom)); z-index: 19; padding: 6px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); box-shadow: 0 -16px 40px var(--shade); }
+  .more nav { display: grid; } .more nav a { min-height: 46px; padding: 0 var(--pad); border-radius: 0; font-size: var(--t4); }
+  .more .set { padding: 14px var(--pad) 12px; border-top: 1px solid var(--line); margin-top: 6px; } .more p { padding: 0 var(--pad) 18px; }
 }
 
-/* ------------------------------------------------------------------ compare (men's: Power next to other sites)
-   One row per team: a strip on Power's scale with every site's rating as a dot (ours the ball, others gray), a line
-   from the lowest to the highest, and a tick at their average. Then each site's rank, shaded by how far that site sits
-   above (blue) or below (red) the average. A chip in the key paints one site's dots and column blue. */
-.cs-key { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
-.cs-chip { font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px;
-  border: 1px solid var(--ctl-border); background: var(--ctl-bg); color: var(--text-2); cursor: pointer; }
-.cs-chip:hover { border-color: var(--text-3); }
-.cs-chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--cs-other); flex: none; }
-.cs-chip.ours { cursor: default; color: var(--text); font-weight: 600; }
-.cs-chip.ours:hover { border-color: var(--ctl-border); }
-.cs-chip svg.cs-ball { width: 12px; height: 12px; flex: none; }
-.cs-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
-.cs-chip.on i { background: var(--accent); }
-:root { --cs-other: #8d8b84; }
-:root[data-theme="dark"] { --cs-other: #7c8795; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cs-other: #7c8795; } }
-.cs-table .teamcell { min-width: 140px; }
-.cs-table th.cs-axis { width: 42%; min-width: 220px; padding-top: 0; padding-bottom: 6px; vertical-align: bottom; cursor: default; }
-.cs-ticks { position: relative; height: 14px; margin: 0 6px; }
-.cs-ticks span { position: absolute; bottom: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
-td.cs-cell { padding-top: 4px; padding-bottom: 4px; }
-.cs-strip { position: relative; height: 20px; margin: 0 6px; cursor: crosshair; touch-action: pan-y; }
-.cs-strip > b { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
-.cs-range { position: absolute; top: 9px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--text-3) 55%, transparent); }
-.cs-avg { position: absolute; top: 3px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: var(--text); }
-.cs-dot { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--cs-other);
-  box-shadow: 0 0 0 2px var(--tbl-bg, var(--surface)); }
-tbody tr:hover .cs-dot { box-shadow: 0 0 0 2px var(--surface-2); }
-.cs-dot.hl { background: var(--accent); }
-.cs-dot.ours { top: 2px; width: 16px; height: 16px; margin-left: -8px; background: none; }
-.cs-dot.ours svg { width: 100%; height: 100%; }
-.cs-table th.cs-site { min-width: 40px; }
-.cs-table :is(th.cs-site, td.cs-rk) { text-align: center; }
-.cs-table th.cs-site.ours { text-transform: none; }   /* h2v, lowercase like the wordmark */
-.cs-table th.hl { color: var(--accent-ink); }
-.cs-table td.hl .heat { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cs-table td.ours .heat { font-weight: 700; }
-.cs-table .heat { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; }
-.cs-tip { display: grid; gap: 3px; font-size: 12.5px; min-width: 190px; }
-.cs-tip > b { margin-bottom: 2px; }
-.cs-tip-row { display: grid; grid-template-columns: 10px 1fr 44px 34px; align-items: center; gap: 6px; white-space: nowrap; }
-.cs-tip-row > span:first-of-type { text-align: right; font-variant-numeric: tabular-nums; }
-.cs-tip-row i { width: 8px; height: 8px; border-radius: 50%; background: var(--cs-other); }
-.cs-tip-row svg.cs-ball { width: 11px; height: 11px; }
-.cs-tip-row.avg i { width: 2px; height: 11px; border-radius: 1px; background: currentColor; justify-self: center; }
-@media (max-width: 860px) {
-  .cs-table th.cs-axis { min-width: 180px; }
-  .cs-table .teamcell { min-width: 112px; }
-  .cs-dot { top: 6px; width: 8px; height: 8px; margin-left: -4px; }
-  .cs-dot.ours { top: 3px; width: 14px; height: 14px; margin-left: -7px; }
+/* ================================================================ less room: the narrowest phones */
+@media (width < 370px) { .sheet :is(th, td):not(:first-child) { padding-left: 9px; } .sheet .l small { font-stretch: var(--narrow); } }
+@media (640px <= width < 760px) and (height < 480px) { .league i { display: none; } }
+@media (width < 370px) or (640px <= width < 760px) { .bk { --c: 38px; } }
+@media (width < 345px) { .hd, .words { gap: 10px; } .picks { gap: 13px; } }
+
+/* ================================================================ more room */
+/* a phone on its side or a computer: the menu moves into the top bar */
+@media (width >= 900px) or ((width >= 640px) and (height < 480px)) {
+  :root { --nav: 0px; }
+  .top { display: grid; grid-template-columns: 1fr auto 1fr; column-gap: 12px; border-bottom: 1px solid var(--line); } .top .home { justify-self: start; } .tools { justify-self: end; }
+  .nav { position: static; padding: 0; background: none; border: 0; } .nav::after { content: none; } .nav > div { grid-auto-columns: max-content; gap: 26px; } .nav [data-route] { height: var(--bar); font-size: var(--t3); }
+  .nav .has-live::after { margin: -12px 0 0 56px; } .nav .ball { top: auto; bottom: -11px; margin-top: 0; } .nav .ball::before { clip-path: inset(0 0 45%); } .nav [data-route]:hover { color: var(--ink); }
+  .front { padding-top: 8px; } .pop.more { min-width: 300px; } .more .set { margin-top: 6px; padding: 12px; border-top: 1px solid var(--line); } .more p { padding: 4px 12px 8px; }
 }
-@media (max-width: 640px) { .cs-back { display: none; } }   /* Teams in the menu goes back */
+
+/* a phone on its side is wide but short: everything that stays on screen gets slimmer */
+@media (width >= 640px) and (height < 480px) {
+  :root { --bar: 44px; --tabs: 40px; }
+  .top .home { padding-block: 12px; } .nav > div { gap: clamp(12px, 3.6vw - 10px, 20px); } .nav [data-route] { font-size: var(--t3); } .nav .ball { bottom: -8px; } .nav .ball svg { scale: .8; } .nav .ball::before { inset: 2px; }
+}
+
+/* a phone on its side, a tablet, or a computer: parts of a page sit side by side */
+@media (width >= 640px) {
+  .open { display: grid; grid-template-columns: minmax(min(340px, 47%), 5fr) minmax(0, 7fr); gap: 0 32px; align-items: start; padding: 0 var(--pad); }
+  .open > div { --pad: 0px; --end: 12px; display: block; min-width: 0; } .tabs ~ .lead { grid-template: "pic id mark" / auto auto auto; justify-content: start; align-items: center; padding-bottom: 12px; } .tabs ~ .lead .mark { margin: 0 0 0 24px; }
+  .both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-items: start; padding: 0 var(--pad); } .both > * { --pad: 0px; min-width: 0; } .both > :only-child { grid-column: 1 / -1; }
+  .strips.two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(190px, 50% - 32px), 1fr)); column-gap: 32px; }
+  .model { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; } .model > div { min-width: 0; }
+  .map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding-right: var(--pad); } .map > div { position: sticky; top: var(--tabs); } .map .sec { --pad: 0px; padding: 0 0 0 32px; } .plot-in { height: max(236px, min(46vw, 100svh - 250px)); }
+  .scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 36px; padding: 0 var(--pad); } .scales > * { --pad: 0px; } .last-fold .prose { max-width: none; } .last-fold .prose > p { max-width: 66ch; } .mixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; }
+  .tests .prose { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 580px), 1fr)); gap: 6px 40px; align-items: start; max-width: none; } .tests .prose > * { min-width: 0; margin: 0; } .tests .prose > p { grid-column: 1 / -1; max-width: 66ch; }
+}
+
+/* a phone on its side or a tablet: lists two across, and courts, fields, and shot charts too */
+@media (width >= 640px) {
+  .bks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding-inline: var(--pad); } .bks > * { --pad: 0px; min-width: 0; } .open .bk { padding-top: 16px; }
+  .front { padding-inline: var(--pad); } .front > * { --pad: 0px; } .fives { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0 32px; } .fives > * { min-width: 0; }
+  .rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px 32px; padding: 0 var(--pad); } .rounds > * { --pad: 0px; }
+}
+@media (640px <= width < 900px) or ((width >= 640px) and (height < 480px)) {
+  .open.pic { grid-template-columns: 1fr 1fr; } .open .mark > :first-child { font-stretch: 84%; }
+  .courts { grid-template-columns: 1fr 1fr; gap: 28px 32px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
+}
+
+/* a computer: a list sits beside what it opens */
+@media (width >= 900px) and (height >= 480px) {
+  :root { --pad: max(32px, calc((100vw - 1240px) / 2)); --bar: 56px; --tabs: 48px; --row: 40px; --t5: 20px; --t6: 28px; --t7: 40px; --narrow: 80%; }
+  .home svg { height: 22px; }
+  .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
+  .tabs > div { gap: 24px; } .tabs > div > :hover, .words button:hover { color: var(--ink); } :is(.then, .hd a, .line a):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+  .open { gap: 0 56px; padding-top: 20px; } .tabs + .open, .tabs ~ .open { padding-top: 12px; }
+  .lead { gap: 0 16px; } .lead .badge { width: 76px; height: 76px; } .lead .face { width: 112px; height: 103px; } .lead p { font-size: var(--t3); }
+  .mark .slab { --high: 40px; width: calc(108px + var(--end)); }
+  .versus .tm { height: 54px; } .versus .p { width: calc(96px + var(--end)); } .versus .badge { width: 42px; height: 42px; margin-right: 14px; } .versus .tm .pts { margin-right: 20px; } .versus .slab { --high: 44px; }
+  .fives { column-gap: 44px; padding-top: 14px; }
+  .bk { --c: 58px; --row: 34px; } .bks { gap: 6px 56px; }
+  .pair, .rounds { column-gap: 56px; } .rounds { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+
+  .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .finals > * { --pad: 0px; }
+
+  /* tables: words get a line each, and the row under the pointer stands out a little past the text */
+  .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; } .wt.fits .body { overflow: visible; }
+  .tbl :is(th, td).t { padding-left: 26px; } .tbl td.t { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .who .logo { width: 23px; height: 23px; }
+  .tbl .go:hover td { background: var(--soft); } .tbl .go:hover td:first-child { box-shadow: -12px 0 var(--soft); } .tbl .go:hover td:last-child { box-shadow: 12px 0 var(--soft); } .tbl tr:not(.go) a.who:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+  .courts { grid-template-columns: 1fr 1fr; gap: 36px 56px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
+  @container (width < 460px) { .gt { --v: 46px; --p: 42px; } }   /* numbers are wider here */
+}
+
+/* home, where there's room: the day's games beside the top fives */
+@media (width >= 900px) and (height >= 480px) {
+  .front:not(:has(.now:empty)) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 56px; } .front .fives { padding-top: 0; } .front .now > .hd { padding-top: 32px; }
+}
+@media (width >= 1180px) and (height >= 480px) { .front:not(:has(.now:empty)) { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); } }
+
+/* ================================================================ older browsers */
+/* An iPhone from before iOS 17.5 can't pick between two colors, so it always gets the light one. colors.js checks for
+   the same thing. */
+@supports not (color: light-dark(#fff, #000)) {
+  :root { color-scheme: light; --bg: #fff; --ink: #0b0c0e; --ink-2: #545b65; --ink-3: #6a727c; --ink-4: #a7adb6;
+    --line: #e5e7ea; --soft: #f3f4f6; --float: #fff; --shade: rgba(0, 0, 0, .16); --good: #1f6fd6;
+    --bad: #d8462a; --shot-few: #b3b9c2; --brand: #f75f11; --ball-hi: #cc7434; --ball-mid: #a5501d; --ball-lo: #702a07; }
+  [data-site="hike2vec"] { --brand: #98481a; }
+  .wood { --w0: #efc893; --w1: #e2ab6d; --w-edge: #bd7d45; --w-line: rgba(255, 255, 255, .78);
+    --w-grain: rgba(125, 70, 20, .16); --w-paint: rgba(214, 112, 38, .2); --w-mark: #fff; }
+  .turf { --turf-edge: #a2c1a0; --chalk: color-mix(in srgb, #fff 75%, var(--turf)); --fifty: #fff;
+    --num: rgba(255, 255, 255, .85); --yard: #fff; --yard-n: #fff; }
+}

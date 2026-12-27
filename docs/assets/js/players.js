@@ -1,167 +1,81 @@
-// Players: the sortable, filterable table of every player.
+// Players: everyone who plays, with a tab for each position. The menus under the tabs pick the numbers and narrow the list,
+// and the address remembers them all.
 
-import { $, $$, esc, isNum, fmt, etTime, stamp, sgn, pct, slugify, pctRank, heat, go } from "./util.js";
-import { app, IS_PRO, ESPN_ONLY, LG, PDEF, href } from "./league.js";
-import { seg, onSeg } from "./controls.js";
-import { get, teams, TEAMS } from "./data.js";
-import { logo } from "./colors.js";
-import { injShort, playerHref } from "./player.js";
+import { esc, isNum } from "./util.js";
+import { IS_PRO, ESPN_ONLY, PDEF } from "./league.js";
+import { get, teams, TEAMS, playerHref, injury, injuryText } from "./data.js";
+import { tabs, pick, hurt } from "./parts.js";
+import { keep } from "./shell.js";
+import { col, table, settle, sortBy, opened } from "./table.js";
 
-// ================================================================ PLAYERS
-// [field, label, digits (null = text), lower is better]; the definition comes from PDEF
-const pc = (k, label, dg, inv) => [k, label, dg, PDEF[k] || "", inv];
-const PCOLS = {
-  overview: [pc("impact", "Impact", 1), pc("wpa", "WPA", 2), pc("value", "Value", 1), pc("o", "Off", 1), pc("d", "Def", 1), pc("mpg", "MPG", 1),
-    pc("ppg", "PPG", 1), pc("rpg", "RPG", 1), pc("apg", "APG", 1), pc("usg", "Usg%", 1), pc("ts", "TS%", 1), pc("avail", "Avail", 0)],
-  scoring: [pc("ppg", "PPG", 1), pc("fg_pct", "FG%", 1), pc("tpm", "3PM", 1), pc("tp_pct", "3P%", 1), pc("ft_pct", "FT%", 1),
-    pc("ts", "TS%", 1), pc("efg", "eFG%", 1), pc("usg", "Usg%", 1)].concat(ESPN_ONLY ? [] : [pc("ortg", "ORtg", 1)]),
-  playmaking: [pc("apg", "APG", 1), pc("tpg", "TOPG", 1), pc("ast_pct", "Ast%", 1), pc("to_pct", "TO%", 1, true),
-    pc("rpg", "RPG", 1), pc("orb_pct", "OR%", 1), pc("drb_pct", "DR%", 1), pc("spg", "SPG", 1), pc("bpg", "BPG", 1), pc("stl_pct", "Stl%", 1), pc("blk_pct", "Blk%", 1)],
-  profile: [pc("team", "Team", null), pc("cls", "Yr", null), pc("ht", "Ht", null)].concat(ESPN_ONLY ? [] : [pc("role", "Role", null)])
-    .concat(IS_PRO ? [] : [pc("rec", "Recruit", 1)]).concat([pc("g", "G", 0), pc("gs", "GS", 0), pc("mpg", "MPG", 1), pc("min_pct", "Min%", 1)]),
+// ---------------------------------------------------------------- the columns
+const feet = (v) => `${Math.floor(Math.round(v) / 12)}'${Math.round(v) % 12}"`;
+const CLASS = { R: 1, Fr: 1, So: 2, Jr: 3, Sr: 4 };   // R is a rookie
+const pc = (k, label, d, up = 1, more = {}) => col(k, label, d, up, PDEF[k] || "", more);
+const plus = { sign: true };
+const VIEWS = {
+  overview: { label: "Overview", main: "impact", cols: [pc("ppg", "Pts", 1), pc("wpa", "WPA", 2, 1, plus), pc("impact", "Impact", 1, 1, plus), pc("mpg", "Min", 1), pc("value", "Value", 1, 1, plus), pc("o", "Off", 1, 1, plus),
+    pc("d", "Def", 1, 1, plus), pc("rpg", "Reb", 1), pc("apg", "Ast", 1), pc("usg", "Usage", 1, 0), pc("ts", "TS%", 1), pc("avail", "Plays", "%", 0)] },
+  scoring: { label: "Scoring", main: "ppg", cols: [pc("fg_pct", "FG%", 1), pc("tp_pct", "3P%", 1), pc("ppg", "Pts", 1), pc("tpm", "3PM", 1), pc("ft_pct", "FT%", 1), pc("ts", "TS%", 1), pc("efg", "eFG%", 1), pc("usg", "Usage", 1, 0),
+    ...(ESPN_ONLY ? [] : [pc("ortg", "Off rtg", 1)])] },
+  passing: { label: "Passing", main: "apg", cols: [pc("ast_pct", "Ast%", 1), pc("to_pct", "TO%", 1, -1), pc("apg", "Ast", 1), pc("tpg", "TO", 1, -1)] },
+  rebounding: { label: "Rebounding", main: "rpg", cols: [pc("orb_pct", "OR%", 1), pc("drb_pct", "DR%", 1), pc("rpg", "Reb", 1)] },
+  defense: { label: "Defense", main: "d", cols: [pc("spg", "Stl", 1), pc("bpg", "Blk", 1), pc("d", "Def", 1, 1, plus), pc("stl_pct", "Stl%", 1), pc("blk_pct", "Blk%", 1)] },
+  profile: { label: "Profile", main: "mpg", cols: [pc("cls", IS_PRO ? "Years" : "Class", 0, 0, { val: (p) => (p.cls ? CLASS[p.cls] || Number(p.cls) : null), show: (p) => esc(p.cls) }), pc("ht", "Height", 1, 0, { show: (p) => feet(p.ht) }), pc("mpg", "Min", 1),
+    pc("g", "Games", 0), pc("gs", "Starts", 0), pc("min_pct", "Min%", 1), pc("pos", "Pos", "word", 0), ...(ESPN_ONLY ? [] : [pc("role", "Role", "word", 0)]), ...(IS_PRO ? [] : [pc("rec", "Recruit", 1)]), pc("team", "Team", "word", 0, { wide: true })] },
 };
-// Filters: the defaults show regular rotation players league-wide. A team link shows its whole roster instead.
-const PF_DEF = { conf: "", team: "", q: "", pool: "rotation", gmin: 3, pos: "", cls: "" };
-const PF = { sort: "impact", dir: -1, view: "overview", limit: 100, phase: "reg", ...PF_DEF };
-// Pros: the regular season, or the playoffs once somebody has been in them ("post", the same stats). A few playoff
-// games are all anyone gets, so there the games cutoff starts at none.
-const PHASES = [["reg", "Regular season"], ["post", "Postseason"]];
-const defaults = () => ({ ...PF_DEF, gmin: PF.phase === "post" ? 0 : PF_DEF.gmin });
+// a few playoff games say less, so some numbers start from the regular season
+const POST = { value: "It starts from the player’s regular-season Value, so a few games only move it so far.", wpa: "Over the playoffs." };
+
+// ---------------------------------------------------------------- the menus
+const POSITIONS = [["", "All"], ["G", "Guards"], ["F", "Forwards"], ["C", "Centers"]];
+const group = (p) => ({ PG: "G", SG: "G", G: "G", SF: "F", PF: "F", F: "F", C: "C" }[p.pos] || "");
+const MINUTES = [["25", "25+ minutes"], ["15", "15+ minutes"], ["8", "8+ minutes"], ["0", "Any minutes"]];
+const CLASSES = IS_PRO ? [["", "Any experience"], ["R", "Rookies"], ["2-4", "Years 2 to 4"], ["5", "5 years or more"]] : [["", "All classes"], ["Fr", "Freshmen"], ["So", "Sophomores"], ["Jr", "Juniors"], ["Sr", "Seniors"]];
+const inClass = (p, c) => !c || p.cls === c || (c === "2-4" ? Number(p.cls) >= 2 && Number(p.cls) <= 4 : c === "5" && Number(p.cls) >= 5);
+const FULL = { E: "East", W: "West" };
 const WHO = ["pid", "name", "team", "conf", "cls", "ht", "pos", "role", "rec", "avail", "status"];
-const inPhase = (P) => (PF.phase === "post" ? P.filter((p) => p.post).map((p) => ({ ...Object.fromEntries(WHO.map((k) => [k, p[k]])), ...p.post }))
-  : P.filter((p) => p.g > 0 || !p.post));
-const POST_DEF = { value: `${PDEF.value} It starts from the player's regular-season Value, so a few games only move it so far.`,
-  wpa: PDEF.wpa.replace("over the season", "over the playoffs") };
-const POOLS = [["stars", "25+ min/game"], ["rotation", "15+ min/game"], ["regulars", "8+ min/game"], ["all", "Any minutes"]];
-const inPool = (p) => PF.pool === "all" || p.mpg >= ({ stars: 25, rotation: 15, regulars: 8 }[PF.pool]);
-// Positions come as G, F, and C, plus a few PG, SF, and the like; those fold into the three.
-const posGrp = (p) => ({ PG: "G", SG: "G", G: "G", SF: "F", PF: "F", F: "F", C: "C" }[p.pos] || "");
-// Class: Fr to Sr in college. In the pros "cls" is the season in the league (R = rookie).
-const CLS = IS_PRO ? [["R", "Rookies"], ["2-4", "Years 2 to 4"], ["5+", "5+ years"]] : [["Fr", "Freshmen"], ["So", "Sophomores"], ["Jr", "Juniors"], ["Sr", "Seniors"]];
-const inCls = (p) => {
-  if (!PF.cls) return true;
-  if (!IS_PRO || PF.cls === "R") return p.cls === PF.cls;
-  const y = Number(p.cls);
-  return PF.cls === "5+" ? y >= 5 : y >= 2 && y <= 4;
-};
-// Games cutoffs that make sense this far into the season: none above the most games anyone has played.
-const gameSteps = (gmax) => [0, 3, 5, 8, 10, 15, 20, 30, 40, 50, 60, 70].filter((g) => g === 0 || g <= gmax);
-const htFmt = (h) => (isNum(h) && h > 0 ? `${Math.floor(h / 12)}'${Math.round(h % 12)}"` : "");
 
-// the lead cell, like a team's on the Teams page: the team's logo, then the player's name, one link to the player
-const playerCell = (p) => {
-  const inner = `${logo(TEAMS[p.team]).replace("<img ", `<img title="${esc(p.team)}" `)}<span class="nm">${esc(p.name)}</span>`;
-  return p.pid ? `<a href="${playerHref(p.team, p.pid)}" class="teamcell">${inner}</a>` : `<span class="teamcell">${inner}</span>`;
-};
+async function viewPlayers(args, params) {
+  const [d] = await Promise.all([get("players.json"), teams()]), P = d.players;
+  // the regular season, or the playoffs once anyone has been in them, with the same numbers
+  const parts = { "": P.filter((p) => p.g > 0 || !p.post), post: P.filter((p) => p.post).map((p) => ({ ...Object.fromEntries(WHO.map((k) => [k, p[k]])), ...p.post })) };
+  // Everyone's list starts with the players who get real minutes. A team's list is its whole roster, and a few playoff
+  // games are all anyone gets.
+  const usual = () => ({ min: S.team ? "0" : "15", games: S.team || S.phase ? "0" : "3" });
+  const read = (k, ok) => { const v = params.get(k) || ""; return ok(v) ? v : ""; };
+  const S = { pos: read("pos", (v) => POSITIONS.some((x) => x[0] === v)), view: read("view", (v) => VIEWS[v]) || "overview", conf: read("conf", (v) => P.some((p) => p.conf === v)), team: read("team", (v) => TEAMS[v]),
+    class: read("class", (v) => CLASSES.some((x) => x[0] === v)), phase: read("phase", (v) => parts[v] && parts[v].length), ...opened(params) };
+  Object.assign(S, usual(), Object.fromEntries(["min", "games"].filter((k) => /^\d+$/.test(params.get(k) || "")).map((k) => [k, params.get(k)])));
+  const own = () => { const u = usual(); return { pos: S.pos, view: S.view === "overview" ? "" : S.view, conf: S.conf, team: S.team, min: S.min === u.min ? "" : S.min, games: S.games === u.games ? "" : S.games, class: S.class, phase: S.phase }; };
+  const names = [...new Set(P.map((p) => p.team))].sort(), confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
 
-async function viewPlayers(_, params) {
-  const [d] = await Promise.all([get("players.json"), teams()]);
-  if (params.has("team")) { PF.team = params.get("team"); if (PF.team) { PF.pool = "all"; PF.gmin = 0; PF.conf = ""; } }  // "?team=" clears it
-  const P = d.players, hasPost = P.some((p) => p.post);
-  if (!hasPost && PF.phase === "post") Object.assign(PF, { phase: "reg", gmin: PF.team ? 0 : PF_DEF.gmin });
-  const confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
-  const gameOpts = () => {
-    const gmax = Math.max(0, ...inPhase(P).map((p) => p.g || 0));
-    return gameSteps(Math.max(gmax, PF.gmin)).map((g) => `<option value="${g}" ${g === PF.gmin ? "selected" : ""}>${g ? `${g}+ games` : "Any games"}</option>`).join("");
+  const html = () => {
+    const V = VIEWS[S.view], pool = parts[S.phase], most = Math.max(0, ...pool.map((p) => p.g || 0));
+    const all = pool.filter((p) => (p.mpg || 0) >= S.min && (p.g || 0) >= S.games && (!S.pos || group(p) === S.pos) && inClass(p, S.class));
+    const rows = all.filter((p) => (!S.conf || p.conf === S.conf) && (!S.team || p.team === S.team));
+    const cols = V.cols.filter((c) => c.k !== "wpa" || pool.some((p) => isNum(p.wpa))).map((c) => (S.phase && POST[c.k] ? { ...c, tip: `${c.tip} ${POST[c.k]}` } : c));
+    const who = [["", "All teams"], { label: "Conferences", opts: confs.map((c) => [`c:${c}`, FULL[c] || c]) }, { label: S.conf ? `${FULL[S.conf] || S.conf} teams` : "Teams", opts: names.filter((n) => !S.conf || (TEAMS[n] || {}).conf === S.conf).map((n) => [`t:${n}`, n]) }];
+    const games = [0, 3, 5, 8, 10, 15, 20, 30, 40, 50, 60, 70].filter((g) => g <= Math.max(most, S.games)).map((g) => [String(g), g ? `${g}+ games` : "Any games"]);
+    const off = Object.entries(own()).some(([k, v]) => v && k !== "view" && k !== "phase" && k !== "pos");
+    return `<h1 class="sr">${esc(S.team)} Players</h1>${tabs("pos", POSITIONS, S.pos)}
+      <div class="filters" data-keep="filters">${pick("who", who, S.team ? `t:${S.team}` : S.conf ? `c:${S.conf}` : "", "Team or conference")}${pick("view", Object.entries(VIEWS).map(([k, v]) => [k, v.label]), S.view, "Numbers to show")}${
+        parts.post.length ? pick("phase", [["", "Regular season"], ["post", "Playoffs"]], S.phase, "Part of the season") : ""}${pick("min", MINUTES, S.min, "Minutes a game")}${pick("games", games, S.games, "Games played")}${pick("class", CLASSES, S.class, IS_PRO ? "Experience" : "Class")}${off ? `<button class="link" data-set="reset" data-v="">Reset</button>` : ""}</div>
+      ${table({ id: S.view, all, rows, cols, main: V.main, state: S, least: 136, first: `<b>${rows.length.toLocaleString()} ${rows.length === 1 ? "player" : "players"}</b>`,
+        who: (p) => ({ id: p.pid, href: playerHref(p.team, p.pid), team: TEAMS[p.team], name: p.name, mark: p.status ? hurt(injury(p).maybe, injuryText(p)) : "" }), empty: `<p class="none">No players match.</p>` })}`;
   };
-  // A team link (/mens/players/?team=X) opens that team's list under its own heading.
-  const tv = params.get("team");
-  app.innerHTML = `${tv ? `
-      <div class="page-head"><div><h1>${esc(tv)} players</h1>
-        <p class="sub">Updated ${esc(etTime(d.updated))}. <a href="${href("team", slugify(tv))}">Team page</a> · <a href="${href("players")}">All ${LG} players</a></p></div></div>
-      <div class="controls filters">` : `
-      <div class="page-head"><div class="title-row"><h1>Players</h1>${stamp([], d.updated)}</div></div>
-      <div class="controls filters">`}
-        <input type="search" id="pq" placeholder="Search players or teams…" value="${esc(PF.q)}" aria-label="Search players">
-        <div class="fsel"><select id="pconf" aria-label="Conference"><option value="">All conferences</option>${confs.map((c) => `<option ${c === PF.conf ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
-        <select id="pteam" aria-label="Team"></select>
-        <select id="ppos" aria-label="Position"><option value="">All positions</option>${["G", "F", "C"].map((v) => `<option ${v === PF.pos ? "selected" : ""}>${v}</option>`).join("")}</select>
-        <select id="pcls" aria-label="${IS_PRO ? "Experience" : "Class"}"><option value="">${IS_PRO ? "Any experience" : "All classes"}</option>${CLS.map(([v, l]) => `<option value="${v}" ${v === PF.cls ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="ppool" aria-label="Minimum minutes per game">${POOLS.map(([v, l]) => `<option value="${v}" ${v === PF.pool ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="pgmin" aria-label="Minimum games played">${gameOpts()}</select></div>
-      </div>
-      <div class="controls">${seg("pview", [["overview", "Overview"], ["scoring", "Scoring"], ["playmaking", "Playmaking & D"], ["profile", "Profile"]], PF.view)}${hasPost ? seg("pphase", PHASES, PF.phase) : ""}
-        <span class="fsum"><button type="button" class="chip" id="preset" hidden>Reset filters</button><span id="pcount" class="small muted"></span></span></div>
-      <div class="card flush tbl-wrap"><table id="ptbl" class="ratings-table players-table stick2"></table></div>
-      <div id="pmore" style="margin-top:10px"></div>`;
-  // The team menu lists only the chosen conference's teams.
-  const teamOpts = () => {
-    const ts = [...new Set(P.filter((p) => !PF.conf || p.conf === PF.conf).map((p) => p.team))].sort();
-    if (PF.team && !ts.includes(PF.team)) PF.team = "";
-    $("#pteam").innerHTML = `<option value="">All teams</option>${ts.map((t) => `<option ${t === PF.team ? "selected" : ""}>${esc(t)}</option>`).join("")}`;
+  // every choice goes in the address, and all but the sort start the list over
+  const set = (f, how = "glide") => (v) => { f(v); S.drawn = 0; keep({ ...own(), sort: S.sort, flip: S.flip }); return how; };
+  const unsort = () => { S.sort = ""; S.flip = false; };
+  return {
+    title: S.team ? `${S.team} players` : "Players", html, after: settle,
+    set: {
+      pos: set((v) => { S.pos = v; }, "fade"), view: set((v) => { S.view = v; unsort(); }, "fade"), class: set((v) => { S.class = v; }), min: set((v) => { S.min = v; }), games: set((v) => { S.games = v; }),
+      phase: set((v) => { S.phase = v; S.games = usual().games; }, "fade"), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)),
+      who: set((v) => { S.conf = v.startsWith("c:") ? v.slice(2) : ""; S.team = v.startsWith("t:") ? v.slice(2) : ""; Object.assign(S, usual()); }),
+      reset: set(() => { Object.assign(S, { conf: "", team: "", class: "" }); Object.assign(S, usual()); }),
+    },
   };
-  teamOpts();
-  const redraw = () => { PF.limit = 100; drawPlayers(inPhase(P)); };
-  const pick = (id, key, num = false) => $(id).addEventListener("change", (e) => { PF[key] = num ? Number(e.target.value) : e.target.value; redraw(); });
-  $("#pq").addEventListener("input", (e) => { PF.q = e.target.value; redraw(); });
-  $("#pconf").addEventListener("change", (e) => { PF.conf = e.target.value; teamOpts(); redraw(); });
-  // Picking a team shows its whole roster: the minutes and games cutoffs drop to none.
-  $("#pteam").addEventListener("change", (e) => {
-    PF.team = e.target.value;
-    if (PF.team) { PF.pool = "all"; PF.gmin = 0; $("#ppool").value = "all"; $("#pgmin").value = "0"; }
-    redraw();
-  });
-  pick("#ppos", "pos"); pick("#pcls", "cls"); pick("#ppool", "pool"); pick("#pgmin", "gmin", true);
-  $("#preset").addEventListener("click", () => {
-    Object.assign(PF, defaults());
-    $("#pq").value = ""; [["#pconf", "conf"], ["#ppos", "pos"], ["#pcls", "cls"], ["#ppool", "pool"], ["#pgmin", "gmin"]].forEach(([id, k]) => { $(id).value = String(PF[k]); });
-    // a team's own list goes back to the league-wide page
-    if (new URLSearchParams(location.search).get("team")) { go(href("players")); return; }
-    teamOpts(); redraw();
-  });
-  onSeg("pview", (v) => { PF.view = v; redraw(); });
-  if (hasPost) onSeg("pphase", (v) => { PF.phase = v; PF.gmin = PF.team ? 0 : defaults().gmin; $("#pgmin").innerHTML = gameOpts(); redraw(); });
-  drawPlayers(inPhase(P));
 }
 
-function drawPlayers(P) {
-  const cols = PCOLS[PF.view].filter(([c]) => c !== "wpa" || P.some((p) => isNum(p.wpa)));   // none before a season's first games
-  const q = PF.q.toLowerCase();
-  let rows = P.filter((p) => inPool(p) && (p.g || 0) >= PF.gmin && (!PF.conf || p.conf === PF.conf) && (!PF.team || p.team === PF.team)
-    && (!PF.pos || posGrp(p) === PF.pos) && inCls(p) && (!q || p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q)));
-  // A menu set away from its default is tinted, and Reset shows, so a filter that hides players is never invisible.
-  const def = defaults(), off = Object.keys(def).filter((k) => PF[k] !== def[k]);
-  [["#pconf", "conf"], ["#pteam", "team"], ["#ppos", "pos"], ["#pcls", "cls"], ["#ppool", "pool"], ["#pgmin", "gmin"]].forEach(([id, k]) => $(id).classList.toggle("set", off.includes(k)));
-  $("#preset").hidden = !off.length;
-  const dist = {};
-  cols.forEach(([k]) => (dist[k] = rows.map((p) => p[k]).filter(isNum)));
-  const k = PF.sort, dr = PF.dir;
-  rows.sort((a, b) => {
-    const x = a[k], y = b[k];
-    if (typeof x === "string" || typeof y === "string") return dr * String(x ?? "~").localeCompare(String(y ?? "~"));
-    return dr * ((x ?? -1e9) - (y ?? -1e9));
-  });
-  const n = rows.length;
-  const shown = rows.slice(0, PF.limit);
-  const th = (key, label, cls = "", title = "") => `<th data-k="${key}" class="${cls} ${k === key ? "sorted" : ""}" title="${esc(title)}" scope="col">${label}${k === key ? (dr > 0 ? " ↑" : " ↓") : ""}</th>`;
-  const head = `<thead><tr><th class="rownum nosort">#</th>${th("name", "Player", "l")}${th("pos", "Pos", "l")}${cols.map(([c, l, , t]) => th(c, l, "", (PF.phase === "post" && POST_DEF[c]) || t || "")).join("")}</tr></thead>`;
-  const body = shown.map((p, i) => {
-    const cells = cols.map(([c, , dg, , inv]) => {
-      const v = p[c];
-      if (c === "ht") return `<td class="faint">${htFmt(v)}</td>`;
-      if (c === "team") return `<td class="l faint">${esc(v)}</td>`;
-      if (dg === null) return `<td class="faint">${esc(v ?? "")}</td>`;
-      if (c === "avail") return `<td class="num ${isNum(v) && v < 0.5 ? "neg" : "faint"}">${isNum(v) ? pct(v) : ""}</td>`;
-      const txt = ["impact", "wpa", "value", "o", "d"].includes(c) ? sgn(v, dg) : fmt(v, dg);
-      return `<td><span class="heat num" style="${heat(pctRank(dist[c], v), inv === true)}">${isNum(v) ? txt : "–"}</span></td>`;
-    }).join("");
-    return `<tr><td class="rownum">${i + 1}</td><td class="l"><span class="pcell">${playerCell(p)}${p.status ? `<span class="pill bad" title="${esc(injShort(p))}">✚</span>` : ""}</span></td>
-        <td class="l faint">${esc(p.pos || "")}</td>${cells}</tr>`;
-  }).join("");
-  const tbl = $("#ptbl");
-  tbl.innerHTML = head + `<tbody>${body || `<tr><td colspan="${cols.length + 3}" class="l faint">No players match.</td></tr>`}</tbody>`;
-  $$("th[data-k]", tbl).forEach((h) => h.addEventListener("click", () => {
-    const key = h.dataset.k;
-    if (PF.sort === key) PF.dir *= -1;
-    else { PF.sort = key; const spec = cols.find((c) => c[0] === key); PF.dir = ["name", "team", "pos"].includes(key) || (spec && (spec[2] === null || spec[4] === true)) ? 1 : -1; }
-    drawPlayers(P);
-  }));
-  $("#pcount").textContent = `${n.toLocaleString()} ${n === 1 ? "player" : "players"}`;
-  $("#pmore").innerHTML = n > shown.length ? `<button class="chip" id="pm1">Show 200 more</button> <button class="chip" id="pm2">Show all ${n.toLocaleString()}</button>` : "";
-  if (n > shown.length) {
-    $("#pm1").addEventListener("click", () => { PF.limit += 200; drawPlayers(P); });
-    $("#pm2").addEventListener("click", () => { PF.limit = n; drawPlayers(P); });
-  }
-}
-
-export { htFmt, playerCell, viewPlayers };
+export { viewPlayers };
