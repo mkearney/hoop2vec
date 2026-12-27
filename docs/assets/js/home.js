@@ -7,7 +7,7 @@ import { toGame, SPREADS } from "./games.js";
 async function viewHome() {
   const [d] = await Promise.all([get("games.json"), teams()]);
   const same = (x) => `${x.date}|${x.team_a}|${x.team_b}`, done = new Set(d.recent.map(same));
-  return homePage({ title: "Basketball ratings and forecasts", spreads: SPREADS, games: () => d.upcoming.filter((x) => !done.has(same(x))).map(toGame),
+  return homePage({ title: "Basketball Analytics", spreads: SPREADS, games: () => d.upcoming.filter((x) => !done.has(same(x))).map(toGame),
     record: (t) => `${t.wins}–${t.losses}`, tip: "How many points per 100 possessions this team would beat an average team in its league by, on a neutral floor." });
 }
 

@@ -174,13 +174,21 @@ def structured(*, title: str, desc: str, url: str, image: str | None, S: dict, l
     else:
         page["about"] = [{"@type": "SportsOrganization", "name": n} for n in ABOUT.values()]
     site = {"@type": "WebSite", "@id": site_id, "url": f"{SITE_URL}/", "name": "hoop2vec",
-            "description": "Free basketball ratings and forecasts built from play-by-play and box score data.", "inLanguage": "en"}
+            "description": "Free basketball analytics built from play-by-play and box score data.", "inLanguage": "en"}
     return {"@context": "https://schema.org", "@graph": [site, page, *graph_extra]}
 
 
 THEME_COLOR = ('\n  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">'
                '\n  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">')
 THEME_COLOR_LIGHT = '\n  <meta name="theme-color" content="#ffffff">'
+
+
+def ncaa(text: str) -> str:
+    """The college leagues as link previews name them, NCAAB and NCAAW. The page's own title and description keep the full
+    words, which is what people search for."""
+    text = re.sub(r"\bmen['’]s and women['’]s college(?: basketball)?", "NCAAB, NCAAW", text, flags=re.I)
+    text = re.sub(r"\bwomen['’]s (?:college )?basketball", "NCAAW", text, flags=re.I)
+    return re.sub(r"\bmen['’]s (?:college )?basketball", "NCAAB", text, flags=re.I)
 
 
 def head(*, title: str, desc: str, path: str, img: str | None, stamp: str | None, img_alt: str, first: str, then: str,
@@ -202,9 +210,9 @@ def head(*, title: str, desc: str, path: str, img: str | None, stamp: str | None
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="{e(img_alt)}">
+  <meta property="og:image:alt" content="{e(ncaa(img_alt))}">
   <meta name="twitter:image" content="{e(image)}">
-  <meta name="twitter:image:alt" content="{e(img_alt)}">''' if image else "")
+  <meta name="twitter:image:alt" content="{e(ncaa(img_alt))}">''' if image else "")
     return f'''<!doctype html>
 <html lang="en" data-site="hoop2vec"{f' data-league="{league}"' if league else ""}{' data-theme="light"' if light else ""}>
 <head>
@@ -220,13 +228,13 @@ def head(*, title: str, desc: str, path: str, img: str | None, stamp: str | None
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="hoop2vec">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="{e(title)}">
-  <meta property="og:description" content="{e(desc)}">
+  <meta property="og:title" content="{e(ncaa(title))}">
+  <meta property="og:description" content="{e(ncaa(desc))}">
   <meta property="og:url" content="{e(url)}">{f"""
   <meta property="og:updated_time" content="{e(S["iso"])}">""" if (S or {}).get("iso") else ""}
   <meta name="twitter:card" content="{"summary_large_image" if image else "summary"}">
-  <meta name="twitter:title" content="{e(title)}">
-  <meta name="twitter:description" content="{e(desc)}">{og_img}
+  <meta name="twitter:title" content="{e(ncaa(title))}">
+  <meta name="twitter:description" content="{e(ncaa(desc))}">{og_img}
   <link rel="icon" href="{ICON}" type="image/svg+xml">
   <link rel="icon" href="/assets/icon-32.png?v={asset_v("icon-32.png")}" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v={asset_v("apple-touch-icon.png")}">
@@ -386,7 +394,7 @@ def fallback_page() -> str:
   <script>
     for (const href of ({json.dumps(extra)})[location.pathname.split("/")[2]] || []) document.head.append(Object.assign(document.createElement("link"), {{ rel: "modulepreload", href }}));
   </script>'''
-    return head(title="hoop2vec", desc="Basketball ratings and forecasts.", path="", img=None, stamp=None, img_alt="",
+    return head(title="hoop2vec", desc="Basketball Analytics.", path="", img=None, stamp=None, img_alt="",
                 first=start(None, "home"), then=then, index=False) + body(None, "home", '''<section class="basic"><h1>No page here</h1>
     <noscript><p>Player and game pages need JavaScript.</p></noscript></section>''')
 
@@ -458,7 +466,7 @@ def crawl_summary(league: str, S: dict) -> str:
 
 def home_page(summaries: dict | None = None) -> str:
     """docs/index.html. Its plain version is the top five in every league."""
-    from .share import build_summaries, version
+    from .share import NAMES, build_summaries, version
     summaries, e = summaries or build_summaries(), html.escape
 
     def team(lg: str, t: dict) -> str:
@@ -467,13 +475,13 @@ def home_page(summaries: dict | None = None) -> str:
     fives = "".join(f'<h2><a href="{address(x["league"])}">{MENU_NAMES[x["league"]]}</a></h2><ol>{"".join(team(x["league"], t) for t in x["top"])}</ol>'
                     for x in home_data()["leagues"])
     H = summaries.get("home", {})
-    alt = "hoop2vec: basketball ratings and forecasts for men's and women's college, the NBA, and the WNBA" + "".join(
-        f". {LEAGUES[lg]['name']} top 3: " + ", ".join(t["team"] for t in summaries[lg]["top"][:3])
+    alt = "hoop2vec: basketball analytics for men's and women's college, the NBA, and the WNBA" + "".join(
+        f". {NAMES[lg]} top 3: " + ", ".join(t["team"] for t in summaries[lg]["top"][:3])
         for lg in LEAGUES if summaries.get(lg, {}).get("top"))
     hv = H.get("v") or version(SITE_ROOT / "share.png")
-    return head(title="hoop2vec · Basketball ratings and forecasts", desc=H.get("desc", ""), path="", img="share.png" if hv else None,
+    return head(title="hoop2vec · Basketball Analytics", desc=H.get("desc", ""), path="", img="share.png" if hv else None,
                 stamp=hv, img_alt=alt + ".", first=start(None, "home"), then=preload(code("home")), S=H) + body(None, "home", f'''<section class="basic">
-    <h1>Basketball ratings and forecasts</h1>
+    <h1>Basketball Analytics</h1>
     <p>The top five teams in each league by Power, which is points per 100 possessions better than an average team.</p>
     {fives}</section>''')
 
