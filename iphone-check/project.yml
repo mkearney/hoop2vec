@@ -1,0 +1,26 @@
+name: Pin
+options:
+  bundleIdPrefix: test.pin
+  deploymentTarget: { iOS: "17.0" }
+targets:
+  Pin:
+    type: application
+    platform: iOS
+    sources: [App]
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings: { base: { CODE_SIGNING_ALLOWED: "NO", SWIFT_VERSION: "5.0" } }
+  PinTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Pin }]
+    settings: { base: { CODE_SIGNING_ALLOWED: "NO", GENERATE_INFOPLIST_FILE: "YES", SWIFT_VERSION: "5.0" } }
+schemes:
+  Pin:
+    build: { targets: { Pin: all, PinTests: [test] } }
+    test: { targets: [PinTests] }

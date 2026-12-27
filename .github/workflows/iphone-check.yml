@@ -1,0 +1,31 @@
+# Temporary: opens the site on an iPhone simulator and scrolls it, to find out why the menu comes loose on tables.
+# It only runs on this branch, and it's gone before the pull request.
+name: iphone-check (temporary)
+on:
+  push:
+    branches: [claude/project-thread-l2pmdo]
+    paths: ["iphone-check/**", ".github/workflows/iphone-check.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: iphone-check
+  cancel-in-progress: true
+jobs:
+  scroll:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh
+        working-directory: iphone-check
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.image }}
+          path: /tmp/out
+          if-no-files-found: ignore
+          retention-days: 3
