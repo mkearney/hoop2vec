@@ -4,7 +4,11 @@ its Power and its wins. Both sites share this file (scripts/share_ui.py). Each s
 numbers and hands them over.
 
 The type is Google Sans, from the same file the pages load. Team colors follow the rules in docs/assets/js/colors.js for a
-light page. Text is big enough to read in a phone's preview, where 24 pixels here end up around 10.
+light page.
+
+Most people see these about 350 pixels wide, so 24 pixels here end up around 7. What matters is 40 or more, and labels are
+30. X also covers the bottom left of a picture with the page's title, so nothing below FLOOR matters: only the time of the
+update goes there.
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ W, H = 1200, 630
 M = 56                      # the side margins
 BAR = 104                   # the height of the bar on top
 CUT = 0.65                  # across per 1 down, the slope of the logo's brackets
+FLOOR = 540                 # where a picture's content ends. X puts the page's title over what's below
 LOGO = (M, 29)              # where the site's logo goes in the bar
 INK, INK2, INK3, LINE, LOST = "#0b0c0e", "#545b65", "#6a727c", "#e5e7ea", "#a3a9b2"
 FONT = Path(__file__).resolve().parents[1] / "docs/assets/fonts/google-sans.woff2"
@@ -186,7 +191,7 @@ def shape(img, box: tuple, points, fill: str) -> None:
 
 
 def slab(img, d, top: float, bottom: float, text: str, colors: tuple[str, str], size: int) -> float:
-    """A team's Power on its color, out to the picture's right edge. Returns where it starts."""
+    """A number on a team's color, out to the picture's right edge. Returns where it starts."""
     f, y, h = font(size, BOLD, NARROW), round(top), round(bottom) - round(top)
     w = round(M + _steps(text, f, 0)[-1] + 26 + CUT * h)
     shape(img, (W - w, y, w, h), ((h * CUT, 0), (w, 0), (w, h), (0, h)), colors[0])
@@ -205,83 +210,168 @@ def mark(img, d, t: dict, cx: float, cy: float, size: int, logo, fill: str = INK
 
 
 def bar(brand, what: str, at: str | None):
-    """What every picture starts with: the site's logo, what the picture is about, and when its numbers are from. Returns
-    the image and its draw."""
+    """What every picture starts with: the site's logo, what the picture is about, and, at the bottom, when its numbers are
+    from. Returns the image and its draw."""
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (W, H), "#ffffff")
     d = ImageDraw.Draw(img)
     img.alpha_composite(brand, LOGO)
+    room = W - 2 * M - brand.width - 40
+    write(d, (W - M, 66), what, fitted(what, room, 42, BOLD, -0.012), INK, "rs", -0.012)
     if at:
-        write(d, (W - M, 48 if what else 62), what, font(26, BOLD), INK, "rs")
-        write(d, (W - M, 80 if what else 62), at, font(24), INK3, "rs")
+        write(d, (M, H - 30), at, font(24), INK3)
     return img, d
 
 
 # ------------------------------------------------------------------ the pictures
-MIDDLE = 960                # where the plain number in a list ends
+MIDDLE = 950                # where the plain number in a list ends, unless the bold ones need the room
 
 
-def rows(img, d, logo, xs: list[dict], top: float) -> None:
-    """A list, a line for each team. xs: {"t": team, "first": what's before its logo, "note": a few words after its name,
-    "mid": a plain number, "last": the one in bold, "same": no line above it, for another team in the same league}."""
-    h, small, plain = (H - 20 - top) / len(xs), font(26), font(32)
-    art, lead = round(min(70, 0.72 * h)), max(_steps(x["first"], plain, 0)[-1] for x in xs) + 28
+def heads(d, y: float, *names: tuple[float, str]) -> None:
+    """The names of the columns, each ending where its numbers do."""
+    for x, name in names:
+        write(d, (x, y), name, font(28), INK3, "rs")
+
+
+def rows(img, d, logo, xs: list[dict], top: float, middle: float = MIDDLE) -> None:
+    """A list, a line for each team. xs: {"t": team, "first": what's before its logo, "name": what to call it, if not the
+    team's name, "note": a few words after that, "mid": a plain number, "last": the one in bold, "same": no line above it,
+    for another team in the same league}."""
+    h, small, plain = min(110, (FLOOR - top) / len(xs)), font(28), font(34)
+    art, lead = round(min(70, 0.76 * h)), max(_steps(x["first"], plain, 0)[-1] for x in xs) + 28
     for i, x in enumerate(xs):
         y, t, left = top + i * h, x["t"], M + lead
-        mid, base = y + h / 2 + 1, round(y + h / 2 + 17)
+        mid, base = y + h / 2 + 1, round(y + h / 2 + 18)
         if not x.get("same"):
             d.line((M, round(y), W - M - 1, round(y)), fill=LINE, width=2)
         write(d, (M, base), x["first"], plain, INK2)
         mark(img, d, t, left + art / 2, mid, art, logo)
-        end = W - M - write(d, (W - M, base), x["last"], font(50, BOLD, NARROW), INK, "rs", even=True) - 24
+        end = W - M - write(d, (W - M, base), x["last"], font(54, BOLD, NARROW), INK, "rs", even=True) - 24
         if x.get("mid"):
-            write(d, (MIDDLE, base), x["mid"], font(42, READ, NARROW), INK2, "rs", even=True)
-            end = MIDDLE - 120
+            wide = write(d, (middle, base), x["mid"], font(46, READ, NARROW), INK2, "rs", even=True)
+            end = middle - max(wide, 92) - 24
         left += art + 24
-        note = x.get("note") or ""
-        f = fitted(t["team"], end - left - (_steps(note, small, 0)[-1] + 16 if note else 0), 46, MID, -0.01)
-        wide = write(d, (left, base), t["team"], f, INK, "ls", -0.01)
+        name, note = x.get("name") or t["team"], x.get("note") or ""
+        f = fitted(name, end - left - (_steps(note, small, 0)[-1] + 16 if note else 0), 50, MID, -0.01)
+        wide = write(d, (left, base), name, f, INK, "ls", -0.01)
         if note:
             write(d, (left + wide + 16, base), note, small, INK3)
 
 
-def league(brand, logo, *, name: str, at: str | None, top: list[dict], word: str = "Power", mid: str = ""):
-    """A league's page: its five best teams. mid: what the plain number is. Each team can bring one (mid) and a few words
-    for after its name (note)."""
-    img, d = bar(brand, "", at)
-    write(d, (M - 1, BAR + 40), f"{name} top 5", font(46, BOLD), INK, "ls", -0.018)
-    if mid:
-        write(d, (MIDDLE, BAR + 40), mid, font(26), INK3, "rs")
-    write(d, (W - M, BAR + 40), word, font(26), INK3, "rs")
-    rows(img, d, logo, [{"t": t, "first": str(t["rank"]), "note": t.get("note"), "mid": t.get("mid") if mid else "", "last": signed(t.get("power"))} for t in top[:5]], BAR + 62)
+def ranking(brand, logo, *, title: str, at: str | None, top: list[dict], word: str, mid: str = ""):
+    """The top five of anything, best first: teams, players, prospects, or a title's favorites. word: what the number in bold is.
+    mid: what the plain one is. top: see rows."""
+    img, d = bar(brand, title, at)
+    middle = min(MIDDLE, W - M - 44 - max(_steps(x["last"], font(54, BOLD, NARROW), 0, True)[-1] for x in top))
+    heads(d, BAR + 28, (W - M, word), *([(middle, mid)] if mid else []))
+    rows(img, d, logo, [{"first": str(i), **x, "mid": x.get("mid") if mid else ""} for i, x in enumerate(top, 1)], BAR + 44, middle)
     return img
 
 
 def home(brand, logo, *, title: str, at: str | None, leagues: list[tuple[str, list[dict]]]):
     """The home page: what the site is, and the best teams in every league."""
     img, d = bar(brand, "", at)
-    write(d, (M - 3, BAR + 72), title, fitted(title, W - 2 * M, 74, BOLD, -0.022), INK, "ls", -0.022)
-    rows(img, d, logo, [{"t": t, "first": "" if i else name, "same": i > 0, "last": signed(t.get("power"))} for name, teams in leagues for i, t in enumerate(teams)], BAR + 116)
+    write(d, (M - 3, BAR + 62), title, fitted(title, W - 2 * M, 74, BOLD, -0.022), INK, "ls", -0.022)
+    rows(img, d, logo, [{"t": t, "first": "" if i else name, "same": i > 0, "last": signed(t.get("power"))} for name, teams in leagues for i, t in enumerate(teams)], BAR + 96)
     return img
+
+
+def slate(brand, logo, *, title: str, at: str | None, games: list[dict]):
+    """The next games, a line each: when, who, and our spread. games: {"when", "a": the visitors, "b": the home team,
+    "at": "@", or nothing at a neutral site, "pick": the favorite's initials, "by": how many points it's favored by}."""
+    img, d = bar(brand, title, at)
+    heads(d, BAR + 28, (W - M, "Our spread"))
+    top, small, bold = BAR + 44, font(30), font(48, BOLD, NARROW)
+    h = min(110, (FLOOR - top) / len(games))
+    art, lead = round(min(58, 0.7 * h)), max(_steps(g["when"], small, 0)[-1] for g in games) + 26
+    said = [f"{g['pick']} −{g['by']:.1f}" if g["by"] >= 0.05 else "Even" for g in games]
+    end = W - M - max(_steps(x, bold, 0)[-1] for x in said) - 30
+    half = (end - M - lead) / 2
+    for i, (g, words) in enumerate(zip(games, said)):
+        y = top + i * h
+        base = round(y + h / 2 + 17)
+        d.line((M, round(y), W - M - 1, round(y)), fill=LINE, width=2)
+        write(d, (M, base), g["when"], small, INK2)
+        for k, t in enumerate((g["a"], g["b"])):
+            x = M + lead + k * half + (12 if k else 0)
+            if k and g["at"]:
+                write(d, (x - 16, base - 2), g["at"], font(26), INK3, "ms")
+            x += 6 * k
+            mark(img, d, t, x + art / 2, y + h / 2 + 1, art, logo)
+            write(d, (x + art + 14, base), t["team"], fitted(t["team"], half - art - 60, 44, MID, -0.01), INK, "ls", -0.01)
+        write(d, (W - M, base), words, bold, INK, "rs")
+    return img
+
+
+def game(brand, logo, *, what: str, at: str | None, sides: list[dict], done: bool):
+    """One game, the visitors first: each team's chance to win, and our spread before the game or the score after it. The
+    favorite's spread, or the winner's score, is on its color. sides: {"t": team, "sub": its rank and record, "p": its
+    chance before the game, "n": the spread, if it's the favorite, or its score, "best": whether n goes on its color}."""
+    img, d = bar(brand, what, at)
+    number = font(72, BOLD, NARROW)
+    middle = min(MIDDLE - 40, W - M - 26 - CUT * 96 - 24 - max(_steps(x["n"], number, 0)[-1] for x in sides))    # clear of the color
+    heads(d, BAR + 28, (W - M, "Final" if done else "Our spread"), (middle, "We had" if done else "To win"))
+    top, h, art = BAR + 44, (FLOOR - BAR - 44) / 2, 148
+    for i, x in enumerate(sides):
+        y, t, dim = top + i * h, x["t"], done and not x["best"]
+        mid, left = y + h / 2, M + art + 32
+        d.line((M, round(y), W - M - 1, round(y)), fill=LINE, width=2)
+        mark(img, d, t, M + art / 2, mid, art, logo)
+        if x["best"] and x["n"]:
+            slab(img, d, mid - 48, mid + 48, x["n"], one_color(t), 72)
+        elif x["n"]:
+            write(d, (W - M, mid + 26), x["n"], font(72, MID, NARROW), INK3, "rs")
+        wide = write(d, (middle, mid + 21), percent(x["p"]), font(58, READ, NARROW), INK2, "rs") if x["p"] is not None else 0
+        room = middle - max(wide, 110) - left - 28
+        write(d, (left - 2, mid + (12 if x["sub"] else 26)), t["team"], fitted(t["team"], room, 76, BOLD, -0.02), INK2 if dim else INK, "ls", -0.02)
+        if x["sub"]:
+            write(d, (left, mid + 56), x["sub"], fitted(x["sub"], room, 32, READ), INK3)
+    return img
+
+
+def top_of(img, d, logo, t: dict, *, name: str, sub: str, cap: str, big: str) -> int:
+    """How a team's or a player's picture starts: the logo, the name, and the one number on the team's color. Returns where
+    it ends."""
+    top, art = BAR + 16, 136
+    mark(img, d, t, M + art / 2, top + art / 2, art, logo)
+    left = M + art + 32
+    end = slab(img, d, top + 40, top + 136, big, one_color(t), 70)
+    room = min(end, W - M - write(d, (W - M, top + 22), cap, font(30), INK3, "rs")) - left - 26
+    write(d, (left - 3, top + 76), name, fitted(name, room, 88, BOLD, -0.022), INK, "ls", -0.022)
+    write(d, (left, top + 129), sub, fitted(sub, room, 34, READ), INK2)
+    return top + art
 
 
 def team(brand, logo, t: dict, *, name: str, sub: str, what: str, at: str | None, cap: str, stats: list[tuple[str, str, str]], games: list[dict]):
     """A team's page, as it opens: the logo, the name, and its Power, then its season with a bar for every game, and a few
     more numbers. games: see season."""
     img, d = bar(brand, what, at)
-    top, art = BAR + 26, 124
-    mark(img, d, t, M + art / 2, top + art / 2, art, logo)
-    left = M + art + 32
-    end = slab(img, d, top + 36, top + 124, signed(t.get("power")), one_color(t), 62)
-    room = min(end, W - M - write(d, (W - M, top + 18), cap, font(26), INK3, "rs")) - left - 26
-    write(d, (left - 3, top + 72), name, fitted(name, room, 84, BOLD, -0.022), INK, "ls", -0.022)
-    write(d, (left, top + 114), sub, fitted(sub, room, 30, READ), INK2)
-    x, y = M, H - 34
+    y = top_of(img, d, logo, t, name=name, sub=sub, cap=cap, big=signed(t.get("power")))
+    small, bold, base = font(30), font(42, BOLD, NARROW), FLOOR - 8
+    wide = sum(_steps(a, small, 0)[-1] + 12 + _steps(b, bold, 0)[-1] + (10 + _steps(c, small, 0)[-1] if c else 0) for a, b, c in stats)
+    gap, x = min(56, (W - 2 * M - wide) / max(1, len(stats) - 1)), M
     for word, number, under in stats:
-        x += write(d, (x, y), word, font(26), INK3) + 12
-        x += write(d, (x, y), number, font(34, BOLD, NARROW), INK) + 10
-        x += write(d, (x, y), under, font(26), INK3) + 48
-    season(img, d, logo, games, (M, top + art + 34, W - M, y - 58), one_color(t)[0])
+        x += write(d, (x, base), word, small, INK3) + 12
+        x += write(d, (x, base), number, bold, INK)
+        x += (10 + write(d, (x + 10, base), under, small, INK3) if under else 0) + gap
+    season(img, d, logo, games, (M, y + 14, W - M, base - 50), one_color(t)[0])
+    return img
+
+
+def player(brand, logo, t: dict, *, name: str, sub: str, what: str, at: str | None, cap: str, big: str, stats: list[tuple[str, str, str]]):
+    """A player's page: the team's logo, the name, and Impact, then up to six numbers, two to a line, each with its rank."""
+    img, d = bar(brand, what, at)
+    y = top_of(img, d, logo, t, name=name, sub=sub, cap=cap, big=big) + 34
+    lines, gap = math.ceil(len(stats) / 2), 64
+    h, wide = min(110, (FLOOR - y) / max(1, lines)), (W - 2 * M - gap) / 2
+    for i, (word, number, place) in enumerate(stats):
+        x, top = M + (i % 2) * (wide + gap), y + (i // 2) * h
+        base = round(top + h / 2 + 16)
+        d.line((round(x), round(top), round(x + wide), round(top)), fill=LINE, width=2)
+        write(d, (x + wide, base), place, font(30), INK3, "rs")
+        end = x + wide - 96
+        end -= write(d, (end, base), number, font(52, BOLD, NARROW), INK, "rs", even=True) + 16
+        write(d, (x, base), word, fitted(word, end - x, 34, READ), INK2)
     return img
 
 
@@ -299,9 +389,9 @@ def season(img, d, logo, games: list[dict], box: tuple, color: str) -> None:
         return
     x0, y0, x1, y1 = box
     step = min(120, (x1 - x0) / len(games))
-    art = 38 if step >= 48 else 0
+    art = 40 if step >= 48 else 0
     hi, lo = max(8, *(g["v"] for g in games)), max(8, *(-g["v"] for g in games))
-    top, bottom = y0 + 26, y1 - 26 - (art + 14 if art else 0)  # room for a name past the longest bar each way
+    top, bottom = y0 + 30, y1 - 30 - (art + 12 if art else 0)  # room for a name past the longest bar each way
     k = (bottom - top) / (hi + lo)
     zero, gap = round(top + hi * k), max(2, min(12, 0.22 * step))
     for i, g in enumerate(games):
@@ -313,18 +403,18 @@ def season(img, d, logo, games: list[dict], box: tuple, color: str) -> None:
             img.alpha_composite(im, (round((a + b) / 2 - im.width / 2), round(y1 - art / 2 - im.height / 2)))
     d.line((x0, zero, x1, zero), fill=INK2, width=2)
     done = sorted((g["v"], i) for i, g in enumerate(games) if g["done"])
-    f = font(25, BOLD, NARROW)
+    f = font(30, BOLD, NARROW)
     for v, i in [x for x in done[:1] if x[0] < 0] + [x for x in done[-1:] if x[0] > 0]:    # the worst loss and the best win
         words = f"{(games[i].get('t') or {}).get('abbr') or games[i]['name']} {'+' if v > 0 else '−'}{abs(v):.0f}"
         w = _steps(words, f, 0)[-1]
-        write(d, (min(max(x0 + (i + 0.5) * step, x0 + w / 2), x1 - w / 2), zero - v * k + (-8 if v > 0 else 26)), words, f, INK, "ms")
+        write(d, (min(max(x0 + (i + 0.5) * step, x0 + w / 2), x1 - w / 2), zero - v * k + (-8 if v > 0 else 30)), words, f, INK, "ms")
 
 
-def signed(v) -> str:
+def signed(v, digits: int = 1) -> str:
     if v is None:
         return ""
-    x = round(v, 1)
-    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x):.1f}"
+    x = round(v, digits)
+    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x):.{digits}f}"
 
 
 def tenth(v) -> str:
