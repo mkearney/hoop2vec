@@ -245,7 +245,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
    by its own width, so it shows what it has room for wherever it is on a page. */
 .games { margin: 0 var(--pad); container-type: inline-size; }
 .gt { --at: 16px; --v: 43px; --p: 40px; --gap: 6px; } .gt th.at { width: var(--at); } .gt th.v { width: var(--v); } .gt th.v:last-child { width: var(--p); } .gt .made { display: none; } .gt thead th { height: 0; }
-.gt tr { --high: var(--row); } .gt .two { --high: 46px; } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: var(--gap); height: calc(var(--high) - 1px); line-height: 1.25; }
+.gt tr { --high: var(--row); } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: var(--gap); height: calc(var(--high) - 1px); line-height: 1.25; }
 .gt .nm { font-weight: var(--read); } .gt .fav .nm { font-weight: var(--bold); } .gt td.at { font-size: var(--t2); text-align: left; color: var(--ink-3); }
 .gt .v b:not(.clock) { font-weight: var(--bold); color: var(--ink); }
 .gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-stretch: var(--narrow-bold); font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
@@ -253,16 +253,12 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .under { overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .gt th.v.last { width: 52px; } .timed th:nth-last-child(2) { width: max(68px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); font-stretch: var(--narrow-bold); }
 @container (width >= 460px) { .gt { --v: 60px; --p: 55px; } .gt th.v.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
-@container (width >= 620px) { .gt { --v: 84px; --p: 79px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } }
-/* football where a line is short: the quarterback goes under the team, as far as there's room, and the ball under the score */
-@container (width < 620px) {
-  .two .who { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 0; } .two .id { display: contents; }
-  .two .logo { grid-row: 1 / 3; align-self: center; margin-right: var(--gap); } .two i { margin-right: 5px; } .two .nm:first-child { grid-column: 2 / 4; } .two .pts { grid-area: 1 / 4; margin-left: var(--gap); line-height: 1; }
-  .two .under { grid-area: 2 / 2 / auto / -1; } .two .poss { position: absolute; right: 0; bottom: 7px; } .two .who:has(.poss) .under { margin-right: 21px; }
-}
-@container (width < 345px) { .gt .two .poss { width: 14px; height: 9px; bottom: 8px; } .two .who:has(.poss) .under { margin-right: 16px; } }
+@container (width >= 620px) { .gt { --v: 84px; --p: 79px; } .gt th.made { width: 92px; } }
+/* where a line is short, football's ball goes on the corner of the logo, so the name keeps its room */
+@container (width < 620px) { [data-site="hike2vec"] .gt .who { position: relative; } [data-site="hike2vec"] .gt .poss { position: absolute; left: 7px; bottom: 3px; width: 14px; height: 9px; } }
+@container (width < 345px) { [data-site="hike2vec"] .gt .poss { left: 4px; } }
 /* in basketball the ball sits beside the name, and on a small phone the name needs that room more */
-@container (width < 335px) { .gt tr:not(.two) .poss { display: none; } }
+@container (width < 335px) { [data-site="hoop2vec"] .gt .poss { display: none; } }
 /* the narrowest phones, and half of a sideways one */
 @container (width < 345px) { .short { --gap: 4px; } .short .logo { width: 18px; height: 18px; } .short .pts { font-size: var(--t3); } }
 @container (width < 320px) { .gt { --at: 13px; --gap: 4px; } .gt .logo { width: 18px; height: 18px; } .gt .pts { font-size: var(--t3); } }

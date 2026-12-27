@@ -81,9 +81,9 @@ function versus(a, b, { home = "", menus, own, state = "pre" } = {}) {
 // ---------------------------------------------------------------- a list of games
 // Every page that lists games uses the same table, a line for each one. Each site's games.js makes a game:
 //   { id, href, a, b, home, p, spreads, made, state, clock, won, tag, end, near }
-// a is the visitor and b the home team (home is "b", or "" on a neutral site), each { t: team, name, rank, note, under,
-// pts, has, href }: note is a few words after the name, and under goes below the name where a line is short. The whole line
-// is one link to the game's href. Without one, each name can have its own. p is a's chance to win, spreads a's margin in our
+// a is the visitor and b the home team (home is "b", or "" on a neutral site), each { t: team, name, rank, note, pts,
+// has, href }: note is a few words after the name, and has says it has the ball. The whole line is one link to the game's
+// href. Without one, each name can have its own. p is a's chance to win, spreads a's margin in our
 // forecast and by the betting line, made our score for the game, state "pre", "in" or "post", won "a" or "b" after a final,
 // and tag a short line about the game (a bowl, a neutral site), which can start with when it's on. end takes the place of
 // the chance in a list that's about something else, and near says which of the spreads was closer.
@@ -102,14 +102,14 @@ function tenths(parts, total) {
 // made: whether the table has a column for our score. big: how a wide table is laid out (see across). time: when the game
 // starts, for the first column of that one.
 function gameRow(g, { made = true, big = null, time = "" } = {}) {
-  const k = g.won || (g.p >= 0.5 ? "a" : "b"), p = k === "a" ? g.p : 1 - g.p, two = g.a.under || g.b.under, bold = g.state === "pre" ? 0 : g.near;
+  const k = g.won || (g.p >= 0.5 ? "a" : "b"), p = k === "a" ? g.p : 1 - g.p, bold = g.state === "pre" ? 0 : g.near;
   const side = (s) => {
     const x = g[s], line = s === "a" && g.href, url = line ? g.href : g.href ? "" : x.href, tag = url ? "a" : "span";
     return `<td class="l${s === k ? " fav" : ""}">${s === "a" && g.tag ? `<span class="tag">${g.when ? `<b>${g.when}</b>` : ""}${esc(g.tag)}</span>` : ""}<${tag} class="who"${url ? ` href="${esc(url)}"` : ""}${line ? ` aria-label="${esc(curly(`${g.a.name} ${g.home ? "at" : "vs."} ${g.b.name}`))}"` : ""}>${logo(x.t)}<span class="id">${
-      x.rank ? `<i>${x.rank}</i>` : ""}<span class="nm" data-abbr="${esc(x.t.abbr || "")}">${esc(curly(x.name))}</span>${x.note ? `<small>${x.note}</small>` : ""}${two ? `<small class="under">${x.under || "&nbsp;"}</small>` : ""}</span>${x.has ? HAS_BALL : ""}${g.state === "pre" ? "" : `<b class="pts">${x.pts}</b>`}</${tag}></td>`;
+      x.rank ? `<i>${x.rank}</i>` : ""}<span class="nm" data-abbr="${esc(x.t.abbr || "")}">${esc(curly(x.name))}</span>${x.note ? `<small>${x.note}</small>` : ""}</span>${x.has ? HAS_BALL : ""}${g.state === "pre" ? "" : `<b class="pts">${x.pts}</b>`}</${tag}></td>`;
   };
   const clock = g.clock ? `<b class="clock">${esc(g.clock)}</b>` : "", spreads = g.spreads.map((m, i) => `<td class="v${i === bold ? " main" : ""}">${isNum(m) ? signed(k === "a" ? -m : m) : ""}</td>`).join("");
-  return `<tr data-row="g-${esc(g.id)}" data-game="${esc(g.id)}" class="${g.state}${g.href ? " go" : ""}${two ? " two" : ""}">${big ? `<td class="time">${clock || time}</td>` : ""}${side("a")}<td class="at">${g.home ? "@" : ""}</td>${side("b")}${made ? `<td class="made">${g.made || ""}</td>` : ""}${
+  return `<tr data-row="g-${esc(g.id)}" data-game="${esc(g.id)}" class="${g.state}${g.href ? " go" : ""}">${big ? `<td class="time">${clock || time}</td>` : ""}${side("a")}<td class="at">${g.home ? "@" : ""}</td>${side("b")}${made ? `<td class="made">${g.made || ""}</td>` : ""}${
     clock && !big && spreads ? `<td class="v" colspan="${g.spreads.length}">${clock}</td>` : spreads}<td class="v">${g.end ?? `${whole(p)}%`}</td>${big ? (big.of(g) || big.heads.map(() => "")).map((x) => `<td class="part">${x}</td>`).join("") : ""}</tr>`;
 }
 // Where there's room, start times go in a column of their own, and a computer also has a column for each part of the forecast
@@ -161,11 +161,10 @@ const sheet = (names, rows) => `<table class="tbl plain sheet"><thead><tr>${name
 const fold = (title, inner) => `<details class="fold"><summary><span>${esc(title)}</span>${ICON.down}</summary><div class="prose">${inner}</div></details>`;
 
 // ---------------------------------------------------------------- names
-// A name too long for its line gets narrower letters. When that isn't enough, the note after it goes (a rank, a record, or a
-// quarterback), and then the letters narrow all the way to the font's limit, get smaller, and give way to the team's
+// A name too long for its line gets narrower letters. When that isn't enough, the note after it goes (a rank or a record),
+// and then the letters narrow all the way to the font's limit, get smaller, and give way to the team's
 // initials or a player's first one, which can take the room of the rank before them and get smaller too. A player's last
-// name goes alone when even that doesn't fit. A list that's .short goes by initials from the start where it's narrow. A note
-// under a name only gets narrower.
+// name goes alone when even that doesn't fit. A list that's .short goes by initials from the start where it's narrow.
 const NARROWEST = 40, NEAT = 62;
 const span = document.createRange(), room = (n) => n.getBoundingClientRect().width, need = (n) => { span.selectNodeContents(n); return span.getBoundingClientRect().width; };
 const cut = (n) => need(n) > room(n) + 0.2;
@@ -186,11 +185,10 @@ function shrink(n) { for (let px = parseFloat(getComputedStyle(n).fontSize); cut
 function fitNames(of = $$(".who", app)) {
   const all = of.map((w) => ({ n: $(".nm", w), note: $("small", w), rank: $("i", w) })).filter(({ n }) => n && n.offsetParent), slim = $$(".short").filter((t) => t.clientWidth < 460);
   const initials = (n) => { n.dataset.name = n.textContent; n.textContent = n.dataset.abbr; };
-  for (const { n, note, rank } of all) { if (rank) rank.hidden = false; if (n.dataset.name) { n.textContent = n.dataset.name; delete n.dataset.name; } n.style.fontStretch = n.style.fontSize = ""; if (note) { note.hidden = false; note.style.fontStretch = ""; } if (n.dataset.abbr && slim.includes(n.closest(".short"))) initials(n); }
-  const under = all.filter(({ n, note }) => note && note.matches(".under") && note.offsetTop > n.offsetTop + n.offsetHeight / 2).map(({ note }) => note);
+  for (const { n, note, rank } of all) { if (rank) rank.hidden = false; if (n.dataset.name) { n.textContent = n.dataset.name; delete n.dataset.name; } n.style.fontStretch = n.style.fontSize = ""; if (note) note.hidden = false; if (n.dataset.abbr && slim.includes(n.closest(".short"))) initials(n); }
   const again = (xs) => { for (const { n } of xs) n.style.fontStretch = ""; squeeze(xs.map(({ n }) => n)); };
-  const narrowed = new Set(squeeze([...under, ...all.map(({ n }) => n)])), long = all.filter(({ n }) => narrowed.has(n));
-  const tight = long.filter(({ n, note }) => note && !under.includes(note) && parseFloat(n.style.fontStretch) < NEAT);
+  const narrowed = new Set(squeeze(all.map(({ n }) => n))), long = all.filter(({ n }) => narrowed.has(n));
+  const tight = long.filter(({ n, note }) => note && parseFloat(n.style.fontStretch) < NEAT);
   for (const { note } of tight) note.hidden = true;
   again(tight);
   const still = long.filter(({ n }) => cut(n));
