@@ -1,2 +1,0 @@
-app | app | http://localhost:9000/mens/ | wait:7 shot:top drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b flick wait:2.5 shot:c back wait:2.5 shot:d
-home | home | https://hoop2vec.net/mens/ | wait:7 tree:x shot:top drag:0.75:0.4:1.2 wait:1 shot:a flick wait:2.5 shot:b flick wait:2.5 shot:c back wait:2.5 shot:d
