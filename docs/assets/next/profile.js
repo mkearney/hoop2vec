@@ -9,8 +9,8 @@ import { ICON, MINUS, minus, say, curly, hurt, whole } from "./parts.js";
 import { wide, follow } from "./shell.js";
 
 // ---------------------------------------------------------------- short facts
-// Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words before that,
-// tip], or nothing at all.
+// Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words that go
+// before it, or under it if there's no room, tip], or nothing at all.
 const size = (html) => String(html ?? "").replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "-").length;
 const FITS = 150, long = (k, v, note) => 7.4 * size(k) + 8.1 * size(v) + (note ? 6 * size(note) + 16 : 8);   // half of a small phone, and about how wide one is, in pixels
 function facts(rows) {
@@ -18,7 +18,7 @@ function facts(rows) {
   let left = null;   // a short one that's still alone on its line
   for (const x of xs) { if (x.wide) { if (left) left.wide = true; left = null; } else left = left ? null : x; }
   if (left) left.wide = true;
-  return `<dl class="facts">${xs.map((x) => `<div${x.wide ? ` class="wide"` : ""}${say(x.tip)}><dt>${esc(x.k)}</dt><dd>${x.note ? `<small>${x.note}</small>` : ""}${x.v}</dd></div>`).join("")}</dl>`;
+  return `<dl class="facts">${xs.map((x) => `<div${x.wide ? ` class="wide"` : ""}${say(x.tip)}><dt>${esc(x.k)}</dt><dd><span>${x.v}</span>${x.note ? `<small>${x.note}</small>` : ""}</dd></div>`).join("")}</dl>`;
 }
 // what the colors on a shot chart mean. few: a third one, for shots that don't have a color
 const key = (good, bad, few) => `<p class="key"><span>${esc(good)}</span><span class="bad">${esc(bad)}</span>${few ? `<span class="few">${esc(few)}</span>` : ""}</p>`;

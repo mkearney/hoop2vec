@@ -13,7 +13,7 @@ const ICON = {
 // a plus beside a player who's out (solid) or might be (hollow)
 const hurt = (maybe, tip = maybe ? "Questionable" : "Out") => `<svg class="hurt${maybe ? " maybe" : ""}" viewBox="0 0 9 9" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"><path d="M3 0h3v3h3v3H6v3H3V6H0V3h3z"/></svg>`;
 // the logo's ball beside the team that has it
-const HAS_BALL = art("dot", "poss") + `<span class="sr"> has the ball</span>`;
+const HAS_BALL = art("dot", "poss") + `<span class="sr"> with the ball</span>`;
 
 // a line that explains something, for an attribute: it shows under a mouse or a tapping finger (shell.js)
 const say = (text) => (text ? ` data-tip="${esc(text)}" aria-description="${esc(text)}"` : "");
