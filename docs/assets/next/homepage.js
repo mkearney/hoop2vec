@@ -1,13 +1,13 @@
-// Home, which both sites share: the best game of the day, three more, and the top five in every league. Each site's
-// home.js hands it one league's games. The top fives come from home.json, which the build writes for all of them.
+// Home, which both sites share: the day's four best games, and the top five in every league. Each site's home.js hands
+// it one league's games. The top fives come from home.json, which the build writes for all of them.
 
 import { $, esc, inTZ, dayKey, boardDay } from "../js/util.js";
 import { LEAGUE, app, href } from "../js/league.js";
 import { SB, sbTick } from "../js/scoreboard.js";
-import { logo, teamVars, css } from "./colors.js";
+import { logo } from "./colors.js";
 import { pull } from "./board.js";
-import { ICON, say, curly, signed, slab, gameList, fitNames } from "./parts.js";
-import { named, newest } from "./shell.js";
+import { ICON, say, curly, signed, gameList, across, fitNames } from "./parts.js";
+import { named, newest, room, wide } from "./shell.js";
 
 const at = (g) => { const t = Date.parse(g.start); return isNaN(t) ? Infinity : t; };
 const day = (g) => (at(g) === Infinity ? String(g.raw.date || "9999").slice(0, 10) : dayKey(new Date(at(g))));
@@ -26,18 +26,18 @@ function front(games) {
 }
 
 // title: what the page is, for a screen reader. games(): the league's games in the shape parts.js lists, as of now.
-// columns: as on the Games page. record(t): a team's record. tip: what Power means.
-async function homePage({ title, games, columns, record, tip }) {
+// spreads: as on the Games page. record(t): a team's record. tip: what Power means.
+async function homePage({ title, games, spreads, record, tip }) {
   const d = await newest("/home.json");
   // the day goes in the heading when it's the same for every game, and beside each time when it isn't
   const now = () => {
     const best = front(games()), groups = new Map(), one = new Set(best.map(day)).size === 1, cap = (s) => s[0].toUpperCase() + s.slice(1);
     for (const g of best) { const label = g.state === "in" ? `<span class="on-air">Live</span>` : esc(one ? time(g) : `${cap(date(g))} ${time(g)}`); if (!groups.has(label)) groups.set(label, []); groups.get(label).push(g); }
-    return groups.size ? `<div class="hd"><h2><a href="${href("games")}">${esc(`${named(LEAGUE)} games${one ? ` ${date(best[0])}` : ""}`)}${ICON.right}</a></h2></div>${gameList(columns, [...groups])}` : "";
+    return groups.size ? `<div class="hd"><h2><a href="${href("games")}">${esc(`${named(LEAGUE)} games${one ? ` ${date(best[0])}` : ""}`)}${ICON.right}</a></h2></div>${gameList(spreads, [...groups], { big: wide.matches ? null : across(room(), spreads, [...groups]) })}` : "";
   };
   const five = ({ league, top }) => `<section class="sec"><div class="hd"><h2><a href="/${league}/">${esc(named(league))}${ICON.right}</a></h2><span${say(tip)}>Power</span></div>
-    <table class="tbl plain five"><colgroup><col><col><col></colgroup><tbody>${top.map((t) => `<tr data-row="${esc(t.slug)}" style="${css(teamVars(t))}"><td class="k">${t.rank}</td>
-      <td class="l"><a class="who" href="/${league}/team/${esc(t.slug)}/">${logo(t)}<span class="nm">${esc(curly(t.team))}</span><small>${record(t)}</small></a></td><td class="sl">${slab(signed(t.power), t.power / top[0].power)}</td></tr>`).join("")}</tbody></table></section>`;
+    <table class="tbl plain five"><colgroup><col><col><col></colgroup><tbody>${top.map((t) => `<tr data-row="${esc(t.slug)}" class="go"><td class="k">${t.rank}</td>
+      <td class="l"><a class="who" href="/${league}/team/${esc(t.slug)}/">${logo(t)}<span class="id"><span class="nm">${esc(curly(t.team))}</span><small>${record(t)}</small></span></a></td><td class="main">${signed(t.power)}</td></tr>`).join("")}</tbody></table></section>`;
   let shown = "";
   const news = () => { const next = now(), el = $(".now", app); if (!el || next === shown) return; shown = next; el.innerHTML = next; fitNames(); };
   SB.subs.add(news);

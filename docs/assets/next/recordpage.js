@@ -6,34 +6,25 @@
 
 import { $, esc, isNum, fmt, pct, art, inTZ, etTime, slugify } from "../js/util.js";
 import { app, LEAGUE, href } from "../js/league.js";
-import { logo, teamVars, css, isDark } from "./colors.js";
-import { ICON, title, versus, slab, spread, signed, say, fitNames, fitSides } from "./parts.js";
+import { isDark } from "./colors.js";
+import { ICON, title, versus, gameList, OURS, fitNames, fitSides } from "./parts.js";
 import { facts, season } from "./profile.js";
 import { keep, newest } from "./shell.js";
 
 const FRESH = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/track.json", LEDGER = "https://github.com/mkearney/hoop2vec/commits/bets/";
 
 // ---------------------------------------------------------------- the lists
-// Two lines a game, as on the Games page. Our spread and the betting line each sit beside their favorite, and the side of
-// the line we took is in that team's color, or gray if it lost. After the game, the number that was closer is heavier.
-const cell = (cls, text) => `<span class="v ${cls}">${text}</span>`;
-const LEAN = "The side of the betting line our forecast takes. It turns gray if that side loses.";
+// The games table, with the side of the line we took at the end. After a game, whatever turned out right is in bold: the
+// winner, the closer of our spread and the line, and our side when it won.
+const SPREADS = [["Ours", OURS], ["Line", "The betting line for the same team when we locked our forecast."]], SIDE = ["Our side", "The side of the betting line our forecast takes. It’s in bold if that side won."];
 function game(r, teamOf) {
-  const done = isNum(r.home_score), up = r.home_score - r.away_score;
-  const side = (k) => {
-    const home = k === "home", t = teamOf(r[`${k}_id`], r[k]), name = t ? t.team : r[k], ours = r.side === k, tag = t ? "a" : "div";
-    const us = isNum(r.model) && (home ? r.model >= 0 : r.model < 0), line = isNum(r.line) && (home ? r.line <= 0 : r.line > 0);
-    const near = (who) => (done && r.closer === who ? "near" : "");
-    return `<${tag} class="tm${(done ? (home ? up > 0 : up < 0) : ours) ? " fav" : ""}"${t ? ` href="${href("team", slugify(name))}"` : ""}><span class="who">${logo(t)}${home ? "<i>@</i>" : ""}<span class="nm">${esc(name)}</span></span>${done ? cell("pts", Math.round(r[`${k}_score`])) : ""}${
-      cell(`us ${near("model")}`, us ? spread(r.model) : "")}${cell(near("line"), line ? spread(r.line) : "")}<span class="p">${ours && isNum(r.line) ? `<span style="${css(teamVars(t))}">${slab(signed(home ? r.line : -r.line), 0, done && r.result !== "win" ? "miss" : "")}</span>` : ""}</span></${tag}>`;
-  };
-  return `<div class="game">${side("away")}${side("home")}</div>`;
+  const done = isNum(r.home_score), side = (k) => { const abbr = r[k], t = teamOf(r[`${k}_id`], abbr); return { t: t || { team: abbr, abbr }, name: t ? t.team : abbr, href: t ? href("team", slugify(t.team)) : "", pts: done ? Math.round(r[`${k}_score`]) : "" }; };
+  const ours = isNum(r.line) && r.side ? esc(r[r.side]) : "";
+  return { id: `${r.start}-${r.home}`, a: side("away"), b: side("home"), home: "b", state: done ? "post" : "pre", won: !done || r.home_score === r.away_score ? "" : r.home_score > r.away_score ? "b" : "a", p: r.model < 0 ? 1 : 0,
+    spreads: [isNum(r.model) ? -r.model : null, isNum(r.line) ? r.line : null], near: { model: 0, line: 1 }[r.closer], end: done && ours ? (r.result === "win" ? `<b>${ours}</b>` : ours) + `<span class="sr">, ${{ win: "won", loss: "lost" }[r.result] || "tied"}</span>` : ours };
 }
 // groups: [a day or a start time, its games]
-function list(groups, done, teamOf) {
-  const names = [...(done ? [["pts", "Final"]] : []), ["us", "Ours"], ["", "Line"]];
-  return `<div class="games graded">${groups.map(([label, gs], n) => `<div class="cols"><b>${esc(label)}</b>${names.map(([cls, x]) => cell(cls, n ? "" : x)).join("")}<span class="p"${n ? "" : say(LEAN)}>${n ? "" : "Our side"}</span></div>${gs.map((r) => game(r, teamOf)).join("")}`).join("")}</div>`;
-}
+const list = (groups, teamOf) => gameList(SPREADS, groups.map(([label, gs]) => [esc(label), gs.map((r) => game(r, teamOf))]), { end: SIDE, short: true });
 function groupBy(xs, f) {
   const m = new Map();
   for (const x of xs) { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
@@ -70,9 +61,9 @@ async function viewRecord({ copy, start, hours, us, teamOf, season: all }, param
           ${facts([["Winners", pct(all.accuracy), "picked right", "How often the team we favored won."], ["Average miss", fmt(all.mae), "", "How far our forecast was from the final margin, on average, in points."],
             ["Win chances", fmt(all.log_loss, 3), all.line && all.line.n > 0.9 * all.n ? `error, line ${fmt(all.line.line, 3)}` : "error, a coin gets 0.693", `This is log loss, which grades the chances themselves. A confident miss costs the most, lower is better, and a coin flip gets 0.693.${all.line ? ` In the ${all.line.n.toLocaleString()} games with a line, we got ${fmt(all.line.ours, 3)} and the line got ${fmt(all.line.line, 3)}.` : ""}`],
             ...(isNum(all.ats) ? [["Spread picks", pct(all.ats), "at the last line", "How often our side of the closing line won."]] : [])])}</section>` : ""}
-        <section class="sec"><h2>Locked before ${esc(start)}</h2>${open.length ? list(groupBy(open, startOf), false, teamOf) : `<p class="none">Nothing is locked right now.</p>`}</section></div>
+        <section class="sec"><h2>Locked before ${esc(start)}</h2>${open.length ? list(groupBy(open, startOf), teamOf) : `<p class="none">Nothing is locked right now.</p>`}</section></div>
         <div>${chart ? `<section class="sec"><div class="hd"><h2>Average miss</h2><span>points from the final margin</span></div><div class="run" style="--tc:${us[dark ? 1 : 0].replace(/^#?/, "#")}"></div></section>` : ""}
-        ${done.length ? `<section class="sec"><div class="hd"><h2>Results</h2><span>The heavier number was closer</span></div>${list(groupBy(whole ? done : done.slice(0, SHOW), dayOf), true, teamOf)}
+        ${done.length ? `<section class="sec"><div class="hd"><h2>Results</h2><span>Bold means won or closer</span></div>${list(groupBy(whole ? done : done.slice(0, SHOW), dayOf), teamOf)}
           ${!whole && done.length > SHOW ? `<button class="then" data-set="whole" data-v="1">All ${done.length} results${ICON.right}</button>` : ""}</section>` : ""}</div>
       </div>
       <p class="acc">We lock each forecast ${hours} hours before ${esc(start)} and never edit it. <a class="link" href="${LEDGER}">See every one</a>.${d && d.updated ? ` Updated ${esc(etTime(String(d.updated).replace("T", " ").slice(0, 16)))}.` : ""}</p>`;

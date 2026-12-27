@@ -7,7 +7,7 @@ import { MODEL, VEC, loadModel, predict } from "../js/model.js";
 import { strip as court, floor } from "../js/court.js";
 import { teamShotChart } from "../js/shots.js";
 import { logo, logoUrl, trailVars, gameVars, css } from "./colors.js";
-import { versus, pick, words, strip, tape, spread, panelTop, sheet, curly } from "./parts.js";
+import { versus, pick, words, strip, tape, spread, sheet, curly, worth, tenths } from "./parts.js";
 import { redraw, find, keep } from "./shell.js";
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -18,13 +18,16 @@ const favored = (a, b, m) => (Math.abs(m) < 0.05 ? "Even" : `${esc(short(m > 0 ?
 // The ball rolls from half court toward the team each part favors, whose name is at the end of the line, with how many
 // points the part is worth when it's a part of the forecast.
 const lane = (label, f, who, tip) => strip(label, court(47, 47 - f * 42, f > 0.04 ? "a" : f < -0.04 ? "b" : ""), who, tip);
-const worth = (a, b, v) => (Math.abs(v) < 0.05 ? "Even" : `${esc(short(v > 0 ? a : b))} +${fmt(Math.abs(v))}`);
-// the parts of the forecast margin, (1 - w) x the linear parts + w x the network's
-function forecastStrips(a, b, r) {
-  const parts = [["Team strength", r.parts.ratings, "Ratings from every game this season"], ["Site and travel", r.parts.site, "Home court, travel, and rest"],
-    ["Injuries", r.parts.injuries, "Players out, or back, compared with each team’s recent games"], ["Matchup", MODEL.w_net * (r.muN - r.muL), "How the neural network’s read of these two styles moves the line"]];
-  return parts.map(([label, v, why]) => lane(label, Math.abs(v) < 0.3 ? 0 : clamp1(v / 10), worth(a, b, v), `${why}, in points.`)).join("");
+// The parts of the forecast margin, (1 - w) x the linear parts + w x the network's: [name, a shorter one, points for a, why]
+function partsOf(r) {
+  const [ratings, site, injuries, net] = tenths([r.parts.ratings, r.parts.site, r.parts.injuries, MODEL.w_net * (r.muN - r.muL)], r.mu);
+  return [["Team strength", "Strength", ratings, "Ratings from every game this season, in points."], ["Site, travel, and rest", "Site, rest", site, "Home court, travel, and days off, in points."],
+    ["Injuries", "Injuries", injuries, "Players out, or back, compared with each team’s recent games, in points."], ["Matchup", "Matchup", net, "How the neural network’s read of these two styles moves the line, in points."]];
 }
+// The model here gives both teams the same days off. The forecast of a game on the schedule has the real ones, so what it
+// has on top of this one goes with them, and the parts add up to the spread we list.
+const listed = (r, mu) => (isNum(mu) ? { ...r, mu, parts: { ...r.parts, site: r.parts.site + mu - r.mu } } : r);
+const forecastStrips = (a, b, r) => partsOf(r).map(([label, , v, why]) => lane(label, Math.abs(v) < 0.3 ? 0 : clamp1(v / 10), worth(a, b, v), why)).join("");
 // Each factor counts both ends of the floor: one team's offense against the other's defense, and the other way.
 // [name, offense stat, 1 if higher is better, defense stat, the same]
 const FACTORS = [["Scoring", "eff_o", 1, "eff_d", -1], ["Three-point shooting", "tp_o", 1, "tp_d", -1], ["Inside scoring", "twop_o", 1, "twop_d", -1],
@@ -89,7 +92,7 @@ const onSchedule = (games, st) => (games ? games.upcoming : []).find((x) => st.t
 function forecast(st, games) {
   const r = predict(st.a, st.b, { loc: st.site === "a" ? 1 : st.site === "b" ? -1 : 0, type: st.type, venue: st.site.startsWith("v") ? VEC.venues[+st.site.slice(1)] : null });
   const x = onSchedule(games, st), same = x && x.team_a === st.a;
-  return x ? { ...r, p: same ? x.p_a : 1 - x.p_a, mu: same ? x.margin : -x.margin, ptsA: same ? x.pts_a : x.pts_b, ptsB: same ? x.pts_b : x.pts_a } : r;
+  return x ? { ...listed(r, same ? x.margin : -x.margin), p: same ? x.p_a : 1 - x.p_a, ptsA: same ? x.pts_a : x.pts_b, ptsB: same ? x.pts_b : x.pts_a } : r;
 }
 
 async function viewMatchup(args, params) {
@@ -144,12 +147,8 @@ async function viewMatchup(args, params) {
   return page;
 }
 
-// ---------------------------------------------------------------- the panel beside the list of games on a wide screen
-// What the game's row has no room for: where our spread comes from, and once it's on, what the spread was
-function gamePanel(g) {
-  const known = MODEL && VEC.teams[g.a.name] && VEC.teams[g.b.name];
-  return panelTop(g) + (known ? `<div style="${css(trailVars(g.a.t, g.b.t, g.home))}"><div class="wood" style="${css(gameVars(g.a.t, g.b.t, g.home))}">${floor(clamp1(-g.m / 10), logoUrl(g.a.t), logoUrl(g.b.t))}</div>
-    <div class="strips wood">${forecastStrips(g.a.t, g.b.t, predict(g.a.name, g.b.name, { loc: g.home ? -1 : 0, type: "reg", venue: null }))}</div></div>` : "");
-}
+// the same parts for a game in a list, on a wide screen. Ratings move after a game, so one that's over has none.
+const gameParts = (g) => (MODEL && g.state !== "post" && VEC.teams[g.a.name] && VEC.teams[g.b.name]
+  ? partsOf(listed(predict(g.a.name, g.b.name, { loc: g.home ? -1 : 0, type: "reg", venue: null }), g.spreads[0])).map(([, name, v, why]) => [name, why, v]) : null);
 
-export { viewMatchup, gamePanel };
+export { viewMatchup, gameParts };

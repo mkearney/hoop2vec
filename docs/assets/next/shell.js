@@ -11,6 +11,8 @@ import { ICON, words, fitSides } from "./parts.js";
 const root = document.documentElement;
 // wide: a computer. roomy: that, a tablet, or a phone on its side.
 const wide = matchMedia("(width >= 900px) and (height >= 480px)"), roomy = matchMedia("(width >= 640px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+// how many pixels a page has between its margins
+const room = () => app.clientWidth - 2 * (parseFloat(getComputedStyle(root).getPropertyValue("--pad")) || 16);
 let SITE = null;   // what start() was given
 const named = (league) => SITE.leagues.find(([k]) => k === league)[1];
 
@@ -170,22 +172,15 @@ function keep(choices) {
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", () => route(true));
-// the color of the row a reader taps grows into the one at the top of the page it opens
-function grow(el) {
-  const s = el && $(".slab:not(.off), .far", el); if (!s) return;
-  $$(".mark .slab, .versus .slab", app).forEach((x) => (x.style.viewTransitionName = "none"));
-  s.style.viewTransitionName = "main";
-}
 document.addEventListener("click", (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  const row = e.target.closest("tr[data-row]"), a = e.target.closest("a[href]") || (row && !e.target.closest("button, select") && document.getSelection().type !== "Range" && $("a[href]", row));   // selecting a row's text doesn't open it
+  const row = e.target.closest("tr.go"), a = e.target.closest("a[href]") || (row && !e.target.closest("button, select") && document.getSelection().type !== "Range" && $("a[href]", row));   // selecting a row's text doesn't open it
   if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
   const u = new URL(a.href, location.href);
   if (u.origin !== location.origin || !inApp(u.pathname)) { stay(); if (row && !e.target.closest("a")) location.href = a.href; return; }
   e.preventDefault();
   shut();
   if (u.pathname + u.search === location.pathname + location.search) return;
-  grow(row || a.closest("[data-field]"));
   open(u.pathname + u.search);
 });
 
@@ -380,4 +375,4 @@ function start(site) {
   return route(true);
 }
 
-export { start, open, keep, maybe, newest, find, follow, redraw, swap, named, wide, roomy, calm };
+export { start, open, keep, maybe, newest, find, follow, redraw, swap, named, room, wide, roomy, calm };

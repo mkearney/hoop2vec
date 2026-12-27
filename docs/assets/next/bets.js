@@ -5,7 +5,7 @@
 import { $, esc, isNum, pct, inTZ, etTime } from "../js/util.js";
 import { app } from "../js/league.js";
 import { isDark } from "./colors.js";
-import { title, pick, slab, sheet, fold, say, MINUS } from "./parts.js";
+import { title, pick, sheet, fold, say, MINUS } from "./parts.js";
 import { facts, season } from "./profile.js";
 import { keep, newest } from "./shell.js";
 
@@ -24,12 +24,13 @@ const plural = (n, one) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : 
 const day = (iso) => inTZ(new Date(iso), { month: "short", day: "numeric" }, "toLocaleDateString");
 const start = (iso) => `${inTZ(new Date(iso), { weekday: "short" }, "toLocaleDateString")} ${inTZ(new Date(iso), { hour: "numeric", minute: "2-digit" })}`;
 const pays = (odds) => (odds < 0 ? 100 / -odds : odds / 100);
-// "IND +7.5" or "Over 51.5". line is the home team's.
-function side(r, line = r.line) {
-  if (r.market === "total") return `${r.side === "over" ? "Over" : "Under"} ${num(line)}`;
+// the line for the side we picked, "+7.5" or "51.5". line is the home team's.
+function lineOf(r, line) {
   const v = r.side === "home" ? line : -line;
-  return `${esc(r.side === "home" ? r.home : r.away)} ${v > 0 ? "+" : v < 0 ? MINUS : ""}${v === 0 ? "pick" : num(Math.abs(v))}`;
+  return r.market === "total" ? num(line) : v === 0 ? "pick" : `${v > 0 ? "+" : MINUS}${num(Math.abs(v))}`;
 }
+// "IND +7.5" or "Over 51.5"
+const side = (r, line = r.line) => `${r.market === "total" ? (r.side === "over" ? "Over" : "Under") : esc(r.side === "home" ? r.home : r.away)} ${lineOf(r, line)}`;
 function forecast(r) {
   const m = Math.round(Math.abs(r.model) * 10) / 10;
   return r.market === "total" ? `${num(m)} points` : m ? `${esc(r.model > 0 ? r.home : r.away)} by ${num(m)}` : "Even";
@@ -46,18 +47,17 @@ function points(done, b, days) {
 }
 
 // ---------------------------------------------------------------- lists
-// The pick, with its game under it. A phone has room for two numbers, and the rest is a tap away.
-const slip = (r, under, cells, tip) => `<div class="slip"${say(tip)}><span><b>${side(r)}</b><small>${under}</small></span>${cells}</div>`;
-const cell = (cls, text) => `<span class="v ${cls}">${text}</span>`;
+// The pick, with its game under it, and its numbers. A phone has room for two of them, and the rest is a tap away.
 const named = (k) => LEAGUES.find((x) => x[0] === k)[1];
-const byLeague = (rows) => LEAGUES.map(([k, name]) => [k, name, rows.filter((r) => r.league === k)]).filter(([, , rs]) => rs.length);
-const heads = (label, xs) => `<div class="cols"><b>${label}</b>${xs.map(([cls, name, tip]) => `<span class="v ${cls}"${say(tip)}>${name}</span>`).join("")}</div>`;
-const OPEN = [["more", "We expect", "The final margin or total points in our forecast."], ["", "$100 wins", "What a $100 bet makes if it wins, at the posted odds."], ["end", "Chance", "Our chance that the bet wins."]];
-const openList = (rows, one) => `<div class="slips">${byLeague(rows).map(([, name, rs]) => heads(one ? "" : name, OPEN)
-  + rs.map((r) => slip(r, `${esc(r.away)} at ${esc(r.home)}, ${start(r.start)}`, cell("more", forecast(r)) + cell("", usd(pays(r.odds))) + cell("end", `${pct(r.p)}`), `We expect ${forecast(r)}.`)).join("")).join("")}</div>`;
-const DONE = [["more", "Line at start", "The same pick at the last line before the game."], ["end", "$100 bet", "What a $100 bet made or lost."]];
-const doneList = (rows, one) => `<div class="slips">${heads("", DONE)}${rows.map((r) => slip(r, `${one ? "" : `${named(r.league)}, `}${esc(r.away)} ${num(r.away_score)}, ${esc(r.home)} ${num(r.home_score)}, ${day(r.start)}`,
-  cell("more", isNum(r.close) ? side(r, r.close) : "–") + cell("end", slab(usd(r.units), 0, r.units > 0 ? "" : "off")), isNum(r.close) ? `The line was ${side(r, r.close)} when the game started.` : "")).join("")}</div>`;
+const byLeague = (rows) => LEAGUES.map(([k, name]) => [name, rows.filter((r) => r.league === k)]).filter(([, rs]) => rs.length);
+// cols: [name, tip, needs room]. groups: [name, rows]. row(r): { under: the game, cells, lost, tip }
+const slips = (cols, groups, row) => `<table class="tbl plain slips"><colgroup><col>${cols.map(([, , wide]) => `<col${wide ? ` class="more"` : ""}>`).join("")}</colgroup>${groups.map(([name, rs]) => `<tbody><tr class="cols"><th scope="col" class="l">${name || `<span class="sr">Bet</span>`}</th>${
+  cols.map(([label, tip, wide]) => `<th scope="col"${wide ? ` class="more"` : ""}><span${say(tip)}>${label}</span></th>`).join("")}</tr>${rs.map((r) => { const x = row(r); return `<tr${x.lost ? ` class="lost"` : ""}${say(x.tip)}><td class="l"><b>${side(r)}</b><small>${x.under}</small></td>${
+    x.cells.map((c, i) => `<td${cols[i][2] ? ` class="more"` : i === x.cells.length - 1 ? ` class="main"` : ""}>${c}</td>`).join("")}</tr>`; }).join("")}</tbody>`).join("")}</table>`;
+const openList = (rows, one) => slips([["We expect", "The final margin or total points in our forecast.", true], ["$100 wins", "What a $100 bet makes if it wins, at the posted odds."], ["Chance", "Our chance that the bet wins."]],
+  one ? [["", rows]] : byLeague(rows), (r) => ({ under: `${esc(r.away)} at ${esc(r.home)}, ${start(r.start)}`, cells: [forecast(r), usd(pays(r.odds)), pct(r.p)], tip: `We expect ${forecast(r)}.` }));
+const doneList = (rows, one) => slips([["Line at start", "The same pick at the last line before the game.", true], ["$100 bet", "What a $100 bet made or lost."]], [["", rows]], (r) => ({ lost: r.units <= 0,
+  under: `${one ? "" : `${named(r.league)}, `}${esc(r.away)} ${num(r.away_score)}, ${esc(r.home)} ${num(r.home_score)}, ${day(r.start)}`, cells: [isNum(r.close) ? lineOf(r, r.close) : "–", usd(r.units)], tip: isNum(r.close) ? `The line was ${side(r, r.close)} when the game started.` : "" }));
 
 const HOW = [["Picks", "A sportsbook posts a point spread for each game, its guess at the final margin. Our forecast, which never sees that number, picks a side. In football we also pick over or under the total points."],
   ["Spreads", "“BOS −4.5” wins if Boston wins by 5 or more. “BOS +4.5” wins if Boston wins, or loses by 4 or fewer."],

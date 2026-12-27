@@ -7,8 +7,8 @@ import { LIVE_ON, REG, HALVES, isOT, liveModel, aIsHome } from "../js/live.js";
 import { SB, boardWP, boardFor, sbTick } from "../js/scoreboard.js";
 import { loadModel } from "../js/model.js";
 import { board } from "./board.js";
-import { pick, spread } from "./parts.js";
-import { gamePanel } from "./matchup.js";
+import { pick, OURS } from "./parts.js";
+import { gameParts } from "./matchup.js";
 import { keep, wide } from "./shell.js";
 
 // ---------------------------------------------------------------- one game, in the shape the lists use
@@ -25,8 +25,9 @@ function toGame(x) {
   const w = state === "in" ? boardWP(sb, isNum(m) ? (aHome ? m : -m) : 0) : null, now = isNum(w) ? (aHome ? w : 1 - w) : x.p_a;
   const fromBoard = state !== "pre" && !x.final;
   const seen = fromBoard ? (aHome ? [sb.home, sb.away] : [sb.away, sb.home]) : [null, null];
+  const made = x.final ? [] : [x.pts_a, x.pts_b].filter(isNum).map(Math.round);
   const g = { id: x.id || `${x.date}|${x.team_a}|${x.team_b}`, start: x.start, state, home: x.loc === 0 ? "" : "b", raw: x,
-    p: flip ? 1 - now : now, pre: flip ? 1 - x.p_a : x.p_a, m: isNum(m) ? (flip ? -m : m) : null, tag: x.loc === 0 && x.city ? x.city : "" };
+    p: flip ? 1 - now : now, spreads: [isNum(m) ? (flip ? -m : m) : null], made: (flip ? made.reverse() : made).join("–"), tag: x.loc === 0 && x.city ? x.city : "" };
   const mid = sb && /HALFTIME|END_PERIOD/.test(sb.name || "");
   const sides = [[x.team_a, seen[0] ? seen[0].score : x.pts_a, seen[0]], [x.team_b, seen[1] ? seen[1].score : x.pts_b, seen[1]]].map(([name, pts, s]) => {
     const t = TEAMS[name];
@@ -35,7 +36,6 @@ function toGame(x) {
   [g.a, g.b] = flip ? sides.reverse() : sides;
   if (state === "post") g.won = g.a.pts > g.b.pts ? "a" : "b";
   if (state === "in") g.clock = clockOf(sb);
-  g.spreads = [isNum(g.m) ? spread(g.m) : ""];
   const id = LIVE_ON ? x.id || (sb && sb.id) : null;
   g.href = state !== "pre" ? (id ? href("game", id) : "") : labHref(g.a.name, g.b.name, x.loc === 0 ? 0 : -1);
   return g;
@@ -48,7 +48,7 @@ try { const v = JSON.parse(localStorage.getItem(KEY) || "{}"); if (typeof v.top 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ top: S.top, conf: S.conf })); } catch (e) { /* ignore */ } };
 const clockTime = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? inTZ(d, { hour: "numeric", minute: "2-digit" }) : "Time not set"; };
 const tip = (x) => { const t = x.start ? Date.parse(x.start) : NaN; return isNaN(t) ? Infinity : t; };
-const COLUMNS = ["Projected", "Spread", "Win %"];
+const SPREADS = [["Spread", OURS]];
 
 async function viewGames(args, params) {
   const [d] = await Promise.all([get("games.json"), teams(), LIVE_ON ? liveModel() : null, wide.matches ? loadModel().catch(() => {}) : null]);
@@ -77,20 +77,20 @@ async function viewGames(args, params) {
     const games = all.filter(fits).map(toGame).sort((x, y) => tip(x) - tip(y) || rank(x) - rank(y));
     return {
       title: "Games", periods: days.map((day) => ({ key: day, label: name(day), games: day === S.day ? games : [] })), cur: S.day, pick: (v) => { S.day = v; saved(); },
-      columns: COLUMNS, group: (g) => clockTime(g.start),
+      spreads: SPREADS, group: (g) => clockTime(g.start),
       filters: IS_PRO ? "" : pick("show", [["1", `Top ${top}`], ["0", "All games"]], S.top ? "1" : "0", "Which games") + pick("conf", [["", "All conferences"], ...confs.map((c) => [c, c])], S.conf, "Conference"),
       set: { show(v) { S.top = v === "1"; if (S.top) S.conf = ""; saved(); }, conf(v) { S.conf = v; if (v) S.top = false; saved(); } },   // a conference means all its games
       earlier: before && S.day >= today ? { key: before, label: `${names[before] === "Yesterday" ? "Yesterday’s" : name(before)} results` } : null,
       empty: `<p class="none">${all.length ? `No games for these picks. <button class="link" data-set="show" data-v="0">Show all ${all.length}</button>` : "No games scheduled."}</p>`,
-      peek: gamePanel,
+      parts: gameParts,
     };
   });
   if (LIVE_ON) {
     SB.subs.add(page.news);
     if (Date.now() - SB.at > 25000) sbTick();
   }
-  page.leave = () => { SB.subs.delete(page.news); page.off(); };
+  page.leave = () => SB.subs.delete(page.news);
   return page;
 }
 
-export { viewGames, toGame, COLUMNS };
+export { viewGames, toGame, SPREADS };

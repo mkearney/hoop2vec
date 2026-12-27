@@ -10,7 +10,7 @@ import { FEW, teamShotChart } from "../js/shots.js";
 import { teamVars, css, TRAIL, LINE } from "./colors.js";
 import { ICON, lead, gameList, strip, words, hurt } from "./parts.js";
 import { facts, key, injuries, schedule, season, slate } from "./profile.js";
-import { toGame, COLUMNS } from "./games.js";
+import { toGame, SPREADS } from "./games.js";
 import { playerHref, injury, injuryText } from "./player.js";
 import { redraw, keep } from "./shell.js";
 import { col, table, settle, sortBy, opened, step } from "./table.js";
@@ -82,7 +82,7 @@ async function viewTeam([slug], params) {
     return `<div class="open"><div>${lead(t, { name, sub: esc([IS_PRO ? t.location : "", `${t.wins}–${t.losses}`, FULL[t.conf] || t.conf].filter(Boolean).join(", ")), num: sgn(t.power), cap: `Power, ${ord(t.rank)} of ${all.length}${by ? `, ${by > 0 ? "up" : "down"} ${Math.abs(by)} today` : ""}` })}
         ${about}</div>
       <div><div class="slate" style="${css(teamVars(t, TRAIL))}"></div>
-        ${g ? `<section class="sec"><div class="hd"><h2>${g.state === "in" ? "On now" : "Next"}</h2><a href="${href("matchup")}?a=${encodeURIComponent(name)}">Other matchups ${ICON.right}</a></div>${gameList(COLUMNS, [[tipOff(g), [g]]])}</section>` : ""}${injuries(hurting)}</div></div>
+        ${g ? `<section class="sec"><div class="hd"><h2>${g.state === "in" ? "On now" : "Next"}</h2><a href="${href("matchup")}?a=${encodeURIComponent(name)}">Other matchups ${ICON.right}</a></div>${gameList(SPREADS, [[tipOff(g), [g]]])}</section>` : ""}${injuries(hurting)}</div></div>
       <div class="both">${end(t, "o", chart && { ...chart, mode: S.chart })}${end(t, "d", chart && { ...chart, mode: S.chart })}</div>
       <section class="sec"><div class="hd"><h2>Players</h2><a href="${href("players")}?team=${encodeURIComponent(name)}">All player stats ${ICON.right}</a></div>
         ${table({ id: "roster", rows: d.roster, cols: ROSTER, main: "value", state: S, least: 142, first: `<b>${d.roster.length} players</b>`, who: (p) => ({ id: `p-${p.pid || p.player}`, href: p.pid ? playerHref(name, p.pid) : "", team: t, bare: true, name: p.player, mark: p.status ? hurt(injury(p).maybe, injuryText(p)) : "" }) })}</section>

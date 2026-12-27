@@ -6,7 +6,7 @@ import { $, esc, isNum, pct, clamp, slugify } from "../js/util.js";
 import { href } from "../js/league.js";
 import { showTip, hideTip } from "../js/tooltip.js";
 import { gameVars, css, logo } from "./colors.js";
-import { versus, tape, slab, fitNames, ICON } from "./parts.js";
+import { versus, tape, fitNames, ICON } from "./parts.js";
 import { redraw, follow } from "./shell.js";
 
 const HOME = (G) => (G.neutral ? "" : "b");   // the home team is on the right
@@ -52,16 +52,13 @@ function lines(G, names) {
   return `<table class="lines"><thead><tr><th><span class="sr">Team</span></th>${cols.map((k) => `<th scope="col">${esc(nameOf(k))}</th>`).join("")}</tr></thead><tbody>${row(G.away)}${row(G.home)}</tbody></table>`;
 }
 // xs: [{ d, when, text }], the change in the home team's chance, when, and what happened (HTML)
-function swings(xs) {
-  const top = Math.max(...xs.map((x) => Math.abs(x.d)));
-  return `<ol class="swings">${xs.map((x) => `<li class="${x.d > 0 ? "for-b" : "for-a"}"><div><small>${x.when}</small><p>${x.text}</p></div>${slab(point(x.d), Math.abs(x.d) / top)}</li>`).join("")}</ol>`;
-}
-// one play: { clk, team, text, note, score, d, big, helped }. d is the change for the play's team, and a big change gets
-// the color of the team it helped ("a" or "b"). Rows of plays that all belong to one team leave the team out.
+const swings = (G, xs) => `<ol class="swings">${xs.map((x) => `<li><div><small>${x.when}</small><p>${x.text}</p></div><b>${esc((x.d > 0 ? G.home : G.away).abbr)} +${point(x.d)}</b></li>`).join("")}</ol>`;
+// one play: { clk, team, text, note, score, d, big }. d is the change for the play's team, and a big one is in bold. Rows of
+// plays that all belong to one team leave the team out.
 const play = (G, p) => {
   const t = G.T[p.team], up = isNum(p.d) && p.d > 0.004, dn = isNum(p.d) && p.d < -0.004;
   return `<li class="play${p.scored ? " scored" : ""}${p.quiet ? " quiet" : ""}"><span class="at">${esc(p.clk)}${p.note ? `<small>${esc(p.note)}</small>` : ""}</span>${t ? logo(t) : "team" in p ? `<span class="logo"></span>` : ""}<span class="did">${esc(p.text)}</span>${
-    p.quiet ? "" : `<span class="then-it">${p.score}<span class="chg ${p.big ? p.helped : ""}">${up || dn ? `${up ? "+" : "−"}${point(p.d)}` : ""}</span></span>`}</li>`;
+    p.quiet ? "" : `<span class="then-it">${p.score}<span class="chg${p.big ? " big" : ""}">${up || dn ? `${up ? "+" : "−"}${point(p.d)}` : ""}</span></span>`}</li>`;
 };
 const rowsOf = (G, f, head) => (head ? `<li class="play heads"><span class="then-it">${head[0]}<span class="chg">${head[1]}</span></span></li>` : "") + f.rows().map((p) => play(G, p)).join("");
 // a period or a drive that opens to its plays: { key, title, sub, team, d, now, rows }
@@ -97,7 +94,7 @@ async function gamePage(site) {
       <div class="open"><div><div>${versus(side("a"), side("b"), { home: HOME(G), state: G.state })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
         <div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div></div>
         ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G))}<p class="acc">${esc(site.where(G))}</p></section>` : ""}
-        ${xs.length ? section("Biggest swings", swings(xs)) : ""}${rows ? section("Team stats", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
+        ${xs.length ? section("Biggest swings", swings(G, xs), "Win probability") : ""}${rows ? section("Team stats", tape(rows)) : ""}${on ? section("Players", site.players(G)) : ""}</div>
       <div>${site.scene(G)}${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said, "chance") : ""}${section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays")}</div></div></div>`;
   };
   const after = () => { const el = $(".wp"); if (el) chart(el, G, site.plan(G), site.about); fitNames(); };

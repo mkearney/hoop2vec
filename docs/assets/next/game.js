@@ -7,7 +7,7 @@ import { LIVE_ON, FEED, REG, QLEN, OTLEN, GAME_S, HALVES, isOT, LIVE, liveModel,
 import { qName, qLong, qOf, otName, swingsOf, nameIn, momentText, boxTeams } from "../js/moments.js";
 import { logo, logoUrl, gameVars, css } from "./colors.js";
 import { floor } from "../js/court.js";
-import { slab, spread } from "./parts.js";
+import { spread } from "./parts.js";
 import { open } from "./shell.js";
 import { gamePage } from "./gamepage.js";
 import { playerHref } from "./player.js";
@@ -74,9 +74,9 @@ function players(G) {
   const top = rows.filter((p) => p.min > 0).sort((a, b) => b.pts - a.pts || b.min - a.min).slice(0, 10), plus = top.some((p) => isNum(p.pm));   // college box scores don't have plus-minus
   if (!top.length) return "";
   const sign = (v) => (isNum(v) ? (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0") : "–"), site = (p) => p.t.site;
-  return `<table class="tbl plain box"><thead><tr><th class="l"><span class="sr">Player</span></th><th>Min</th><th>Reb</th><th>Ast</th>${plus ? "<th>+/−</th>" : ""}<th class="on"><span>Pts</span></th></tr></thead><tbody>${top.map((p) => `<tr class="${p.t === G.home ? "for-b" : "for-a"}">
+  return `<table class="tbl plain box"><thead><tr><th class="l"><span class="sr">Player</span></th><th>Min</th><th>Reb</th><th>Ast</th>${plus ? "<th>+/−</th>" : ""}<th class="on">Pts</th></tr></thead><tbody>${top.map((p) => `<tr>
     <td class="l"><${site(p) && p.pid ? `a href="${playerHref(site(p).team, p.pid)}"` : "span"} class="who">${logo(p.t)}<span class="nm">${esc(p.name)}</span></${site(p) && p.pid ? "a" : "span"}></td><td>${p.min}</td><td>${p.reb}</td><td>${p.ast}</td>${plus ? `<td>${sign(p.pm)}</td>` : ""}
-    <td class="sl">${slab(p.pts, p.pts / (top[0].pts || 1))}</td></tr>`).join("")}</tbody></table>`;
+    <td class="main">${p.pts}</td></tr>`).join("")}</tbody></table>`;
 }
 
 // ---------------------------------------------------------------- every play, newest first, by quarter or half
@@ -87,7 +87,7 @@ function folds(G) {
     const ps = by.get(q), end = ps[ps.length - 1], pts = G.points.filter((x) => x.q === q), d = pts.length > 1 ? pts[pts.length - 1].wp - pts[0].wp : null;
     return { key: `q${q}`, title: qLong(q), sub: `${G.away.abbr} ${end.as1 - (ps[0].as0 ?? 0)}, ${G.home.abbr} ${end.hs1 - (ps[0].hs0 ?? 0)}`, d, who: isNum(d) ? (d >= 0 ? G.home : G.away).abbr : "", now: G.state === "in" && q === G.q,
       rows: () => ps.slice().reverse().map((p) => { const t = G.T[p.team]; return { clk: p.clk, team: p.team, text: told(p.text) || p.typ, quiet: isOther(p), score: `${p.as1}–${p.hs1}`, scored: p.hs1 !== p.hs0 || p.as1 !== p.as0,
-        d: isNum(p.dwp) && t ? (t.side === "home" ? p.dwp : -p.dwp) : null, big: isNum(p.dwp) && Math.abs(p.dwp) >= 0.05, helped: p.dwp > 0 ? "b" : "a" }; }) };
+        d: isNum(p.dwp) && t ? (t.side === "home" ? p.dwp : -p.dwp) : null, big: isNum(p.dwp) && Math.abs(p.dwp) >= 0.05 }; }) };
   });
 }
 

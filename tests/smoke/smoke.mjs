@@ -191,6 +191,16 @@ async function newRendered(page, view) {
   await page.setViewportSize({ width: 852, height: 393 });
   await page.waitForTimeout(300);
   await fits(page, "sideways");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => document.documentElement.style.removeProperty("--clear"));
+  await page.waitForTimeout(300);
+  await fits(page, "a computer");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForTimeout(300);
+  await fits(page, "a small laptop");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
+  if (view === "games") await addsUp(page);
   if (TABLES.includes(view) && !(await page.locator(".wt .body tbody tr").count())) throw new Error("an empty table");
   const tie = await page.evaluate(() => {
     const cells = [...document.querySelectorAll("#app .tape > *")];
@@ -199,8 +209,9 @@ async function newRendered(page, view) {
   });
   if (tie) throw new Error(`${tie} reads the same for both teams, but one is marked as better`);
 }
-// An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. And a colored
-// number has to stay on its color.
+// An iPhone shrinks the whole page when anything hangs off its side, even something the page cuts off. A colored number has
+// to stay on its color. And a list is a plain table: no colored numbers in it, lines that start and end at the page's
+// margins, and room for every number.
 async function fits(page, way) {
   await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running"));   // slabs grow in
   const bad = await page.evaluate(() => {
@@ -210,16 +221,38 @@ async function fits(page, way) {
     if (off) return `${name(off)} hangs off the side`;
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
-    const cut = [...document.querySelectorAll("#app .lead .nm, #app .versus .nm")].find((el) => el.scrollWidth > el.clientWidth + 1);
+    const cut = [...document.querySelectorAll("#app :is(.lead, .versus, .tbl) .nm, #app .tbl .l small:not(.in .under)")].find((el) => el.scrollWidth > el.clientWidth + 1);
     if (cut) return `${name(cut)} is cut off`;
     const out = [...document.querySelectorAll("#app .slab:not(.off)")].filter((el) => el.checkVisibility()).find((el) => {   // not in a closed fold
       const r = document.createRange(); r.selectNodeContents(el);
       const t = r.getBoundingClientRect(), b = el.getBoundingClientRect();
       return b.width && (t.left < b.left + 4 || t.right > b.right - 4);
     });
-    return out ? `${name(out)} doesn't fit its color` : "";
+    if (out) return `${name(out)} doesn't fit its color`;
+    const loud = document.querySelector("#app table .slab");
+    if (loud) return `${name(loud)} is a colored number in a list`;
+    const pad = parseFloat(getComputedStyle(root).getPropertyValue("--pad")), shown = (q) => [...document.querySelectorAll(q)].filter((el) => el.checkVisibility());
+    const past = shown("#app :is(.wt, .slide, .tbl)").find((el) => { const b = el.getBoundingClientRect(); return !el.parentElement.closest(".wt, .slide") && (b.left < pad - 1 || b.right > root.clientWidth - pad + 1); });
+    if (past) return `${name(past)} runs past the margins`;
+    const tight = shown("#app .gt :is(.v, .made, .part, .time)").find((el) => {
+      const seen = [...el.childNodes].filter((n) => !(n.classList && n.classList.contains("sr"))), r = document.createRange(); if (!seen.length) return false;
+      r.setStartBefore(seen[0]); r.setEndAfter(seen[seen.length - 1]); return r.getBoundingClientRect().width > el.clientWidth + 1;
+    });
+    return tight ? `${name(tight)} is wider than its column` : "";
   });
   if (bad) throw new Error(`${way}: ${bad}`);
+}
+// A computer shows what each part of a forecast is worth. Together they come to the spread beside them, for the team in bold.
+async function addsUp(page) {
+  const off = await page.evaluate(() => {
+    const value = (el) => parseFloat(el.textContent.replace("−", "-"));
+    return [...document.querySelectorAll(".big tr.pre")].map((tr) => {
+      const parts = [...tr.querySelectorAll("td.part")].map((x) => x.textContent), ours = tr.querySelector("td.main"), team = tr.querySelector(".fav .nm");
+      const sum = parts.reduce((t, x) => { const [who, by] = x.split(" "); return t + (by ? (who === team.dataset.abbr ? 1 : -1) * parseFloat(by) : 0); }, 0);
+      return { row: tr.textContent, parts: parts.length, gap: Math.abs(sum + value(ours)) };
+    }).find((x) => x.parts && x.gap > 0.01);
+  });
+  if (off) throw new Error(`the parts are ${off.gap.toFixed(1)} off the spread in "${off.row}"`);
 }
 await visit("new look: home", `${base}/`, async (page) => {
   await newRendered(page, "home");
@@ -232,7 +265,7 @@ const BETS = await readFile(new URL("fixtures/bets.json", import.meta.url), "utf
 if (BETS) await visit("new look: simulated bets", `${base}/bets/`, async (page) => {
   await newRendered(page, "bets");
   if ((await page.locator(".run-now").count()) < 2) throw new Error("no totals");
-  const { open, settled } = JSON.parse(BETS), slips = await page.locator(".slip").count();
+  const { open, settled } = JSON.parse(BETS), slips = await page.locator(".slips tr:not(.cols)").count();
   if (slips !== open.length + Math.min(settled.length, 25)) throw new Error(`${slips} bets listed`);
   await page.locator(".fold summary").first().click();   // how it works
   await page.waitForSelector(".fold[open] p");
@@ -278,6 +311,30 @@ for (const lg of leagues) {
     await newRendered(page, "player");
     if (!/\d/.test(await page.locator(".lead .slab").first().innerText())) throw new Error("no number under the name");
   }, newLook());
+  // Every game on at once, with made-up scores, is the most a list has to fit. When a filter leaves live games out, the page
+  // says how many, and a tap shows them.
+  const { upcoming } = await read("games.json"), idOf = (name) => { const t = teams.find((x) => x.team === name) || {}; return String(t.espn_id || t.id); };
+  const on = upcoming.filter((g) => g.id && (g.start || g.date)), most = ["nfl", "cfb"].includes(lg) ? 48 : 128;
+  const events = on.map((g, i) => {
+    const [away, home] = g.home ? [g.away, g.home] : g.loc === 1 ? [g.team_b, g.team_a] : [g.team_a, g.team_b], side = (homeAway, name, by) => ({ homeAway, score: String(most - ((i + by) % 28)), team: { id: idOf(name), abbreviation: "" } });
+    return { id: String(g.id), status: { period: 2, displayClock: "10:44", type: { state: "in", name: "STATUS_IN_PROGRESS" } },
+      competitions: [{ situation: { possession: idOf(i % 2 ? home : away), down: 2, distance: 10, possessionText: "WWW 38", shortDownDistanceText: "2nd & 10" }, competitors: [side("home", home, 0), side("away", away, 9)] }] };
+  });
+  if (on.length) await visit(`${lg} new look: live games`, `${base}/${lg}/games/`, async (page) => {
+    const live = page.locator("#app tr.in"), more = page.locator("#app .filters .on-air"), show = page.locator('#app .filters select[data-set="show"]');
+    await live.first().waitFor({ timeout: 15000 });
+    await newRendered(page, "games");
+    if (!(await show.count())) return;
+    const some = await live.count(), left = (await more.count()) ? parseInt(await more.innerText(), 10) : 0;
+    if (left) await more.click(); else await show.selectOption("0");
+    await page.waitForTimeout(400);
+    const all = await live.count();
+    if (all !== some + left) throw new Error(`${all} live games in all, and the page said ${some + left}`);
+  }, async (page) => {
+    await newLook()(page);
+    await page.clock.setFixedTime(Date.parse(on[0].start || on[0].date) + 30 * 60e3);
+    await page.route(/site\.api\.espn\.com\/.*\/scoreboard/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ events }) }));
+  });
   let feed = null;
   try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
   await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {

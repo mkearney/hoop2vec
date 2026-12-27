@@ -5,12 +5,12 @@ import { $, $$, esc, isNum, ord, clamp } from "../js/util.js";
 import { app } from "../js/league.js";
 import { showTip } from "../js/tooltip.js";
 import { logo } from "./colors.js";
-import { ICON, MINUS, minus, say, curly, hurt, slab, whole } from "./parts.js";
+import { ICON, MINUS, minus, say, curly, hurt, whole } from "./parts.js";
 import { wide, follow } from "./shell.js";
 
 // ---------------------------------------------------------------- short facts
-// Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words before that,
-// tip], or nothing at all.
+// Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words that go
+// before it, or under it if there's no room, tip], or nothing at all.
 const size = (html) => String(html ?? "").replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "-").length;
 const FITS = 150, long = (k, v, note) => 7.4 * size(k) + 8.1 * size(v) + (note ? 6 * size(note) + 16 : 8);   // half of a small phone, and about how wide one is, in pixels
 function facts(rows) {
@@ -18,7 +18,7 @@ function facts(rows) {
   let left = null;   // a short one that's still alone on its line
   for (const x of xs) { if (x.wide) { if (left) left.wide = true; left = null; } else left = left ? null : x; }
   if (left) left.wide = true;
-  return `<dl class="facts">${xs.map((x) => `<div${x.wide ? ` class="wide"` : ""}${say(x.tip)}><dt>${esc(x.k)}</dt><dd>${x.note ? `<small>${x.note}</small>` : ""}${x.v}</dd></div>`).join("")}</dl>`;
+  return `<dl class="facts">${xs.map((x) => `<div${x.wide ? ` class="wide"` : ""}${say(x.tip)}><dt>${esc(x.k)}</dt><dd><span>${x.v}</span>${x.note ? `<small>${x.note}</small>` : ""}</dd></div>`).join("")}</dl>`;
 }
 // what the colors on a shot chart mean. few: a third one, for shots that don't have a color
 const key = (good, bad, few) => `<p class="key"><span>${esc(good)}</span><span class="bad">${esc(bad)}</span>${few ? `<span class="few">${esc(few)}</span>` : ""}</p>`;
@@ -38,16 +38,15 @@ function injuries(xs, title = "Injuries") {
 
 // ---------------------------------------------------------------- one team's games, a line each
 // groups: [the group's name, what its middle column is, games]. A game: { id, href, when, away, t: the other team, name,
-// rank and note for either side of the name, res: the spread or the score, won: true, false, or nothing yet, p: the
-// team's chance to win before the game }. The chance is on the team's color when it's the favorite, and on gray when
-// the favorite lost.
+// rank and note for either side of the name, res: the spread or the score, ot: it went to overtime, won: true, false, or
+// nothing yet, p: the team's chance to win before the game }.
 function schedule(groups) {
   const row = (g) => {
-    const up = isNum(g.p) && g.p >= 0.5, tag = g.href ? "a" : "span", mark = [g.away ? "@" : "", g.rank].filter(Boolean).join(" ");
-    return `<tr data-row="g-${esc(g.id)}" class="${g.won === true ? "won" : g.won === false ? "lost" : ""}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}${mark ? `<i>${mark}</i>` : ""}<span class="nm">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</${tag}></td>
-      <td>${g.res}</td><td class="sl">${isNum(g.p) ? slab(whole(g.p), 2 * g.p - 1, !up ? "off" : g.won === false ? "miss" : "") : ""}</td></tr>`;
+    const tag = g.href ? "a" : "span", mark = [g.away ? "@" : "", g.rank].filter(Boolean).join(" ");
+    return `<tr data-row="g-${esc(g.id)}" class="${[g.href && "go", g.won === false && "lost"].filter(Boolean).join(" ")}"><td class="k">${esc(g.when)}</td><td class="l"><${tag} class="who"${g.href ? ` href="${esc(g.href)}"` : ""}>${logo(g.t)}<span class="id">${mark ? `<i>${mark}</i>` : ""}<span class="nm" data-abbr="${esc(g.t.abbr || "")}">${esc(g.name)}</span>${g.note ? `<small>${g.note}</small>` : ""}</span></${tag}></td>
+      <td class="main">${g.res}${g.ot ? " <small>OT</small>" : ""}</td><td>${isNum(g.p) ? `${whole(g.p)}%` : ""}</td></tr>`;
   };
-  return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l"><b>${label}</b></th><th scope="col">${mid}</th><th scope="col" class="on"><span>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
+  return `<table class="tbl plain sched"><colgroup><col><col><col><col></colgroup>${groups.filter((x) => x[2].length).map(([label, mid, games]) => `<tbody><tr class="cols"><th scope="col" colspan="2" class="l">${label}</th><th scope="col">${mid}</th><th scope="col"><span${say("This team’s chance to win, as we saw it before the game.")}>Win %</span></th></tr>${games.map(row).join("")}</tbody>`).join("")}</table>`;
 }
 
 // the months or weeks along the bottom of a chart. One that would touch the next gives way. xs: [where, name, centered]
@@ -140,7 +139,7 @@ function season(el, { names, rows, ticks, zero = true, base = "Average", show = 
 // page with more than one.
 function ledger(cols, rows, total, what = "") {
   const cells = (xs) => xs.map((x) => `<td>${x}</td>`).join("");
-  return `<div class="slide" data-keep="ledger-${esc(what)}"><table class="tbl plain ledger"><thead><tr><th scope="col" class="l">${what ? `<b>${esc(what)}</b>` : "Season"}</th>${cols.map(([name, tip]) => `<th scope="col"><span${say(tip)}>${esc(name)}</span></th>`).join("")}</tr></thead>
+  return `<div class="slide" data-keep="ledger-${esc(what)}"><table class="tbl ledger"><thead><tr><th scope="col" class="l">${what ? `<b>${esc(what)}</b>` : "Season"}</th>${cols.map(([name, tip]) => `<th scope="col"><span${say(tip)}>${esc(name)}</span></th>`).join("")}</tr></thead>
     <tbody>${rows.map((r) => `<tr><td class="l"><span class="who"><b>${esc(r.season)}</b>${r.href ? `<a href="${esc(r.href)}" aria-label="${esc(r.name)}">${logo(r.t)}<span class="nm">${esc(r.name)}</span></a>` : `<small>${esc(r.name)}</small>`}</span></td>${cells(r.cells)}</tr>`).join("")}
     ${total ? `<tr class="total"><td class="l"><b>Career</b></td>${cells(total)}</tr>` : ""}</tbody></table></div>`;
 }
