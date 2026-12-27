@@ -221,7 +221,7 @@ async function fits(page, way) {
     if (off) return `${name(off)} hangs off the side`;
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) return `the page is ${root.scrollWidth} wide on a screen of ${root.clientWidth}`;
-    const cut = [...document.querySelectorAll("#app :is(.lead, .versus, .tbl) .nm, #app .tbl .l small")].find((el) => el.scrollWidth > el.clientWidth + 1);
+    const cut = [...document.querySelectorAll("#app :is(.lead, .versus, .tbl) .nm, #app .tbl .l small:not(.in .under)")].find((el) => el.scrollWidth > el.clientWidth + 1);
     if (cut) return `${name(cut)} is cut off`;
     const out = [...document.querySelectorAll("#app .slab:not(.off)")].filter((el) => el.checkVisibility()).find((el) => {   // not in a closed fold
       const r = document.createRange(); r.selectNodeContents(el);
@@ -311,6 +311,30 @@ for (const lg of leagues) {
     await newRendered(page, "player");
     if (!/\d/.test(await page.locator(".lead .slab").first().innerText())) throw new Error("no number under the name");
   }, newLook());
+  // Every game on at once, with made-up scores, is the most a list has to fit. When a filter leaves live games out, the page
+  // says how many, and a tap shows them.
+  const { upcoming } = await read("games.json"), idOf = (name) => { const t = teams.find((x) => x.team === name) || {}; return String(t.espn_id || t.id); };
+  const on = upcoming.filter((g) => g.id && (g.start || g.date)), most = ["nfl", "cfb"].includes(lg) ? 48 : 128;
+  const events = on.map((g, i) => {
+    const [away, home] = g.home ? [g.away, g.home] : g.loc === 1 ? [g.team_b, g.team_a] : [g.team_a, g.team_b], side = (homeAway, name, by) => ({ homeAway, score: String(most - ((i + by) % 28)), team: { id: idOf(name), abbreviation: "" } });
+    return { id: String(g.id), status: { period: 2, displayClock: "10:44", type: { state: "in", name: "STATUS_IN_PROGRESS" } },
+      competitions: [{ situation: { possession: idOf(i % 2 ? home : away), down: 2, distance: 10, possessionText: "WWW 38", shortDownDistanceText: "2nd & 10" }, competitors: [side("home", home, 0), side("away", away, 9)] }] };
+  });
+  if (on.length) await visit(`${lg} new look: live games`, `${base}/${lg}/games/`, async (page) => {
+    const live = page.locator("#app tr.in"), more = page.locator("#app .filters .on-air"), show = page.locator('#app .filters select[data-set="show"]');
+    await live.first().waitFor({ timeout: 15000 });
+    await newRendered(page, "games");
+    if (!(await show.count())) return;
+    const some = await live.count(), left = (await more.count()) ? parseInt(await more.innerText(), 10) : 0;
+    if (left) await more.click(); else await show.selectOption("0");
+    await page.waitForTimeout(400);
+    const all = await live.count();
+    if (all !== some + left) throw new Error(`${all} live games in all, and the page said ${some + left}`);
+  }, async (page) => {
+    await newLook()(page);
+    await page.clock.setFixedTime(Date.parse(on[0].start || on[0].date) + 30 * 60e3);
+    await page.route(/site\.api\.espn\.com\/.*\/scoreboard/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ events }) }));
+  });
   let feed = null;
   try { feed = JSON.parse(await readFile(new URL(`fixtures/${lg}_game.json`, import.meta.url), "utf8")); } catch { continue; }
   await visit(`${lg} new look: a live game`, `${base}/${lg}/game/${feed.header.id}/`, async (page) => {

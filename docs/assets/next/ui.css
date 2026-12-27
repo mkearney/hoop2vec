@@ -223,8 +223,9 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 .wt .head { position: sticky; top: var(--tabs); z-index: 9; overflow: hidden; background: var(--bg); }
 .wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; } .wt .body .sr { left: 0; }
 .wt :is(td.k, td.l, th.l, .pin) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt .pin { right: 0; }
-/* on a screen whose scale isn't a whole number, a hairline of the sliding columns can show at a pinned one's edge: this covers it */
-:is(.wt :is(td.k, th.l, .pin), .ledger .l) { box-shadow: -3px 0 0 -1px var(--bg), 3px 0 0 -1px var(--bg); }
+/* on a screen whose scale isn't a whole number, a hairline of the sliding columns can show past a pinned one, or between two
+   of them. These cover it, and nothing on the side the columns slide under, where numbers go right up to the edge. */
+.wt th.l { box-shadow: -3px 0 0 -1px var(--bg); } .wt .pin { box-shadow: 3px 0 0 -1px var(--bg); } .wt td.k { box-shadow: -3px 0 0 -1px var(--bg), 3px 0 0 -1px var(--bg); }
 .wt th.l b { font-weight: var(--mid); font-size: var(--t2); }
 .wt + .rest { height: 1px; }
 .wt th.pin::before { content: "›"; position: absolute; left: 6px; top: 50%; transform: translateY(-54%); font-size: var(--t3); font-weight: var(--read); line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.pin::before { opacity: 0; }
@@ -233,25 +234,33 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t4); line-height: 1.2
 /* A line for each game: the visitor, the home team, and numbers about the one in bold (gameRow in parts.js). The table goes
    by its own width, so it shows what it has room for wherever it is on a page. */
 .games { margin: 0 var(--pad); container-type: inline-size; }
-.gt { --at: 16px; --v: 41px; } .gt th.at { width: var(--at); } .gt th.v { width: var(--v); } .gt .made { display: none; } .gt thead th { height: 0; }
-.gt tr { --high: var(--row); } .gt .two { --high: 46px; } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: 6px; height: calc(var(--high) - 1px); line-height: 1.25; }
+.gt { --at: 16px; --v: 41px; --gap: 6px; } .gt th.at { width: var(--at); } .gt th.v { width: var(--v); } .gt .made { display: none; } .gt thead th { height: 0; }
+.gt tr { --high: var(--row); } .gt .two { --high: 46px; } .gt [data-game] td { height: var(--high); line-height: calc(var(--high) - 1px); vertical-align: bottom; } .gt .who { gap: var(--gap); height: calc(var(--high) - 1px); line-height: 1.25; }
 .gt .nm { font-weight: var(--read); } .gt .fav .nm { font-weight: var(--bold); } .gt td.at { font-size: var(--t2); text-align: left; color: var(--ink-3); }
 .gt .v b:not(.clock) { font-weight: var(--bold); color: var(--ink); }
 .gt .pts { margin-left: auto; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--read); color: var(--ink-2); } .gt :is(.in, .fav) .pts { font-weight: var(--bold); color: var(--ink); } .clock { font-size: var(--t3); font-weight: var(--mid); color: var(--bad); }
 .tag { display: block; width: 100cqw; margin-bottom: -5px; padding-top: 6px; font-size: var(--t1); line-height: 1.3; white-space: normal; text-wrap: pretty; color: var(--ink-3); } .tag b { margin-right: 7px; font-weight: var(--mid); color: var(--ink-2); }
-.two .id { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 5px; } .two :is(.nm:first-child, .under) { grid-column: 1 / -1; } .under { overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }   /* football: the quarterback under the team, and the ball under the score */
-.two .who { position: relative; } .two .poss { position: absolute; right: 0; bottom: 7px; } .two .pts { align-self: start; margin-top: 4px; }
+.under { overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .gt th.last { width: 52px; } .timed th:nth-last-child(2) { width: max(62px, var(--v)); } .gt td { white-space: nowrap; } .short td.main { font-size: var(--t3); }
 @container (width >= 460px) { .gt { --v: 60px; } .gt th.last { width: 60px; } .gt :is(th, td).made { display: table-cell; } .gt th.made { width: 74px; } }
-@container (width >= 620px) { .gt { --v: 84px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } .two .id { display: flex; } .two .poss { position: static; } .two .pts { align-self: auto; margin-top: 0; } }
+@container (width >= 620px) { .gt { --v: 84px; } .gt th.made { width: 92px; } .gt .two { --high: var(--row); } }
+/* football where a line is short: the quarterback goes under the team, as far as there's room, and the ball under the score */
+@container (width < 620px) {
+  .two .who { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 0; } .two .id { display: contents; }
+  .two .logo { grid-row: 1 / 3; align-self: center; margin-right: var(--gap); } .two i { margin-right: 5px; } .two .nm:first-child { grid-column: 2 / 4; } .two .pts { grid-area: 1 / 4; margin-left: var(--gap); line-height: 1; }
+  .two .under { grid-area: 2 / 2 / auto / -1; } .two .poss { position: absolute; right: 0; bottom: 7px; } .two .who:has(.poss) .under { margin-right: 21px; }
+}
+@container (width < 345px) { .gt .two .poss { width: 14px; height: 9px; bottom: 8px; } .two .who:has(.poss) .under { margin-right: 16px; } }
+/* in basketball the ball sits beside the name, and on a small phone the name needs that room more */
+@container (width < 335px) { .gt tr:not(.two) .poss { display: none; } }
 /* the narrowest phones, and half of a sideways one */
-@container (width < 320px) { .gt { --at: 13px; } .gt .who { gap: 4px; } .gt .logo { width: 18px; height: 18px; } .gt .pts { font-size: var(--t3); } }
+@container (width < 320px) { .gt { --at: 13px; --gap: 4px; } .gt .logo { width: 18px; height: 18px; } .gt .pts { font-size: var(--t3); } }
 @container (width < 300px) { .gt { --v: 33px; } .gt [data-game] .v { font-size: var(--t2); } .gt th.v:last-child { width: 39px; } .gt th.v.last { width: 52px; } .gt th.v:nth-last-child(2):not(.v ~ .v) { width: 43px; } .timed .clock { font-size: inherit; } .timed th.v:nth-last-child(2):not(.v ~ .v) { width: 51px; } }   /* the last two are a spread with no other beside it, and one that gives way to a clock */
 /* with a column of start times (across in parts.js), the names of the columns stay in reach */
 .big .gt { --at: 20px; } .big th.l { width: var(--name); color: var(--ink-3); } .big th.time { width: var(--time); } .big th.part { width: var(--part); } .big th:is(.v, .made) { width: auto; } .big thead th { position: sticky; top: var(--tabs); z-index: 2; height: 34px; } .big td.l { padding-right: 12px; }
 .big td.time { text-align: left; font-size: var(--t2); font-stretch: 100%; } .big .clock { font-size: inherit; } .big .tag { width: calc(100cqw - var(--time)); }
 .poss { width: 13px; height: 13px; } [data-site="hike2vec"] .poss { width: 17px; height: 11px; }
-.on-air { color: var(--bad); } .on-air::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+.on-air { color: var(--bad); } .filters .on-air { display: inline-flex; margin-left: auto; font-weight: var(--mid); white-space: nowrap; } .filters .on-air .ico { margin-left: 5px; } .on-air::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
 
 /* ================================================================ strips, courts, and charts */
 .strips { padding: 6px var(--pad) 0; }

@@ -12,8 +12,9 @@ const pull = (g) => g.a.t.rank + g.b.t.rank + 14 * Math.abs(g.p - 0.5) - (g.stat
 
 // make() gives the page's current state, and again after any choice or any news:
 //   { title, periods: [{ key, label, games }], cur, pick(key), spreads (see gameList), group(g): the start time a game goes
-//     under, filters, set: what the filters do, earlier: { key, label } for the last period's results, empty, parts(g):
-//     what the forecast is made of, [name, tip, points for the visitor] for each part, or nothing for a game that's over }
+//     under, filters, set: what the filters do, hidden: how many live games they leave out, earlier: { key, label } for the
+//     last period's results, empty, parts(g): what the forecast is made of, [name, tip, points for the visitor] for each
+//     part, or nothing for a game that's over }
 function board(make) {
   let b = make(), sig = "", big = null;   // sig: which games are where. big: how a wide table is laid out
   const games = () => (b.periods.find((p) => p.key === b.cur) || { games: [] }).games;
@@ -26,7 +27,7 @@ function board(make) {
     add("Final", gs.filter((g) => g.state === "post"));
     return out;
   };
-  const order = () => JSON.stringify(groups().map(([, gs]) => gs.map((g) => g.id + g.state)));
+  const order = () => JSON.stringify([b.hidden || 0, ...groups().map(([, gs]) => gs.map((g) => g.id + g.state))]);
   const html = () => {
     const gs = groups(), over = gs.length === 1 && gs[0][0] === "Final", half = wide.matches && over ? Math.ceil(gs[0][1].length / 2) : 0;
     sig = order(); big = gs.length && !over ? across(room(), b.spreads, gs, b.parts) : null;
@@ -34,7 +35,7 @@ function board(make) {
     const soon = big ? [] : gs.filter(([, xs]) => xs[0].state === "pre"), bowls = soon.length > 1 && soon.every(([, xs]) => xs.every((g) => g.tag)) && soon.flatMap(([when, xs]) => xs.map((g) => ({ ...g, when })));
     const list = bowls ? gs.filter((x) => !soon.includes(x) || x === soon[0]).map((x) => (x === soon[0] ? ["Upcoming", bowls] : x)) : gs;
     return `<h1 class="sr">${esc(b.title)}</h1>${tabs("period", b.periods.map((p) => [p.key, p.label]), b.cur)}
-      ${b.filters ? `<div class="filters">${b.filters}</div>` : ""}
+      ${b.filters ? `<div class="filters">${b.filters}${b.hidden ? `<button class="on-air" data-set="show" data-v="0">${b.hidden} ${gs.some(([, xs]) => xs[0].state === "in") ? "more " : ""}live${ICON.right}</button>` : ""}</div>` : ""}
       ${half ? `<div class="finals">${[gs[0][1].slice(0, half), gs[0][1].slice(half)].filter((xs) => xs.length).map((xs) => gameList(b.spreads, [["Final", xs]])).join("")}</div>` : gs.length ? gameList(b.spreads, list, { big }) : b.empty}
       ${b.earlier ? `<button class="then" data-set="period" data-v="${esc(b.earlier.key)}">${esc(b.earlier.label)}${ICON.right}</button>` : ""}`;
   };
