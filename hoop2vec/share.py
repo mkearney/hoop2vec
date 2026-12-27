@@ -28,7 +28,7 @@ from . import cards
 from .config import ROOT, SITE_ROOT
 
 SITE_URL = os.environ.get("HOOP2VEC_SITE_URL", "https://hoop2vec.net").rstrip("/")
-NAMES = {"mens": "Men's college basketball", "womens": "Women's college basketball", "nba": "NBA", "wnba": "WNBA"}
+NAMES = {"mens": "NCAAB", "womens": "NCAAW", "nba": "NBA", "wnba": "WNBA"}
 
 
 # ------------------------------------------------------------------ summaries (text)
@@ -245,9 +245,6 @@ def version(path: Path) -> str | None:
         return None
 
 
-SHORT = {"nba": "NBA", "mens": "Men's college", "womens": "Women's college", "wnba": "WNBA"}
-
-
 def league_card(league: str, S: dict):
     champion, words = S.get("champion") or (None, "")
     top = [{"t": t, "last": cards.signed(t.get("power")), "mid": "" if t.get("p") is None else cards.percent(t["p"]),
@@ -256,8 +253,8 @@ def league_card(league: str, S: dict):
 
 
 def home_card(S: dict):
-    return cards.home(_wordmark(), _logo, title="Basketball ratings and forecasts", at=f"Updated {S['home']['at']}",
-                      leagues=[(name, S[lg]["top"][:1]) for lg, name in SHORT.items() if S[lg].get("top")])
+    return cards.home(_wordmark(), _logo, title="Basketball Analytics", at=f"Updated {S['home']['at']}",
+                      leagues=[(NAMES[lg], S[lg]["top"][:1]) for lg in ("nba", "mens", "womens", "wnba") if S[lg].get("top")])
 
 
 def season(league: str, slug: str, teams: dict) -> list[dict]:

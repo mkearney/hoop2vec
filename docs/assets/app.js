@@ -52,7 +52,7 @@ start({
     ...(IS_PRO ? { playoffs: page("playoffs", "viewPlayoffs") } : { prospects: page("prospects", "viewProspects"), bracket: page("bracket", "viewBracket") }),
     ...(LEAGUE === "mens" ? { compare: page("compare", "viewCompare") } : {}),
   },
-  titles: { home: "Basketball ratings and forecasts", bets: "Simulated bets", games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
+  titles: { home: "Basketball Analytics", bets: "Simulated bets", games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
   links: [["Simulated bets", "/bets/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away
