@@ -148,8 +148,8 @@ function gameList(spreads, groups, { end = CHANCE, short = false, big = null } =
 // (see say). note: a few words before the number.
 const strip = (label, art, right, tip = "", note = "") => `<div class="strip"${say(tip)}><span>${esc(label)}</span><b>${note ? `<small>${note}</small>` : ""}${right}</b>${art}</div>`;
 // The same numbers for two teams, with the better one heavier unless both read the same. rows: [label, a, b, which is
-// better ("a", "b", or ""), tip]. Some have words in place of numbers (.say).
-const tape = (rows) => `<div class="tape">${rows.map(([l, a, b, better, tip]) => {
+// better ("a", "b", or ""), tip]. Some have words in place of numbers (.say). a and b: the teams, named over their columns.
+const tape = (rows, a, b) => `<div class="tape"><b>${logo(a)}${esc(a.abbr)}</b><span></span><b>${esc(b.abbr)}${logo(b)}</b>${rows.map(([l, a, b, better, tip]) => {
   const best = `${a}` === `${b}` ? "" : better, words = /[a-z]{3}/i.test(`${a} ${b}`.replace(/<[^>]+>|&\w+;/g, "")), how = (k) => [best && (best === k ? "up" : "dn"), words && "say"].filter(Boolean).join(" ");
   return `<span class="${how("a")}">${a}</span><span${say(tip)}>${esc(l)}</span><span class="${how("b")}">${b}</span>`;
 }).join("")}</div>`;

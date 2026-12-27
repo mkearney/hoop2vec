@@ -315,6 +315,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 /* two teams' numbers with the name of each between them */
 .tape { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 var(--pad); } .tape > * { display: flex; align-items: center; gap: 5px; min-height: 34px; padding-block: 5px; border-top: 1px solid var(--line); font-size: var(--t4); line-height: 1.1; font-stretch: var(--narrow); text-wrap: balance; }
 .tape > :nth-child(3n+2) { justify-content: center; padding-inline: 10px; font-size: var(--t2); font-stretch: 100%; color: var(--ink-2); text-align: center; } .tape > :nth-child(3n) { justify-content: flex-end; text-align: right; } .tape .up { font-stretch: var(--narrow-bold); font-weight: var(--bold); } .tape .dn { color: var(--ink-3); } .tape .say { font-size: var(--t3); font-stretch: 100%; line-height: 1.25; }
+.tape > :nth-child(-n+3) { min-height: 30px; border: 0; font-size: var(--t2); font-stretch: 100%; } .tape b { font-weight: var(--bold); } .tape .logo { width: 19px; height: 19px; }
 .sec.first { padding-top: 14px; } .sec.first h2 { position: absolute; clip-path: inset(50%); }
 
 /* a team's or a player's own page (profile.js) */
@@ -400,12 +401,12 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .lines :is(th, td) { height: 30px; padding: 0; text-align: right; font-weight: var(--read); color: var(--ink-2); border-top: 1px solid var(--line); } .lines thead th { height: 22px; border: 0; font-stretch: 100%; color: var(--ink-3); }
 .lines small { margin-left: 6px; font-size: var(--t1); font-weight: var(--read); color: var(--ink-3); } .lines tr > :first-child { width: 112px; white-space: nowrap; text-align: left; font-stretch: 100%; font-size: var(--t3); font-weight: var(--mid); color: var(--ink); } .lines .logo { width: 19px; height: 19px; margin-right: 8px; vertical-align: -4px; }
 
-/* win probability: the visitors' color above the line, the home team's below */
+/* win probability: the leading team's color between the line and the middle */
 .wp svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.wp-rest { fill: var(--soft); } .wp-a { fill: var(--ta); } .wp-b { fill: var(--tb); } .wp-hit { fill: transparent; }
-.wp-line { fill: none; stroke: var(--bg); stroke-width: 2; stroke-linejoin: round; } .wp-mark, .wp-half { stroke: var(--bg); opacity: .35; } .wp-half { stroke-dasharray: 3 3; }
-.wp-ab { font-size: var(--t2); font-weight: var(--bold); } .wp-ab.a { fill: var(--ta-on); } .wp-ab.b { fill: var(--tb-on); } .wp-q { font-size: var(--t1); text-anchor: middle; fill: var(--ink-3); }
-.wp-dot, .wp-hover circle { fill: var(--bg); } .wp-now { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .wp-hover path { stroke: var(--ink); } .wp-hover circle { stroke: var(--ink); stroke-width: 2.5; }
+.wp-a { fill: var(--ta); } .wp-b { fill: var(--tb); } .wp-hit { fill: transparent; }
+.wp-line { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; } .wp-mark { stroke: var(--line); } .wp-half { stroke: var(--ink-3); }
+.wp-ab { font-size: var(--t2); font-weight: var(--bold); fill: var(--ink); stroke: var(--bg); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; } .wp-q { font-size: var(--t1); text-anchor: middle; fill: var(--ink-3); }
+.wp-dot, .wp-hover circle { fill: var(--bg); } .wp-dot { stroke: var(--ink); stroke-width: 1.5; } .wp-now { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .wp-hover path { stroke: var(--ink); } .wp-hover circle { stroke: var(--ink); stroke-width: 2.5; }
 .tooltip { position: fixed; z-index: 50; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-size: var(--t2); line-height: 1.35; opacity: 0; transition: opacity .1s; pointer-events: none; } .tooltip.show { opacity: 1; } .tooltip p { opacity: .85; }
 
 .for-a { --tc: var(--ta); --tc-on: var(--ta-on); } .for-b { --tc: var(--tb); --tc-on: var(--tb-on); }   /* the slab in the color its team has on this page */
