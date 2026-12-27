@@ -5,7 +5,8 @@ docs/assets/app.js fills from the league's data (docs/<league>/data/). Search en
 a plain version of the page's main table there instead, with links to the other pages.
 
 Each view of the app has its own address (/mens/players/, /mens/team/duke/), and each fixed one gets a real page here.
-Player and game pages are too many to write out, so docs/404.html is the app too, and GitHub Pages serves it for them.
+The latest games and the best players get one too, so that a shared link shows a picture. The rest are too many to write
+out, so docs/404.html is the app too, and GitHub Pages serves it for them.
 
 Each publish rewrites these pages so link previews stay current: the day's summary goes into the description and
 Open Graph / Twitter tags, next to a share image drawn from the same data (share.py). Team pages get their own.
@@ -19,7 +20,7 @@ import re
 
 from .config import SITE_ROOT
 
-from . import brand
+from . import brand, cards
 from .share import et_time
 
 MARK = brand.mark()          # ⟨●⟩, for the top bar (it also holds the page's copy of the ball)
@@ -132,7 +133,7 @@ PICK_JS = '''
 
 def start(league: str | None, view: str, slug: str | None = None) -> str:
     if league:
-        files = EARLY.get(view, []) + ([f"teams/{slug}.json"] if slug else []) + (["playoffs.json"] if slug and league in PRO_LEAGUES else [])
+        files = EARLY.get(view, []) + ([f"{view}s/{slug}.json"] if slug else []) + (["playoffs.json"] if view == "team" and league in PRO_LEAGUES else [])
         # on a computer, Games also shows what each forecast is made of, and that takes the model
         more = f'\n      if (matchMedia("{WIDE}").matches) files.push("model.json", "vectors.json");' if view == "games" else ""
         return START_JS % f"\n      const files = {json.dumps(files)};{more}"
@@ -291,7 +292,7 @@ def top_bar(league: str | None, view: str) -> str:
     """The top bar and the menu. They're part of the page, so they show before the app loads. shell.js makes them work."""
     lg = league or (in_season() or HOME_ORDER)[0]
     name = MENU_NAMES[lg]
-    section = {"home": None, "team": "ratings", "playoffs": "ratings"}.get(view, view if view in dict(MENU) else "more")
+    section = {"home": None, "team": "ratings", "playoffs": "ratings", "game": "games", "player": "players"}.get(view, view if view in dict(MENU) else "more")
     on = lambda k: ' class="on" aria-current="page"' if k == section else ""  # noqa: E731
     links = "".join(f'<a href="{address(lg, k)}" data-route="{k}"{on(k)}>{words}</a>' for k, words in MENU)
     return f'''<header class="top">
@@ -365,10 +366,14 @@ def league_page(league: str, S: dict | None = None, view: str = "ratings") -> st
     alt = (f"hoop2vec {L['name']} {'power ratings' if pro else 'college basketball ratings'}"
            + (f", updated {S['updated']}" if S.get("updated") else "") + (f". {S['headline']}." if S.get("headline") else "")
            + (" Top 5: " + ", ".join(t["team"] for t in S["top"]) + "." if S.get("top") else ""))
+    img = f"{league}/share.png"
+    if view in (S.get("views") or {}):              # a page with a picture of its own
+        (v, says), img = S["views"][view], f"{league}/{view}/share.png"
+        alt = f"hoop2vec {name}, {says}."
     then = preload(code(view))
     if view == "games":
         then += preload([u for u in code("matchup") if u not in code(view)], WIDE)
-    return head(title=f"{name} · hoop2vec", desc=S["desc"], path=address(league, view)[1:], img=f"{league}/share.png" if v else None,
+    return head(title=f"{name} · hoop2vec", desc=S["desc"], path=address(league, view)[1:], img=img if v else None,
                 stamp=v, img_alt=alt, first=start(league, view), then=then, S=S, league=league) + body(league, view, plain)
 
 
@@ -580,6 +585,59 @@ def write_team_pages() -> dict[str, list[str]]:
     return out
 
 
+def game_page(league: str, g: dict, img_v: str | None) -> str:
+    """The app's page for one of the latest games (docs/<league>/game/<id>/), with the forecast or the score in its preview.
+    It's only here for a few days, so search engines skip it."""
+    from .share import NAMES, et_day
+    p, m = g["p"], g["margin"]
+    said = None
+    if p is not None and m is not None:
+        best, chance = (g["b"], p) if m > 0 else (g["a"], 1 - p)
+        said = f"{best} by {abs(m):.1f}, with a {cards.percent(chance).replace('%', ' percent')} chance to win"
+    day, at = et_day(g), "vs." if g["neutral"] else "at"
+    if g["score"]:
+        name = f"{g['a']} {g['score'][0]:.0f}, {g['b']} {g['score'][1]:.0f}"
+        desc = f"{NAMES[league]}, {day}." + (f" Before the game we had {said}." if said else "")
+    else:
+        name = f"{g['a']} {at} {g['b']}"
+        desc = f"{NAMES[league]}, {day}." + (f" We have {said}." if said else "")
+    plain = f'<section class="basic"><h1>{html.escape(name)}</h1><p>{html.escape(desc)}</p></section>'
+    return head(title=f"{name} · hoop2vec", desc=desc, path=f"{league}/game/{g['id']}/", img=f"{league}/game/{g['id']}/share.png" if img_v else None, stamp=img_v,
+                img_alt=f"{name}. {desc}", first=start(league, "game"), then=preload(code("game")), league=league, index=False) + body(league, "game", plain)
+
+
+def player_page(league: str, p: dict, img_v: str | None) -> str:
+    """The app's page for one of the best players (docs/<league>/player/<team>/<id>/), with the player's numbers in its
+    preview."""
+    e, path = html.escape, f"{league}/player/{p['slug']}/{p['id']}/"
+    desc = f"{p['sub']}. {p['cap']}: {p['big']}. " + ", ".join(f"{word} {number}" for word, number, _ in p["stats"]) + "."
+    table = "".join(f"<tr><th>{e(word)}</th><td>{e(number)}{f' ({place})' if place else ''}</td></tr>" for word, number, place in [("Impact", p["big"], ""), *p["stats"]])
+    plain = f'''<section class="basic">
+    <h1>{e(p["name"])}</h1>
+    <p>{e(p["sub"])}</p>
+    <table><tbody>{table}</tbody></table>
+  </section>'''
+    return head(title=f"{p['name']}, {p['team']} · hoop2vec", desc=desc, path=path, img=f"{path}share.png" if img_v else None, stamp=img_v, img_alt=f"{p['name']}, {desc}",
+                first=start(league, "player", p["slug"]), then=preload(code("player")), league=league) + body(league, "player", plain)
+
+
+def write_game_and_player_pages():
+    """A page and a picture for the latest games and the best players in every league. docs/404.html still opens the rest,
+    but it answers 404, and apps don't make a preview of that."""
+    import shutil
+    from .share import render_games, render_players
+    for lg in LEAGUES:
+        for kind, render, page, where in (("game", render_games, game_page, lambda g: g["id"]), ("player", render_players, player_page, lambda p: f"{p['slug']}/{p['id']}")):
+            shutil.rmtree(SITE_ROOT / lg / kind, ignore_errors=True)
+            try:
+                for x, v in render(lg):
+                    d = SITE_ROOT / lg / kind / where(x)
+                    d.mkdir(parents=True, exist_ok=True)
+                    (d / "index.html").write_text(page(lg, x, v))
+            except Exception as e:  # these are extras: the app opens without them
+                print(f"  {kind} pages ({lg}) skipped: {e!r}")
+
+
 def write():
     from .share import build
     from . import logos
@@ -601,6 +659,7 @@ def write():
     (SITE_ROOT / ".nojekyll").touch()
     write_bets_page()
     write_crawl_files(summaries, write_team_pages())
+    write_game_and_player_pages()
     from . import model_cards
     model_cards.write_all()  # docs/<league>/data/models.json: the Method page's model cards
     copy_live_models()

@@ -267,7 +267,7 @@ for (const lg of leagues) {
       });
     }
   }
-  // a team and a player, the ones with the longest names. A player has no file of its own: docs/404.html opens the app there.
+  // a team and a player, the ones with the longest names. Most players have no file of their own: docs/404.html opens the app there.
   visit(`${lg} team`, `/${lg}/team/${longest(teams, "team").slug}/`, async (page) => {
     await whole(page, "team");
     for (const [what, sel] of [["ranks", ".strip"], ["players", ".wt .body tbody tr"], ["games", ".sched tbody tr"]]) await least(page, 1, what, sel);
