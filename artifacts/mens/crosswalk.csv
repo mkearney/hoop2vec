@@ -125,17 +125,17 @@ Marshall,276,526,1.0
 Austin Peay,2046,526,1.0
 George Mason,2244,526,1.0
 Texas A&M Corpus Chris,357,526,1.0
-DePaul,305,525,1.0
+Saint Louis,139,525,1.0
 Delaware,48,525,1.0
-Evansville,339,525,1.0
+DePaul,305,525,1.0
 Purdue Fort Wayne,2870,525,1.0
 Mercer,2382,525,0.9980988593155894
 Georgetown,46,525,1.0
+Evansville,339,525,1.0
 Northern Iowa,2460,525,0.9980988593155894
 Mississippi Valley St.,2400,524,1.0
-Wofford,2747,524,1.0
 Monmouth,2405,524,1.0
-Saint Louis,139,524,1.0
+Wofford,2747,524,1.0
 Santa Clara,2541,523,1.0
 Ohio,195,523,0.9980916030534351
 Western Carolina,2717,523,1.0
@@ -181,13 +181,13 @@ Georgia Southern,290,516,1.0
 FIU,2229,515,1.0
 Jackson St.,2296,515,0.998062015503876
 UNC Greensboro,2430,515,0.998062015503876
-Kent St.,2309,515,0.998062015503876
 Tennessee Martin,2630,515,1.0
-Tennessee Tech,2635,514,1.0
-San Diego,301,514,1.0
+Duquesne,2184,515,1.0
+Kent St.,2309,515,0.998062015503876
 Buffalo,2084,514,0.9980582524271845
+Tennessee Tech,2635,514,1.0
 Troy,2653,514,1.0
-Duquesne,2184,514,1.0
+San Diego,301,514,1.0
 Kennesaw St.,338,514,1.0
 Canisius,2099,513,1.0
 South Carolina,2579,513,1.0
@@ -249,14 +249,14 @@ William & Mary,2729,502,1.0
 Bucknell,2083,502,1.0
 Chicago St.,2130,501,1.0
 Missouri St.,2623,501,1.0
+Sam Houston St.,2534,501,0.99800796812749
 Indiana St.,282,501,1.0
-Southern,2582,501,0.99800796812749
 Cal St. Fullerton,2239,501,0.99800796812749
 Northern Colorado,2458,501,1.0
-Charlotte,2429,500,1.0
+Southern,2582,501,0.99800796812749
 USC Upstate,2908,500,1.0
+Charlotte,2429,500,1.0
 McNeese St.,2377,500,1.0
-Sam Houston St.,2534,500,0.998003992015968
 Morgan St.,2415,500,0.998003992015968
 Samford,2535,500,0.9960159362549801
 Loyola Marymount,2351,499,1.0
@@ -378,12 +378,12 @@ Dallas Christian,2937,32,0.9411764705882353
 Arlington Baptist,3166,28,1.0
 Howard Payne,2758,28,1.0
 Trinity Baptist,3174,26,1.0
-Ky. Christian,3077,25,1.0
+Our Lady of the Lake,3158,25,1.0
 Brescia,2855,25,1.0
 Paul Quinn,2491,25,1.0
+Ky. Christian,3077,25,1.0
 Midway,111166,25,1.0
 Milligan,2397,24,1.0
-Our Lady of the Lake,3158,24,1.0
 Mid-Atlantic Christ.,108806,23,1.0
 San Diego Christian,3096,23,1.0
 Biblical Stud. (TX),128256,23,1.0
@@ -491,11 +491,11 @@ Westminster (UT),224,10,1.0
 Kean,2871,9,1.0
 Adams St.,2001,9,1.0
 Bryn Athyn,109684,9,1.0
-UC Merced,3185,9,1.0
+Goucher,2251,9,1.0
 LSU-Shreveport,2353,9,1.0
 Avila,2048,9,1.0
 Fisher,524,9,1.0
-Goucher,2251,9,1.0
+Cleary,128438,9,1.0
 Bridgewater VA,2079,9,1.0
 Trevecca Nazarene,2906,9,1.0
 Antelope Valley,109597,9,1.0
@@ -518,12 +518,12 @@ Apprentice,3111,9,1.0
 Southern Va.,2896,9,1.0
 Presentation,597,9,1.0
 Goshen,3067,9,1.0
+UC Merced,3185,9,1.0
 Trinity (TX),386,8,1.0
-Willamette,2930,8,1.0
 Walla Walla,3152,8,1.0
 Pacific Union,594,8,1.0
 Cal Lutheran,2094,8,1.0
-Penn St.-Shenango,130195,8,1.0
+Willamette,2930,8,1.0
 Justice U.,130183,8,1.0
 Michigan-Dearborn,2391,8,1.0
 UNT Dallas,126794,8,1.0
@@ -536,10 +536,10 @@ Nobel,130201,8,1.0
 Menlo,2381,8,1.0
 Holy Names,2868,8,1.0
 Bethany (WV),2062,8,1.0
-Tougaloo,2650,8,0.8888888888888888
-Cleary,128438,8,1.0
-Voorhees,2679,8,1.0
 Mount Olive,2418,8,1.0
+Tougaloo,2650,8,0.8888888888888888
+Voorhees,2679,8,1.0
+Penn St.-Shenango,130195,8,1.0
 Middle Ga. St.,109014,8,1.0
 Franciscan,111170,8,1.0
 Lancaster Bible,123306,8,1.0
@@ -611,20 +611,20 @@ Vanguard,2585,6,1.0
 Florida College,3244,6,1.0
 Regis CO,2518,6,1.0
 Bluefield Univ.,495,6,1.0
-North Park,75,6,1.0
+Mo. Baptist,2880,6,1.0
 Coe College,2141,6,1.0
 Mount St. Joseph,2419,6,1.0
 Westmont,2716,6,1.0
 Warner,2683,6,1.0
-MIT,109,6,1.0
+North Park,75,6,1.0
 Randall,3090,6,1.0
 CMSV,329,6,1.0
 Mercy,2384,6,1.0
 Penn State York,112706,6,1.0
 Texas-Tyler,3086,6,1.0
 Saint Elizabeth,66786,6,1.0
-Rivier,111913,6,1.0
 Newberry,2444,6,1.0
+MIT,109,6,1.0
 St. Xavier,2615,6,1.0
 Tennessee Southern,2370,6,1.0
 Lees-McRae,2327,6,1.0
@@ -639,21 +639,21 @@ Wis.-Stout,2744,6,1.0
 Thomas (ME),2645,6,1.0
 Crown MN,509,6,1.0
 Pacific Lutheran,2486,6,1.0
-Northwest Nazarene,2887,6,1.0
+Rivier,111913,6,1.0
 Mitchell,108838,6,1.0
 Carlow,123313,6,1.0
 Warner Pacific,2952,6,1.0
 St. Thomas Houston,3170,6,0.75
 Doane,2178,6,1.0
+Northwest Nazarene,2887,6,1.0
 Aquinas,486,6,1.0
-Southwestern Texas,2588,5,1.0
 Stanton,128501,5,1.0
 Hartwick,173,5,1.0
 Dakota St.,512,5,1.0
 Wayland Baptist,630,5,1.0
-Mo. Baptist,2880,5,1.0
 LeMoyne-Owen,2917,5,1.0
 Rogers St.,3122,5,1.0
+Southwestern Texas,2588,5,1.0
 Johnson (TN),3239,5,1.0
 Puget Sound,2508,5,1.0
 Blackburn,2070,5,1.0
