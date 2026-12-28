@@ -61,7 +61,9 @@ const COMPUTER = { width: 1440, height: 900 }, LAPTOP = { width: 1024, height: 7
 function visit(label, path, check, { feed, scores, now, bets, players, home, js = true } = {}) {
   if (WHICH && !WHICH.test(label)) return;
   jobs.push(async () => {
-    const ctx = await browser.newContext({ viewport: UPRIGHT, javaScriptEnabled: js }), page = await ctx.newPage(), errors = [];
+    // Eastern time, like the schedule. The Games page keeps last night's results up until 4 a.m., so in UTC it can open on
+    // them while tonight's first games are on.
+    const ctx = await browser.newContext({ viewport: UPRIGHT, javaScriptEnabled: js, timezoneId: "America/New_York" }), page = await ctx.newPage(), errors = [];
     page.on("pageerror", (e) => errors.push(`uncaught: ${e.message}`));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_|net::/.test(m.text())) errors.push(`console: ${m.text()}`); });
     await page.route((u) => !u.href.startsWith(base), (r) => r.abort());   // routes added later take precedence

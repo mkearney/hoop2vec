@@ -39,7 +39,7 @@ async function structured() {
 
 start({
   site: "hoop2vec", round: true, themeKey: "hoop2vec-theme",
-  leagues: [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "Men’s college"], ["womens", "Women’s college"]],
+  leagues: [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "NCAAB"], ["womens", "NCAAW"]],
   more: [...(IS_PRO ? [] : [["bracket", "Bracket"], ["prospects", "Prospects"], ["top25", "Top 25"]]), ["record", "Track record"], ["styles", "Styles"],
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
   section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles", bets: "more" },

@@ -10,7 +10,7 @@ import { facts, season } from "./profile.js";
 import { keep, newest } from "./shell.js";
 
 const FRESH = "https://raw.githubusercontent.com/mkearney/hoop2vec/bets/bets.json", LEDGER = "https://github.com/mkearney/hoop2vec/commits/bets/";
-const LEAGUES = [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "Men’s college"], ["womens", "Women’s college"], ["nfl", "NFL"], ["cfb", "College football"]];
+const LEAGUES = [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "NCAAB"], ["womens", "NCAAW"], ["nfl", "NFL"], ["cfb", "College football"]];
 const SHOW = 25;             // finished bets listed before "All 104 bets"
 const COIN = -0.0455;        // what a coin flip makes at the usual odds: a win pays $90.91 and a loss costs $100
 const SIZED = ["f75f11", "ff691a"];   // its line's color, by day and by night
