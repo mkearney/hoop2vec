@@ -256,7 +256,7 @@ LEAGUES = {
 }
 PRO_LEAGUES = ("nba", "wnba")
 HOME_ORDER = ["nba", "mens", "womens", "wnba"]
-MENU_NAMES = {"nba": "NBA", "wnba": "WNBA", "mens": "Men’s college", "womens": "Women’s college"}   # as in docs/assets/app.js
+MENU_NAMES = {"nba": "NBA", "wnba": "WNBA", "mens": "NCAAB", "womens": "NCAAW"}   # as in docs/assets/app.js
 # The menu's links, and what's in the More menu. Each view's key is its route and its folder. Teams is the league's front
 # page, /<league>/, and its key is ratings.
 MENU = [("games", "Games"), ("ratings", "Teams"), ("players", "Players"), ("matchup", "Matchups")]
@@ -279,7 +279,7 @@ LEAGUE_JS = '''
     (() => {
       const lg = document.documentElement.dataset.league, name = %s[lg], button = document.querySelector(".league");
       button.setAttribute("aria-label", `League: ${name}`);
-      button.firstElementChild.innerHTML = name.replace(" college", "<i> college</i>");
+      button.firstElementChild.textContent = name;
       document.querySelectorAll("#nav a").forEach((a) => a.setAttribute("href", a.getAttribute("href").replace(/^\\/\\w+/, `/${lg}`)));
       const on = document.querySelector(`#nav [data-route="${{ team: "ratings", player: "players", game: "games" }[location.pathname.split("/")[2]]}"]`);
       if (on) on.classList.add("on");
@@ -308,7 +308,7 @@ def top_bar(league: str | None, view: str) -> str:
     <a class="home" href="/" aria-label="hoop2vec home">{MARK}</a>
     <nav id="nav" class="nav" aria-label="Sections"><div>{links}<button data-route="more"{on("more")} aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true">{brand.ball("dot")}</span></div></nav>
-    <div class="tools"><button class="league" aria-expanded="false" aria-label="League: {name}"><span>{name.replace(" college", "<i> college</i>")}</span>{_icon(12, 2, "M2 4.2 6 8.2 10 4.2")}</button>
+    <div class="tools"><button class="league" aria-expanded="false" aria-label="League: {name}"><span>{name}</span>{_icon(12, 2, "M2 4.2 6 8.2 10 4.2")}</button>
       <button class="icon search" aria-label="Search">{_icon(20, 1.8, "M14.5 8.6a5.9 5.9 0 1 1-11.8 0 5.9 5.9 0 0 1 11.8 0M13.2 13.2l4.3 4.3")}</button></div>
   </header>{"" if league else LEAGUE_JS % json.dumps(MENU_NAMES, ensure_ascii=False)}{BALL_JS}'''
 
