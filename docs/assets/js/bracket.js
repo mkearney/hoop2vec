@@ -8,6 +8,7 @@ import { UPSET_LEVELS, bracketModel, upsetBracket, poolScore } from "./bracketmo
 import { logo } from "./colors.js";
 import { tabs, pick, words, versus, sheet, fold, say, whole, curly, fitNames, fitSides } from "./parts.js";
 import { facts } from "./profile.js";
+import { fill } from "./fill.js";
 import { keep, roomy } from "./shell.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
 
@@ -20,7 +21,7 @@ const sides = (n) => n.children.map((x) => x.pick || x.team), loser = (n) => sid
 async function viewBracket(args, params) {
   const [b] = await Promise.all([get("bracket.json"), teams()]), odds = Object.fromEntries(b.advancement.map((a) => [a.team, a]));
   const M = b.pairs && b.upsets && b.upsets.strength ? bracketModel(b) : null, gap = M ? b.upsets.upset_gap || 2 : 2;
-  const views = [["", "Bracket"], ...(M ? [["upsets", "Upsets"]] : []), ["odds", "Odds"]], has = (k, xs, or) => (xs.includes(params.get(k)) ? params.get(k) : or);
+  const views = [["", "Bracket"], ...(M ? [["yours", "Your picks"], ["upsets", "Upsets"]] : []), ["odds", "Odds"]], has = (k, xs, or) => (xs.includes(params.get(k)) ? params.get(k) : or);
   const S = { view: has("view", views.map((v) => v[0]), ""), picks: has("picks", ["likely"], "pool"), level: LEVELS.indexOf(has("level", LEVELS, "typical")), version: Number(has("version", ["2", "3", "4", "5"], "1")), region: has("region", b.regions, ""), ...opened(params) };
   const tree = () => (S.view === "upsets" ? upsetBracket(b, M, UPSET_LEVELS[S.level][1], S.version) : b[S.picks]);
   const seed = (t) => (odds[t] || {}).seed, upset = (n) => n.round > 0 && seed(n.pick) - seed(loser(n)) >= gap;
@@ -58,12 +59,12 @@ async function viewBracket(args, params) {
   }
 
   const past = M ? Object.values(b.upsets.rounds).reduce((s, r) => s + r.mean, 0) : 0;
-  function top(t) {
-    const done = played[t.slot], [x, y] = done ? [done, loser(t)] : sides(t), cx = (odds[x] || {}).champ || 0, cy = (odds[y] || {}).champ || 0, p = M ? M.prob(t, x, y) : cx / (cx + cy || 1), side = (name, q) => ({ t: TEAMS[name], name, url: url(name), p: done ? null : q, more: `<small>${seed(name)} seed${name === done ? ", champion" : ""}</small>` });
+  function top(t, own = false) {
+    const two = sides(t), done = two.includes(played[t.slot]) && played[t.slot], [x, y] = done && done !== two[0] ? [two[1], two[0]] : two, cx = (odds[x] || {}).champ || 0, cy = (odds[y] || {}).champ || 0, p = M ? M.prob(t, x, y) : cx / (cx + cy || 1), side = (name, q) => ({ t: TEAMS[name], name, url: url(name), p: played[t.slot] ? null : q, more: `<small>${seed(name)} seed${name === done ? ", champion" : ""}</small>` });
     const score = M ? poolScore(M, t) : (b.expected_points || {})[S.picks], all = M ? games(t).filter(upset).length : null;
     return `<div class="open"><div><div>${versus(side(x, p), side(y, 1 - p), { own: true })}<div class="line"><b${b.projected ? say(curly(b.note)) : ""}>${b.projected ? "Projected " : ""}${b.season} title game</b><span>${esc(t.site || "")}</span></div></div>
-      ${facts([["Pool points", fmt(score, 1), "192 possible", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
-        ...(M ? [["Upsets", all, `${fmt(past, 0)} is usual`, `Wins by a team seeded ${gap} or more lines worse. Tournaments since ${b.upsets.seasons[0]} have averaged ${fmt(past, 1)}.`]] : [])])}</div><div>${finalFour(t)}</div></div>`;
+      ${own ? "" : facts([["Pool points", fmt(score, 1), "192 possible", "The points these picks can expect in a pool that pays 1, 2, 4, 8, 16, and 32 for each game, round by round."],
+        ...(M ? [["Upsets", all, usual.note, usual.tip]] : [])])}</div><div>${finalFour(t)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- upsets
@@ -75,6 +76,11 @@ async function viewBracket(args, params) {
       <section class="sec"><h2>Upsets by round</h2>${sheet(["", "Picked", "Model", "Past"], rounds.map((r) => [ROUND_NAMES[r], all.filter((n) => n.round === r).length, fmt(M.expected[r], 1), fmt((U[r] || {}).mean, 1)]))}
         <p class="acc">Model is how many it expects in this bracket. Past is the average since ${b.upsets.seasons[0]}.</p></section></div>`;
   }
+
+  // ---------------------------------------------------------------- your picks
+  const usual = { note: `${fmt(past, 0)} is usual`, tip: M ? `Wins by a team seeded ${gap} or more lines worse. Tournaments since ${b.upsets.seasons[0]} have averaged ${fmt(past, 1)}.` : "" };
+  const yours = M ? fill(b, M, params.get("round"), usual) : null;
+  const regions = (t) => { const roots = Object.fromEntries(games(t).filter((n) => n.round === 4).map((n) => [n.region, n])); return `<div class="bks">${b.regions.map((r) => region(roots[r])).join("")}${opening(t)}</div>`; };
 
   // ---------------------------------------------------------------- odds
   const step = Object.fromEntries(STEPS.map(([k, label, what]) => [k, col(k, label, "%", 1, `Chance to ${what}.`, { show: (a) => chance(a.team, ROUND[k], a[k]) })]));
@@ -92,19 +98,21 @@ async function viewBracket(args, params) {
   const html = () => {
     const head = `<h1 class="sr">${b.season} bracket</h1>${tabs("view", views, S.view)}`;
     if (S.view === "odds") return head + oddsTable() + how();
-    const t = tree(), roots = Object.fromEntries(games(t).filter((n) => n.round === 4).map((n) => [n.region, n]));
+    if (S.view === "yours") return head + yours.html((t) => top(t, true) + regions(t));
+    const t = tree();
     return `${head}<div class="filters">${filters()}</div>${top(t)}${S.view === "upsets" ? upsets(t) : ""}
-      <div class="bks">${b.regions.map((r) => region(roots[r])).join("")}${opening(t)}</div>
+      ${regions(t)}
       <section class="sec">${how()}</section>`;
   };
-  const after = () => { if (S.view === "odds") settle(); else { fitSides(); fitNames(); } };
+  const after = () => { if (S.view === "odds") settle(); else { fitSides(); fitNames(); } if (S.view === "yours") yours.after(); };
   const set = (f, how = "fade") => (v) => {
-    f(v);
-    keep({ view: S.view, picks: S.view === "" && S.picks !== "pool" ? S.picks : "", ...(S.view === "upsets" ? { level: S.level === 2 ? "" : LEVELS[S.level], version: S.version === 1 ? "" : S.version } : {}), ...(S.view === "odds" ? { region: S.region, sort: S.sort, flip: S.flip } : {}) });
-    return how;
+    const to = f(v);
+    keep({ view: S.view, picks: S.view === "" && S.picks !== "pool" ? S.picks : "", ...(S.view === "upsets" ? { level: S.level === 2 ? "" : LEVELS[S.level], version: S.version === 1 ? "" : S.version } : {}), ...(S.view === "odds" ? { region: S.region, sort: S.sort, flip: S.flip } : {}), ...(S.view === "yours" ? { round: yours.S.round } : {}) });
+    return how ?? to;
   };
+  const own = yours ? Object.fromEntries(Object.entries(yours.set).map(([k, f]) => [k, set(f, null)])) : {};
   return { title: `${b.season} bracket`, html, after, set: {
-    view: set((v) => { S.view = v; }), picks: set((v) => { S.picks = v; }), level: set((v) => { S.level = Number(v); }), version: set((v) => { S.version = Number(v); }),
+    ...own, view: set((v) => { S.view = v; }), picks: set((v) => { S.picks = v; }), level: set((v) => { S.level = Number(v); }), version: set((v) => { S.version = Number(v); }),
     region: set((v) => { S.region = v; }, "glide"), sort: set((k) => sortBy(S, k, "champ"), "glide"),
   } };
 }
