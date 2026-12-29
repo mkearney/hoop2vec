@@ -259,6 +259,16 @@ for (const lg of leagues) {
         if (!(wild > calm)) throw new Error(`the level doesn't change the picks (${calm} and ${wild} upsets)`);
         await page.selectOption('[data-set="version"]', "2");
         await least(page, 64, "teams in the bracket", ".bks tr.go");
+        await pick(page, "view", "yours");   // a reader's own picks fill the bracket, and they're still there after a reload
+        const line = page.locator("[data-line].go").first(), picked = () => page.locator('[data-line] [aria-pressed="true"]').count();
+        if (await line.count()) {
+          await line.click();
+          if ((await picked()) !== 1) throw new Error("a tap doesn't pick a team");
+        }
+        await page.click('[data-set="rest"]'); await pick(page, "round", "all");
+        await least(page, 64, "teams in your bracket", ".bks tr.go");
+        await page.reload(); await page.waitForSelector(".bks tr.go");
+        await least(page, 64, "teams in your saved bracket", ".bks tr.go");
       }
     });
     if (view === "prospects") {   // the longest name still fits on its own page
