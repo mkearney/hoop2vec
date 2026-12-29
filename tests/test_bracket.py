@@ -1,0 +1,54 @@
+"""The bracket once games have been played (hoop2vec/bracket.py): results settle the odds and the picks."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from hoop2vec import bracket as BR
+
+IDS = {"1": "A", "2": "B", "3": "C", "4": "D"}
+NOTE = "NCAA Men's Basketball Championship - South Region - "
+
+
+def tree():
+    leaf = lambda t, s: BR.Node(0, None, team=t, seed=s, region="South")  # noqa: E731
+    left = BR.Node(1, None, leaf("A", 1), leaf("B", 16), slot="L", region="South")
+    right = BR.Node(1, None, leaf("C", 8), leaf("D", 9), slot="R", region="South")
+    return BR.Node(2, None, left, right, slot="T", region="South")
+
+
+def game(rnd, home, away, winner=None):
+    return {"season": 2026, "notes": NOTE + rnd, "home_id": home, "away_id": away, "completed": winner is not None,
+            "home_winner": winner == home, "away_winner": winner == away}
+
+
+def solved(monkeypatch, games):
+    """The tree with these games in the feed. The better seed wins 80 percent of the time."""
+    monkeypatch.setattr(BR, "predict_pairs", lambda b, s, df: pd.DataFrame(
+        {"p_a": np.where(df["team_a"] < df["team_b"], 0.8, 0.2)}))
+    t = tree()
+    res = BR.enter_results(t, BR.rounds_won(pd.DataFrame(games), IDS))
+    return BR.solve(t, None, pd.DataFrame(), 2026), res
+
+
+def test_no_results_before_tipoff(monkeypatch):
+    t, res = solved(monkeypatch, [game("1st Round", "1", "2"), game("1st Round", "3", "4")])
+    assert res == {} and t.left.dist == pytest.approx({"A": 0.8, "B": 0.2})
+
+
+def test_results_settle_the_odds(monkeypatch):
+    t, res = solved(monkeypatch, [game("1st Round", "1", "2", "2"), game("1st Round", "3", "4")])
+    assert res == {"L": "B"} and t.left.dist == {"A": 0.0, "B": 1.0}
+    assert t.dist["A"] == 0 and sum(t.dist.values()) == pytest.approx(1)
+    adv = BR.advancement(t)
+    assert set(adv.index) == {"A", "B", "C", "D"} and adv.at["A", "r32"] == 0 and adv.at["B", "r32"] == 1
+    assert BR.pair_probs(t)["L"] == [8000]   # what the model gave the matchup is kept
+    for mode in ("likely", "pool"):
+        BR.picks(t, mode)
+        assert t.left.pick == "B" and t.left.pick_prob == 1 and t.pick != "A"
+    assert all(p > 0 for _, p in BR.tree_json(t)["top"])
+
+
+def test_a_later_game_fills_in_a_missing_result(monkeypatch):
+    # B's first game has no result in the feed, but B is in the next round
+    t, res = solved(monkeypatch, [game("1st Round", "1", "2"), game("2nd Round", "2", "3")])
+    assert res == {"L": "B", "R": "C"} and t.dist == pytest.approx({"A": 0, "B": 0.8, "C": 0.2, "D": 0})

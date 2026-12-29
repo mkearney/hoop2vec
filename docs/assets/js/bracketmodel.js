@@ -6,11 +6,12 @@
 // predict for that round's matchups (hoop2vec/upsets.py fits those rates); the upset level picks the quantile.
 // Version 1 takes the k underdogs the model rates best; later versions draw k with chances proportional to the
 // product of their odds, which is the model's own distribution given exactly k upsets.
+// A game that's been played (b.results) keeps its winner in every version, and the count is only for the games left.
 const UPSET_LEVELS = [["Chalky", 0.1, "About 1 in 10 years have this few upsets."], ["Calm", 0.3, "About 3 in 10 years have this few."],
   ["Typical", 0.5, "A median year."], ["Wild", 0.75, "About 1 in 4 years have more."], ["Madness", 0.95, "About 1 in 20 years have more."]];
 const leafTeams = (n) => (n.children ? [...leafTeams(n.children[0]), ...leafTeams(n.children[1])] : n.team ? [n.team] : []);
 function bracketModel(b) {
-  const U = b.upsets, gap = U.upset_gap || 2, seed = {}, info = new Map(), dist = new Map(), expected = [0, 0, 0, 0, 0, 0, 0];
+  const U = b.upsets, gap = U.upset_gap || 2, won = b.results || {}, seed = {}, info = new Map(), dist = new Map(), expected = [0, 0, 0, 0, 0, 0, 0];
   const prob = (n, a, c) => {   // P(a beats c) if they meet at node n
     const x = info.get(n.slot);
     if (!x) return 0.5;
@@ -26,7 +27,14 @@ function bracketModel(b) {
     const L = leafTeams(n.children[0]), R = leafTeams(n.children[1]);
     info.set(n.slot, { li: new Map(L.map((t, i) => [t, i])), ri: new Map(R.map((t, i) => [t, i])), nr: R.length, p: b.pairs[n.slot] || [] });
     if (!L.length || !R.length) { const d = { ...A, ...B }; dist.set(n.slot, d); return d; }
-    const d = {};
+    const d = {}, w1 = won[n.slot];
+    if (w1) {   // already played: its winner is certain, and so is whether it was an upset
+      for (const t of [...L, ...R]) d[t] = t === w1 ? 1 : 0;
+      const from = L.includes(w1) ? B : A, l1 = Object.keys(from).find((t) => from[t] === 1);
+      if (n.round >= 1 && seed[w1] - seed[l1] >= gap) expected[n.round] += 1;
+      dist.set(n.slot, d);
+      return d;
+    }
     for (const a in A) for (const c in B) {
       const p = prob(n, a, c), w = A[a] * B[c];
       d[a] = (d[a] || 0) + w * p; d[c] = (d[c] || 0) + w * (1 - p);
@@ -35,7 +43,7 @@ function bracketModel(b) {
     dist.set(n.slot, d);
     return d;
   })(b.pool);
-  return { prob, dist, seed, expected };
+  return { prob, dist, seed, expected, won };
 }
 const histUpset = (U, hi, lo) => 1 / (1 + Math.exp(U.strength[lo - 1] - U.strength[hi - 1]));
 function countQuantile(ps, q) {   // smallest k with P(at most k upsets) >= q, games independent
@@ -70,6 +78,7 @@ function upsetBracket(b, M, q, version) {
     for (const n of nodes) {
       const [a, c] = n.children.map((x) => x.pick);
       n.upset = false;
+      if (M.won[n.slot]) { n.pick = M.won[n.slot]; n.pick_prob = 1; continue; }
       if (!a || !c) { n.pick = a || c; n.pick_prob = a || c ? 1 : null; continue; }
       const p = M.prob(n, a, c), sa = M.seed[a], sc = M.seed[c];
       if (n.round >= 1 && sa && sc && Math.abs(sa - sc) >= gap) {

@@ -55,6 +55,7 @@ class Node:
     dist: dict = field(default_factory=dict)
     pick: str | None = None
     pick_prob: float | None = None
+    won: str | None = None  # who won this game, once it's played
     game_probs: dict = field(default_factory=dict)
 
 
@@ -276,8 +277,45 @@ def build_tree(br: dict, pod_sites: dict, cfg: dict) -> Node:
     return Node(6, ff_site, semi1, semi2, slot="Final")
 
 
+def rounds_won(tourney: pd.DataFrame | None, name2team: dict) -> dict:
+    """{team: the last round it has won}, from ESPN's tournament games. A team that has a game in a later round won the
+    ones before it, so a result the feed is missing (or a game that was called off) still counts."""
+    from .games import ncaa_round
+    out = {}
+    if tourney is None or tourney.empty:
+        return out
+    for g in tourney.itertuples():
+        r = ncaa_round(g.notes, int(g.season))
+        if r is None:
+            continue
+        for side in ("home", "away"):
+            team = name2team.get(str(getattr(g, f"{side}_id")))
+            if team is None:
+                continue
+            won = str(g.completed) == "True" and str(getattr(g, f"{side}_winner")) == "True"
+            out[team] = max(out.get(team, -1), r if won else r - 1)
+    return out
+
+
+def enter_results(tree: Node, won: dict) -> dict:
+    """Marks each game that's been played with its winner. Returns {slot: winner}."""
+    out = {}
+
+    def rec(n: Node):
+        if n.left is None:
+            return
+        rec(n.left)
+        rec(n.right)
+        through = [t for t in leaf_teams(n) if won.get(t, -1) >= n.round]
+        if len(through) == 1:
+            n.won = out[n.slot] = through[0]
+    rec(tree)
+    return out
+
+
 def solve(tree: Node, bundle, state: pd.DataFrame, season: int):
-    """Fill node.dist = {team: P(win this node)} bottom-up with batched network calls."""
+    """Fill node.dist = {team: P(win this node)} bottom-up with batched network calls. A game that's been played
+    (enter_results) goes to its winner; its matchups still get their odds."""
     def rec(node: Node):
         if node.left is None:
             node.dist = {node.team: 1.0} if node.team else {}
@@ -315,7 +353,7 @@ def solve(tree: Node, bundle, state: pd.DataFrame, season: int):
             dist[a] = dist.get(a, 0.0) + w * p
             dist[b] = dist.get(b, 0.0) + w * (1 - p)
             node.game_probs[(a, b)] = float(p)
-        node.dist = dist
+        node.dist = {t: float(t == node.won) for t in dist} if node.won else dist
 
     rec(tree)
     return tree
@@ -333,6 +371,9 @@ def picks(tree: Node, mode: str = "likely"):
             if a is None or b is None:
                 n.pick = a or b
                 n.pick_prob = 1.0
+                return n.pick
+            if n.won:
+                n.pick, n.pick_prob = n.won, 1.0
                 return n.pick
             p = n.game_probs.get((a, b))
             if p is None:
@@ -447,7 +488,7 @@ def tree_json(tree: Node) -> dict:
             d.update({"team": n.team, "seed": n.seed, "region": n.region})
             return d
         d["region"] = n.region
-        top = sorted(n.dist.items(), key=lambda x: -x[1])[:6]
+        top = sorted(((t, p) for t, p in n.dist.items() if p > 0), key=lambda x: -x[1])[:6]
         d["top"] = [[t, round(p, 4)] for t, p in top]
         d["children"] = [rec(n.left), rec(n.right)]
         return d

@@ -964,9 +964,10 @@ def write_team_pages(st, snaps, season, live, pg, inj_report, gcur, feat, bundle
 def make_bracket(bundle, st, power, games, meta, season):
     cfg = BR.load_config(season)
     name2team = dict(zip(meta["espn_id"].astype(str), meta["team"]))
-    actual = None
+    actual = tourney = None
     try:
-        actual = BR.actual_bracket(espn.tournament_games(season), name2team, cfg)
+        tourney = espn.tournament_games(season)
+        actual = BR.actual_bracket(tourney, name2team, cfg)
     except Exception as e:
         print("espn tournament lookup failed:", e)
     fld = None
@@ -983,6 +984,7 @@ def make_bracket(bundle, st, power, games, meta, season):
         br = BR.projected_bracket(fld, cfg)
         pods = BR.assign_pods(br, st, cfg)
     tree = BR.build_tree(br, pods, cfg)
+    results = {} if br.get("projected") else BR.enter_results(tree, BR.rounds_won(tourney, name2team))
     BR.solve(tree, bundle, st, season)
     adv = BR.advancement(tree)
     BR.picks(tree, "likely")
@@ -997,6 +999,7 @@ def make_bracket(bundle, st, power, games, meta, season):
            "expected_points": {"likely": round(ep_likely, 2), "pool": round(ep_pool, 2)},
            # upset mode (built in the browser): every priced matchup, plus past upset rates by seed line
            "pairs": BR.pair_probs(tree),
+           "results": results,   # {slot: winner} for the games that have been played
            "upsets": UP.load(),
            "field_size": int(sum(len(v) for r in br["regions"] for v in r["slots"].values())),
            "note": ("Projected field: auto-bids go to each conference's tournament champion (or highest-rated team "
