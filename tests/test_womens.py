@@ -161,3 +161,8 @@ def test_team_pages(tmp_path, monkeypatch):
     assert 'name="twitter:card" content="summary_large_image"' in page
     site.write_crawl_files({}, slugs)
     assert "<loc>https://hoop2vec.net/mens/team/texas-a-m/</loc>" in (tmp_path / "sitemap.xml").read_text()
+    from urllib.robotparser import RobotFileParser
+    robots = RobotFileParser()
+    robots.parse((tmp_path / "robots.txt").read_text().splitlines())
+    assert not any(robots.can_fetch(b, "https://hoop2vec.net/") for b in ("GPTBot", "CCBot", "PetalBot"))
+    assert all(robots.can_fetch(b, "https://hoop2vec.net/") for b in ("Googlebot", "bingbot", "Applebot", "Twitterbot", "Claude-SearchBot"))

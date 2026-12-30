@@ -726,11 +726,33 @@ def copy_live_models():
             shutil.copyfile(src, dst / "live_model.json")
 
 
+# Crawlers robots.txt turns away. Search engines, link previews (X, iMessage, Facebook), and AI tools that look a page up
+# to answer a question and link to it (OAI-SearchBot, Claude-SearchBot, PerplexityBot) aren't here, so they stay welcome.
+BLOCKED_BOTS = [
+    # collect pages to train AI models; Google-Extended and Applebot-Extended don't affect search
+    "GPTBot", "ClaudeBot", "anthropic-ai", "Google-Extended", "Applebot-Extended", "meta-externalagent", "Amazonbot", "Bytespider",
+    "CCBot", "MistralAI-Training", "cohere-training-data-crawler", "Reflectionbot", "ElevenlabsCrawler", "AI2Bot", "PanguBot",
+    # collect pages to resell or bundle into datasets
+    "Diffbot", "omgili", "webzio", "webzio-extended", "ImagesiftBot", "img2dataset", "Timpibot", "ICC-Crawler", "Scrapy",
+    # marketing tools that crawl whole sites
+    "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot", "DataForSeoBot", "BLEXBot", "PetalBot",
+]
+
+
+def robots(site_url: str) -> str:
+    """robots.txt. It's a request that polite crawlers follow, not a lock. Content-Signal tells crawlers not named here
+    the same thing: fine to use for search and AI answers, not for training."""
+    named = "".join(f"User-agent: {b}\n" for b in BLOCKED_BOTS)
+    return (f"{named}Disallow: /\n\n"
+            "User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /\n\n"
+            f"Sitemap: {site_url}/sitemap.xml\n")
+
+
 def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None):
     """robots.txt, sitemap.xml (with each page's data update time: every league's views and team pages) and llms.txt (a plain-text
     guide for AI tools)."""
     from .share import SITE_URL
-    (SITE_ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
+    (SITE_ROOT / "robots.txt").write_text(robots(SITE_URL))
     pages = [("", summaries.get("home", {}))] + [(f"{lg}/", summaries.get(lg, {})) for lg in LEAGUES]
     pages += [(f"{lg}/{v}/", summaries.get(lg, {})) for lg in LEAGUES for v in views(lg)]
     pages += [(f"{lg}/top25/", summaries.get(lg, {})) for lg in COLLEGE]
