@@ -4,7 +4,7 @@
 import { esc } from "./util.js";
 import { LEAGUE } from "./league.js";
 import { isDark } from "./colors.js";
-import { offered, blocked, signedIn, signIn, who, signOut, removeAccount, load, send, settle } from "./account.js";
+import { offered, blocked, signedIn, signIn, who, signOut, leaving, removeAccount, load, send, settle } from "./account.js";
 
 const WAIT = 800;   // how long after the last tap the account hears about it, in ms
 
@@ -72,8 +72,8 @@ function saves(b, { clean, now, label, take, draw }) {
   const quiet = (f) => (v) => { Promise.resolve(f(v)).catch((e) => { console.warn(e); show("off"); }); return false; };   // each one draws its own line
   const set = {
     google: quiet(() => signIn()), again: quiet(() => { show("wait"); return sync(); }), sure: quiet(() => show("sure")), stay: quiet(() => show("in")),
-    signout: quiet(async () => { if (timer) await push(); await signOut(); show("out"); }),
-    remove: quiet(async () => { clearTimeout(timer); timer = 0; await removeAccount(); if (mine) { delete mine.by; write(); } show("out"); }),
+    signout: quiet(signOut),
+    remove: quiet(async () => { clearTimeout(timer); timer = 0; await removeAccount(); if (mine) { delete mine.by; write(); } }),
     keep: quiet(async (v) => {
       const copy = theirs; theirs = null; show("in");
       if (v === "theirs") return adopt(copy, true);
@@ -83,9 +83,11 @@ function saves(b, { clean, now, label, take, draw }) {
   };
   // A page that's put away sends what it has. One that comes back asks what's new, since the reader may have been on another device.
   const seen = () => { if (document.hidden) { if (timer) push().catch(() => {}); } else sync(); };
+  // The reader signed out, here or from the top bar (me.js). The last tap is saved first.
+  const last = async () => { if (timer) await push(); }, left = () => { if (!signedIn() && state !== "out") { clearTimeout(timer); timer = 0; show("out"); } };
   let on = false;
-  return { saved: mine, put, html, set, start() { if (on) return; on = true; document.addEventListener("visibilitychange", seen); sync(); },
-    stop() { if (timer) push().catch(() => {}); over = true; document.removeEventListener("visibilitychange", seen); } };
+  return { saved: mine, put, html, set, start() { if (on) return; on = true; document.addEventListener("visibilitychange", seen); addEventListener("account", left); leaving.add(last); sync(); },
+    stop() { if (timer) push().catch(() => {}); over = true; document.removeEventListener("visibilitychange", seen); removeEventListener("account", left); leaving.delete(last); } };
 }
 
 export { saves };

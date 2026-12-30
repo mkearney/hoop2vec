@@ -295,6 +295,9 @@ BALL_JS = '''
       if (on) ball.style.cssText = `opacity: 1; transition: none; transform: translateX(${on.offsetLeft + on.offsetWidth / 2}px)`;
     })();
   </script>'''
+# The reader's picture is only there for someone who's signed in (js/me.js draws it), and its place is held from the start.
+ME_JS = '''
+  <script>try { document.getElementById("me").hidden = !localStorage.getItem("account"); } catch (e) { /* storage blocked */ }</script>'''
 
 
 def top_bar(league: str | None, view: str) -> str:
@@ -310,8 +313,9 @@ def top_bar(league: str | None, view: str) -> str:
     <nav id="nav" class="nav" aria-label="Sections"><div>{links}<button data-route="more"{on("more")} aria-expanded="false">More</button>
       <span class="ball" aria-hidden="true">{brand.ball("dot")}</span></div></nav>
     <div class="tools"><button class="league" aria-expanded="false" aria-label="League: {name}"><span>{name}</span>{_icon(12, 2, "M2 4.2 6 8.2 10 4.2")}</button>
-      <button class="icon search" aria-label="Search">{_icon(20, 1.8, "M14.5 8.6a5.9 5.9 0 1 1-11.8 0 5.9 5.9 0 0 1 11.8 0M13.2 13.2l4.3 4.3")}</button></div>
-  </header>{"" if league else LEAGUE_JS % json.dumps(MENU_NAMES, ensure_ascii=False)}{BALL_JS}'''
+      <button class="icon search" aria-label="Search">{_icon(20, 1.8, "M14.5 8.6a5.9 5.9 0 1 1-11.8 0 5.9 5.9 0 0 1 11.8 0M13.2 13.2l4.3 4.3")}</button>
+      <button id="me" hidden aria-expanded="false" aria-label="Account" style="width:40px;height:40px;margin-right:4px"></button></div>
+  </header>{ME_JS}{"" if league else LEAGUE_JS % json.dumps(MENU_NAMES, ensure_ascii=False)}{BALL_JS}'''
 
 
 def links(league: str | None) -> str:
@@ -552,10 +556,10 @@ PRIVACY_DESC = "What hoop2vec keeps when you sign in, and how to delete it."
 # js/privacy.js shows these same words, from the page
 PRIVACY = """<p>You can use everything on hoop2vec without an account. We don't show ads or sell anyone's data.</p>
     <h3>If you sign in</h3>
-    <p>Signing in with Google saves your bracket picks, so they're on all your devices. We keep your email address, your Google account number, your picks, and when you last signed in and saved. We don't ask Google for your name, photo, or contacts, and we never see your password.</p>
+    <p>Signing in with Google saves your bracket picks, so they're on all your devices. We keep your email address, your Google account number, your picks, the school logo you choose, and when you last signed in and saved. We don't ask Google for your name, photo, or contacts, and we never see your password.</p>
     <p>We only use this to sign you in and show you your picks. It's stored with Supabase, the company that runs our database. Supabase also records the IP address and browser of each sign-in. Signing in is for people 13 and older.</p>
     <h3>Deleting it</h3>
-    <p>Open Your picks on the <a href="/mens/bracket/?view=yours">men's</a> or <a href="/womens/bracket/?view=yours">women's</a> bracket page and tap Delete account. That removes your email address and every bracket saved to the account.</p>
+    <p>Open Your picks on the <a href="/mens/bracket/?view=yours">men's</a> or <a href="/womens/bracket/?view=yours">women's</a> bracket page and tap Delete account. That removes your email address and everything else saved to the account.</p>
     <h3>In your browser</h3>
     <p>Your browser keeps your picks, your settings, and your sign-in. Clearing its data for this site removes them.</p>
     <p>We count page views with Cloudflare, without cookies. Live scores and player photos load from other companies' servers, which see your IP address, as any site you visit does.</p>

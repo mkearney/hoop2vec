@@ -1,5 +1,5 @@
-// Signing in with Google, and the brackets an account keeps. It's optional: picks always stay in the browser too, and an
-// account only carries them to the reader's other devices.
+// Signing in with Google, and what an account keeps: brackets, and the school logo that stands for its reader (me.js).
+// It's optional: picks always stay in the browser too, and an account only carries them to the reader's other devices.
 //
 // Google sends the reader back to /signin/ (signin.js) with a signed note that says who they are. Supabase checks it and
 // opens the account. The addresses and the key below are meant to be public: what a reader can get to is decided by the
@@ -10,7 +10,7 @@ const GOOGLE = "94492812829-00i5801k1bsq12jb27so1ktitg29j4jf.apps.googleusercont
 // Whether every reader sees the button. Until then it takes ?signin=1 in the address, once in each browser.
 const OPEN = false;
 
-const SESSION = "account", GOING = "signing-in", EARLY = "signin-early";   // what's kept in localStorage
+const SESSION = "account", GOING = "signing-in", EARLY = "signin-early", SCHOOL = "account-school";   // what's kept in localStorage
 const kept = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
@@ -21,6 +21,8 @@ function offered() {
   if (new URLSearchParams(location.search).has("signin")) kept.set(EARLY, "1");
   return OPEN || signedIn() || !!kept.get(EARLY);
 }
+// Hears about it when the account on this page changes or goes away. leaving: what to finish before it does.
+const changed = () => dispatchEvent(new Event("account")), leaving = new Set();
 // Google won't sign anyone in inside the browser an app opens links with. This names the one to use instead, or nothing.
 function blocked(ua = navigator.userAgent, home = navigator.standalone) {
   const inside = /\b(FBAN|FBAV|Instagram|Twitter|Snapchat|LinkedInApp|Pinterest|musical_ly|BytedanceWebview|TikTok|Line\/)/i.test(ua);
@@ -54,8 +56,8 @@ async function finish(said) {
   if (q.get("error") === "access_denied") return { to };   // they changed their mind
   if (!going || !q.get("id_token") || q.get("state") !== going.state || Date.now() - going.at > 3600e3) return { to, failed: true };
   try {
-    const { error } = await (await auth()).signInWithIdToken({ provider: "google", token: q.get("id_token"), nonce: going.nonce });
-    if (error) console.error(error);
+    const { data, error } = await (await auth()).signInWithIdToken({ provider: "google", token: q.get("id_token"), nonce: going.nonce });
+    if (error) console.error(error); else keepSchool(data.user);
     return { to, failed: !!error };
   } catch (e) { console.error(e); return { to, failed: true }; }
 }
@@ -65,9 +67,43 @@ async function who() {
   const { data } = await (await auth()).getSession(), s = data && data.session;
   if (s) return { id: s.user.id, email: s.user.email, token: s.access_token };
   if (signedIn()) throw new Error("the account can't be reached");
+  kept.drop(SCHOOL); changed();
   return null;   // it ran out, or was deleted on another device
 }
-const signOut = async () => { await (await auth()).signOut({ scope: "local" }); kept.drop(SESSION); };
+async function signOut() {
+  for (const f of leaving) await f().catch((e) => console.warn(e));
+  try { await (await auth()).signOut({ scope: "local" }); } catch (e) { console.warn(e); }   // this browser forgets it either way
+  kept.drop(SESSION); kept.drop(SCHOOL); changed();
+}
+
+// ---------------------------------------------------------------- the reader's school
+// It's { id, name }, where id is the number in its logo's address. The account keeps it with the email address
+// (user_metadata), and this browser has a copy, so the top bar can show it right away.
+function keepSchool(user) {
+  const s = user && user.user_metadata && user.user_metadata.school;
+  if (s) kept.set(SCHOOL, JSON.stringify(s)); else kept.drop(SCHOOL);
+}
+// who this browser says is signed in, without asking the account: { email, school }, or nothing
+function known() {
+  try {
+    const { email } = JSON.parse(kept.get(SESSION)).user, s = JSON.parse(kept.get(SCHOOL));
+    return { email: String(email || ""), school: s && /^\d{1,9}$/.test(s.id) ? { id: String(s.id), name: String(s.name || "") } : null };
+  } catch (e) { return null; }
+}
+// asks the account for the school, which may have changed on another device
+async function refresh() {
+  if (!(await who())) return;
+  const { data, error } = await (await auth()).getUser();
+  if (error && signedIn()) throw error;
+  if (data.user) keepSchool(data.user);
+  changed();
+}
+// school: { id, name }, or null for none. It throws when the account can't be reached.
+async function setSchool(school) {
+  const { data, error } = await (await auth()).updateUser({ data: { school } });
+  if (error) throw error;
+  keepSchool(data.user); changed();
+}
 
 // ---------------------------------------------------------------- the brackets
 async function ask(path, me, opts = {}) {
@@ -95,4 +131,4 @@ function settle(here, there, id) {
   return list(here) === list(there) ? "down" : "ask";
 }
 
-export { offered, blocked, signedIn, signIn, finish, who, signOut, removeAccount, load, send, settle };
+export { offered, blocked, signedIn, signIn, finish, who, signOut, leaving, known, refresh, setSchool, removeAccount, load, send, settle };
