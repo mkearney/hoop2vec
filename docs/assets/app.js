@@ -57,4 +57,5 @@ start({
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away
 structured();
+if (document.getElementById("me")?.hidden === false) import("./js/me.js").then(({ account }) => account());   // someone's signed in (site.py ME_JS)
 setTimeout(sbTick, 1500);   // the dot on Games, while games are on

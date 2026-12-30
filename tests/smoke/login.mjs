@@ -1,6 +1,6 @@
 // Browser test for signing in (docs/assets/js/account.js, saves.js, signin.js): stands in for Google and for Supabase, and
 // checks that a bracket follows its reader from one browser to another, that two different ones are never mixed up, and that
-// picking still works when the account can't be reached. It needs no network.
+// picking still works when the account can't be reached. It also checks the picture in the top bar (me.js). It needs no network.
 //
 //   node tests/smoke/login.mjs [docs-dir]
 //
@@ -24,12 +24,12 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://localhost:${server.address().port}`;   // localhost, so the page can use crypto.subtle
-const real = JSON.parse(await readFile(join(ROOT, "mens/data/bracket.json"), "utf8"));
+const real = JSON.parse(await readFile(join(ROOT, "mens/data/bracket.json"), "utf8")), schools = JSON.parse(await readFile(join(ROOT, "mens/data/ratings.json"), "utf8")).teams;
 
 // ---------------------------------------------------------------- the stand-ins
 const b64 = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url"), jwt = (x) => `${b64({ alg: "none" })}.${b64(x)}.${b64("signed")}`;
 const open = (t) => JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString());
-const rows = new Map(), gone = new Set();   // the database: "user|league|season|projected" to a saved bracket
+const rows = new Map(), gone = new Set(), about = new Map();   // the database: "user|league|season|projected" to a saved bracket. about: what an account says about its user
 const world = { down: false, cancel: false, sends: 0 };
 async function supabase(route) {
   const r = route.request(), u = new URL(r.url()), cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
@@ -39,11 +39,16 @@ async function supabase(route) {
   if (u.pathname === "/auth/v1/token") {
     const { id_token, nonce, provider } = r.postDataJSON(), note = open(id_token);
     if (provider !== "google" || note.nonce !== createHash("sha256").update(nonce).digest("hex")) return json(400, { error: "invalid nonce" });
-    const user = { id: note.sub, email: note.email, aud: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-12-29T00:00:00Z" };
+    const user = { id: note.sub, email: note.email, aud: "authenticated", app_metadata: {}, user_metadata: about.get(note.sub) || {}, created_at: "2026-12-29T00:00:00Z" };
     return json(200, { access_token: jwt({ sub: note.sub, exp: Date.now() / 1000 + 3600 }), token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "r", user });
   }
   if (u.pathname === "/auth/v1/logout") return json(204);
   const me = open(r.headers().authorization.slice(7)).sub;
+  if (u.pathname === "/auth/v1/user") {
+    if (gone.has(me)) return json(403, { code: "user_not_found", msg: "User from sub claim in JWT does not exist" });
+    if (r.method() === "PUT") about.set(me, Object.fromEntries(Object.entries({ ...about.get(me), ...r.postDataJSON().data }).filter(([, v]) => v !== null)));
+    return json(200, { id: me, email: me.slice(3), aud: "authenticated", app_metadata: {}, user_metadata: about.get(me) || {}, created_at: "2026-12-29T00:00:00Z" });
+  }
   if (u.pathname === "/rest/v1/rpc/delete_account") { for (const k of [...rows.keys()]) if (k.startsWith(me)) rows.delete(k); gone.add(me); return json(204); }
   if (u.pathname !== "/rest/v1/brackets") return json(404, {});
   if (r.method() === "POST") {
@@ -79,6 +84,7 @@ async function device(email, { bracket = null, ua } = {}) {
   d.count = async () => Number((await page.locator('[data-part="sums"]').innerText()).match(/Picked\s+(?:of 63\s+)?(\d+)/)[1]);   // what the page says
   d.tap = async (n) => page.locator("[data-line].go button").nth(n).click();
   d.click = (k, v) => page.click(`[data-set="${k}"]${v ? `[data-v="${v}"]` : ""}`);
+  d.icon = page.locator("#me"); d.menu = async () => { await d.icon.click(); return page.locator(".me-menu"); };
   d.back = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));   // the reader comes back to the tab
   return d;
 }
@@ -168,6 +174,32 @@ await check("the button is hidden without the link, and apps' own browsers get o
   const insta = await device("h@x.com", { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 390.0.0" });
   await insta.open(); await insta.says(/Open this page in Safari/);
   quiet(d, insta);
+});
+await check("the top bar shows who's signed in on every page, and signs out", async () => {
+  const d = await device("j@x.com"); await d.open(); same("the icon before signing in", await d.icon.isVisible(), false);
+  await d.signIn(); await d.says(/Saved to/); await d.icon.waitFor(); same("the icon", await d.icon.innerText(), "J");
+  await d.page.goto(`${base}/nba/`); await d.page.waitForSelector("#app tr"); await (await d.menu()).getByText("j@x.com").waitFor();
+  await d.page.keyboard.press("Escape"); same("the menu after Escape", await d.page.locator(".me-menu").count(), 0);
+  await (await d.menu()).getByText("Your picks").click(); await d.says(/Saved to/); same("the menu after a tap", await d.page.locator(".me-menu").count(), 0);
+  await d.tap(1); await (await d.menu()).getByText("Sign out").click(); await d.says(/Sign in with Google/);
+  same("the icon after signing out", await d.icon.isVisible(), false); same("the last tap", Object.keys((row("j@x.com") || {}).picks || {}).length, 1);
+  quiet(d);
+});
+await check("a school's logo follows its reader to another device", async () => {
+  const phone = await device("k@x.com"), computer = await device("k@x.com"), src = (d) => d.icon.locator("img").getAttribute("src");
+  const logo = (name) => `/logos/ncaa/${/(\d+)\.png$/.exec(schools.find((t) => t.team === name).logo)[1]}.webp`;
+  await phone.open(); await phone.signIn(); await computer.open(); await computer.signIn(); await computer.icon.waitFor();
+  const choose = async (d, words, q, by) => { await (await d.menu()).getByText(words).click(); await d.page.waitForSelector(".me-schools a"); if (q) await d.page.fill(".me-schools input", q); await by(); };
+  await choose(phone, "Choose your school’s logo", "purdue", () => phone.page.keyboard.press("Enter"));
+  await until("the logo on the phone", async () => await phone.icon.locator("img").count() && await src(phone) === logo("Purdue"));
+  await until("the logo reaching the account", () => (about.get("id-k@x.com") || {}).school);
+  await computer.back(); await until("the logo on the computer", async () => await computer.icon.locator("img").count() && await src(computer) === logo("Purdue"));
+  await (await computer.menu()).getByText("Sign out").click(); await computer.says(/Sign in with Google/); await computer.signIn(); await computer.icon.locator("img").waitFor();
+  world.down = true; await choose(phone, "Change your logo", "", () => phone.page.locator(".me-schools a").nth(5).click());
+  await phone.page.getByText("Your logo didn’t save").waitFor(); same("the logo after a failed save", await src(phone), logo("Purdue"));
+  world.down = false; await phone.page.keyboard.press("Escape"); await choose(phone, "Change your logo", "", () => phone.page.getByText("No logo").click());
+  await until("the logo going away", async () => await phone.icon.innerText() === "K" && !about.get("id-k@x.com").school);
+  quiet(phone, computer);
 });
 await check("the Privacy page says how to delete an account", async () => {
   const d = await device("i@x.com"); await d.page.goto(`${base}/`); await d.page.click('#app a[href="/privacy/"]');
