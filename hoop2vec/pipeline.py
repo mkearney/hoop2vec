@@ -375,20 +375,19 @@ def stage_publish(games, meta, pg, conf, feat, snaps, live, extras, inj_report, 
     # live injury impact in points per game (at team tempo)
     st["injury_pts"] = st["avail_delta"].fillna(0) * st["adjt"] / 100
 
-    # identities (style archetypes) for the ratings table
+    # the style labels for the ratings table: for each side, the scales the team leans on
     if not is_live:
         stage_past_identities()
     ident = stage_identity(season)
     if ident is not None:
-        arch = {c["id"]: {"o": c["blocks"]["offense"]["primary"], "d": c["blocks"]["defense"]["primary"],
-                          "r": c["blocks"]["roster"]["primary"]} for c in ident}
-        st["arch"] = [arch.get(str(e)) for e in st["espn_id"]]
+        on = {c["id"]: {b[0]: c["blocks"][b].get("leans") for b in ("offense", "defense", "roster")} for c in ident}
+        st["leans"] = [on.get(str(e)) for e in st["espn_id"]]
 
     cols = ["slug", "rank", "rank_prev", "power", "power_net", "win_vs_avg", "win_vs_top25", "conf", "wins", "losses",
             "eff_o", "eff_d", "adjem", "adjt", "k_em", "k_sd", "elo", "roster", "avail_delta", "injury_pts", "sos", "games",
             "form", "eff_o_rank", "eff_d_rank", "adjem_rank", "adjt_rank", "elo_rank", "roster_rank", "sos_rank", "k_em_rank",
             "espn_id", "location", "abbr", "color", "alt_color", "logo", "height", "experience", "continuity", "star", "bench",
-            "arch"] + [f"{x}_{y}" for x in F.STYLE for y in ("o", "d")]
+            "leans"] + [f"{x}_{y}" for x in F.STYLE for y in ("o", "d")]
     cols = [c for c in cols if c in st.columns]
     out = st[cols].copy()
     out.insert(0, "team", out.index)

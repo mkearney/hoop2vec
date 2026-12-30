@@ -16,6 +16,7 @@ const logos = (ts) => `<span class="logos">${ts.map((t) => (t.href ? `<a href="$
 //   styles: [{ name, what, tags, before }] } }, seasons: [[season, label]], current, usual: the group a page starts with,
 //   groups(season): what the menu of teams offers, within(team, group), load(season): its teams, each { id, t, name, href,
 //   rank, on: { side: { at: a number for each scale, style, fit } } }, how: HTML about the method }
+// style is where the team's style is in styles, and fit how typical of it the team is. A team can have a few: then both are lists.
 // guide: the page was opened at the scales
 async function viewStyles(site, params, guide = false) {
   const has = (k, xs, or) => (xs.some((x) => String(x) === params.get(k)) ? params.get(k) : or), first = site.sides[0][0];
@@ -29,7 +30,9 @@ async function viewStyles(site, params, guide = false) {
   const M = () => site.model[S.side], scale = (key) => { const [side, i] = key.split("."); return { side, i: Number(i), ...site.model[side].scales[i] }; };
   if (!M().styles[S.style]) S.style = "";
   const at = (t, a) => (t.on[a.side] ? t.on[a.side].at[a.i] : null), mine = (t) => t.on[S.side] || {}, better = (a, b) => (a.rank ?? 1e4) - (b.rank ?? 1e4);
-  const typical = (a, b) => (mine(b).fit ?? 0) - (mine(a).fit ?? 0) || better(a, b);
+  const kinds = (t) => [mine(t).style ?? []].flat(), is = (t, i) => kinds(t).includes(Number(i));
+  const fit = (t, i) => [mine(t).fit ?? 0].flat()[kinds(t).indexOf(i)] ?? 0, typical = (i) => (a, b) => fit(b, i) - fit(a, i) || better(a, b);
+  const called = (t) => curly(kinds(t).map((i, n) => { const s = M().styles[i].name; return n ? s[0].toLowerCase() + s.slice(1) : s; }).join(", "));
 
   // Where a team sits on a scale: the end it leans to, and how far along it is, counted from that end. "Run-and-gun: 3rd of 30"
   const lean = (t, a) => {
@@ -39,10 +42,10 @@ async function viewStyles(site, params, guide = false) {
   const chart = () => {
     const ax = scale(S.x), ay = scale(S.y), room = roomy.matches ? MANY : LOGOS;
     // the picked style's teams, or the picked group's. A chart can only hold so many logos, so the best teams get them.
-    const about = all.filter((t) => isNum(at(t, ax)) && isNum(at(t, ay))).filter((t) => (S.style === "" ? site.within(t, S.group) : String(mine(t).style) === S.style && (S.group === site.usual || site.within(t, S.group)))).sort(better);
+    const about = all.filter((t) => isNum(at(t, ax)) && isNum(at(t, ay))).filter((t) => (S.style === "" ? site.within(t, S.group) : is(t, S.style) && (S.group === site.usual || site.within(t, S.group)))).sort(better);
     const show = new Map(about.map((t, i) => [t.id, i < room ? 2 : 1]));
     const pts = all.filter((t) => isNum(at(t, ax)) && isNum(at(t, ay))).map((t) => ({ id: String(t.id), t: t.t, href: t.href, x: at(t, ax), y: at(t, ay), show: show.get(t.id) || 0,
-      tip: `<b>${esc(curly(t.name))}</b>${mine(t).style !== undefined ? `<span>${esc(curly(M().styles[mine(t).style].name))}</span>` : ""}${lean(t, ax)}${ay.name === ax.name ? "" : lean(t, ay)}` }));
+      tip: `<b>${esc(curly(t.name))}</b>${kinds(t).length ? `<span>${esc(called(t))}</span>` : ""}${lean(t, ax)}${ay.name === ax.name ? "" : lean(t, ay)}` }));
     return { pts, x: { ...span(pts, "x"), mid: 0 }, y: { ...span(pts, "y"), mid: 0 } };
   };
   const axisPick = (key, cur, label) => pick(key, site.sides.map(([side, name]) => ({ label: name, opts: site.model[side].scales.map((s, i) => [`${side}.${i}`, s.name]) })), cur, label);
@@ -50,9 +53,9 @@ async function viewStyles(site, params, guide = false) {
   const styles = () => {
     const near = all.filter((t) => site.within(t, S.group));
     return `<ol class="kinds">${M().styles.map((s, i) => {
-      const on = S.style === String(i), they = all.filter((t) => mine(t).style === i).sort(typical), few = near.filter((t) => mine(t).style === i).sort(typical), some = on ? they.slice(0, 12) : [];
+      const on = S.style === String(i), they = all.filter((t) => is(t, i)).sort(typical(i)), few = near.filter((t) => is(t, i)).sort(typical(i)), some = on ? they.slice(0, 12) : [];
       return `<li${on ? ` class="on"` : ""}><button data-set="style" data-v="${on ? "" : i}" aria-pressed="${on}"${say(s.tags && s.tags.length ? s.tags.join(", ") : "")}><b>${esc(curly(s.name))}</b><span>${they.length} team${they.length === 1 ? "" : "s"}</span></button>
-        <p>${esc(curly(s.what))}</p>${on && they.length > few.length ? `<div class="most">${some.map((t) => `<a${t.href ? ` href="${esc(t.href)}"` : ""}>${logo(t.t)}<span class="nm">${esc(curly(t.name))}</span></a>`).join("")}</div>` : few.length ? logos(few) : ""}
+        ${s.what ? `<p>${esc(curly(s.what))}</p>` : ""}${on && they.length > few.length ? `<div class="most">${some.map((t) => `<a${t.href ? ` href="${esc(t.href)}"` : ""}>${logo(t.t)}<span class="nm">${esc(curly(t.name))}</span></a>`).join("")}</div>` : few.length ? logos(few) : ""}
         ${on && s.before ? `<p class="small">Before: ${esc(curly(s.before))}.</p>` : ""}</li>`;
     }).join("")}</ol>`;
   };

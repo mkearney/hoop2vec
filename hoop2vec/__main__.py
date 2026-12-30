@@ -23,7 +23,7 @@ wpa       refresh history/<league>/wpa.parquet: completed seasons' win probabili
           Pros: play_credit.parquet too, which their player values need for completed seasons
 injuries  backfill official injury reports into history/: the NBA's for past seasons (`injuries 2022-2026 --nba`), or the
           college conferences' for last season and this one (`injuries 2026-2027 --womens`)
-style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
+style     refit the team-identity model from the league's play-by-play seasons. It prints each scale's name
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
 public-picks  how people fill out brackets, from past contests, for the chance of winning a pool (both college leagues).
@@ -51,7 +51,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if mode == "style":
         from .style.fit import run as fit_style
-        fit_style(rename="--rename" in flags)
+        fit_style()
         raise SystemExit(0)
     if mode == "tune":
         from .ratings.tune import tune

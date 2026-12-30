@@ -2,7 +2,7 @@
 
 import { $, esc, isNum, fmt, sgn, pct, ord, slugify, inTZ, dayKey, pctRank } from "./util.js";
 import { app, IS_PRO, LG, GAME_MIN, TOPN, BLOCKS, PDEF, href } from "./league.js";
-import { get, teams, TEAMS, style, identities, arch, labHref, playerHref, injury, injuryText } from "./data.js";
+import { get, teams, TEAMS, style, STYLE, identities, leans, styleWords, inLine, labHref, playerHref, injury, injuryText } from "./data.js";
 import { LIVE_ON } from "./live.js";
 import { SB, sbTick } from "./scoreboard.js";
 import { strip as court } from "./court.js";
@@ -63,14 +63,14 @@ async function viewTeam([slug], params) {
   const run = odds && !odds.champion && odds.teams.find((x) => x.team === name), by = step(t);
   const chart = d.shots && lg && lg.seasons[String(lg.season)] ? { shots: d.shots, lg } : null;
   // The styles are in a file with every team's, so they land after the page is up, in lines that are there for them.
-  const styles = Promise.all([identities(Number(params.get("season")) || 0), style()]).then(([ids]) => (ids && t.espn_id ? ids.byId[String(t.espn_id)] : null)).catch(() => null);
+  const styles = Promise.all([identities(Number(params.get("season")) || 0), style()]).then(([ids]) => (ids && STYLE && t.espn_id ? ids.byId[String(t.espn_id)] : null)).catch(() => null);
   let card;
   const about = () => facts([["Offense", fmt(t.eff_o), ord(t.eff_o_rank), "Points scored per 100 possessions against an average defense."], ["Defense", fmt(t.eff_d), ord(t.eff_d_rank), "Points allowed per 100 possessions against an average offense. Lower is better."],
     ["Tempo", fmt(t.adjt), ord(t.adjt_rank), `Possessions per ${GAME_MIN} minutes against an average opponent.`], ["Schedule", sgn(t.sos), ord(t.sos_rank), "The average Power of the opponents faced so far. 1st is the hardest."], ["Roster", sgn(t.roster), ord(t.roster_rank), "Strength from the players alone: each player’s Value times the player’s share of minutes, added up. Points per 100 possessions."],
     ["Injuries", Math.abs(t.injury_pts || 0) < 0.1 ? "No change" : sgn(t.injury_pts), "", "Points the next game’s forecast gains or loses from who’s expected to play, compared with recent games."],
     run && ["Projected wins", Math.round(run.proj_w), "", "The wins we expect by the end of the season."], run && ["Playoffs", pct(run.p_round[0]), "", "Chance to make the playoffs."], run && ["Title", pct(run.p_title), "", `Chance to win the ${LG} title.`],
     [`Beats a top-${TOPN} team`, pct(t.win_vs_top25), "", `Chance to beat an average top ${TOPN} team on a neutral floor.`],
-    ...(card === null ? [] : BLOCKS.map(([b, label]) => { const a = card && arch(b, card.blocks[b].primary); return card && !a ? null : [`${b === "roster" ? "Roster" : label} style`, a ? esc(a.name) : "", "", a ? a.desc : ""]; }))]);
+    ...(card === null ? [] : BLOCKS.map(([b, label]) => { const xs = card ? leans(b, card.blocks[b].pct) : []; return [`${b === "roster" ? "Roster" : label} style`, card ? esc(inLine(styleWords(b, xs))) : "", "", xs.map(([i]) => STYLE.blocks[b].factors[i].desc).join(" ")]; }))]);
   styles.then((c) => { card = c; const el = showing(page) && $(".facts", app); if (el) el.outerHTML = about(); });
 
   const fixture = (g, i) => {

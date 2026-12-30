@@ -2,7 +2,7 @@
 
 import { $$, esc, isNum, fmt, sgn, pct, ord, slugify, pctRank } from "./util.js";
 import { LEAGUE, IS_PRO, BLOCKS, app } from "./league.js";
-import { get, teams, TEAMS, STYLE, style, identities, arch } from "./data.js";
+import { get, teams, TEAMS, STYLE, style, identities } from "./data.js";
 import { MODEL, VEC, loadModel, predict } from "./model.js";
 import { strip as court, floor } from "./court.js";
 import { teamShotChart } from "./shots.js";
@@ -57,12 +57,12 @@ function seasonTape(a, b) {
   const record = (t) => `${t.wins}–${t.losses}`, by = a.rank < b.rank ? "a" : "b";
   return tape([["Power rank", ord(a.rank), ord(b.rank), by, "Our ranking of every team in the league"], ["Record", record(a), record(b), ""], ...rows], a, b);
 }
-// the team styles that differ most, or all of them, each as a word at either end
+// the team styles that differ most, or all of them, each in words for the end a team is at
 const pole = (f, p) => (p < 0.34 ? f.low : p > 0.66 ? f.high : "Middle");
 function styleTape(ta, tb, ca, cb, all) {
-  let rows = BLOCKS.flatMap(([k]) => STYLE.blocks[k].factors.map((f, i) => ({ f, a: ca.blocks[k].pct[i], b: cb.blocks[k].pct[i] })));
+  let rows = BLOCKS.flatMap(([k]) => STYLE.blocks[k].factors.map((f, i) => ({ f, a: ca.blocks[k].pct[i], b: cb.blocks[k].pct[i] }))).filter((x) => x.f.clear !== false);
   if (!all) rows = rows.sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b)).slice(0, 5);
-  return tape([["Roster", ...[ca, cb].map((c) => esc(arch("roster", c.blocks.roster.primary).name)), ""], ...rows.map(({ f, a, b }) => [f.name, esc(pole(f, a)), esc(pole(f, b)), "", f.desc])], ta, tb);
+  return tape(rows.map(({ f, a, b }) => [f.name, esc(pole(f, a)), esc(pole(f, b)), "", f.desc]), ta, tb);
 }
 
 // ---------------------------------------------------------------- a playoff series
