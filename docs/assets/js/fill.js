@@ -1,14 +1,15 @@
 // Your picks, on the Bracket page: a round at a time, a tap picks a team, and its line lights up in its color. The picks
-// stay in this browser. js/fillmodel.js has the rules and the math.
+// stay in this browser, and in the reader's account if they sign in (js/saves.js). js/fillmodel.js has the rules and the math.
 
 import { $, $$, esc, fmt } from "./util.js";
-import { LEAGUE, ROUND_NAMES, app } from "./league.js";
+import { ROUND_NAMES, app } from "./league.js";
 import { TEAMS } from "./data.js";
 import { logo, teamVars, css } from "./colors.js";
-import { ICON, words, pick, say, whole, curly, fold } from "./parts.js";
+import { ICON, words, pick, say, whole, curly, fold, fitNames, fitSides } from "./parts.js";
 import { facts } from "./profile.js";
 import { fillModel, POINTS } from "./fillmodel.js";
 import { poolModel } from "./poolmodel.js";
+import { saves } from "./saves.js";
 
 const ROUNDS = [[1, "R64"], [2, "R32"], [3, "S16"], [4, "E8"], [5, "F4"], [6, "Final"]];
 const SIZES = [5, 10, 25, 50, 100, 250];
@@ -16,11 +17,21 @@ const SIZES = [5, 10, 25, 50, 100, 250];
 // round: the one to open on. usual: how many upsets a tournament has, and a line that says so
 function fill(b, M, round, usual) {
   let F = fillModel(b, M);
-  const KEY = `bracket-${LEAGUE}-${b.season}`, started = () => F.all.some((n) => F.won[n.slot] || F.live[n.slot]);
+  const started = () => F.all.some((n) => F.won[n.slot] || F.live[n.slot]);
   let picks = {}, before = null;   // before: the picks to go back to after filling in the rest or starting over
-  try { picks = F.load(JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* storage blocked, or not ours */ }
-  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(F.save(picks))); } catch (e) { /* storage blocked */ } };
-  const full = () => !F.open(picks), S = { round: round === "all" ? (full() ? "all" : 1) : Number(round) || ROUNDS.map(([r]) => r).find((r) => F.open(picks, r)) || (full() ? "all" : 1) };
+  const keeper = saves(b, { clean: (x) => F.load(x), now: () => picks, draw: () => draw("account"),
+    label: (p) => (p.Final ? name(p.Final) : `${Object.keys(p).length} pick${Object.keys(p).length === 1 ? "" : "s"}`),
+    take(to, undo) {   // the account's picks
+      const fresh = !Object.keys(picks).length;
+      before = undo ? picks : null; picks = to;
+      if (fresh || (S.round === "all" && !full())) S.round = first();
+      if (!$('[data-part="games"]', app)) return;   // on another tab, which draws it when it's opened
+      refresh(); draw("games"); taps(); fitSides(); fitNames();
+    } });
+  picks = F.load(keeper.saved);
+  const store = () => keeper.put(F.save(picks));
+  const full = () => !F.open(picks), first = () => ROUNDS.map(([r]) => r).find((r) => F.open(picks, r)) || (full() ? "all" : 1);   // the first round with games to pick
+  const S = { round: round === "all" ? (full() ? "all" : 1) : Number(round) || first() };
   const team = (k) => TEAMS[F.lines[k].teams[0].name], name = (k) => F.lines[k].teams.map((t) => curly(t.name)).join(" / ");
   const out = (n, k) => F.reach(n, k) === 0;
 
@@ -88,7 +99,7 @@ function fill(b, M, round, usual) {
   }
   const rounds = () => words("round", [...ROUNDS, ...(full() ? [["all", "All"]] : [])], S.round);
   // everything a tap can change, besides the game itself
-  const PARTS = { rounds, pool, chance, sums, tools, next, games: () => (S.round === "all" ? finish(F.tree(picks)) : board()) };
+  const PARTS = { rounds, pool, chance, sums, tools, next, account: keeper.html, games: () => (S.round === "all" ? finish(F.tree(picks)) : board()) };
   const draw = (...keys) => keys.forEach((k) => { const el = $(`[data-part="${k}"]`, app); if (el) el.innerHTML = PARTS[k](); });
   const refresh = () => { simulate(); draw("rounds", "chance", "sums", "tools", "next"); };
   let finish = null;
@@ -98,6 +109,7 @@ function fill(b, M, round, usual) {
     <div data-part="sums">${sums()}</div>
     <div class="line" data-part="tools" style="display:flex;justify-content:flex-start;gap:20px;padding:10px var(--pad) 0;font-size:var(--t2)">${tools()}</div>
     ${b.projected ? `<p class="acc" style="padding-bottom:12px">This field is a projection. Your picks start over when the real one is set.</p>` : ""}
+    <div data-part="account">${keeper.html()}</div>
     <div data-part="games">${PARTS.games()}</div><div data-part="next" style="padding:20px var(--pad) 28px">${next()}</div>${how()}`);
 
   function choose(v) {
@@ -114,7 +126,7 @@ function fill(b, M, round, usual) {
   const swap = (to) => { const was = picks; picks = to; before = was; store(); if (S.round === "all" && !full()) S.round = 1; return ""; };
   // the whole line takes a tap, not only the name
   const taps = () => $$("tr[data-line].go", app).forEach((tr) => tr.addEventListener("click", (e) => { if (!e.target.closest("button")) $("button", tr).click(); }));
-  const after = () => { simulate(); taps(); };
+  const after = () => { simulate(); taps(); keeper.start(); };
   // The scoreboard has news: the same picks, on the bracket as it stands now. on: whether this tab is showing. Only what the
   // games change is drawn again, so an open menu stays open.
   function update(to, model, on) {
@@ -129,7 +141,7 @@ function fill(b, M, round, usual) {
     draw("pool"); $('[data-part="pool"] select', app).focus({ preventScroll: true });
     return false;
   }
-  return { S, html, after, update, set: { size: resize, team: choose, round: (v) => { S.round = v === "all" ? v : Number(v); return "fade"; }, rest: () => swap(F.rest(picks)), over: () => swap({}), undo: () => { picks = before; before = null; store(); if (S.round === "all" && !full()) S.round = 1; return ""; } } };
+  return { S, html, after, update, leave: keeper.stop, set: { ...keeper.set, size: resize, team: choose, round: (v) => { S.round = v === "all" ? v : Number(v); return "fade"; }, rest: () => swap(F.rest(picks)), over: () => swap({}), undo: () => { picks = before; before = null; store(); if (S.round === "all" && !full()) S.round = 1; return ""; } } };
 }
 
 export { fill };

@@ -42,18 +42,18 @@ start({
   leagues: [["nba", "NBA"], ["wnba", "WNBA"], ["mens", "NCAAB"], ["womens", "NCAAW"]],
   more: [...(IS_PRO ? [] : [["bracket", "Bracket"], ["prospects", "Prospects"], ["top25", "Top 25"]]), ["record", "Track record"], ["styles", "Styles"],
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
-  section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles", bets: "more" },
+  section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles", bets: "more", privacy: "more" },
   common: ["games", "players", "matchup", "record", "styles", "method"],   // every league has these
-  outside: { "/": "home", "/bets/": "bets" },
+  outside: { "/": "home", "/bets/": "bets", "/privacy/": "privacy", "/signin/": "signin" },
   routes: {
-    home: page("home", "viewHome"), bets: page("bets", "viewBets"), games: page("games", "viewGames"), game: page("game", "viewGame"), matchup: page("matchup", "viewMatchup"),
+    home: page("home", "viewHome"), bets: page("bets", "viewBets"), privacy: page("privacy", "viewPrivacy"), signin: page("signin", "viewSignin"), games: page("games", "viewGames"), game: page("game", "viewGame"), matchup: page("matchup", "viewMatchup"),
     ratings: page("teams", "viewTeams"), team: page("team", "viewTeam"), players: page("players", "viewPlayers"), player: page("player", "viewPlayer"),
     record: page("record", "viewRecord"), styles: page("styles", "viewStyles"), guide: page("styles", "viewGuide"), method: page("method", "viewMethod"),
     ...(IS_PRO ? { playoffs: page("playoffs", "viewPlayoffs") } : { prospects: page("prospects", "viewProspects"), bracket: page("bracket", "viewBracket") }),
     ...(LEAGUE === "mens" ? { compare: page("compare", "viewCompare") } : {}),
   },
-  titles: { home: "Basketball Analytics", bets: "Simulated bets", games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
-  links: [["Simulated bets", "/bets/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
+  titles: { home: "Basketball Analytics", bets: "Simulated bets", privacy: "Privacy", signin: "Sign in", games: "Games", game: "Game", matchup: "Matchups", ratings: "Teams", team: "Team", playoffs: "Playoffs", players: "Players", player: "Player", prospects: "Prospects", record: "Track record", method: "Method", styles: "Styles", guide: "Styles", bracket: "Bracket", compare: "Ratings compared" },
+  links: [["Simulated bets", "/bets/"], ["Privacy", "/privacy/"], ["GitHub", "https://github.com/mkearney/hoop2vec"]],
   search,
 }).then(() => loadModel().catch(() => {}));   // a tap on a game opens its matchup right away
 structured();

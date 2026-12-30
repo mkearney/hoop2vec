@@ -40,6 +40,9 @@ jobs:
           path: data/${{ matrix.league }}
           key: hoop2vec-data-${{ matrix.league }}-${{ github.run_id }}
           restore-keys: hoop2vec-data-${{ matrix.league }}-
+      - name: Keep the accounts' database awake (docs/assets/js/account.js)
+        continue-on-error: true
+        run: scripts/keep_awake.sh
       - name: Refresh data, ratings, identities, predictions, bracket (${{ matrix.league }})
         env:
           KENPOM_API_KEY: ${{ matrix.league == 'mens' && secrets.KENPOM_API_KEY || '' }}   # Ratings Compared; skipped when unset
