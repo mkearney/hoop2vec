@@ -1,4 +1,4 @@
-"""Latent style model: quality-residualized, standardized features -> varimax factors -> soft archetypes.
+"""Latent style model: quality-residualized, standardized features -> varimax factors.
 
 Fit once on historical team-seasons (data/model/style_model.json); daily refresh only *projects* teams.
 """
@@ -9,7 +9,6 @@ import json
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import FactorAnalysis
-from sklearn.mixture import GaussianMixture
 
 from .features import FEATURES
 from .roster import ROSTER_FEATURES
@@ -53,9 +52,8 @@ class StyleModel:
         self.spec = spec or {}
 
     # ------------------------------------------------------------------ fit
-    def fit(self, hist: pd.DataFrame, k: dict | None = None, n_arch: dict | None = None, seed: int = 0):
+    def fit(self, hist: pd.DataFrame, k: dict | None = None, seed: int = 0):
         k = k or {}
-        n_arch = n_arch or {"offense": 7, "defense": 6, "roster": 6}
         blocks = block_columns()
         spec = {"blocks": {}}
         allc = sum(blocks.values(), [])
@@ -84,14 +82,11 @@ class StyleModel:
             L, A, S = L[:, order], A[:, order], S[:, order]
             ssd = S.std(0)
             A, S = A / ssd, S / ssd
-            gm = GaussianMixture(n_arch[b], covariance_type="full", n_init=8, random_state=seed).fit(S)
             spec["blocks"][b] = dict(
                 cols=cols, hist_sd=hist_sd[cols].tolist(), beta=beta.tolist(), resid_sd=rsd.tolist(),
                 loadings=L.tolist(), A=A.tolist(), k=kk,
                 var_explained=(np.sum(L ** 2, 0) / len(cols)).tolist(),
                 hist_scores=np.round(S, 4).tolist(),
-                gmm=dict(weights=gm.weights_.tolist(), means=gm.means_.tolist(),
-                         covariances=gm.covariances_.tolist()),
             )
         spec["quality_sd"] = (hist[QUALITY] - hist.groupby("season")[QUALITY].transform("mean")).std().tolist()
         spec["train_seasons"] = sorted(int(s) for s in hist["season"].unique())
@@ -129,21 +124,10 @@ class StyleModel:
                     zsd[:, j] = 0.15 * np.sqrt(30 / g)
             zsd = np.where(miss, 1.5, np.nan_to_num(zsd, nan=1.5))
             Ssd = np.sqrt((zsd ** 2) @ (A ** 2))
-            gm = self._gmm(b)
-            P = gm.predict_proba(S)
             hist = np.array(s["hist_scores"])
             pct = np.stack([(hist[:, j][None, :] < S[:, j][:, None]).mean(1) for j in range(S.shape[1])], 1)
-            out[b] = dict(scores=S, sd=Ssd, membership=P, pct=pct, z=Z, missing=miss)
+            out[b] = dict(scores=S, sd=Ssd, pct=pct, z=Z, missing=miss)
         return out
-
-    def _gmm(self, b):
-        g = self.spec["blocks"][b]["gmm"]
-        gm = GaussianMixture(len(g["weights"]), covariance_type="full")
-        gm.weights_ = np.array(g["weights"])
-        gm.means_ = np.array(g["means"])
-        gm.covariances_ = np.array(g["covariances"])
-        gm.precisions_cholesky_ = np.linalg.cholesky(np.linalg.inv(gm.covariances_))
-        return gm
 
     def save(self, path):
         path.write_text(json.dumps(self.spec))

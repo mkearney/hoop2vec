@@ -1,9 +1,10 @@
 // Teams: every team and its numbers, with a tab for each set of columns. The address and the data call this page
 // "ratings".
 
+import { esc } from "./util.js";
 import { IS_PRO, LG, GAME_MIN, href } from "./league.js";
-import { teams, RATINGS, style, arch } from "./data.js";
-import { ICON, tabs, pick } from "./parts.js";
+import { teams, RATINGS, STYLE, style, styleWords } from "./data.js";
+import { ICON, tabs, pick, say } from "./parts.js";
 import { keep, redraw, showing } from "./shell.js";
 import { col, table, settle, sortBy, opened, moved } from "./table.js";
 
@@ -13,7 +14,11 @@ const record = col("wins", "W-L", 0, 1, "Wins and losses.", { val: (t) => t.wins
 const power = col("power", "Power", 1, 1, `How many points per 100 possessions this team would beat an average ${LG} team by on a neutral floor. 0 is average.`, { sign: true });
 const roster = col("roster", "Roster", 1, 1, "Strength from the players alone: each player’s Value times the player’s share of minutes, added up. Points per 100 possessions.", { sign: true });
 const off = col("eff_o", "Off", 1, 1, "Points scored per 100 possessions against an average defense."), def = col("eff_d", "Def", 1, -1, "Points allowed per 100 possessions against an average offense. Lower is better.");
-const kind = (k, block, label, tip) => col(k, label, "word", 0, tip, { val: (t) => (arch(block, (t.arch || {})[k]) || {}).name });
+// the strongest of a team's styles, with the next one in a tip
+const kind = (k, block, label, tip) => {
+  const words = (t) => (STYLE && t.leans && t.leans[k] ? styleWords(block, t.leans[k]) : []);
+  return col(k, label, "word", 0, tip, { val: (t) => words(t)[0], show: (t) => { const [first, next] = words(t); return `<span${say(next && `Also: ${next}`)}>${esc(first)}</span>`; } });
+};
 const VIEWS = {
   ratings: { label: "Ratings", main: "power", cols: [record, off, def, power,
     col("adjem", "Net", 1, 1, "Off minus Def: how many points per 100 possessions this team would beat an average team by.", { sign: true }),
@@ -43,9 +48,9 @@ const VIEWS = {
     col("elo", "Elo", 0, 1, "Elo rating: it rises with wins and falls with losses, more when the result is a surprise."),
     col("form", "Form", 1, 1, "Last five games: how much better or worse the team played than its ratings expected, in points per 100 possessions.", { sign: true })] },
   identity: { label: "Styles", main: "power", cols: [
-    kind("o", "offense", "Offense", "The offense this team plays most like, from its stats."),
-    kind("d", "defense", "Defense", "The defense this team plays most like, from its stats."), power,
-    kind("r", "roster", "Roster", "How the roster is built: who gets the shots, how deep the rotation goes, and how big the lineup is.")] },
+    kind("o", "offense", "Offense", "What stands out most about how this team scores."),
+    kind("d", "defense", "Defense", "What stands out most about what this team allows."), power,
+    kind("r", "roster", "Roster", "What stands out most about how the roster is built.")] },
 };
 if (!IS_PRO) Object.values(VIEWS).forEach((v) => v.cols.unshift(col("conf", "Conf", "word", 0, "Conference.", { wide: true })));
 

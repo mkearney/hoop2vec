@@ -1,7 +1,7 @@
 // Loading the league's data files, and the team data most pages need.
 
 import { slugify } from "./util.js";
-import { cache, BLOCKS, BASE, href } from "./league.js";
+import { cache, BASE, href } from "./league.js";
 
 // ---------------------------------------------------------------- utils
 // conference names as fans say them. The men's data has Torvik's codes ("B10", "Slnd") and the women's ESPN's
@@ -52,9 +52,7 @@ const labHref = (a, b, loc, type = "reg") => `${href("matchup")}?a=${encodeURICo
 let STYLE = null;
 async function style() {
   if (STYLE) return STYLE;
-  STYLE = await get("style.json", true);
-  if (STYLE) BLOCKS.forEach(([b]) => STYLE.blocks[b].archetypes.forEach((a, i) => (a.idx = i)));
-  return STYLE;
+  return (STYLE = await get("style.json", true));
 }
 async function identities(season) {
   const S = await get("seasons.json", true);
@@ -64,7 +62,12 @@ async function identities(season) {
   if (d && !d.byId) d.byId = Object.fromEntries(d.teams.map((t) => [String(t.id), t]));
   return d;
 }
-const arch = (b, i) => (STYLE && i !== null && i !== undefined ? STYLE.blocks[b].archetypes[i] : null);
+// A team's styles: the scales where it's in the top or bottom 20 percent, up to two a side, strongest first, each
+// [scale, 1 for the high end or 0 for the low one]. hoop2vec/style/names.py has the same rule, for ratings.json.
+const STRONG = 0.3, MOST = 2, BALANCED = "Balanced";
+const leans = (b, pct) => pct.map((p, i) => [i, p - 0.5]).filter(([i, d]) => STYLE.blocks[b].factors[i].clear !== false && Math.abs(d) >= STRONG).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, MOST).map(([i, d]) => [i, d > 0 ? 1 : 0]);
+const styleWords = (b, xs) => (xs.length ? xs.map(([i, high]) => STYLE.blocks[b].factors[i][high ? "high" : "low"]) : [BALANCED]);
+const inLine = (words) => words.map((w, i) => (i ? w[0].toLowerCase() + w.slice(1) : w)).join(", ");
 
 // ---------------------------------------------------------------- players
 const playerHref = (team, pid) => href("player", slugify(team), pid);
@@ -79,4 +82,4 @@ function injury(p) {
 }
 const injuryText = (p) => { const x = injury(p); return `${x.kind[0].toUpperCase()}${x.kind.slice(1)}${x.part ? `, ${x.part}` : ""}`; };
 
-export { grab, get, TEAMS, BY_ESPN, RATINGS, teams, labHref, STYLE, style, identities, arch, playerHref, injury, injuryText };
+export { grab, get, TEAMS, BY_ESPN, RATINGS, teams, labHref, STYLE, style, identities, BALANCED, leans, styleWords, inLine, playerHref, injury, injuryText };

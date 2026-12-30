@@ -1170,15 +1170,16 @@ CARDS = [
     {"id": "style", "group": "style", "leagues": ALL, "name": "Team style",
      "purpose": "How a team plays, apart from how good it is.",
      "method": ("Opponent-adjusted play-by-play rates with team quality removed, factor analysis into style "
-                "dimensions, and mixture-model archetypes, named by hand."),
+                "scales. A team's styles are the scales where it's in the top or bottom 20 percent, up to two a side."),
      "inputs": style_inputs,
      "perf": perf_style,
      "eval": eval_style,
-     "limits": "Style names are readings, not facts.",
+     "limits": "It sees shots, assists, turnovers, fouls, and timing, but not defensive schemes or play calls.",
      "trained": ("run", "style", "refit once a season"),
      "changes": [("new", "2026-11-24", ("mens",), "First release."),
                  ("new", "2026-11-25", ("womens", "nba", "wnba"), "First release."),
-                 ("patch", "2026-12-24", ("nba",), "Past seasons use complete box scores.")]},
+                 ("patch", "2026-12-24", ("nba",), "Past seasons use complete box scores."),
+                 ("major", "2026-12-30", ALL, "Teams are labeled by their own numbers instead of sorted into groups named after schemes.")]},
 
     # ------------------------------------------------------------- betting lines
     {"id": "edge", "group": "market", "leagues": ALL, "name": "Edge model",

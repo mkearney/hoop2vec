@@ -1,16 +1,12 @@
-"""Human interpretation layer: model.json (dictionary of styles) + season_<S>.json (team identity cards)."""
+"""Human interpretation layer: style.json (the scales and what goes into them) + season_<S>.json (team identity cards)."""
 from __future__ import annotations
-
-import json
 
 import numpy as np
 import pandas as pd
 
-from ..config import ARTIFACTS
 from .features import EXECUTION, FEATURES
+from .names import leans, name_scale
 from .roster import ROSTER_FEATURES
-
-MODEL = ARTIFACTS / "style"
 
 BLOCK_LABEL = {"offense": "Offense", "defense": "Defense", "roster": "Personnel"}
 
@@ -79,57 +75,22 @@ CLASH = [
 ]
 
 
-def archetype_profiles(model, hist: pd.DataFrame, tr) -> dict:
-    """Membership-weighted mean z of every raw feature per archetype (for signatures + matchup matching)."""
-    from .model import block_columns
-    cols = sum(block_columns().values(), [])
-    cols = [c for c in cols if c in hist]
-    dev = hist[cols] - hist.groupby("season")[cols].transform("mean")
-    Z = (dev / dev.std()).fillna(0)
-    out = {}
-    for b in model.spec["blocks"]:
-        P = tr[b]["membership"]
-        out[b] = (P.T @ Z.to_numpy()) / P.sum(0)[:, None]
-    return out, cols
+def scales(model) -> dict:
+    """The named scales of each block, in the model's order."""
+    return {b: [name_scale(b, s["cols"], w) for w in np.array(s["loadings"]).T] for b, s in model.spec["blocks"].items()}
 
 
-def pad_names(model, names: dict) -> dict:
-    out = {}
-    for b, s in model.spec["blocks"].items():
-        nm = names.get(b, {})
-        fs = list(nm.get("factors", []))
-        fs += [{"name": f"{BLOCK_LABEL[b]} factor {i + 1}", "low": "Low", "high": "High", "desc": ""} for i in range(len(fs), s["k"])]
-        ar = list(nm.get("archetypes", []))
-        ar += [{"name": f"{BLOCK_LABEL[b]} type {a + 1}", "desc": ""} for a in range(len(ar), len(s["gmm"]["weights"]))]
-        out[b] = {"factors": fs[:s["k"]], "archetypes": ar[:len(s["gmm"]["weights"])]}
-    return out
-
-
-def model_dict(model, names: dict, profiles, prof_cols, method_html: str) -> dict:
-    names = pad_names(model, names)
+def model_dict(model, method_html: str) -> dict:
     blocks = {}
     for b, s in model.spec["blocks"].items():
-        nm = names[b]
         L = np.array(s["loadings"])
         factors = []
-        for i in range(s["k"]):
+        for i, named in enumerate(scales(model)[b]):
             order = np.argsort(-np.abs(L[:, i]))
-            fn = nm["factors"][i] if i < len(nm["factors"]) else {"name": f"{BLOCK_LABEL[b]} factor {i + 1}", "low": "Low", "high": "High", "desc": ""}
-            factors.append(dict(**fn, var=round(s["var_explained"][i], 3),
+            factors.append(dict(**named, var=round(s["var_explained"][i], 3),
                                 loadings=[dict(feat=s["cols"][j], label=feat_label(s["cols"][j]), w=round(float(L[j, i]), 3))
                                           for j in order[:10] if abs(L[j, i]) >= 0.15]))
-        G = np.array(s["gmm"]["means"])
-        archs = []
-        for a in range(len(G)):
-            an = nm["archetypes"][a] if a < len(nm["archetypes"]) else {"name": f"{BLOCK_LABEL[b]} type {a + 1}", "desc": ""}
-            sig = []
-            for i in np.argsort(-np.abs(G[a])):
-                if abs(G[a, i]) < 0.55 or len(sig) >= 4:
-                    continue
-                sig.append(factors[i]["high"] if G[a, i] > 0 else factors[i]["low"])
-            archs.append(dict(**an, signature=sig, centroid=np.round(G[a], 3).tolist(),
-                              share=round(float(s["gmm"]["weights"][a]), 3)))
-        blocks[b] = dict(factors=factors, archetypes=archs)
+        blocks[b] = dict(factors=factors)
     return dict(blocks=blocks, clash=[{"off": c["off"], "def": c["def_"], "label": c["label"], "why": c["why"],
                                        "inv": c.get("inv", False)} for c in CLASH],
                 n_train=len(model.spec["blocks"]["offense"]["hist_scores"]),
@@ -141,9 +102,8 @@ def _pct(series: pd.Series) -> pd.Series:
     return series.rank(pct=True) * 100
 
 
-def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_cols, directory: pd.DataFrame,
-                recent_tr: dict | None = None, coverage: dict | None = None) -> list[dict]:
-    names = pad_names(model, names)
+def build_cards(df: pd.DataFrame, tr: dict, model, directory: pd.DataFrame, recent_tr: dict | None = None,
+                coverage: dict | None = None) -> list[dict]:
     df = df.reset_index(drop=True)
     feat_cols = [c for c in df.columns if (c.startswith(("off_", "def_")) and not c.endswith("_sd"))
                  or c in ROSTER_FEATURES]
@@ -154,8 +114,7 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
     df["rank_d"] = df["adj_d"].rank(ascending=True, method="min").astype(int)
     tempo_p = _pct(df["tempo"])
     d = directory.set_index("team_id") if directory is not None else pd.DataFrame()
-    arch_names = {b: [a["name"] for a in names[b]["archetypes"]] for b in names}
-    fac = {b: names[b]["factors"] for b in names}
+    fac = scales(model)
     cards = []
     for i, r in df.iterrows():
         def p(c):
@@ -168,10 +127,9 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
         blocks = {}
         traits = []
         for b, res in tr.items():
-            S, SD, PM, PC = res["scores"][i], res["sd"][i], res["membership"][i], res["pct"][i]
-            o = np.argsort(-PM)
-            blocks[b] = dict(scores=np.round(S, 3).tolist(), sd=np.round(SD, 3).tolist(), pct=np.round(PC, 3).tolist(),
-                             members=np.round(PM, 3).tolist(), primary=int(o[0]), secondary=int(o[1]))
+            S, SD, PC = res["scores"][i], res["sd"][i], np.round(res["pct"][i], 3)
+            blocks[b] = dict(scores=np.round(S, 3).tolist(), sd=np.round(SD, 3).tolist(), pct=PC.tolist(),
+                             leans=leans(PC, fac[b]))
             for k in range(len(S)):
                 if PC[k] >= 0.88 or PC[k] <= 0.12:
                     f = fac[b][k]
@@ -198,7 +156,6 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
                                value=val(c), avg=fmt_value(c, mu[c]), pct=round(p(c))))
 
         strengths, weaknesses = rules(r, p, val)
-        fav, risky = matchups(r, p, profiles, prof_cols, arch_names)
 
         # ---- recent change
         changes = []
@@ -210,18 +167,15 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
                     for k, (a, c) in enumerate(zip(tr[b]["scores"][i], recent_tr[b]["scores"][i])):
                         if abs(c - a) >= 0.7:
                             f = fac[b][k]
-                            changes.append(f"Lately more {(f['high'] if c > a else f['low']).lower()} "
-                                           f"({f['name']}, {c - a:+.1f} SD over the last ~8 games)")
+                            changes.append(f"{f['high'] if c > a else f['low']} lately ({c - a:+.1f} SD over the last ~8 games)")
         # ---- confidence
         g = float(r["games"])
-        sharp = float(np.mean([max(tr[b]["membership"][i]) for b in tr]))
         sdm = float(np.mean([np.mean(tr[b]["sd"][i]) for b in tr]))
-        score = 100 * (0.45 * min(1, g / 20) + 0.3 * sharp + 0.25 * max(0, 1 - sdm / 0.8))
+        score = 100 * (0.65 * min(1, g / 20) + 0.35 * max(0, 1 - sdm / 0.8))
         if coverage and not coverage.get("descriptors", True):
             score -= 8
         level = "High" if score >= 70 else "Medium" if score >= 50 else "Low"
         notes = [f"{int(g)} D-I games"]
-        notes.append("clear archetype fit" if sharp > 0.7 else "blend of archetypes" if sharp < 0.5 else "fairly clear fit")
         if g < 8:
             notes.append("early season: partly based on last season's profile")
         if coverage and not coverage.get("descriptors", True):
@@ -242,10 +196,6 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
             ctx.append(f"Talent context: experience {r['experience']:.2f} (1 = all freshmen, 4 = all seniors), "
                        f"recruiting pedigree {r.get('recruit', 0):.0f}/100" + (f", top-3 BPM {r['bpm_top3']:.1f}" if np.isfinite(r.get('bpm_top3', np.nan)) else ""))
 
-        oa, da, ra = (arch_names[b][blocks[b]["primary"]] for b in ("offense", "defense", "roster"))
-        head = f"{oa} offense, {da} defense, {ra} roster."
-        if traits:
-            head += " Signature: " + "; ".join(t["text"].split(" (")[0].lower() for t in traits[:2]) + "."
         dirow = d.loc[r["team_id"]] if r["team_id"] in d.index else {}
         feats = {}
         clash_cols = {x["off"] for x in CLASH} | {x["def_"] for x in CLASH}
@@ -261,8 +211,7 @@ def build_cards(df: pd.DataFrame, tr: dict, model, names: dict, profiles, prof_c
             games=int(g), rank=int(r["rank"]), rank_o=int(r["rank_o"]), rank_d=int(r["rank_d"]),
             adj_o=round(float(r["adj_o"]), 1), adj_d=round(float(r["adj_d"]), 1), adj_em=round(float(r["adj_em"]), 1),
             tempo=round(float(r["tempo"]), 1), blocks=blocks, recent=recent, traits=[{k: v for k, v in t.items() if k != "ext"} for t in traits],
-            headline=head, evidence=ev[:12], strengths=strengths, weaknesses=weaknesses,
-            matchups=dict(favorable=fav, risky=risky), changes=changes, context=ctx,
+            evidence=ev[:12], strengths=strengths, weaknesses=weaknesses, changes=changes, context=ctx,
             confidence=dict(level=level, score=round(score), notes=notes), feats=feats,
         ))
     return cards
@@ -323,48 +272,3 @@ def rules(r, p, val):
     S = [t for _, t in sorted(S, key=lambda x: -x[0])][:5]
     W = [t for _, t in sorted(W, key=lambda x: -x[0])][:5]
     return S, W
-
-
-PAIRS = [  # (offense feature, defense feature, plain-English what)
-    ("off_three_rate", "def_three_rate", "3-point volume"),
-    ("off_rim_rate", "def_rim_rate", "rim attempts"),
-    ("off_orb_rate", "def_orb_rate", "offensive rebounding"),
-    ("off_trans_rate", "def_trans_rate", "transition chances"),
-    ("off_ft_rate", "def_ft_rate", "free throws"),
-    ("off_smid_rate", "def_smid_rate", "short mid-range looks"),
-    ("off_pullup_rate", "def_pullup_rate", "pull-up jumpers"),
-    ("off_ast_fgm", "def_ast_fgm", "assisted shots"),
-]
-
-
-def matchups(r, p, profiles, cols, arch_names):
-    fav, risky = [], []
-    ci = {c: j for j, c in enumerate(cols)}
-    po, pdf = profiles["offense"], profiles["defense"]
-    for oc, dc, what in PAIRS:
-        if oc not in ci or dc not in ci:
-            continue
-        # this team's DEFENSE vs offense archetypes that rely on `what`
-        dp = p(dc)
-        if dp is not None:
-            a = int(np.argmax(po[:, ci[oc]]))
-            if po[a, ci[oc]] > 0.4:
-                if dp >= 78:
-                    risky.append((dp, f"{arch_names['offense'][a]} offenses: they generate {what}, and this defense allows a lot of it ({round(dp)} pct)"))
-                elif dp <= 22:
-                    fav.append((100 - dp, f"{arch_names['offense'][a]} offenses: this defense takes away {what} ({round(100 - dp)} pct suppression)"))
-        # this team's OFFENSE vs defense archetypes
-        op = p(oc)
-        if op is not None and op >= 75:
-            hi = int(np.argmax(pdf[:, ci[dc]]))
-            lo = int(np.argmin(pdf[:, ci[dc]]))
-            if pdf[hi, ci[dc]] > 0.4:
-                fav.append((op, f"{arch_names['defense'][hi]} defenses: they concede {what}, this offense's bread and butter ({round(op)} pct)"))
-            if pdf[lo, ci[dc]] < -0.4:
-                risky.append((op, f"{arch_names['defense'][lo]} defenses: they take away {what}, which this offense leans on"))
-    dedupe = lambda L: list(dict.fromkeys(t for _, t in sorted(L, key=lambda x: -x[0])))[:3]  # noqa: E731
-    return dedupe(fav), dedupe(risky)
-
-
-def load_names() -> dict:
-    return json.loads((MODEL / "style_names.json").read_text())
