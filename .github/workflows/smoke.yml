@@ -45,3 +45,5 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Smoke test
         run: node tests/smoke/smoke.mjs docs
+      - name: Signing in
+        run: node tests/smoke/login.mjs docs

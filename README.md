@@ -29,6 +29,7 @@ cd docs && python -m http.server
 - `hoop2vec/`: pipeline and models
 - `docs/`: site
 - `overrides/`: hand edits for injuries and the bracket
+- `supabase/`: database setup for signing in
 - `design/`: [betting record](design/market.md), [S3 data](design/s3_data.md)
 - `research/`: experiments
 - `site-data` branch: site data

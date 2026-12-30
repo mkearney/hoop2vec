@@ -192,13 +192,14 @@ def ncaa(text: str) -> str:
 
 
 def head(*, title: str, desc: str, path: str, img: str | None, stamp: str | None, img_alt: str, first: str, then: str,
-         S: dict | None = None, league: str | None = None, light: bool = False, index: bool = True) -> str:
+         S: dict | None = None, league: str | None = None, light: bool = False, index: bool = True, count: bool = True) -> str:
     """<head> with everything link previews and browsers read: description, canonical URL, Open Graph and Twitter
     card tags, icons, theme color and a small schema.org record. ``stamp`` versions the share image's URL: it's a
     hash of the image itself, so the URL changes whenever the picture does and apps that cache previews by image URL
     fetch the new one. ``first`` is the page's first script (start), and ``then`` asks for its code (preload).
     ``light`` keeps the page in the light theme whatever the reader's setting (the top 25). ``index=False``
-    (docs/404.html) has no canonical URL and asks search engines to skip it."""
+    (docs/404.html) has no canonical URL and asks search engines to skip it. ``count=False`` leaves out the page-view
+    counter."""
     from .share import SITE_URL
     def e(x: str) -> str:  # attributes are double-quoted: escape &, <, > and " (apostrophes stay readable)
         return html.escape(x, quote=False).replace('"', "&quot;")
@@ -239,7 +240,7 @@ def head(*, title: str, desc: str, path: str, img: str | None, stamp: str | None
   <link rel="icon" href="/assets/icon-32.png?v={asset_v("icon-32.png")}" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v={asset_v("apple-touch-icon.png")}">
   <script type="application/ld+json" id="ld">{json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")}</script>
-  {ANALYTICS}
+  {ANALYTICS if count else ""}
 </head>
 '''
 
@@ -318,7 +319,7 @@ def links(league: str | None) -> str:
     own = {"ratings", *views(league), *(["top25"] if league in COLLEGE else [])} if league else set()
     rows = ([(address(league, k), words) for k, words in MENU + MORE if k in own]
             + [(address(lg), name) for lg, name in MENU_NAMES.items() if lg != league]
-            + [("/bets/", "Simulated bets"), ("https://github.com/mkearney/hoop2vec", "GitHub")])
+            + [("/bets/", "Simulated bets"), ("/privacy/", "Privacy"), ("https://github.com/mkearney/hoop2vec", "GitHub")])
     return '<nav class="basic" aria-label="Pages">' + "".join(f'<a href="{u}">{words}</a>' for u, words in rows) + "</nav>"
 
 
@@ -547,6 +548,42 @@ def bets_page(d: dict | None = None) -> str:
     <p><a href="{BETS_LEDGER}">Every pick, as it was saved</a></p></section>''')
 
 
+PRIVACY_DESC = "What hoop2vec keeps when you sign in, and how to delete it."
+# js/privacy.js shows these same words, from the page
+PRIVACY = """<p>You can use everything on hoop2vec without an account. We don't show ads or sell anyone's data.</p>
+    <h3>If you sign in</h3>
+    <p>Signing in with Google saves your bracket picks, so they're on all your devices. We keep your email address, your Google account number, your picks, and when you last signed in and saved. We don't ask Google for your name, photo, or contacts, and we never see your password.</p>
+    <p>We only use this to sign you in and show you your picks. It's stored with Supabase, the company that runs our database. Supabase also records the IP address and browser of each sign-in. Signing in is for people 13 and older.</p>
+    <h3>Deleting it</h3>
+    <p>Open Your picks on the <a href="/mens/bracket/?view=yours">men's</a> or <a href="/womens/bracket/?view=yours">women's</a> bracket page and tap Delete account. That removes your email address and every bracket saved to the account.</p>
+    <h3>In your browser</h3>
+    <p>Your browser keeps your picks, your settings, and your sign-in. Clearing its data for this site removes them.</p>
+    <p>We count page views with Cloudflare, without cookies. Live scores and player photos load from other companies' servers, which see your IP address, as any site you visit does.</p>
+    <h3>Questions</h3>
+    <p>Ask us on <a href="https://github.com/mkearney/hoop2vec/issues">GitHub</a>. This page was last changed on December 29, 2026.</p>"""
+# The first thing on the page Google sends readers back to. Google's answer is in the address, so this takes it out before
+# anything else on the page can read it (js/signin.js).
+SIGNIN_JS = '''
+  <script>window.FROM_GOOGLE = location.hash.slice(1); history.replaceState(null, "", location.pathname);</script>'''
+
+
+def write_account_pages():
+    """docs/privacy/, and docs/signin/, where Google sends a reader back after signing in (js/account.js)."""
+    pages = {
+        "privacy": head(title="Privacy · hoop2vec", desc=PRIVACY_DESC, path="privacy/", img=None, stamp=None, img_alt="", first=start(None, "privacy"),
+                        then=preload(code("privacy"))) + body(None, "privacy", f'''<section class="basic">
+    <h1>Privacy</h1>
+    <div class="privacy">{PRIVACY.replace("'", "’")}</div></section>'''),
+        "signin": head(title="Sign in · hoop2vec", desc="Signing in to hoop2vec.", path="signin/", img=None, stamp=None, img_alt="", index=False, count=False,
+                       first=SIGNIN_JS + start(None, "signin"), then=preload(code("signin"))) + body(None, "signin", '''<section class="basic">
+    <h1>Sign in</h1>
+    <p>Signing in needs JavaScript.</p></section>'''),
+    }
+    for name, page in pages.items():
+        (SITE_ROOT / name).mkdir(exist_ok=True)
+        (SITE_ROOT / name / "index.html").write_text(page)
+
+
 def write_bets_page():
     """docs/bets/index.html, plus the copy of bets.json that the page falls back to when it can't reach the bets
     branch (data/bets/bets.json, there after scripts/bets_data.sh pull). The Track record pages fall back
@@ -666,6 +703,7 @@ def write():
     (SITE_ROOT / "404.html").write_text(fallback_page())
     (SITE_ROOT / ".nojekyll").touch()
     write_bets_page()
+    write_account_pages()
     write_crawl_files(summaries, write_team_pages())
     write_game_and_player_pages()
     from . import model_cards
@@ -692,7 +730,7 @@ def write_crawl_files(summaries: dict, teams: dict[str, list[str]] | None = None
     pages = [("", summaries.get("home", {}))] + [(f"{lg}/", summaries.get(lg, {})) for lg in LEAGUES]
     pages += [(f"{lg}/{v}/", summaries.get(lg, {})) for lg in LEAGUES for v in views(lg)]
     pages += [(f"{lg}/top25/", summaries.get(lg, {})) for lg in COLLEGE]
-    pages.append(("bets/", {}))
+    pages += [("bets/", {}), ("privacy/", {})]
     pages += [(f"{lg}/team/{slug}/", summaries.get(lg, {})) for lg, slugs in (teams or {}).items() for slug in slugs]
     urls = "".join(f"  <url><loc>{SITE_URL}/{p}</loc>" + (f"<lastmod>{S['iso']}</lastmod>" if S.get("iso") else "")
                    + ("<changefreq>hourly</changefreq>" if "/team/" not in p else "<changefreq>daily</changefreq>")

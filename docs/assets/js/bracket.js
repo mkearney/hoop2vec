@@ -114,7 +114,7 @@ async function viewBracket(args, params) {
     return how ?? to;
   };
   const own = yours ? Object.fromEntries(Object.entries(yours.set).map(([k, f]) => [k, set(f, null)])) : {};
-  const page = { title: `${b.season} bracket`, html, after, set: {
+  const page = { title: `${b.season} bracket`, html, after, leave: yours && yours.leave, set: {
     ...own, view: set((v) => { S.view = v; }), picks: set((v) => { S.picks = v; }), level: set((v) => { S.level = Number(v); }), version: set((v) => { S.version = Number(v); }),
     region: set((v) => { S.region = v; }, "glide"), sort: set((k) => sortBy(S, k, "champ"), "glide"),
   } };
@@ -130,7 +130,7 @@ async function viewBracket(args, params) {
     };
     news(); SB.subs.add(news);
     if (Date.now() - SB.at > 25000) sbTick();
-    page.leave = () => SB.subs.delete(news);
+    page.leave = () => { SB.subs.delete(news); yours.leave(); };
   }
   return page;
 }
