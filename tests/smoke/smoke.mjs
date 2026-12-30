@@ -267,6 +267,7 @@ for (const lg of leagues) {
         }
         await page.click('[data-set="rest"]'); await pick(page, "round", "all");
         await least(page, 64, "teams in your bracket", ".bks tr.go");
+        if (data.public && Object.keys(data.results || {}).length < 63) await page.waitForFunction(() => /\d%/.test((document.querySelector('[data-part="chance"] .slab') || {}).textContent), null, { timeout: 30000 });   // and its chance to win a pool
         await page.reload(); await page.waitForSelector(".bks tr.go");
         await least(page, 64, "teams in your saved bracket", ".bks tr.go");
       }

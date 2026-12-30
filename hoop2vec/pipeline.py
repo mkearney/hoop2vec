@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import bracket as BR
+from . import publicpicks as PP
 from . import features as F
 from . import games as D
 from . import model_cards as MC
@@ -999,6 +1000,7 @@ def make_bracket(bundle, st, power, games, meta, season):
            "expected_points": {"likely": round(ep_likely, 2), "pool": round(ep_pool, 2)},
            # upset mode (built in the browser): every priced matchup, plus past upset rates by seed line
            "pairs": BR.pair_probs(tree),
+           "public": PP.for_bracket(tree, st, season, bool(br.get("projected"))),   # how people pick, for pool odds
            "results": results,   # {slot: winner} for the games that have been played
            "upsets": UP.load(),
            "field_size": int(sum(len(v) for r in br["regions"] for v in r["slots"].values())),

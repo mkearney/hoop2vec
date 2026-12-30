@@ -26,6 +26,8 @@ injuries  backfill official injury reports into history/: the NBA's for past sea
 style     refit the team-identity model from the league's play-by-play seasons (`--rename` re-derives names)
 tune      tune the dynamic (Kalman) rating parameters for the league (checked on held-out recent seasons)
 upsets    rebuild the historical upset rates by seed matchup the bracket's upset mode uses
+public-picks  how people fill out brackets, from past contests, for the chance of winning a pool (both college leagues).
+          Run it after each tournament
 coaches   men's only: refresh history/mens/coaches.parquet from every school's page (about 40 minutes)
 lineup-values  men's only: refresh history/mens/lineup_values.parquet, completed seasons' lineup-fitted player values
           (the site's career lines; `history` does it too)
@@ -57,6 +59,10 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if mode == "upsets":
         from .upsets import build
+        print(build())
+        raise SystemExit(0)
+    if mode == "public-picks":
+        from .publicpicks import build
         print(build())
         raise SystemExit(0)
     if mode == "coaches":

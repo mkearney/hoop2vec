@@ -9,13 +9,13 @@ const isLine = (n) => !n.children || n.round === 0;   // a team's line, or the o
 const POINTS = [0, 1, 2, 4, 8, 16, 32];
 
 function fillModel(b, M = bracketModel(b)) {
-  const lines = {}, under = new Map(), all = games(b.pool).filter((n) => n.round > 0).sort((x, y) => x.round - y.round), played = b.results || {};
+  const lines = {}, under = new Map(), all = games(b.pool).filter((n) => n.round > 0).sort((x, y) => x.round - y.round), played = b.results || {}, live = b.live || {};
   (function rec(n) {
     if (isLine(n)) {
       const from = n.children ? n.children.filter((x) => x.team) : n.team ? [n] : [];
       if (!from.length) return under.set(n, []) && [];
       const k = `${n.region}|${from[0].seed}`, dist = n.children && M.dist.get(n.slot);
-      lines[k] = { k, seed: from[0].seed, teams: from.map((x) => ({ name: x.team, p: dist ? dist[x.team] : 1 })).sort((x, y) => y.p - x.p) };
+      lines[k] = { k, seed: from[0].seed, teams: from.map((x) => ({ name: x.team, p: dist ? dist[x.team] : 1 })).filter((t) => t.p > 0).sort((x, y) => y.p - x.p) };   // only the winner, once an opening round game is over
       under.set(n, [k]);
       return [k];
     }
@@ -36,7 +36,8 @@ function fillModel(b, M = bracketModel(b)) {
     for (const n of all) { const k = picks[n.slot]; if (k && sides(n, out).includes(k)) out[n.slot] = k; }
     return out;
   }
-  const choose = (picks, slot, k) => { const n = all.find((x) => x.slot === slot); return !n || won[slot] || !sides(n, picks).includes(k) ? picks : clean({ ...picks, [slot]: k }); };
+  const locked = (n, picks) => !!(won[n.slot] || (live[n.slot] && picks[n.slot]));   // a pick stands once its game is on
+  const choose = (picks, slot, k) => { const n = all.find((x) => x.slot === slot); return !n || locked(n, picks) || !sides(n, picks).includes(k) ? picks : clean({ ...picks, [slot]: k }); };
   // the better chance in every game that has no pick and hasn't been played
   function rest(picks) {
     const out = { ...picks };
@@ -77,7 +78,7 @@ function fillModel(b, M = bracketModel(b)) {
     const same = (k) => lines[k] && lines[k].teams.every((t) => (saved.teams[k] || []).includes(t.name));   // one of two teams can be gone after the opening round
     return clean(Object.fromEntries(Object.entries(saved.picks).filter(([, k]) => same(k))));
   }
-  return { all, lines, won, sides, reach, beats, choose, rest, worth, open, tree, save, load };
+  return { all, lines, won, live, locked, under: (n) => n.children.map((x) => under.get(x)), sides, reach, beats, choose, rest, worth, open, tree, save, load };
 }
 
 export { fillModel, POINTS };
