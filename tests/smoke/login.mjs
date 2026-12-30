@@ -76,7 +76,7 @@ async function device(email, { bracket = null, ua } = {}) {
   });
   const d = { page, errors, bracket };
   await page.route("**/mens/data/bracket.json", (r) => (d.bracket ? r.fulfill({ json: d.bracket }) : r.continue()));
-  d.open = async (q = "&signin=1") => { await page.goto(`${base}/mens/bracket/?view=yours${q}`); await page.waitForSelector('[data-part="games"] tr'); };
+  d.open = async () => { await page.goto(`${base}/mens/bracket/?view=yours`); await page.waitForSelector('[data-part="games"] tr'); };
   d.says = (re) => page.waitForFunction((s) => new RegExp(s).test((document.querySelector('[data-part="account"]') || {}).innerText), re.source, { timeout: 8000 })
     .catch(async () => { throw new Error(`the account line says "${await page.locator('[data-part="account"]').innerText()}", not ${re}`); });
   d.signIn = async () => { await page.click('[data-set="google"]'); await page.waitForURL(/\/mens\/bracket\//); await page.waitForSelector('[data-part="games"] tr'); };
@@ -168,9 +168,8 @@ await check("changing your mind at Google, or a forged answer, signs nobody in",
   await d.page.goto("about:blank"); await d.page.goto(`${base}/signin/#id_token=x.y.z&state=s`); await d.page.waitForSelector("text=Signing in didn’t work"); same("the token in the address", new URL(d.page.url()).hash, "");
   quiet(d);
 });
-await check("the button is hidden without the link, and apps' own browsers get other words", async () => {
-  const d = await device("h@x.com"); await d.open(""); const asked = await d.page.locator('[data-part="account"]').innerText();
-  const early = /const OPEN = false/.test(await readFile(join(ROOT, "assets/js/account.js"), "utf8")); if (early) same("the account line", asked, "");
+await check("everyone gets the button, and apps' own browsers get other words", async () => {
+  const d = await device("h@x.com"); await d.open(); await d.says(/Save your picks\s+Sign in with Google/);
   const insta = await device("h@x.com", { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 390.0.0" });
   await insta.open(); await insta.says(/Open this page in Safari/);
   quiet(d, insta);

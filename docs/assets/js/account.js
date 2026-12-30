@@ -7,20 +7,17 @@
 
 const HOST = "https://oclxsdkiblqfjrslwdpe.supabase.co", KEY = "sb_publishable_UxKWeCkuz1VC-DrevV9TEQ_JrhxO5My";
 const GOOGLE = "94492812829-00i5801k1bsq12jb27so1ktitg29j4jf.apps.googleusercontent.com";
-// Whether every reader sees the button. Until then it takes ?signin=1 in the address, once in each browser.
-const OPEN = false;
+// Whether readers can sign in. If something breaks, false hides the button, and people who are signed in stay that way.
+const OPEN = true;
 
-const SESSION = "account", GOING = "signing-in", EARLY = "signin-early", SCHOOL = "account-school";   // what's kept in localStorage
+const SESSION = "account", GOING = "signing-in", SCHOOL = "account-school";   // what's kept in localStorage
 const kept = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
   drop(k) { try { localStorage.removeItem(k); } catch (e) { /* storage blocked */ } },
 };
 const signedIn = () => !!kept.get(SESSION);
-function offered() {
-  if (new URLSearchParams(location.search).has("signin")) kept.set(EARLY, "1");
-  return OPEN || signedIn() || !!kept.get(EARLY);
-}
+const offered = () => OPEN || signedIn();
 // Hears about it when the account on this page changes or goes away. leaving: what to finish before it does.
 const changed = () => dispatchEvent(new Event("account")), leaving = new Set();
 // Google won't sign anyone in inside the browser an app opens links with. This names the one to use instead, or nothing.
