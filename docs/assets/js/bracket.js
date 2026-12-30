@@ -9,7 +9,10 @@ import { logo } from "./colors.js";
 import { tabs, pick, words, versus, sheet, fold, say, whole, curly, fitNames, fitSides } from "./parts.js";
 import { facts } from "./profile.js";
 import { fill } from "./fill.js";
-import { keep, roomy } from "./shell.js";
+import { keep, roomy, showing } from "./shell.js";
+import { SB, boardWP, sbTick } from "./scoreboard.js";
+import { LIVE_ON, pregameFor } from "./live.js";
+import { liveBracket } from "./bracketlive.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
 
 const STEPS = [["r32", "R32", "reach the round of 32"], ["s16", "S16", "reach the Sweet 16"], ["e8", "E8", "reach the Elite Eight"], ["f4", "F4", "reach the Final Four"], ["final", "Final", "reach the title game"], ["champ", "Title", "win the title"]];
@@ -111,10 +114,25 @@ async function viewBracket(args, params) {
     return how ?? to;
   };
   const own = yours ? Object.fromEntries(Object.entries(yours.set).map(([k, f]) => [k, set(f, null)])) : {};
-  return { title: `${b.season} bracket`, html, after, set: {
+  const page = { title: `${b.season} bracket`, html, after, set: {
     ...own, view: set((v) => { S.view = v; }), picks: set((v) => { S.picks = v; }), level: set((v) => { S.level = Number(v); }), version: set((v) => { S.version = Number(v); }),
     region: set((v) => { S.region = v; }, "glide"), sort: set((k) => sortBy(S, k, "champ"), "glide"),
   } };
+  if (yours && LIVE_ON && b.advancement.some((a) => a.champ > 0 && a.champ < 1)) {   // until there's a champion
+    const sched = await get("games.json", true).catch(() => null), id = (t) => (TEAMS[t] || {}).espn_id;
+    const wp = (g) => boardWP(g, (pregameFor(sched, g.id, g.away.nick, g.home.nick, null, g.home.id) || {}).pre);
+    const state = (x) => JSON.stringify([x.results || {}, Object.entries(x.live || {}).map(([k, v]) => [k, v.team, v.p.toFixed(2)])]);
+    let was = state(b);
+    const news = () => {
+      const now = liveBracket(b, [...SB.map.values()], id, wp); if (state(now) === was) return;
+      was = state(now); yours.update(now, bracketModel(now), S.view === "yours" && showing(page));
+      if (S.view === "yours" && showing(page)) { fitSides(); fitNames(); }
+    };
+    news(); SB.subs.add(news);
+    if (Date.now() - SB.at > 25000) sbTick();
+    page.leave = () => SB.subs.delete(news);
+  }
+  return page;
 }
 
 export { viewBracket };

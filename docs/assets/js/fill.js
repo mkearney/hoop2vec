@@ -5,15 +5,18 @@ import { $, $$, esc, fmt } from "./util.js";
 import { LEAGUE, ROUND_NAMES, app } from "./league.js";
 import { TEAMS } from "./data.js";
 import { logo, teamVars, css } from "./colors.js";
-import { ICON, words, say, whole, curly } from "./parts.js";
+import { ICON, words, pick, say, whole, curly, fold } from "./parts.js";
 import { facts } from "./profile.js";
 import { fillModel, POINTS } from "./fillmodel.js";
+import { poolModel } from "./poolmodel.js";
 
 const ROUNDS = [[1, "R64"], [2, "R32"], [3, "S16"], [4, "E8"], [5, "F4"], [6, "Final"]];
+const SIZES = [5, 10, 25, 50, 100, 250];
 
 // round: the one to open on. usual: how many upsets a tournament has, and a line that says so
 function fill(b, M, round, usual) {
-  const F = fillModel(b, M), KEY = `bracket-${LEAGUE}-${b.season}`, started = Object.keys(F.won).length > 0;
+  let F = fillModel(b, M);
+  const KEY = `bracket-${LEAGUE}-${b.season}`, started = () => F.all.some((n) => F.won[n.slot] || F.live[n.slot]);
   let picks = {}, before = null;   // before: the picks to go back to after filling in the rest or starting over
   try { picks = F.load(JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* storage blocked, or not ours */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(F.save(picks))); } catch (e) { /* storage blocked */ } };
@@ -29,15 +32,15 @@ function fill(b, M, round, usual) {
     const text = won ? (on ? (won === k ? `+${POINTS[n.round]}` : "0") : "") : out(n, k) ? "–" : other ? `${whole(out(n, other) ? F.reach(n, k) : F.beats(n, k, other))}%` : "";
     return `<span class="slab${on && !out(n, k) ? "" : " off"}" style="--high:28px;--end:12px">${text}</span>`;
   }
-  const note = (n, k) => (F.won[n.slot] === k ? "won" : out(n, k) ? "out" : "");
+  const note = (n, k) => (F.won[n.slot] === k ? "won" : out(n, k) ? "out" : F.live[n.slot] ? "live" : "");
   function row(n, k, other, i) {
     if (!k) {   // waiting on a pick in the round before
       const from = F.sides(n.children[i], picks).filter(Boolean).map(name).join(" or ");
       return `<tr class="${i ? "next" : ""}"><td class="k"></td><td class="l"><span class="who"><span class="logo"></span><span class="nm" style="font-weight:var(--read);color:var(--ink-3)">${esc(from || "No pick yet")}</span></span></td><td></td></tr>`;
     }
     const L = F.lines[k], v = `${n.slot}>${k}`, small = note(n, k), who = `${logo(L.teams.length > 1 ? null : team(k))}<span class="id"><span class="nm">${esc(name(k))}</span>${small ? `<small>${small}</small>` : ""}</span>`;
-    return `<tr data-line="${esc(v)}" class="${F.won[n.slot] ? "" : "go"}${i ? " next" : ""}" style="${css(teamVars(team(k)))}"><td class="k">${L.seed}</td><td class="l">${
-      F.won[n.slot] ? `<span class="who">${who}</span>` : `<button class="who" style="width:100%;height:100%;text-align:left" data-set="team" data-v="${esc(v)}" aria-pressed="${picks[n.slot] === k}">${who}</button>`}</td><td class="r">${end(n, k, other)}</td></tr>`;
+    return `<tr data-line="${esc(v)}" class="${F.locked(n, picks) ? "" : "go"}${i ? " next" : ""}" style="${css(teamVars(team(k)))}"><td class="k">${L.seed}</td><td class="l">${
+      F.locked(n, picks) ? `<span class="who">${who}</span>` : `<button class="who" style="width:100%;height:100%;text-align:left" data-set="team" data-v="${esc(v)}" aria-pressed="${picks[n.slot] === k}">${who}</button>`}</td><td class="r">${end(n, k, other)}</td></tr>`;
   }
   const game = (n) => { const [x, y] = F.sides(n, picks); return row(n, x, y, 0) + row(n, y, x, 1); };
   const list = (title, gs) => `<section class="bk" style="--row:38px;--c:88px"><h2>${esc(title)}</h2><table class="tbl plain"><thead><tr><th scope="col" class="k"><span class="sr">Seed</span></th><th scope="col" class="l"><span class="sr">Team</span></th><th scope="col" class="r"><span${
@@ -47,11 +50,33 @@ function fill(b, M, round, usual) {
     return `<div class="bks">${S.round > 4 ? list(ROUND_NAMES[S.round], gs) : b.regions.map((r) => list(r, gs.filter((n) => n.region === r))).join("")}</div>`;
   }
 
+  // ---------------------------------------------------------------- the pool
+  // The chance to win it, on the champion's color. It takes a second to work out, so it shows up on its own, and when games
+  // change it the old number stays until the new one is ready.
+  let P = null, size = 10;
+  try { const n = Number(localStorage.getItem("pool-size")); if (SIZES.includes(n)) size = n; } catch (e) { /* storage blocked */ }
+  function simulate() {
+    if (!b.public || !full() || over() || (P && P.F === F)) return;
+    const mine = { F, model: poolModel(F, M, b.public.shares), done: false, was: P && (P.done ? P.model : P.was) };
+    P = mine;
+    mine.model.ready(() => P === mine).then((ok) => { if (ok) { mine.done = true; draw("chance"); } });
+  }
+  const over = () => F.all.every((n) => F.won[n.slot]), pct = (p) => (p < 0.0005 ? "&lt;0.1" : p < 0.0095 ? fmt(100 * p, 1) : p < 0.015 ? "1" : whole(p));   // a big pool’s even share is under 1 percent
+  function chance() {
+    if (!full()) return `<small style="color:var(--ink-3)">Pick every game first</small>`;
+    const model = P && (P.done ? P.model : P.was), p = model ? model.odds(picks, size) : null, champ = picks.Final || F.won.Final;
+    return `<small style="color:var(--ink-3)">${pct(1 / size)}% is even</small><span class="slab${p === null ? " off" : ""}" style="flex:none;width:88px;--high:36px;--end:12px;${css(teamVars(team(champ)))}">${p === null ? "–" : `${pct(p)}%`}</span>`;
+  }
+  const pool = () => (!b.public || over() ? "" : `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:52px;margin:0 var(--pad)"><span${say("Against people who pick the way everyone does. A tie for first is split.")}>Win a pool of ${
+    pick("size", SIZES.map((n) => [n, `${n} people`, String(n)]), size, "People in the pool")}</span><span data-part="chance" style="display:flex;align-items:center;gap:10px">${chance()}</span></div>`);
+  const how = () => (!b.public || over() ? "" : `<section class="sec">${fold("How the pool odds work", `<p>The other brackets are drawn from how often people ${b.public.real ? "" : "in past years "}picked each team to win each round. The model plays out the rest of the tournament 3,000 times and compares your points with theirs. While games are on, it uses each team’s chance right now.</p>
+    ${b.public.real ? "" : "<p>Until people fill out the real bracket, how they’ll pick is a guess from seeds and team ratings.</p>"}<p>Your own pool may pick differently, such as when most of it likes the same local team.</p>`)}</section>`);
+
   // ---------------------------------------------------------------- around the games
   function sums() {
     const w = F.worth(picks), scale = "A pool that pays 1, 2, 4, 8, 16, and 32 points for each game, round by round.";
-    return facts([["Picked", w.count, `of ${F.all.length}`], ...(started ? [["Points", w.points, `${w.most} possible`, `${scale} Possible is if every pick you have left is right.`]] : []),
-      [started ? "Expected" : "Expected points", fmt(w.expected, 1), started ? "" : `${F.all.reduce((s, n) => s + POINTS[n.round], 0)} possible`, `What your picks can expect. ${scale}`], ["Upsets", w.upsets, usual.note, usual.tip]]);
+    return facts([["Picked", w.count, `of ${F.all.length}`], ...(started() ? [["Points", w.points, `${w.most} possible`, `${scale} Possible is if every pick you have left is right.`]] : []),
+      [started() ? "Expected" : "Expected points", fmt(w.expected, 1), started() ? "" : `${F.all.reduce((s, n) => s + POINTS[n.round], 0)} possible`, `What your picks can expect. ${scale}`], ["Upsets", w.upsets, usual.note, usual.tip]]);
   }
   const link = (key, label, tip = "") => `<button class="link" data-set="${key}"${say(tip)}>${label}</button>`;
   const tools = () => [full() ? "" : link("rest", "Fill in the rest", "Takes the better chance in every game you haven’t picked."), Object.keys(picks).length ? link("over", "Start over") : "", before ? link("undo", "Undo") : ""].join("");
@@ -63,13 +88,17 @@ function fill(b, M, round, usual) {
   }
   const rounds = () => words("round", [...ROUNDS, ...(full() ? [["all", "All"]] : [])], S.round);
   // everything a tap can change, besides the game itself
-  const refresh = () => { for (const [k, html] of [["rounds", rounds], ["sums", sums], ["tools", tools], ["next", next]]) { const el = $(`[data-part="${k}"]`, app); if (el) el.innerHTML = html(); } };
+  const PARTS = { rounds, pool, chance, sums, tools, next, games: () => (S.round === "all" ? finish(F.tree(picks)) : board()) };
+  const draw = (...keys) => keys.forEach((k) => { const el = $(`[data-part="${k}"]`, app); if (el) el.innerHTML = PARTS[k](); });
+  const refresh = () => { simulate(); draw("rounds", "chance", "sums", "tools", "next"); };
+  let finish = null;
   // finished(tree): the finished bracket, as the Bracket tab draws one
-  const html = (finished) => `<div class="filters" data-keep="rounds" data-part="rounds">${rounds()}</div>
-    <div data-part="sums" style="padding-top:12px">${sums()}</div>
+  const html = (finished) => ((finish = finished), `<div class="filters" data-keep="rounds" data-part="rounds">${rounds()}</div>
+    <div data-part="pool" style="padding-top:8px">${pool()}</div>
+    <div data-part="sums">${sums()}</div>
     <div class="line" data-part="tools" style="display:flex;justify-content:flex-start;gap:20px;padding:10px var(--pad) 0;font-size:var(--t2)">${tools()}</div>
     ${b.projected ? `<p class="acc" style="padding-bottom:12px">This field is a projection. Your picks start over when the real one is set.</p>` : ""}
-    ${S.round === "all" ? finished(F.tree(picks)) : board()}<div data-part="next" style="padding:20px var(--pad) 28px">${next()}</div>`;
+    <div data-part="games">${PARTS.games()}</div><div data-part="next" style="padding:20px var(--pad) 28px">${next()}</div>${how()}`);
 
   function choose(v) {
     const [slot, k] = v.split(">");
@@ -84,8 +113,23 @@ function fill(b, M, round, usual) {
   }
   const swap = (to) => { const was = picks; picks = to; before = was; store(); if (S.round === "all" && !full()) S.round = 1; return ""; };
   // the whole line takes a tap, not only the name
-  const after = () => $$("tr[data-line].go", app).forEach((tr) => tr.addEventListener("click", (e) => { if (!e.target.closest("button")) $("button", tr).click(); }));
-  return { S, html, after, set: { team: choose, round: (v) => { S.round = v === "all" ? v : Number(v); return "fade"; }, rest: () => swap(F.rest(picks)), over: () => swap({}), undo: () => { picks = before; before = null; store(); if (S.round === "all" && !full()) S.round = 1; return ""; } } };
+  const taps = () => $$("tr[data-line].go", app).forEach((tr) => tr.addEventListener("click", (e) => { if (!e.target.closest("button")) $("button", tr).click(); }));
+  const after = () => { simulate(); taps(); };
+  // The scoreboard has news: the same picks, on the bracket as it stands now. on: whether this tab is showing. Only what the
+  // games change is drawn again, so an open menu stays open.
+  function update(to, model, on) {
+    b = to; M = model; F = fillModel(b, M);
+    if (!on) return;
+    if (over()) draw("pool");
+    refresh(); draw("games"); taps();
+  }
+  function resize(v) {
+    size = Number(v);
+    try { localStorage.setItem("pool-size", size); } catch (e) { /* storage blocked */ }
+    draw("pool"); $('[data-part="pool"] select', app).focus({ preventScroll: true });
+    return false;
+  }
+  return { S, html, after, update, set: { size: resize, team: choose, round: (v) => { S.round = v === "all" ? v : Number(v); return "fade"; }, rest: () => swap(F.rest(picks)), over: () => swap({}), undo: () => { picks = before; before = null; store(); if (S.round === "all" && !full()) S.round = 1; return ""; } } };
 }
 
 export { fill };

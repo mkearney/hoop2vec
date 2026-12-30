@@ -11,9 +11,10 @@ const UPSET_LEVELS = [["Chalky", 0.1, "About 1 in 10 years have this few upsets.
   ["Typical", 0.5, "A median year."], ["Wild", 0.75, "About 1 in 4 years have more."], ["Madness", 0.95, "About 1 in 20 years have more."]];
 const leafTeams = (n) => (n.children ? [...leafTeams(n.children[0]), ...leafTeams(n.children[1])] : n.team ? [n.team] : []);
 function bracketModel(b) {
-  const U = b.upsets, gap = U.upset_gap || 2, won = b.results || {}, seed = {}, info = new Map(), dist = new Map(), expected = [0, 0, 0, 0, 0, 0, 0];
+  const U = b.upsets, gap = U.upset_gap || 2, won = b.results || {}, live = b.live || {}, seed = {}, info = new Map(), dist = new Map(), expected = [0, 0, 0, 0, 0, 0, 0];
   const prob = (n, a, c) => {   // P(a beats c) if they meet at node n
-    const x = info.get(n.slot);
+    const x = info.get(n.slot), now = live[n.slot];   // now: that game is on (bracketlive.js)
+    if (now && (a === now.team || c === now.team)) return a === now.team ? now.p : 1 - now.p;
     if (!x) return 0.5;
     if (x.li.has(a) && x.ri.has(c)) return x.p[x.li.get(a) * x.nr + x.ri.get(c)] / 1e4;
     if (x.li.has(c) && x.ri.has(a)) return 1 - x.p[x.li.get(c) * x.nr + x.ri.get(a)] / 1e4;

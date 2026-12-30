@@ -115,11 +115,11 @@ def seasons(lg, a, b):
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
-def stamp(*keys: str, when: dt.date | None = None):
+def stamp(*keys: str, when: dt.date | None = None, league: str | None = None):
     """Record today's date as the last run of ``keys`` (e.g. "game_models") in artifacts/<league>/runs.json.
     Called by the training and backtest steps; the daily and retrain workflows commit artifacts/<league>/."""
     from .config import ARTIFACTS, today
-    f = ARTIFACTS / RUNS
+    f = (ARTIFACTS.parent / league if league else ARTIFACTS) / RUNS
     d = json.loads(f.read_text()) if f.exists() else {}
     for k in keys:
         d[k] = str(when or today())
@@ -441,6 +441,26 @@ def upsets_inputs(c: Ctx):
 def limits_upsets(c: Ctx):
     s = _upsets(c).get("seasons")
     return f"{len(s) if s else 'About 18'} tournaments, so rare matchups lean on the curve."
+
+
+def _picks(c: Ctx):
+    return c.A("public_picks.json") or {}
+
+
+def perf_public_picks(c: Ctx):
+    t = (_picks(c).get("test") or {}).get(c.lg)
+    if not t:
+        return {"kind": "none"}
+    return {"kind": "oos", "groups": [G(
+        "Regression", T("Average miss, first round", f"{100 * t['r1']:.1f} points", "Per team, on the percent of brackets picking it to win."),
+        T("Average miss, Sweet 16", f"{100 * t['r3']:.1f} points", "Per team, on the percent of brackets picking it to win."),
+        T("Average miss, title favorites", f"{100 * t['top']:.1f} points", "The four teams picked most often to win it all."))]}
+
+
+def eval_public_picks(c: Ctx):
+    s = (_picks(c).get("seasons") or {}).get(c.lg)
+    return {"method": "Leave one tournament out", "period": f"tournaments {span(s[0], s[-1])}", "n": f"{len(s)} tournaments",
+            "run": c.run("public_picks")} if s else None
 
 
 def _edge(c: Ctx):
@@ -1058,6 +1078,17 @@ CARDS = [
      "limits": limits_upsets,
      "trained": ("run", "upsets", "refit after each tournament"),
      "changes": [("new", "2026-12-08", COLLEGE, "First release.")]},
+
+    {"id": "public_picks", "group": "post", "leagues": COLLEGE, "name": "How people pick",
+     "purpose": "How often people pick each team to win each round, for the chance of winning a pool.",
+     "method": ("A logistic pick between any two teams, on seed and adjusted efficiency, multiplied through the bracket. "
+                "Once the official bracket is out and enough people have filled one out, their real picks replace it."),
+     "inputs": "Pick shares from past bracket contests, men's and women's together: each team's seed and adjusted efficiency.",
+     "perf": perf_public_picks,
+     "eval": eval_public_picks,
+     "limits": "Four tournaments per league. It doesn't know which teams are popular.",
+     "trained": ("run", "public_picks", "refit after each tournament"),
+     "changes": [("new", "2026-12-29", COLLEGE, "First release.")]},
 
     {"id": "playoffs", "group": "post", "leagues": PRO, "name": "Playoff odds",
      "purpose": {"nba": "Each team's seed, play-in, and series odds.", "wnba": "Each team's seed and series odds."},
