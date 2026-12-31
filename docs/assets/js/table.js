@@ -6,7 +6,7 @@ import { $, $$, esc, isNum, clamp } from "./util.js";
 import { app } from "./league.js";
 import { logo } from "./colors.js";
 import { say, whole, runs, DIGIT, BOLD, WIDE, curly, fitNames, MINUS } from "./parts.js";
-import { room, wide } from "./shell.js";
+import { room, wide, isHere } from "./shell.js";
 
 // ---------------------------------------------------------------- columns
 // d is how many digits follow the point, "%" for a chance, or "word". up is 1 when more is better, -1 when less is, and
@@ -78,14 +78,13 @@ const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < M
 //   it's sorted by until the reader picks another, state: { sort, flip, drawn } for sortBy, first: what heads the names,
 //   who(r): { id, href, team, name, mark, bare: no logo }, rank(r): the rank in the main column when the data has one,
 //   under(r): a line under that rank, least: the least room for a name on a phone, have: how many pixels wide it can be,
-//   slim: the phone's form on any screen, with every row, empty: what to say with no rows }
+//   aside: what holds a list that stays open beside a page (shell.js), which has the phone's form on any screen, empty: what to say with no rows }
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
 // what a name comes down to where there's no room for it: a team's initials, or a player's first initial and last name
 const brief = (x) => (x.team && x.team.team === x.name ? x.team.abbr || "" : x.name.replace(/^(\S)\S* /, "$1. "));
-let more = null;
-function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, have = room(), slim = false, empty = "" }) {
-  more = null;
-  const big = wide.matches && !slim, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
+const more = new WeakMap(), eyes = new WeakMap();   // for what holds each table: what draws more of its rows, and what watches for its end
+function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, aside = null, have = aside ? aside.clientWidth : room(), empty = "" }) {
+  const host = aside || app, big = wide.matches && !aside, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
   const by = find(state.sort) || lead, bold = by.d === "word" ? lead : by;   // sorting by words leaves the bold number be
   const list = rows.slice().sort(order(by, state.flip)), place = new Map(all.slice().sort(order(bold)).map((r, i) => [r, i + 1]));
   // The main column comes right after the name. On a phone the one in bold is last, where it stays put, and the main one
@@ -129,34 +128,36 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
     return `<tr data-row="${esc(x.id)}"${x.href ? ` class="go"` : ""}><td class="k">${at}${bold === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm" data-abbr="${esc(curly(brief(x)))}">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${names.map((c, i) => cell(c, r, i)).join("")}${gap("td")}</tr>`;
   };
   const lines = (from, to) => list.slice(from, to).map(line).join("");
-  let drawn = slim ? list.length : Math.min(list.length, Math.max(STEP, state.drawn || 0));
-  if (drawn < list.length) more = () => {
-    const from = drawn, body = $(".wt tbody", app);
+  const open = aside ? list.slice(0, 1000).findIndex((r) => { const { href } = who(r); return href && isHere(href); }) : -1;   // the line the list opens on
+  let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0, open + 40));
+  more.delete(host);
+  if (drawn < list.length) more.set(host, () => {
+    const from = drawn, body = $(".wt tbody", host);
     drawn = state.drawn = Math.min(list.length, drawn + STEP);
     body.insertAdjacentHTML("beforeend", lines(from, drawn));
     fitNames([...body.rows].slice(from).map((tr) => $(".who", tr)));
-    if (drawn === list.length) { more = null; $(".wt + .rest", app).remove(); }
-  };
+    if (drawn === list.length) { more.delete(host); $(".wt + .rest", host).remove(); }
+  });
   // The names of the columns sit in a table of their own, so they can stay at the top of the screen while the rows
   // slide sideways (settle, below). The rows keep a hidden copy for screen readers.
   return `<div class="wt${fits ? " fits" : ""}" style="--k:${k}px;--w:${(k + nm + sum(w) + over).toFixed(1)}px">
     <div class="head"><table class="tbl">${group}<thead><tr><th class="l" colspan="2">${first}</th>${names.map(head).join("")}${gap("th")}</tr></thead></table></div>
     <div class="body" data-keep="table-${esc(id)}"><table class="tbl">${group}<thead><tr>${["Rank", "Name", ...names.map((c) => c.label)].map((x) => `<th scope="col"><span class="sr">${esc(x)}</span></th>`).join("")}${gap("th")}</tr></thead><tbody>${lines(0, drawn)}</tbody></table></div>
-    </div>${more ? `<div class="rest"></div>` : ""}${list.length ? "" : empty}`;
+    </div>${more.has(host) ? `<div class="rest"></div>` : ""}${list.length ? "" : empty}`;
 }
 
 // Once the table is on the page: the names of the columns follow the rows sideways, names that don't fit get narrower
 // letters, and a long table grows as its end comes near.
-let eye = null;
 function settle(el = app) {
   const box = $(".wt", el); fitNames($$(".who", el));
-  eye = eye || new IntersectionObserver((seen) => { if (more && seen.some((x) => x.isIntersecting)) more(); }, { root: $("#pane"), rootMargin: "1200px" });   // #pane: what scrolls, when it isn't the page (shell.js)
+  if (!eyes.has(el)) eyes.set(el, new IntersectionObserver((seen) => { const grow = more.get(el); if (grow && seen.some((x) => x.isIntersecting)) grow(); }, { root: el === app ? $("#pane") : el, rootMargin: "1200px" }));   // #pane: what scrolls, when it isn't the page (shell.js)
+  const eye = eyes.get(el);
   eye.disconnect();
   if (!box) return;
   const head = $(".head", box), body = $(".body", box);
   const follow = () => { head.scrollLeft = body.scrollLeft; box.classList.toggle("end", body.scrollLeft >= body.scrollWidth - body.clientWidth - 2); };
   body.onscroll = follow; follow();
-  const rest = $(".rest", app); if (rest) eye.observe(rest);
+  const rest = $(".rest", el); if (rest) eye.observe(rest);
 }
 
 export { col, textOf, table, settle, sortBy, opened, step, moved };

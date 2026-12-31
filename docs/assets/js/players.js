@@ -1,11 +1,11 @@
 // Players: everyone who plays, with a tab for each position. The menus under the tabs pick the numbers and narrow the list,
 // and the address remembers them all.
 
-import { esc, isNum } from "./util.js";
+import { $, esc, isNum } from "./util.js";
 import { IS_PRO, ESPN_ONLY, PDEF } from "./league.js";
 import { get, teams, TEAMS, playerHref, injury, injuryText } from "./data.js";
 import { tabs, pick, hurt } from "./parts.js";
-import { keep } from "./shell.js";
+import { keep, isHere } from "./shell.js";
 import { col, table, settle, sortBy, opened } from "./table.js";
 
 // ---------------------------------------------------------------- the columns
@@ -36,7 +36,8 @@ const inClass = (p, c) => !c || p.cls === c || (c === "2-4" ? Number(p.cls) >= 2
 const FULL = { E: "East", W: "West" };
 const WHO = ["pid", "name", "team", "conf", "cls", "ht", "pos", "role", "rec", "avail", "status"];
 
-async function viewPlayers(args, params) {
+// aside: the list that stays open beside a player (shell.js). It leaves the address alone.
+async function viewPlayers(args, params, aside = false) {
   const [d] = await Promise.all([get("players.json"), teams()]), P = d.players;
   // the regular season, or the playoffs once anyone has been in them, with the same numbers
   const parts = { "": P.filter((p) => p.g > 0 || !p.post), post: P.filter((p) => p.post).map((p) => ({ ...Object.fromEntries(WHO.map((k) => [k, p[k]])), ...p.post })) };
@@ -47,6 +48,8 @@ async function viewPlayers(args, params) {
   const S = { pos: read("pos", (v) => POSITIONS.some((x) => x[0] === v)), view: read("view", (v) => VIEWS[v]) || "overview", conf: read("conf", (v) => P.some((p) => p.conf === v)), team: read("team", (v) => TEAMS[v]),
     class: read("class", (v) => CLASSES.some((x) => x[0] === v)), phase: read("phase", (v) => parts[v] && parts[v].length), ...opened(params) };
   Object.assign(S, usual(), Object.fromEntries(["min", "games"].filter((k) => /^\d+$/.test(params.get(k) || "")).map((k) => [k, params.get(k)])));
+  const here = aside && P.find((p) => p.pid && isHere(playerHref(p.team, p.pid)));
+  if (here && group(here) !== S.pos) S.pos = "";   // the list has to have the player it's beside
   const own = () => { const u = usual(); return { pos: S.pos, view: S.view === "overview" ? "" : S.view, conf: S.conf, team: S.team, min: S.min === u.min ? "" : S.min, games: S.games === u.games ? "" : S.games, class: S.class, phase: S.phase }; };
   const names = [...new Set(P.map((p) => p.team))].sort(), confs = [...new Set(P.map((p) => p.conf).filter(Boolean))].sort();
 
@@ -58,17 +61,17 @@ async function viewPlayers(args, params) {
     const who = [["", "All teams"], { label: "Conferences", opts: confs.map((c) => [`c:${c}`, FULL[c] || c]) }, { label: S.conf ? `${FULL[S.conf] || S.conf} teams` : "Teams", opts: names.filter((n) => !S.conf || (TEAMS[n] || {}).conf === S.conf).map((n) => [`t:${n}`, n]) }];
     const games = [0, 3, 5, 8, 10, 15, 20, 30, 40, 50, 60, 70].filter((g) => g <= Math.max(most, S.games)).map((g) => [String(g), g ? `${g}+ games` : "Any games"]);
     const off = Object.entries(own()).some(([k, v]) => v && k !== "view" && k !== "phase" && k !== "pos");
-    return `<h1 class="sr">${esc(S.team)} Players</h1>${tabs("pos", POSITIONS, S.pos)}
+    return `${aside ? "" : `<h1 class="sr">${esc(S.team)} Players</h1>`}${tabs("pos", POSITIONS, S.pos)}
       <div class="filters" data-keep="filters">${pick("who", who, S.team ? `t:${S.team}` : S.conf ? `c:${S.conf}` : "", "Team or conference")}${pick("view", Object.entries(VIEWS).map(([k, v]) => [k, v.label]), S.view, "Numbers to show")}${
         parts.post.length ? pick("phase", [["", "Regular season"], ["post", "Playoffs"]], S.phase, "Part of the season") : ""}${pick("min", MINUTES, S.min, "Minutes a game")}${pick("games", games, S.games, "Games played")}${pick("class", CLASSES, S.class, IS_PRO ? "Experience" : "Class")}${off ? `<button class="link" data-set="reset" data-v="">Reset</button>` : ""}</div>
-      ${table({ id: S.view, all, rows, cols, main: V.main, state: S, least: 136, first: `<b>${rows.length.toLocaleString()} ${rows.length === 1 ? "player" : "players"}</b>`,
+      ${table({ id: S.view, aside: aside && $("#side"), all, rows, cols, main: V.main, state: S, least: 136, first: `<b>${rows.length.toLocaleString()} ${rows.length === 1 ? "player" : "players"}</b>`,
         who: (p) => ({ id: p.pid, href: playerHref(p.team, p.pid), team: TEAMS[p.team], name: p.name, mark: p.status ? hurt(injury(p).maybe, injuryText(p)) : "" }), empty: `<p class="none">No players match.</p>` })}`;
   };
   // every choice goes in the address, and all but the sort start the list over
-  const set = (f, how = "glide") => (v) => { f(v); S.drawn = 0; keep({ ...own(), sort: S.sort, flip: S.flip }); return how; };
+  const set = (f, how = "glide") => (v) => { f(v); S.drawn = 0; if (!aside) keep({ ...own(), sort: S.sort, flip: S.flip }); return how; };
   const unsort = () => { S.sort = ""; S.flip = false; };
   return {
-    title: S.team ? `${S.team} players` : "Players", html, after: settle,
+    title: S.team ? `${S.team} players` : "Players", html, after: () => settle(aside ? $("#side") : undefined),
     set: {
       pos: set((v) => { S.pos = v; }, "fade"), view: set((v) => { S.view = v; unsort(); }, "fade"), class: set((v) => { S.class = v; }), min: set((v) => { S.min = v; }), games: set((v) => { S.games = v; }),
       phase: set((v) => { S.phase = v; S.games = usual().games; }, "fade"), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)),

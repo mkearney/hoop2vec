@@ -7,7 +7,7 @@ import { LIVE_ON, REG, HALVES, isOT, aIsHome } from "./live.js";
 import { SB, boardWP, boardFor, sbTick } from "./scoreboard.js";
 import { board } from "./board.js";
 import { pick, OURS } from "./parts.js";
-import { keep, wide, redraw, showing } from "./shell.js";
+import { keep, wide, redraw, showing, isHere } from "./shell.js";
 import { loadModel } from "./model.js";
 
 // ---------------------------------------------------------------- one game, in the shape the lists use
@@ -54,21 +54,23 @@ const SPREADS = [["Spread", OURS]];
 let parts;
 const loadParts = () => Promise.all([import("./matchup.js"), loadModel()]).then(([m]) => { parts = m.gameParts; }, () => {});
 
-async function viewGames(args, params) {
-  const [d] = await Promise.all([get("games.json"), teams(), wide.matches ? loadParts() : null]);
+// aside: the list that stays open beside a game (shell.js). It leaves the address alone.
+async function viewGames(args, params, aside = false) {
+  const [d] = await Promise.all([get("games.json"), teams(), wide.matches && !aside ? loadParts() : null]);
   const same = (x) => `${x.date}|${x.team_a}|${x.team_b}`, today = boardDay(), rk = (n) => (TEAMS[n] || {}).rank || 999, conf = (n) => (TEAMS[n] || {}).conf;
   const over = d.recent.map((x) => ({ ...x, final: true })), done = new Set(over.map(same)), byDay = {};
   // upcoming still holds last night's late games until the day rolls over at 4 a.m.
   for (const x of [...over, ...d.upcoming.filter((x) => !done.has(same(x)) && gameDay(x) >= today)]) (byDay[gameDay(x)] ||= []).push(x);
   const days = Object.keys(byDay).sort(), top = Object.keys(TEAMS).length > 100 ? 25 : 10;
   const confs = [...new Set(Object.values(TEAMS).map((t) => t.conf).filter(Boolean))].sort();
-  if (params.has("show") || params.has("conf")) { S.conf = params.get("conf") || ""; S.top = !S.conf && params.get("show") !== "all"; }
+  if (!aside && (params.has("show") || params.has("conf"))) { S.conf = params.get("conf") || ""; S.top = !S.conf && params.get("show") !== "all"; }
   if (S.conf && !confs.includes(S.conf)) S.conf = "";
   const fits = (x) => IS_PRO || ((!S.conf || conf(x.team_a) === S.conf || conf(x.team_b) === S.conf) && (!S.top || rk(x.team_a) <= top || rk(x.team_b) <= top || !!x.id));
   // the page opens on the first day from today on with a game to show
   const usual = () => { const ahead = days.filter((x) => x >= today); return ahead.find((x) => byDay[x].some(fits)) || ahead[0] || days[days.length - 1] || ""; };
-  S.day = days.includes(params.get("day")) ? params.get("day") : usual();
-  const saved = () => { save(); keep({ day: S.day === usual() ? "" : S.day, show: S.top || S.conf ? "" : "all", conf: S.conf }); };
+  const has = (day) => (byDay[day] || []).some((x) => { const to = toGame(x).href; return to && isHere(to); });   // the game the list is beside
+  S.day = aside ? [S.day, ...days].find(has) || usual() : days.includes(params.get("day")) ? params.get("day") : usual();
+  const saved = () => { save(); if (!aside) keep({ day: S.day === usual() ? "" : S.day, show: S.top || S.conf ? "" : "all", conf: S.conf }); };
   const near = (by) => dayKey(new Date(Date.parse(today + "T12:00:00") + by * 864e5)), names = { [today]: "Today", [near(1)]: "Tomorrow", [near(-1)]: "Yesterday" };
   const name = (day) => {
     if (names[day]) return names[day];
@@ -77,7 +79,7 @@ async function viewGames(args, params) {
   };
   const rank = (g) => g.a.t.rank + g.b.t.rank;
   const page = board(() => {
-    if (wide.matches && !parts) loadParts().then(() => { if (parts && showing(page)) redraw(); });   // a tablet that was turned on its side
+    if (wide.matches && !aside && !parts) loadParts().then(() => { if (parts && showing(page)) redraw(); });   // a tablet that was turned on its side
     const all = byDay[S.day] || [], before = days[days.indexOf(S.day) - 1];
     const games = all.filter(fits).map(toGame).sort((x, y) => tip(x) - tip(y) || rank(x) - rank(y));
     return {
@@ -89,7 +91,7 @@ async function viewGames(args, params) {
       empty: `<p class="none">${all.length ? `No games for these picks. <button class="link" data-set="show" data-v="0">Show all ${all.length}</button>` : "No games scheduled."}</p>`,
       parts,
     };
-  });
+  }, aside);
   if (LIVE_ON) {
     SB.subs.add(page.news);
     if (Date.now() - SB.at > 25000) sbTick();

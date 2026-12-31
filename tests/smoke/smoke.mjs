@@ -306,6 +306,23 @@ for (const lg of leagues) {
       if (rows !== 25 || wide > width || tall > height) throw new Error(`${rows} rows, ${wide} by ${tall} on a screen of ${width} by ${height}`);
     }
   });
+  // on a computer the lists of players and games stay open too, with the line for what's open marked
+  visit(`${lg} open lists`, at("players"), async (page) => {
+    await page.setViewportSize(COMPUTER);
+    for (const list of ["players", "games"]) {
+      if (list === "games") await page.goto(base + at("games"), { waitUntil: "load" });
+      await drawn(page, list);
+      const link = page.locator("#app tr.go .who[href]").nth(list === "games" ? 0 : 2);
+      if (!(await link.count())) continue;   // a day without games
+      const to = await link.getAttribute("href");
+      await link.click();
+      const on = page.locator('#side tr [aria-current="page"]');
+      await on.waitFor({ timeout: 10000 });
+      if (await on.getAttribute("href") !== to) throw new Error(`the list of ${list} marks another one`);
+      const cut = await page.evaluate(() => ([...document.querySelectorAll("#side .nm")].find((el) => el.scrollWidth > el.clientWidth + 1) || {}).textContent);
+      if (cut) throw new Error(`${cut} is cut off in the list of ${list}`);
+    }
+  });
   // a link from before each page had its own address still opens that page
   const old = teams[0].slug;
   visit(`${lg} old link`, `/${lg}/#/team/${old}`, async (page) => {

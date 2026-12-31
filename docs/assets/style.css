@@ -524,17 +524,21 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 @media (width >= 1200px) and (height >= 480px) {
   .ends > .sec:has(.court) { display: grid; grid-template: auto auto auto 1fr / 1fr 1fr; column-gap: 24px; } .ends .hd { grid-column: 1 / -1; } .ends .court ~ .strips { grid-area: 2 / 2 / 5 / 3; margin-top: -11px; }
   .beside { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0 56px; align-items: start; padding: 0 var(--pad); } .beside > * { --pad: 0px; } .beside > div > .fold { margin-top: 32px; }
-  .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; }
-  .box th:not(:first-child) { width: 84px; }
+  :root:not(.split) .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  :root:not(.split) .box th:not(:first-child) { width: 84px; }
+}
+@media (width >= 1650px) and (height >= 480px) {   /* the same room with a list open beside it */
+  .split .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; } .split .box th:not(:first-child) { width: 84px; }
 }
 
-/* Teams, open beside a team (flank in shell.js). It has a phone's sizes, and the menu stays put, so the list does too. */
+/* A list that stays open beside a page (flank in shell.js). It has a phone's sizes, and the menu stays put, so the list does too. */
 @media (width >= 1280px) and (height >= 480px) {
   .split { --out: var(--pad); } .split .top { position: sticky; top: 0; } .split #app { padding-inline: calc(var(--out) + 448px) var(--out); --pad: 0px; }
   #side { position: sticky; top: var(--bar); float: left; width: 400px; height: calc(100vh - var(--bar)); margin-left: var(--pad); overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; view-transition-name: side; }
   #side > * { --pad: 0px; --tabs: 44px; --t0: 11px; --narrow: 70%; --narrow-mid: 63%; --narrow-bold: 56.75%; } #side :is(.tabs, .head) { view-transition-name: none; }
   #side td.t { padding-left: 12px; font-size: var(--t1); white-space: normal; }
-  #side tr:has([aria-current]) td { background: var(--soft); } #side [aria-current] .nm { font-weight: var(--bold); }
+  #side tr:has([aria-current]) td { background: var(--soft); } #side .go:hover td { box-shadow: none; }
+  #side .filters { flex-wrap: wrap; gap: 0 18px; height: auto; overflow: visible; }
   .split #app:not(:has(.tabs)) .wt .head { top: var(--bar); }
 }
 
