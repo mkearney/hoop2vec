@@ -1001,6 +1001,7 @@ def make_bracket(bundle, st, power, games, meta, season):
            "pairs": BR.pair_probs(tree),
            "public": PP.for_bracket(tree, st, season, bool(br.get("projected"))),   # how people pick, for pool odds
            "results": results,   # {slot: winner} for the games that have been played
+           "final_total": None if br.get("projected") else BR.final_total(tourney),   # both teams' points in the title game
            "upsets": UP.load(),
            "field_size": int(sum(len(v) for r in br["regions"] for v in r["slots"].values())),
            "note": ("Projected field: auto-bids go to each conference's tournament champion (or highest-rated team "

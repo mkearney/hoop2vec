@@ -6,7 +6,7 @@ import { bracketModel } from "./bracketmodel.js";
 
 const games = (n) => (n.children ? [...n.children.flatMap(games), n] : []);
 const isLine = (n) => !n.children || n.round === 0;   // a team's line, or the opening round game that leads to it
-const POINTS = [0, 1, 2, 4, 8, 16, 32];
+const POINTS = [0, 1, 2, 4, 8, 16, 32], LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";   // a letter for each line of the bracket
 
 function fillModel(b, M = bracketModel(b)) {
   const lines = {}, under = new Map(), all = games(b.pool).filter((n) => n.round > 0).sort((x, y) => x.round - y.round), played = b.results || {}, live = b.live || {};
@@ -72,8 +72,11 @@ function fillModel(b, M = bracketModel(b)) {
   }
   // What's saved: the picks, with the teams each picked line had. A line whose teams have changed loses its picks, so a new
   // projection never moves a pick to another team. Picks on a projected field don't carry over to the real one.
-  const save = (picks) => ({ projected: !!b.projected, picks, teams: Object.fromEntries([...new Set(Object.values(picks))].map((k) => [k, lines[k].teams.map((t) => t.name)])) });
+  // code: the same picks as a letter for each game, for the groups that download everyone's (challenge.js).
+  const order = Object.keys(lines).sort(), slots = all.map((n) => n.slot).sort();
+  const save = (picks) => ({ projected: !!b.projected, picks, code: slots.map((s) => LETTERS[order.indexOf(picks[s])] || "-").join(""), teams: Object.fromEntries([...new Set(Object.values(picks))].map((k) => [k, lines[k].teams.map((t) => t.name)])) });
   function load(saved) {
+    if (saved && typeof saved.code === "string" && !saved.picks) return b.projected ? {} : clean(Object.fromEntries(slots.map((s, i) => [s, order[LETTERS.indexOf(saved.code[i])]]).filter(([, k]) => k)));
     if (!saved || !saved.picks || !saved.teams || saved.projected !== !!b.projected) return {};
     const same = (k) => lines[k] && lines[k].teams.every((t) => (saved.teams[k] || []).includes(t.name));   // one of two teams can be gone after the opening round
     return clean(Object.fromEntries(Object.entries(saved.picks).filter(([, k]) => same(k))));
@@ -81,4 +84,13 @@ function fillModel(b, M = bracketModel(b)) {
   return { all, lines, won, live, locked, under: (n) => n.children.map((x) => under.get(x)), sides, reach, beats, choose, rest, worth, open, tree, save, load };
 }
 
-export { fillModel, POINTS };
+// A group's brackets, best first. entries: { points, most, total (a guess at the title game's points), out (nothing to score) }.
+// scored: the title game's real points, once it's over. The closest guess breaks a tie then, and a tie that's left is a shared place.
+function ranked(entries, scored) {
+  const off = (e) => (!scored ? 0 : e.total ? Math.abs(e.total - scored) : Infinity), name = (e) => String(e.name).toLowerCase();
+  const best = entries.map((e) => ({ ...e, off: off(e) })).sort((x, y) => !!x.out - !!y.out || y.points - x.points || (x.off === y.off ? 0 : x.off - y.off) || y.most - x.most || (name(x) < name(y) ? -1 : 1));
+  best.forEach((e, i) => { const up = best[i - 1]; e.place = e.out ? null : up && up.points === e.points && up.off === e.off ? up.place : i + 1; });
+  return best;
+}
+
+export { fillModel, ranked, POINTS };

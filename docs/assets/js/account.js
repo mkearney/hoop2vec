@@ -104,9 +104,15 @@ async function setSchool(school) {
 
 // ---------------------------------------------------------------- the brackets
 async function ask(path, me, opts = {}) {
-  const r = await fetch(`${HOST}/rest/v1/${path}`, { ...opts, headers: { apikey: KEY, authorization: `Bearer ${me.token}`, "content-type": "application/json", ...opts.headers } });
-  if (!r.ok) throw new Error(`account: HTTP ${r.status}`);
-  return r;
+  const r = await fetch(`${HOST}/rest/v1/${path}`, { ...opts, headers: { apikey: KEY, ...(me ? { authorization: `Bearer ${me.token}` } : {}), "content-type": "application/json", ...opts.headers } });
+  if (r.ok) return r;
+  const { code, message } = await r.json().catch(() => ({}));   // P0001: one of our own rules said no, in a word (supabase/challenge.sql)
+  throw Object.assign(new Error(`account: HTTP ${r.status}`), { why: code === "P0001" ? message : "" });
+}
+// Runs one of the database's functions. A reader who hasn't signed in can only run the ones that are open to everyone.
+async function call(name, args, me = null) {
+  const r = await ask(`rpc/${name}`, me, { method: "POST", body: JSON.stringify(args) }), said = await r.text();
+  return said ? JSON.parse(said) : null;
 }
 // row: { league, season, projected }, which bracket it is. saved: the picks, as the browser keeps them.
 const load = async (me, row) => ((await (await ask(`brackets?select=saved&${Object.entries(row).map(([k, v]) => `${k}=eq.${v}`).join("&")}`, me, { cache: "no-store" })).json())[0] || {}).saved || null;
@@ -128,4 +134,4 @@ function settle(here, there, id) {
   return list(here) === list(there) ? "down" : "ask";
 }
 
-export { offered, blocked, signedIn, signIn, finish, who, signOut, leaving, known, refresh, setSchool, removeAccount, load, send, settle };
+export { offered, blocked, signedIn, signIn, finish, who, signOut, leaving, known, refresh, setSchool, removeAccount, load, send, settle, call };
