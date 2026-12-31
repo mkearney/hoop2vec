@@ -82,4 +82,20 @@ function poolModel(F, M, shares, { tournaments = TOURNAMENTS, strangers = STRANG
   return { ready, run, odds, pick, result, games, keys };
 }
 
-export { poolModel };
+// The chance that each of these brackets wins, against each other. model: poolModel's, with its tournaments played. A tie is
+// split. It works through the tournaments a few at a time, and stops when nobody wants it anymore (on).
+async function groupOdds(model, brackets, on = () => true) {
+  const { games, keys, result } = model, n = brackets.length, runs = result[0].length, at = Object.fromEntries(keys.map((k, i) => [k, i])), wins = new Float64Array(n), total = new Uint8Array(n);
+  const picked = games.map((g) => Uint8Array.from(brackets, (p) => (p[g.slot] ? at[p[g.slot]] : 255))), pts = games.map((g) => POINTS[g.round]);
+  for (let s = 0, stop = performance.now() + 12; s < runs; s++) {
+    total.fill(0);
+    for (let j = 0; j < games.length; j++) { const w = result[j][s], p = picked[j], v = pts[j]; for (let i = 0; i < n; i++) if (p[i] === w) total[i] += v; }
+    let top = 0, tied = 0;
+    for (let i = 0; i < n; i++) if (total[i] > top) { top = total[i]; tied = 1; } else if (total[i] === top) tied++;
+    for (let i = 0; i < n; i++) if (total[i] === top) wins[i] += 1 / tied;
+    if (performance.now() > stop) { await new Promise((r) => setTimeout(r)); if (!on()) return null; stop = performance.now() + 12; }
+  }
+  return [...wins].map((w) => w / runs);
+}
+
+export { poolModel, groupOdds };

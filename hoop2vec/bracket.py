@@ -308,6 +308,33 @@ def final_total(tourney: pd.DataFrame | None) -> int | None:
     return None
 
 
+def tipped_off(tourney: pd.DataFrame | None, now: dt.datetime | None = None) -> bool:
+    """Whether the round of 64 has started."""
+    from .games import ncaa_round
+    if tourney is None or tourney.empty:
+        return False
+    first = [pd.Timestamp(g.start) for g in tourney.itertuples() if ncaa_round(g.notes, int(g.season)) == 1 and g.start]
+    now = pd.Timestamp(now or dt.datetime.now(dt.timezone.utc))
+    return bool(first) and now >= min(t if t.tzinfo else t.tz_localize("UTC") for t in first)
+
+
+def entry(tree: Node) -> dict:
+    """The tree's picks as a reader's are saved (docs/assets/js/fillmodel.js): {slot: the line it's picked to win}, such as
+    {"South-R1-0": "South|1"}."""
+    lines, out = {}, {}
+
+    def rec(n: Node):
+        if n.left is None:
+            lines[n.team] = f"{n.region}|{n.seed}"
+            return
+        rec(n.left)
+        rec(n.right)
+        if n.round > 0 and n.pick:
+            out[n.slot] = lines[n.pick]
+    rec(tree)
+    return out
+
+
 def enter_results(tree: Node, won: dict) -> dict:
     """Marks each game that's been played with its winner. Returns {slot: winner}."""
     out = {}

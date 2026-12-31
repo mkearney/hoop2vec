@@ -11,9 +11,11 @@ import { facts } from "./profile.js";
 import { blocked, signedIn, who, call } from "./account.js";
 import { button as google } from "./saves.js";
 import { ranked } from "./fillmodel.js";
+import { poolModel, groupOdds } from "./poolmodel.js";
+import { pct } from "./fill.js";
 
 // Whether everyone sees the tab. When it's false, only people who open a link to it do, and their browser remembers.
-const OPEN = true, SENT = "challenge", KEPT = "challenge-public", TOP = 100;   // TOP: how many people the public challenge lists
+const OPEN = true, SENT = "challenge", KEPT = "challenge-public", TOP = 100, OURS = -1;   // TOP: how many people the public challenge lists. OURS: the site's own bracket, where a person has a number
 function offered(view) {
   try { if (view === "challenge") localStorage.setItem(SENT, "1"); return OPEN || view === "challenge" || !!localStorage.getItem(SENT); } catch (e) { return OPEN || view === "challenge"; }
 }
@@ -71,32 +73,46 @@ function challenge(mine, params, moved) {
   // ---------------------------------------------------------------- the group's brackets
   function entries() {
     const F = mine.F;
-    return ranked(rows.map((r) => {
-      const picks = r.entry ? F.load(r.entry) : {}, w = F.worth(picks), t = r.entry && r.entry.total;
+    const ours = info.locked && mine.b.entry ? [{ id: OURS, name: "hoop2vec", guest: true }] : [];
+    return ranked([...rows, ...ours].map((r) => {
+      const picks = r.guest ? F.clean(mine.b.entry) : r.entry ? F.load(r.entry) : {}, w = F.worth(picks), t = r.entry && r.entry.total;
       return { ...r, ...w, picks, total: Number.isInteger(t) && t > 0 && t < 1000 ? t : null, out: !w.count };
     }), mine.b.final_total);
   }
+  // Each person's chance to win the group, from the same tournaments as the pool odds on Your picks. It takes a moment, so
+  // the old numbers stay until the new ones are in.
+  let odds = null, working = null;
+  function simulate() {
+    const F = mine.F;
+    if (!info || !info.locked || !rows || F.won.Final || !rows.some((r) => r.entry)) { odds = null; return; }
+    if (working && working.F === F && working.rows === rows) return;
+    if (odds && odds.group !== S.group) odds = null;
+    const job = working = { F, rows }, on = () => !over && working === job, all = entries().filter((r) => !r.out && !r.guest), model = poolModel(F, mine.M, {}, { strangers: 0 });
+    model.ready(on).then((ok) => ok && groupOdds(model, all.map((r) => r.picks), on)).then((ps) => { if (ps && on()) { odds = { group: S.group, of: new Map(all.map((r, i) => [r.id, ps[i]])) }; draw(); } });
+  }
+  const chance = (r) => (odds && odds.of.has(r.id) ? `${pct(odds.of.get(r.id))}%` : "–");
   const champ = (picks) => logo(picks.Final ? mine.team(picks.Final) : null);
-  const table = (heads, body, placed = false) => `<table class="tbl plain" style="--row:44px"><colgroup>${placed ? `<col style="width:32px">` : ""}<col>${heads.map(() => `<col style="width:70px">`).join("")}</colgroup><thead><tr>${placed ? `<th scope="col" class="k"><span class="sr">Place</span></th>` : ""}<th scope="col" class="l"><span class="sr">Name</span></th>${
+  const table = (heads, body, placed = false) => `<table class="tbl plain" style="--row:44px"><colgroup>${placed ? `<col style="width:32px">` : ""}<col>${heads.map(() => `<col style="width:62px">`).join("")}</colgroup><thead><tr>${placed ? `<th scope="col" class="k"><span class="sr">Place</span></th>` : ""}<th scope="col" class="l"><span class="sr">Name</span></th>${
     heads.map(([x, tip]) => `<th scope="col"><span${say(tip)}>${x}</span></th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
-  const person = (r, mark = "") => `${mark}<span class="id"><span class="nm">${esc(r.name)}</span>${r.me ? "<small>you</small>" : ""}</span>`;
+  const person = (r, mark = "") => `${mark}<span class="id"><span class="nm">${esc(r.name)}</span>${r.me ? "<small>you</small>" : r.guest ? "<small>model</small>" : ""}</span>`;
   function standings(g) {
     const removing = ask === "people" || typeof ask === "number";
     if (removing) return table([[""]], rows.map((r) => `<tr><td class="l"><span class="who">${person(r)}</span></td><td>${link("ask", ask === r.id ? "Sure?" : "Remove", ask === r.id ? "remove" : r.id)}</td></tr>`).join(""));
     if (!info.locked) return table([["Picked", `Of ${mine.F.all.length} games.`]], rows.map((r) => `<tr><td class="l"><span class="who">${person(r)}</span></td><td class="main">${r.picked}</td></tr>`).join(""));
-    return table([["Points", "1, 2, 4, 8, 16, and 32 for each game, round by round."], ["Possible", "If every pick that’s left is right."]], shown(entries(), g).map((r) => (r.out
-      ? `<tr><td class="k"></td><td class="l"><span class="who">${person(r, champ({}))}</span></td><td>–</td><td>–</td></tr>`
-      : `<tr class="go"><td class="k">${r.place}</td><td class="l"><button class="who" style="width:100%;height:100%;text-align:left" data-set="person" data-v="${r.id}"${r.picks.Final ? ` aria-description="Picked ${esc(mine.name(r.picks.Final))} to win"` : ""}>${person(r, champ(r.picks))}</button></td><td class="main">${r.points}</td><td>${r.most}</td></tr>`)).join(""), true);
+    const playing = !mine.F.won.Final;
+    return table([["Points", "1, 2, 4, 8, 16, and 32 for each game, round by round."], ["Possible", "If every pick that’s left is right."], ...(playing ? [["Win %", "The chance to finish first. A tie for first is split."]] : [])], shown(entries(), g).map((r) => (r.out
+      ? `<tr><td class="k"></td><td class="l"><span class="who">${person(r, champ({}))}</span></td><td>–</td><td>–</td>${playing ? "<td>–</td>" : ""}</tr>`
+      : `<tr class="go"><td class="k">${r.place ?? ""}</td><td class="l"><button class="who" style="width:100%;height:100%;text-align:left" data-set="person" data-v="${r.id}"${r.picks.Final ? ` aria-description="Picked ${esc(mine.name(r.picks.Final))} to win"` : ""}>${person(r, champ(r.picks))}</button></td><td class="main">${r.points}</td><td>${r.most}</td>${playing ? `<td>${r.guest ? "" : chance(r)}</td>` : ""}</tr>`)).join(""), true);
   }
   // the top of the public challenge, with the reader at the end of it when they're further down
-  const shown = (all, g) => (g.open ? all.filter((r, i) => i < TOP || r.me) : all);
+  const shown = (all, g) => (g.open ? all.filter((r, i) => i < TOP || r.me || r.guest) : all);
   // one person's bracket, a round at a time
   function bracket() {
     const all = entries(), r = all.find((x) => x.id === S.person);
     if (!r || r.out) return "";
     const tie = r.total ? [["Title game points", r.total, mine.b.final_total ? `${mine.b.final_total} scored` : "", "The closest guess breaks a tie."]] : [];
     return `<div class="hd" style="padding-top:20px"><h2>${esc(r.name)}</h2>${link("person", "Back", 0)}</div>
-      ${facts([["Place", r.place, `of ${all.filter((x) => !x.out).length}`], ["Points", r.points, `${r.most} possible`], ["Expected", fmt(r.expected, 1), "", "What these picks can expect to finish with."], ["Upsets", r.upsets], ...tie])}
+      ${facts([r.guest ? null : ["Place", r.place, `of ${all.filter((x) => !x.out && !x.guest).length}`], ["Points", r.points, `${r.most} possible`], ["Expected", fmt(r.expected, 1), "", "What these picks can expect to finish with."], ["Upsets", r.upsets], r.guest || !odds ? null : ["Win %", chance(r), "", "The chance to finish first. A tie for first is split."], ...tie])}
       <div class="filters">${words("look", ROUNDS, S.round)}</div>${mine.board(S.round, r.picks, true)}`;
   }
 
@@ -150,6 +166,7 @@ function challenge(mine, params, moved) {
 
   // Draws the tab again, but never under someone who's typing, unless they asked for something (asked).
   function draw(asked = false) {
+    simulate();
     const el = $('[data-part="challenge"]', app); if (!el || over) return;
     const f = document.activeElement, at = f && el.contains(f) && f.dataset ? [f.dataset.set, f.dataset.v, f.dataset.in] : null;
     if (!asked && at && at[2]) return;

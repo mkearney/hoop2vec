@@ -81,15 +81,16 @@ function fillModel(b, M = bracketModel(b)) {
     const same = (k) => lines[k] && lines[k].teams.every((t) => (saved.teams[k] || []).includes(t.name));   // one of two teams can be gone after the opening round
     return clean(Object.fromEntries(Object.entries(saved.picks).filter(([, k]) => same(k))));
   }
-  return { all, lines, won, live, locked, under: (n) => n.children.map((x) => under.get(x)), sides, reach, beats, choose, rest, worth, open, tree, save, load };
+  return { all, lines, won, live, locked, under: (n) => n.children.map((x) => under.get(x)), sides, reach, beats, clean, choose, rest, worth, open, tree, save, load };
 }
 
 // A group's brackets, best first. entries: { points, most, total (a guess at the title game's points), out (nothing to score) }.
 // scored: the title game's real points, once it's over. The closest guess breaks a tie then, and a tie that's left is a shared place.
+// guest: our own bracket, which is listed by its points but doesn't take a place.
 function ranked(entries, scored) {
   const off = (e) => (!scored ? 0 : e.total ? Math.abs(e.total - scored) : Infinity), name = (e) => String(e.name).toLowerCase();
   const best = entries.map((e) => ({ ...e, off: off(e) })).sort((x, y) => !!x.out - !!y.out || y.points - x.points || (x.off === y.off ? 0 : x.off - y.off) || y.most - x.most || (name(x) < name(y) ? -1 : 1));
-  best.forEach((e, i) => { const up = best[i - 1]; e.place = e.out ? null : up && up.points === e.points && up.off === e.off ? up.place : i + 1; });
+  best.filter((e) => !e.guest).forEach((e, i, all) => { const up = all[i - 1]; e.place = e.out ? null : up && up.points === e.points && up.off === e.off ? up.place : i + 1; });
   return best;
 }
 

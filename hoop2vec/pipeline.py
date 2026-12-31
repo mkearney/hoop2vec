@@ -991,6 +991,11 @@ def make_bracket(bundle, st, power, games, meta, season):
     likely, ep_likely = BR.tree_json(tree), BR.expected_points(tree)
     BR.picks(tree, "pool")
     pool, ep_pool = BR.tree_json(tree), BR.expected_points(tree)
+    entry = BR.entry(tree)
+    if not br.get("projected") and BR.tipped_off(tourney):   # locked with everyone else's: what we'd picked before the games
+        last = SITE_DATA / "bracket.json"
+        last = json.loads(last.read_text()) if last.exists() else {}
+        entry = last.get("entry") if last.get("season") == season and not last.get("projected") else None
     adv = adv.join(st[["slug", "power", "conf", "logo", "rank"]], how="left")
     adv.insert(0, "team", adv.index)
     out = {"projected": bool(br.get("projected")), "season": season,
@@ -1000,6 +1005,7 @@ def make_bracket(bundle, st, power, games, meta, season):
            # upset mode (built in the browser): every priced matchup, plus past upset rates by seed line
            "pairs": BR.pair_probs(tree),
            "public": PP.for_bracket(tree, st, season, bool(br.get("projected"))),   # how people pick, for pool odds
+           "entry": entry,   # our bracket in the bracket challenge (the pool picks), which stands once games start
            "results": results,   # {slot: winner} for the games that have been played
            "final_total": None if br.get("projected") else BR.final_total(tourney),   # both teams' points in the title game
            "upsets": UP.load(),

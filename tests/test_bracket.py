@@ -59,3 +59,15 @@ def test_final_total_waits_for_the_title_game():
     g = lambda **k: pd.DataFrame([{**game("1st Round", "1", "2", "1"), "home_score": 80, "away_score": 60},  # noqa: E731
                                   {**game("", "1", "3", "1"), "notes": title, "home_score": 71.0, "away_score": 68.0, **k}])
     assert BR.final_total(g()) == 139 and BR.final_total(g(completed=False)) is None and BR.final_total(None) is None
+
+
+def test_our_entry_is_saved_as_a_readers_is(monkeypatch):
+    t, _ = solved(monkeypatch, [])
+    BR.picks(t, "pool")
+    assert BR.entry(t) == {"L": "South|1", "R": "South|8", "T": "South|1"}
+
+
+def test_our_entry_locks_at_the_first_tipoff():
+    g = pd.DataFrame([{**game("Opening Round", "3", "4"), "start": "2026-03-17T22:40Z"}, {**game("1st Round", "1", "2"), "start": "2026-03-19T16:15Z"}])
+    at = lambda s: BR.tipped_off(g, pd.Timestamp(s))  # noqa: E731
+    assert not at("2026-03-19T16:00Z") and at("2026-03-19T16:15Z") and not BR.tipped_off(None)
