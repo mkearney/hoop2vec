@@ -77,12 +77,13 @@ const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < M
 // spec: { id: which table this is, rows, all: everyone they're ranked against (rows, when left out), cols, main: the column
 //   it's sorted by until the reader picks another, state: { sort, flip, drawn } for sortBy, first: what heads the names,
 //   who(r): { id, href, team, name, mark, bare: no logo }, rank(r): the rank in the main column when the data has one,
-//   under(r): a line under that rank, least: the least room for a name on a phone, empty: what to say with no rows }
+//   under(r): a line under that rank, least: the least room for a name on a phone, have: how many pixels wide it can be,
+//   empty: what to say with no rows }
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
 // what a name comes down to where there's no room for it: a team's initials, or a player's first initial and last name
 const brief = (x) => (x.team && x.team.team === x.name ? x.team.abbr || "" : x.name.replace(/^(\S)\S* /, "$1. "));
 let more = null;
-function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, empty = "" }) {
+function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, have = room(), empty = "" }) {
   more = null;
   const big = wide.matches, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
   const by = find(state.sort) || lead, bold = by.d === "word" ? lead : by;   // sorting by words leaves the bold number be
@@ -93,7 +94,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
 
   // The widths. On a phone the name gets what's left beside as many whole columns as fit. When they all fit, or on a
   // computer, every column gets an even part of what's left, up to a point: numbers too far apart are hard to follow.
-  const have = room(), count = String(all.length).length;
+  const count = String(all.length).length;
   const k = (big ? 24 : 7) + (big ? 9 : 7) * count, w = names.map((c) => widthOf(c, all, big, big ? WIDE : DIGIT)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
   let nm = 240, over = 0;   // over: what's left at the end of a row that every column fits in with room to spare
   if (big) {
