@@ -52,3 +52,10 @@ def test_a_later_game_fills_in_a_missing_result(monkeypatch):
     # B's first game has no result in the feed, but B is in the next round
     t, res = solved(monkeypatch, [game("1st Round", "1", "2"), game("2nd Round", "2", "3")])
     assert res == {"L": "B", "R": "C"} and t.dist == pytest.approx({"A": 0, "B": 0.8, "C": 0.2, "D": 0})
+
+
+def test_final_total_waits_for_the_title_game():
+    title = "NCAA Men's Basketball Championship - National Championship"
+    g = lambda **k: pd.DataFrame([{**game("1st Round", "1", "2", "1"), "home_score": 80, "away_score": 60},  # noqa: E731
+                                  {**game("", "1", "3", "1"), "notes": title, "home_score": 71.0, "away_score": 68.0, **k}])
+    assert BR.final_total(g()) == 139 and BR.final_total(g(completed=False)) is None and BR.final_total(None) is None

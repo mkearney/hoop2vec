@@ -558,13 +558,15 @@ PRIVACY = """<p>You can use everything on hoop2vec without an account. We don't 
     <h3>If you sign in</h3>
     <p>Signing in with Google saves your bracket picks, so they're on all your devices. We keep your email address, your Google account number, your picks, the school logo you choose, and when you last signed in and saved. We don't ask Google for your name, photo, or contacts, and we never see your password.</p>
     <p>We only use this to sign you in and show you your picks. It's stored with Supabase, the company that runs our database. Supabase also records the IP address and browser of each sign-in. Signing in is for people 13 and older.</p>
+    <h3>If you join a group</h3>
+    <p>Everyone in a bracket group can see the name you type in, and how many games you've picked. Once brackets lock, they can also see your picks. They never see your email address. Leaving the group takes your name and picks out of it.</p>
     <h3>Deleting it</h3>
     <p>Open Your picks on the <a href="/mens/bracket/?view=yours">men's</a> or <a href="/womens/bracket/?view=yours">women's</a> bracket page and tap Delete account. That removes your email address and everything else saved to the account.</p>
     <h3>In your browser</h3>
     <p>Your browser keeps your picks, your settings, and your sign-in. Clearing its data for this site removes them.</p>
     <p>We count page views with Cloudflare, without cookies. Live scores and player photos load from other companies' servers, which see your IP address, as any site you visit does.</p>
     <h3>Questions</h3>
-    <p>Ask us on <a href="https://github.com/mkearney/hoop2vec/issues">GitHub</a>. This page was last changed on December 29, 2026.</p>"""
+    <p>Ask us on <a href="https://github.com/mkearney/hoop2vec/issues">GitHub</a>. This page was last changed on December 30, 2026.</p>"""
 # The first thing on the page Google sends readers back to. Google's answer is in the address, so this takes it out before
 # anything else on the page can read it (js/signin.js).
 SIGNIN_JS = '''

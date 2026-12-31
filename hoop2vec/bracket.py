@@ -297,6 +297,17 @@ def rounds_won(tourney: pd.DataFrame | None, name2team: dict) -> dict:
     return out
 
 
+def final_total(tourney: pd.DataFrame | None) -> int | None:
+    """Points scored by both teams in the title game, once it's over. It breaks ties in the bracket challenge."""
+    from .games import ncaa_round
+    if tourney is None or tourney.empty:
+        return None
+    for g in tourney.itertuples():
+        if ncaa_round(g.notes, int(g.season)) == 6 and str(g.completed) == "True":
+            return int(float(g.home_score) + float(g.away_score))
+    return None
+
+
 def enter_results(tree: Node, won: dict) -> dict:
     """Marks each game that's been played with its winner. Returns {slot: winner}."""
     out = {}
