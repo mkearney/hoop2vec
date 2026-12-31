@@ -22,7 +22,7 @@ function facts(rows) {
 }
 // On a computer with room for it, a team's players sit beside its injuries and schedule (.beside). This is how wide their
 // table gets there, or nothing where it has the page to itself.
-const beside = () => (wide.matches && innerWidth >= 1200 ? Math.floor(((room() - 56) * 7) / 12) : 0);
+const beside = () => (wide.matches && room() >= 1136 ? Math.floor(((room() - 56) * 7) / 12) : 0);
 // what the colors on a shot chart mean. few: a third one, for shots that don't have a color
 const key = (good, bad, few) => `<p class="key"><span>${esc(good)}</span><span class="bad">${esc(bad)}</span>${few ? `<span class="few">${esc(few)}</span>` : ""}</p>`;
 

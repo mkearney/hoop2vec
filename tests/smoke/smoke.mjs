@@ -323,6 +323,20 @@ for (const lg of leagues) {
     await page.goBack();
     await drawn(page, "ratings");
     if (!(await page.evaluate(() => window.sameDoc))) throw new Error("the page reloaded");
+    // on a computer the list stays open beside the team, and follows the reader from one to the next
+    await page.setViewportSize(COMPUTER);
+    await page.waitForTimeout(300);
+    await page.locator("#app .wt .body tbody tr a").nth(2).click();
+    for (const i of [2, 4]) {
+      const row = page.locator("#side tbody tr").nth(i);
+      if (i > 2) await row.locator("a").click();
+      await row.locator('[aria-current="page"]').waitFor({ timeout: 10000 });
+      await drawn(page, "team");
+      if (new URL(page.url()).pathname !== await row.locator("a").getAttribute("href")) throw new Error("the list marks another team");
+    }
+    const cut = await page.evaluate(() => ([...document.querySelectorAll("#side .nm")].find((el) => el.scrollWidth > el.clientWidth + 1) || {}).textContent);
+    if (cut) throw new Error(`${cut} is cut off in the open list`);
+    if (!(await page.evaluate(() => window.sameDoc))) throw new Error("the page reloaded");
   });
   // Opened from an iPhone's Home Screen, the menu, the tabs, and the column names stay put while a long table scrolls, and the
   // table still grows if it has more rows. The page itself can't scroll there: that's when an iPhone lets go of them.

@@ -43,6 +43,7 @@ start({
   more: [...(IS_PRO ? [] : [["bracket", "Bracket"], ["prospects", "Prospects"], ["top25", "Top 25"]]), ["record", "Track record"], ["styles", "Styles"],
     ...(LEAGUE === "mens" ? [["compare", "Ratings compared"]] : []), ["method", "Method"]],
   section: { team: "ratings", playoffs: "ratings", player: "players", game: "games", guide: "styles", bets: "more", privacy: "more" },
+  beside: { team: "ratings" },   // on a computer with room for it, Teams stays open beside a team
   common: ["games", "players", "matchup", "record", "styles", "method"],   // every league has these
   outside: { "/": "home", "/bets/": "bets", "/privacy/": "privacy", "/signin/": "signin" },
   routes: {
