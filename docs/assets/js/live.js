@@ -66,7 +66,7 @@ const playOf = (p) => {
   return { id: String(p.id), typ, text, low: String(p.text || "").toLowerCase(), team: p.team && p.team.id ? String(p.team.id) : "",
     q: (p.period || {}).number || 0, clk: (p.clock || {}).displayValue || "", clock: secs((p.clock || {}).displayValue),
     hs: p.homeScore, as: p.awayScore, scoring: !!p.scoringPlay, shooting: !!p.shootingPlay,
-    pid: String((((p.participants || [])[0] || {}).athlete || {}).id || "") };
+    pids: (p.participants || []).map((x) => String((x.athlete || {}).id || "")), pid: String((((p.participants || [])[0] || {}).athlete || {}).id || "") };
 };
 
 // the pregame forecast for a game, from games.json: by ESPN id, else by the two teams and the date. team_a is the

@@ -413,9 +413,15 @@ for (const lg of leagues) {
     const want = feed.header.competitions[0].competitors.map((c) => c.score).sort(), got = (await page.locator(".versus .pts").allInnerTexts()).sort();
     if (String(want) !== String(got)) throw new Error(`the score reads ${got}, not ${want}`);
     await least(page, folds, "periods or drives", ".fold");
-    await least(page, 3, "players", ".box tbody tr");
     if (model) await page.waitForSelector(".wp-line", { timeout: 10000 });
     if (model && model.fourth) await least(page, 5, "4th downs", ".sec:has(h2:text-is('4th downs')) .swings li");
+    // the box score: both teams' players, and sorting one team's table sorts the other's
+    await pick(page, "show", "box");
+    await least(page, 6, "players", ".boxes tbody tr");
+    await whole(page, "game");
+    const main = await page.locator(".boxes thead .on button").first().getAttribute("data-v"), other = page.locator(`.boxes thead button[data-v^="${main.split(".")[0]}."]:not([data-v="${main}"])`).first(), to = await other.getAttribute("data-v");
+    await other.click();
+    await page.waitForFunction((v) => document.querySelectorAll(`.boxes thead .on [data-v="${v}"]`).length === 2, to, { timeout: 5000 });
   }, { feed });
 }
 await Promise.all([1, 2, 3].map(async () => { for (let job; (job = jobs.shift()); ) await job(); }));

@@ -116,11 +116,12 @@ async function newest(...urls) {
 function fill(el, p) {
   const kept = Object.fromEntries($$("[data-keep]", el).map((x) => [x.dataset.keep, [x.scrollLeft, x.open]]));
   const f = el.contains(document.activeElement) && document.activeElement, key = f && f.dataset.set, val = f && f.dataset.v;
+  const same = () => $$(`[data-set="${key}"]`, el).filter((x) => x.dataset.v === val), nth = key ? same().indexOf(f) : 0;   // two tables can offer the same choice
   el.innerHTML = p.html(); if (el === app) drawn = p;
   $$("[data-keep]", el).forEach((x) => { const [left, open] = kept[x.dataset.keep] || []; if (left) x.scrollLeft = left; if (open !== undefined) x.open = open; });
   if (el === app) fitSides();
   if (p.after) p.after();
-  if (key) { const to = $$(`[data-set="${key}"]`, el).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
+  if (key) { const to = same()[nth] || same()[0]; if (to) to.focus({ preventScroll: true }); }
 }
 function paint() {
   const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
@@ -159,7 +160,7 @@ function choose(key, value) {
   if (how === false) return;
   // a new tab, or a table in a new order, starts at its top with the tabs still in view
   if ((how === "fade" || how === "glide") && $(".tabs", app)) { const top = $(".top").offsetHeight; if (down() > top) jumpTo(top); }
-  redraw(how);
+  redraw(how === "stay" ? "glide" : how);   // stay: a table with others around it sorts where it is
 }
 function chosen(el, value) {
   if (!el) return;

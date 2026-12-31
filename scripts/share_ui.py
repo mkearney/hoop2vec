@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = ["cards.py", "teamcolors.py", "logos.py", "fonts/google-sans.woff2", "fonts/google-sans-ext.woff2", "fonts/OFL.txt", "style.css"] + [
-    f"js/{f}.js" for f in ("util", "tooltip", "colors", "parts", "shell", "table", "board", "homepage", "gamepage", "profile", "recordpage", "methodpage",
+    f"js/{f}.js" for f in ("util", "tooltip", "colors", "parts", "shell", "table", "board", "homepage", "gamepage", "box", "profile", "recordpage", "methodpage",
                            "stylespage", "plot", "top25")]
 
 
