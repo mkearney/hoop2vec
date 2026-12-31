@@ -528,6 +528,16 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
   .box th:not(:first-child) { width: 84px; }
 }
 
+/* Teams, open beside a team (flank in shell.js). It has a phone's sizes, and the menu stays put, so the list does too. */
+@media (width >= 1280px) and (height >= 480px) {
+  .split { --out: var(--pad); } .split .top { position: sticky; top: 0; } .split #app { padding-inline: calc(var(--out) + 448px) var(--out); --pad: 0px; }
+  #side { position: sticky; top: var(--bar); float: left; width: 400px; height: calc(100vh - var(--bar)); margin-left: var(--pad); overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; view-transition-name: side; }
+  #side > * { --pad: 0px; --tabs: 44px; --t0: 11px; --narrow: 70%; --narrow-mid: 63%; --narrow-bold: 56.75%; } #side :is(.tabs, .head) { view-transition-name: none; }
+  #side td.t { padding-left: 12px; font-size: var(--t1); white-space: normal; }
+  #side tr:has([aria-current]) td { background: var(--soft); } #side [aria-current] .nm { font-weight: var(--bold); }
+  .split #app:not(:has(.tabs)) .wt .head { top: var(--bar); }
+}
+
 /* home, where there's room: the day's games beside the top fives */
 @media (width >= 900px) and (height >= 480px) {
   .front:not(:has(.now:empty)) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 56px; } .front .fives { padding-top: 0; } .front .now > .hd { padding-top: 32px; }

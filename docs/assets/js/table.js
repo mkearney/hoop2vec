@@ -2,7 +2,7 @@
 // it's sorted by in bold. On a phone the rank, the name, and the number in bold stay in place while the ones between them
 // slide.
 
-import { $, esc, isNum, clamp } from "./util.js";
+import { $, $$, esc, isNum, clamp } from "./util.js";
 import { app } from "./league.js";
 import { logo } from "./colors.js";
 import { say, whole, runs, DIGIT, BOLD, WIDE, curly, fitNames, MINUS } from "./parts.js";
@@ -78,14 +78,14 @@ const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < M
 //   it's sorted by until the reader picks another, state: { sort, flip, drawn } for sortBy, first: what heads the names,
 //   who(r): { id, href, team, name, mark, bare: no logo }, rank(r): the rank in the main column when the data has one,
 //   under(r): a line under that rank, least: the least room for a name on a phone, have: how many pixels wide it can be,
-//   empty: what to say with no rows }
+//   slim: the phone's form on any screen, with every row, empty: what to say with no rows }
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
 // what a name comes down to where there's no room for it: a team's initials, or a player's first initial and last name
 const brief = (x) => (x.team && x.team.team === x.name ? x.team.abbr || "" : x.name.replace(/^(\S)\S* /, "$1. "));
 let more = null;
-function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, have = room(), empty = "" }) {
+function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, have = room(), slim = false, empty = "" }) {
   more = null;
-  const big = wide.matches, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
+  const big = wide.matches && !slim, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
   const by = find(state.sort) || lead, bold = by.d === "word" ? lead : by;   // sorting by words leaves the bold number be
   const list = rows.slice().sort(order(by, state.flip)), place = new Map(all.slice().sort(order(bold)).map((r, i) => [r, i + 1]));
   // The main column comes right after the name. On a phone the one in bold is last, where it stays put, and the main one
@@ -129,7 +129,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
     return `<tr data-row="${esc(x.id)}"${x.href ? ` class="go"` : ""}><td class="k">${at}${bold === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm" data-abbr="${esc(curly(brief(x)))}">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${names.map((c, i) => cell(c, r, i)).join("")}${gap("td")}</tr>`;
   };
   const lines = (from, to) => list.slice(from, to).map(line).join("");
-  let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0));
+  let drawn = slim ? list.length : Math.min(list.length, Math.max(STEP, state.drawn || 0));
   if (drawn < list.length) more = () => {
     const from = drawn, body = $(".wt tbody", app);
     drawn = state.drawn = Math.min(list.length, drawn + STEP);
@@ -148,8 +148,8 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
 // Once the table is on the page: the names of the columns follow the rows sideways, names that don't fit get narrower
 // letters, and a long table grows as its end comes near.
 let eye = null;
-function settle() {
-  const box = $(".wt", app); fitNames();
+function settle(el = app) {
+  const box = $(".wt", el); fitNames($$(".who", el));
   eye = eye || new IntersectionObserver((seen) => { if (more && seen.some((x) => x.isIntersecting)) more(); }, { root: $("#pane"), rootMargin: "1200px" });   // #pane: what scrolls, when it isn't the page (shell.js)
   eye.disconnect();
   if (!box) return;

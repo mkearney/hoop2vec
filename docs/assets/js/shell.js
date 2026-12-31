@@ -12,7 +12,7 @@ const root = document.documentElement;
 // wide: a computer. roomy: that, a tablet, or a phone on its side.
 const wide = matchMedia("(width >= 900px) and (height >= 480px)"), roomy = matchMedia("(width >= 640px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
 // how many pixels a page has between its margins
-const room = () => app.clientWidth - 2 * (parseFloat(getComputedStyle(root).getPropertyValue("--pad")) || 16);
+const room = () => { const s = getComputedStyle(app); return app.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 2 * parseFloat(s.getPropertyValue("--pad")); };
 let SITE = null;   // what start() was given
 // Opened from an iPhone's Home Screen, the page scrolls in a pane of its own with the menu outside it. There an iPhone can lose
 // track of what's pinned while a page with a long table scrolls, and the menu goes off with the rows.
@@ -40,7 +40,7 @@ const clearNames = () => $$("[style*='view-transition-name']").forEach((x) => (x
 // for every choice on the page (data-set), after() runs once the HTML is in, and leave() stops anything still running.
 let page = null, drawn = null, turn = 0, here = "";   // drawn: the page whose HTML is in. here: the address of the page on screen
 // whether a page is the one on the screen. One that fills in late asks before it does.
-const showing = (p) => p === drawn;
+const showing = (p) => p === drawn || !!side && p === side.page;
 
 // What the first page looks like until its data is here, in gray. A list has its tabs, or home's heading, and rows. A page
 // about one team, player, or game has its name, its chart or court, and rows, side by side on a computer.
@@ -56,6 +56,38 @@ addEventListener("online", () => { if (page && page.failed) route(true); });
 
 // A page's main file, when some leagues don't have it: nothing if there isn't one, and an error if it couldn't be reached.
 const maybe = (name) => get(name).catch((e) => { if (/HTTP 404/.test(e.message)) return null; throw e; });
+// ---------------------------------------------------------------- a list that stays open
+// On a computer with room for it, the list a page was opened from stays on its left, in its phone form (SITE.beside: a
+// page's name, then its list's). The list is a page too, with choices of its own, but the address belongs to the other one.
+const split = matchMedia("(width >= 1280px) and (height >= 480px)");
+let side = null, asked = "";   // side: { el, name, page }. asked: the choices the list had when it was last a page by itself
+function flank(name) {
+  const list = split.matches && SITE.beside && SITE.beside[name];
+  root.classList.toggle("split", !!list);
+  if (side && side.name === list) { markSide(); return; }
+  if (side) side.el.remove();
+  side = null;
+  if (!list) return;
+  side = { el: document.createElement("nav"), name: list, page: null };
+  side.el.id = "side"; side.el.setAttribute("aria-label", SITE.titles[list]);
+  app.before(side.el);
+  loadSide();
+}
+async function loadSide() {
+  const mine = side;
+  try { mine.page = await SITE.routes[mine.name]([], new URLSearchParams(asked), true); } catch (e) { console.error(e); return; }
+  if (mine === side) { drawSide(); markSide(); }
+}
+function drawSide() { if (side && side.page) { fill(side.el, side.page); markSide(false); } }
+// the line for the page that's open, which the list scrolls to when it's out of sight
+function markSide(show = true) {
+  let on = null;
+  $$(".who[href]", side.el).forEach((a) => { if (a.getAttribute("href") === location.pathname) { a.setAttribute("aria-current", "page"); on = a.closest("tr"); } else a.removeAttribute("aria-current"); });
+  if (!on || !show) return;
+  const box = side.el.getBoundingClientRect(), b = on.getBoundingClientRect(), under = $(".wt .head", side.el).getBoundingClientRect().bottom;
+  if (b.top < under || b.bottom > box.bottom) side.el.scrollTop += b.top - box.top - box.height / 2;
+}
+
 // The first of these copies that answers. The last one is the site's own, so that's the one that says whether there's any.
 async function newest(...urls) {
   let down = null;
@@ -66,15 +98,19 @@ async function newest(...urls) {
   return null;
 }
 
+// puts a page's HTML in el, with what was open, slid, or in focus there left as it was
+function fill(el, p) {
+  const kept = Object.fromEntries($$("[data-keep]", el).map((x) => [x.dataset.keep, [x.scrollLeft, x.open]]));
+  const f = el.contains(document.activeElement) && document.activeElement, key = f && f.dataset.set, val = f && f.dataset.v;
+  el.innerHTML = p.html(); if (el === app) drawn = p;
+  $$("[data-keep]", el).forEach((x) => { const [left, open] = kept[x.dataset.keep] || []; if (left) x.scrollLeft = left; if (open !== undefined) x.open = open; });
+  if (el === app) fitSides();
+  if (p.after) p.after();
+  if (key) { const to = $$(`[data-set="${key}"]`, el).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
+}
 function paint() {
   const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
-  const kept = Object.fromEntries($$("[data-keep]", app).map((el) => [el.dataset.keep, [el.scrollLeft, el.open]]));
-  const f = document.activeElement, key = f && f.dataset && f.dataset.set, val = f && f.dataset && f.dataset.v;
-  app.innerHTML = page.html(); drawn = page;
-  $$("[data-keep]", app).forEach((el) => { const [left, open] = kept[el.dataset.keep] || []; if (left) el.scrollLeft = left; if (open !== undefined) el.open = open; });
-  fitSides();
-  if (page.after) page.after();
-  if (key) { const to = $$(`[data-set="${key}"]`, app).find((x) => x.dataset.v === val); if (to) to.focus({ preventScroll: true }); }
+  fill(app, page);
   return was;
 }
 // Draws the page again after its state changed. how: "glide" moves table rows to their new places, "roll" rolls
@@ -111,8 +147,13 @@ function choose(key, value) {
   if ((how === "fade" || how === "glide") && $(".tabs", app)) { const top = $(".top").offsetHeight; if (down() > top) jumpTo(top); }
   redraw(how);
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); if (b && app.contains(b)) choose(b.dataset.set, b.dataset.v); });
-document.addEventListener("change", (e) => { const s = e.target.closest("select[data-set]"); if (s && app.contains(s)) choose(s.dataset.set, s.value); });
+function chosen(el, value) {
+  if (!el) return;
+  if (app.contains(el)) choose(el.dataset.set, value);
+  else if (side && side.el.contains(el)) { side.page.set[el.dataset.set](value); drawSide(); side.el.scrollTop = 0; }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); chosen(b, b && b.dataset.v); });
+document.addEventListener("change", (e) => { const s = e.target.closest("select[data-set]"); chosen(s, s && s.value); });
 
 // ---------------------------------------------------------------- the router
 // home, and any other page outside the leagues' folders, is in SITE.outside: its address, then its name
@@ -127,12 +168,12 @@ async function route(back = false) {
   if (name !== "missing" && !(name in SITE.routes)) { location.replace(BASE); return; }   // no page has this name: show the league's front page
   if (location.pathname.startsWith(BASE)) try { localStorage.setItem("league", LEAGUE); } catch (e) { /* storage blocked */ }   // home opens in the last one
   const fresh = SITE.fresh ? SITE.fresh() : null;
-  if (page) await fresh;   // the first page has nothing older to replace, so it doesn't wait for the check
+  const renewed = page && await fresh;   // the first page has nothing older to replace, so it doesn't wait for the check
   if (page && page.leave) { page.leave(); page.leave = null; }
   const section = SITE.section[name] || name;
   roll(section);
   const slow = setTimeout(() => root.classList.add("busy"), 250);   // the ball spins while a page loads
-  if (!page) app.innerHTML = blank(name);
+  if (!page) { flank(name); app.innerHTML = blank(name); }
   app.setAttribute("aria-busy", "true");
   let next;
   try {
@@ -149,7 +190,8 @@ async function route(back = false) {
   page = next; app.dataset.view = name;
   document.title = (name === "home" ? [SITE.site, SITE.titles.home] : [page.title || SITE.titles[name], location.pathname.startsWith(BASE) ? SITE.name : "", SITE.site]).filter(Boolean).join(" · ");
   const draw = () => {
-    root.classList.remove("still"); paint(); showTab(true); jumpTo((back && history.state && history.state.y) || 0);
+    root.classList.remove("still"); flank(name); if (renewed && side) loadSide();
+    paint(); showTab(true); jumpTo((back && history.state && history.state.y) || 0);
     if (!first && from !== here) land(back && $$("a[href]", app).find((a) => a.getAttribute("href") === from));
   };
   if (first) draw(); else await swap(draw);
@@ -169,6 +211,7 @@ document.addEventListener("visibilitychange", async () => {
 });
 // opens another page here
 function open(url, replace = false) {
+  if (page && SITE.beside && Object.values(SITE.beside).includes(app.dataset.view)) asked = location.search;
   if (replace) history.replaceState(null, "", url); else { stay(); history.pushState(null, "", url); }
   return route();
 }
@@ -247,13 +290,13 @@ function setTheme(t) {
   if (t === "auto") delete root.dataset.theme; else root.dataset.theme = t;
   try { if (t === "auto") localStorage.removeItem(SITE.themeKey); else localStorage.setItem(SITE.themeKey, t); } catch (e) { /* storage blocked */ }
   if (menu) $$("[data-set=theme]", menu.el).forEach((b) => { const on = b.dataset.v === t; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  bars(); redraw("fade");
+  bars(); drawSide(); redraw("fade");
 }
 // the browser's own bars take the page's color
 function bars() {
   $$('meta[name="theme-color"]').forEach((m) => (m.content = isDark() ? "#000000" : "#ffffff"));
 }
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { bars(); redraw(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { bars(); drawSide(); redraw(); });
 document.addEventListener("click", (e) => { const b = e.target.closest(".pop [data-set=theme]"); if (b) setTheme(b.dataset.v); });
 
 // ---------------------------------------------------------------- what a number means
@@ -369,7 +412,7 @@ async function start(site) {
   let was = shape(), timer = 0;
   addEventListener("resize", () => {   // a turned phone or a dragged window gets a new layout
     clearTimeout(timer);
-    timer = setTimeout(() => { if (shape() === was) return; was = shape(); bleed(); shut(); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
+    timer = setTimeout(() => { if (shape() === was) return; was = shape(); bleed(); shut(); flank(app.dataset.view); redraw(); const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } }, 80);
   });
   if (document.fonts) document.fonts.ready.then(() => { const on = $("#nav .on"); if (on) { at = null; roll(on.dataset.route, true); } fitSides(); if (page && page.after) page.after(); });
   await route(true);
@@ -378,4 +421,4 @@ async function start(site) {
   if (window.requestIdleCallback) requestIdleCallback(rest); else setTimeout(rest, 300);
 }
 
-export { start, open, keep, maybe, newest, find, follow, redraw, showing, named, room, wide, roomy, calm };
+export { start, open, keep, maybe, newest, find, follow, redraw, drawSide, showing, named, room, wide, roomy, calm };

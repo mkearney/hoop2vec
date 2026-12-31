@@ -91,7 +91,7 @@ async function viewTeam([slug], params) {
         ${about()}</div>
       <div><div class="slate" style="${css(teamVars(t, TRAIL))}"></div>
         ${g ? `<section class="sec"><div class="hd"><h2>${g.state === "in" ? "On now" : "Next"}</h2><a href="${href("matchup")}?a=${encodeURIComponent(name)}">Other matchups ${ICON.right}</a></div>${gameList(SPREADS, [[tipOff(g), [g]]])}</section>` : ""}${wide ? "" : injuries(hurting)}</div></div>
-      <div class="both ends">${end(t, "o", chart && { ...chart, mode: S.chart })}${end(t, "d", chart && { ...chart, mode: S.chart })}</div>
+      <div class="both${wide ? " ends" : ""}">${end(t, "o", chart && { ...chart, mode: S.chart })}${end(t, "d", chart && { ...chart, mode: S.chart })}</div>
       ${wide ? `<div class="beside"><div>${roster}${line}</div><div>${injuries(hurting)}${games}</div></div>` : `${roster}<div class="both">${games}${line}</div>`}`;
   };
   // every game of the season, drawn at the top

@@ -1,11 +1,11 @@
 // Teams: every team and its numbers, with a tab for each set of columns. The address and the data call this page
 // "ratings".
 
-import { esc } from "./util.js";
+import { $, esc } from "./util.js";
 import { IS_PRO, LG, GAME_MIN, href } from "./league.js";
 import { teams, RATINGS, STYLE, style, styleWords } from "./data.js";
 import { ICON, tabs, pick, say } from "./parts.js";
-import { keep, redraw, showing } from "./shell.js";
+import { keep, redraw, drawSide, showing } from "./shell.js";
 import { col, table, settle, sortBy, opened, moved } from "./table.js";
 
 // ---------------------------------------------------------------- the columns
@@ -57,7 +57,7 @@ if (!IS_PRO) Object.values(VIEWS).forEach((v) => v.cols.unshift(col("conf", "Con
 // ---------------------------------------------------------------- the page
 // Playoffs has an address of its own, so its tab is a link, and from there the other tabs are too. The conference comes along.
 const ORDER = ["ratings", "offense", "defense", ...(IS_PRO ? ["playoffs"] : []), "roster", "identity"];
-const teamTabs = (cur, conf) => tabs("view", ORDER.map((v) => {
+const teamTabs = (cur, conf, order = ORDER) => tabs("view", order.map((v) => {
   if (v !== "playoffs" && cur !== "playoffs") return [v, VIEWS[v].label];
   const q = String(new URLSearchParams([["view", v], ["conf", conf]].filter(([k, x]) => x && !(k === "view" && (x === "ratings" || x === "playoffs")))));
   return [v, v === "playoffs" ? "Playoffs" : VIEWS[v].label, (v === "playoffs" ? href(v) : href()) + (q ? `?${q}` : "")];
@@ -68,19 +68,20 @@ const confPick = (cur) => pick("conf", [["", "All teams"], ...confs().map((c) =>
 const confAsked = (params) => (confs().includes(params.get("conf")) ? params.get("conf") : "");
 const teamRow = (t) => ({ id: t.slug, href: href("team", t.slug), team: t, name: t.team });
 
-async function viewTeams(args, params) {
+// aside: the list that stays open beside a team (shell.js). It has the phone's columns, and leaves the address alone.
+async function viewTeams(args, params, aside = false) {
   await teams();
   const names = style();   // of the styles, which only the Identity tab shows
   const S = { view: VIEWS[params.get("view")] ? params.get("view") : "ratings", conf: confAsked(params), ...opened(params) };
-  if (S.view === "identity") await names; else names.then(() => { if (S.view === "identity" && showing(page)) redraw(); });
+  if (S.view === "identity") await names; else names.then(() => { if (S.view === "identity" && showing(page)) (aside ? drawSide : redraw)(); });
   const html = () => {
     const V = VIEWS[S.view], byPower = V.main === "power";
-    return `<h1 class="sr">Teams</h1>${teamTabs(S.view, S.conf)}
-      ${table({ id: S.view, all: RATINGS.teams, rows: RATINGS.teams.filter((t) => !S.conf || t.conf === S.conf), cols: V.cols, main: V.main, state: S, first: confPick(S.conf), who: teamRow, rank: byPower ? (t) => t.rank : null, under: byPower ? moved("yesterday", RATINGS.teams.length) : null })}
+    return `${aside ? "" : `<h1 class="sr">Teams</h1>`}${teamTabs(S.view, S.conf, aside ? ORDER.filter((v) => VIEWS[v]) : ORDER)}
+      ${table({ id: S.view, ...(aside && { slim: true, have: $("#side").clientWidth }), all: RATINGS.teams, rows: RATINGS.teams.filter((t) => !S.conf || t.conf === S.conf), cols: V.cols, main: V.main, state: S, first: confPick(S.conf), who: teamRow, rank: byPower ? (t) => t.rank : null, under: byPower ? moved("yesterday", RATINGS.teams.length) : null })}
       ${S.view === "identity" ? `<a class="then" href="${href("styles")}">What each style means${ICON.right}</a>` : ""}`;
   };
-  const set = (f, how = "glide") => (v) => { f(v); keep({ view: S.view === "ratings" ? "" : S.view, conf: S.conf, sort: S.sort, flip: S.flip }); return how; };
-  const page = { title: "Teams", html, after: settle, set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)), view: set((v) => { S.view = v; S.sort = ""; S.flip = false; }, "fade") } };
+  const set = (f, how = "glide") => (v) => { f(v); if (!aside) keep({ view: S.view === "ratings" ? "" : S.view, conf: S.conf, sort: S.sort, flip: S.flip }); return how; };
+  const page = { title: "Teams", html, after: () => settle(aside ? $("#side") : undefined), set: { conf: set((v) => { S.conf = v; }), sort: set((k) => sortBy(S, k, VIEWS[S.view].main)), view: set((v) => { S.view = v; S.sort = ""; S.flip = false; }, "fade") } };
   return page;
 }
 
