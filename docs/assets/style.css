@@ -235,7 +235,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .wt :is(td.k, td.l, th.l, .pin) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt .pin { right: 0; }
 /* on a screen whose scale isn't a whole number, a hairline of the sliding columns can show past a pinned one, or between two
    of them. These cover it, and nothing on the side the columns slide under, where numbers go right up to the edge. */
-.wt th.l { box-shadow: -3px 0 0 -1px var(--bg); } .wt .pin { box-shadow: 3px 0 0 -1px var(--bg); } .wt td.k { box-shadow: -3px 0 0 -1px var(--bg), 3px 0 0 -1px var(--bg); }
+.wt :is(th.l, td.l:first-child) { box-shadow: -3px 0 0 -1px var(--bg); } .wt .pin { box-shadow: 3px 0 0 -1px var(--bg); } .wt td.k { box-shadow: -3px 0 0 -1px var(--bg), 3px 0 0 -1px var(--bg); }
 .wt th.l b { font-weight: var(--mid); font-size: var(--t2); }
 .wt + .rest { height: 1px; }
 .wt th.pin::before { content: "›"; position: absolute; left: 6px; top: 50%; transform: translateY(-54%); font-size: var(--t3); font-weight: var(--read); line-height: 1; color: var(--ink-3); transition: opacity .2s; } .wt.end th.pin::before { opacity: 0; }
