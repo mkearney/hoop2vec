@@ -57,15 +57,21 @@ addEventListener("online", () => { if (page && page.failed) route(true); });
 // A page's main file, when some leagues don't have it: nothing if there isn't one, and an error if it couldn't be reached.
 const maybe = (name) => get(name).catch((e) => { if (/HTTP 404/.test(e.message)) return null; throw e; });
 // ---------------------------------------------------------------- a list that stays open
-// On a computer with room for it, the list a page was opened from stays on its left, in its phone form (SITE.beside: a
-// page's name, then its list's). The list is a page too, with choices of its own, but the address belongs to the other one.
-const split = matchMedia("(width >= 1280px) and (height >= 480px)");
-let side = null, asked = "";   // side: { el, name, page }. asked: the choices the list had when it was last a page by itself
+// On a computer with room for it, the list a page belongs to stays on its left, in its phone form (SITE.beside: a page's
+// name, then its list's). A page in SITE.follows only has one when it was opened from that list, which the entry in the
+// browser's history remembers. The list is a page too, with choices of its own, but the address belongs to the other one.
+const split = matchMedia("(width >= 1280px) and (height >= 480px)"), asked = {};   // asked: the choices each list had when it was last a page by itself
+let side = null;   // { el, name, page }
+// whether a link leads to the page that's open. A matchup is the same one wherever it's played.
+function isHere(link) {
+  const u = new URL(link, location.href), now = new URLSearchParams(location.search);
+  return u.pathname === location.pathname && ["a", "b"].every((k) => !u.searchParams.has(k) || u.searchParams.get(k) === now.get(k));
+}
 function flank(name) {
-  const list = split.matches && SITE.beside && SITE.beside[name];
+  const from = (history.state && history.state.from) || "", list = split.matches && (SITE.beside[name] || (from && SITE.follows[name] === from && from));
   root.classList.toggle("split", !!list);
-  if (side && side.name === list) { markSide(); return; }
-  if (side) side.el.remove();
+  if (side && side.name === list) { if (!markSide() && side.page) loadSide(); return; }   // when it doesn't have this one, it starts over
+  if (side) { side.el.remove(); if (side.page && side.page.leave) side.page.leave(); }
   side = null;
   if (!list) return;
   side = { el: document.createElement("nav"), name: list, page: null };
@@ -74,18 +80,26 @@ function flank(name) {
   loadSide();
 }
 async function loadSide() {
-  const mine = side;
-  try { mine.page = await SITE.routes[mine.name]([], new URLSearchParams(asked), true); } catch (e) { console.error(e); return; }
-  if (mine === side) { drawSide(); markSide(); }
+  const mine = side, old = mine.page;
+  let next;
+  try { next = await SITE.routes[mine.name]([], new URLSearchParams(asked[mine.name]), true); } catch (e) { console.error(e); return; }
+  if (mine !== side || mine.page !== old) { if (next.leave) next.leave(); return; }
+  if (old && old.leave) old.leave();
+  mine.page = next;
+  drawSide(); midTab(); markSide();
 }
 function drawSide() { if (side && side.page) { fill(side.el, side.page); markSide(false); } }
-// the line for the page that's open, which the list scrolls to when it's out of sight
+// its tabs don't all fit, so the current one goes in the middle, with the next ones in reach on both sides
+const midTab = () => $$(".tabs > div", side.el).forEach((t) => { const on = $(".on", t); if (on) t.scrollLeft = on.offsetLeft - (t.clientWidth - on.offsetWidth) / 2; });
+// marks the line for the page that's open, scrolls to it when it's out of sight, and says whether there is one
 function markSide(show = true) {
   let on = null;
-  $$(".who[href]", side.el).forEach((a) => { if (a.getAttribute("href") === location.pathname) { a.setAttribute("aria-current", "page"); on = a.closest("tr"); } else a.removeAttribute("aria-current"); });
-  if (!on || !show) return;
-  const box = side.el.getBoundingClientRect(), b = on.getBoundingClientRect(), under = $(".wt .head", side.el).getBoundingClientRect().bottom;
-  if (b.top < under || b.bottom > box.bottom) side.el.scrollTop += b.top - box.top - box.height / 2;
+  $$(".who[href]", side.el).forEach((a) => { if (!on && isHere(a.getAttribute("href"))) { a.setAttribute("aria-current", "page"); on = a.closest("tr"); } else a.removeAttribute("aria-current"); });
+  if (on && show) {
+    const box = side.el.getBoundingClientRect(), b = on.getBoundingClientRect(), under = Math.max(...$$(".tabs, .wt .head", side.el).map((x) => x.getBoundingClientRect().bottom));
+    if (b.top < under || b.bottom > box.bottom) side.el.scrollTop += b.top - box.top - box.height / 2;
+  }
+  return !!on;
 }
 
 // The first of these copies that answers. The last one is the site's own, so that's the one that says whether there's any.
@@ -150,7 +164,7 @@ function choose(key, value) {
 function chosen(el, value) {
   if (!el) return;
   if (app.contains(el)) choose(el.dataset.set, value);
-  else if (side && side.el.contains(el)) { side.page.set[el.dataset.set](value); drawSide(); side.el.scrollTop = 0; }
+  else if (side && side.el.contains(el)) { side.page.set[el.dataset.set](value); drawSide(); midTab(); side.el.scrollTop = 0; }
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("button[data-set]"); chosen(b, b && b.dataset.v); });
 document.addEventListener("change", (e) => { const s = e.target.closest("select[data-set]"); chosen(s, s && s.value); });
@@ -209,10 +223,10 @@ document.addEventListener("visibilitychange", async () => {
   stay();
   route(true);
 });
-// opens another page here
-function open(url, replace = false) {
-  if (page && SITE.beside && Object.values(SITE.beside).includes(app.dataset.view)) asked = location.search;
-  if (replace) history.replaceState(null, "", url); else { stay(); history.pushState(null, "", url); }
+// opens another page here. from: the list it was opened from (see flank)
+function open(url, replace = false, from = "") {
+  if (page) asked[app.dataset.view] = location.search;
+  if (replace) history.replaceState(null, "", url); else { stay(); history.pushState(from ? { from } : null, "", url); }
   return route();
 }
 // Keeps a page's choices in its address, so a reload, the back button, and a shared link all come back to them. The usual
@@ -220,6 +234,7 @@ function open(url, replace = false) {
 function keep(choices) {
   const q = String(new URLSearchParams(Object.entries(choices).filter(([, v]) => v || v === 0).map(([k, v]) => [k, v === true ? "1" : v])));
   history.replaceState(history.state, "", location.pathname + (q ? `?${q}` : ""));
+  if (side) markSide(false);
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", () => route(true));
@@ -232,7 +247,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   shut();
   if (u.pathname + u.search === location.pathname + location.search) { if (a.closest("#nav")) (pane || window).scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); return; }   // the page you're on, tapped in the menu: back to its top
-  open(u.pathname + u.search);
+  open(u.pathname + u.search, false, !(app.contains(a) || a.closest("#side")) ? "" : side ? side.name : app.dataset.view);
 });
 
 // ---------------------------------------------------------------- the ball on the menu
@@ -421,4 +436,4 @@ async function start(site) {
   if (window.requestIdleCallback) requestIdleCallback(rest); else setTimeout(rest, 300);
 }
 
-export { start, open, keep, maybe, newest, find, follow, redraw, drawSide, showing, named, room, wide, roomy, calm };
+export { start, open, keep, maybe, newest, find, follow, redraw, drawSide, isHere, showing, named, room, wide, roomy, calm };
