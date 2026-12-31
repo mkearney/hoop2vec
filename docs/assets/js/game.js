@@ -104,7 +104,7 @@ async function viewGame([id]) {
   };
   return gamePage({
     load, status, plan, about, swings, numbers, players, folds, plays: "Every play", periods: Array.from({ length: REG }, (_, k) => (HALVES ? `${ord(k + 1)}` : String(k + 1))),
-    has: (G) => (paused(G) ? null : G.poss),
+    has: (G) => (paused(G) ? null : G.poss), even: true,
     before: (G) => ({ a: G.pg && isNum(G.pg.pts_away) ? Math.round(G.pg.pts_away) : "", b: G.pg && isNum(G.pg.pts_home) ? Math.round(G.pg.pts_home) : "" }),
     aside: () => "",
     scene: (G) => (G.state === "pre" && G.pg ? `<div class="wood" style="${css(gameVars(G.away, G.home, G.neutral ? "" : "b"))}">${floor(clamp(G.pg.pre / 10, -1, 1), logoUrl(G.away), logoUrl(G.home))}</div>` : ""),

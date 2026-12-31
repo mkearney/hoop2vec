@@ -384,6 +384,7 @@ for (const lg of leagues) {
     await least(page, folds, "periods or drives", ".fold");
     await least(page, 3, "players", ".box tbody tr");
     if (model) await page.waitForSelector(".wp-line", { timeout: 10000 });
+    if (model && model.fourth) await least(page, 5, "4th downs", ".sec:has(h2:text-is('4th downs')) .swings li");
   }, { feed });
 }
 await Promise.all([1, 2, 3].map(async () => { for (let job; (job = jobs.shift()); ) await job(); }));

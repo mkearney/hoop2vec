@@ -330,7 +330,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .run-grid { stroke: var(--line); } .run-dot { fill: var(--tc); stroke: var(--bg); stroke-width: 2; } .run-dot.also { fill: var(--ink-3); } .run text { font-size: var(--t1); fill: var(--ink-3); } .run .run-now { font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); fill: var(--ink); } .run .run-now.also { font-weight: var(--mid); fill: var(--ink-2); }
 .run-hover path { stroke: var(--ink-3); } .run-hover circle { fill: var(--bg); stroke: var(--ink); stroke-width: 2.5; } .run-hit { fill: transparent; }
 .slide { margin: 0 var(--pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .slide::-webkit-scrollbar { display: none; } .slide.more { mask: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
-.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding: 0 2px 0 0; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); font-weight: var(--mid); font-stretch: var(--narrow-mid); font-variant-numeric: tabular-nums; } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); } .ledger .total td:not(.l) { font-stretch: var(--narrow-bold); }
+.ledger { width: max-content; min-width: 100%; table-layout: auto; } .ledger.even { width: 100%; table-layout: fixed; } .ledger :is(th, td) { padding-left: 16px; } .ledger :is(th, td).l { position: sticky; left: 0; z-index: 1; padding: 0 2px 0 0; background: var(--bg); } .ledger .who a { display: flex; align-items: center; gap: 8px; } .ledger .nm { display: none; } .ledger .who b { font-size: var(--t3); font-weight: var(--mid); font-stretch: var(--narrow-mid); font-variant-numeric: tabular-nums; } .ledger th b { font-size: var(--t2); font-weight: var(--bold); } .slide + .slide { margin-top: 14px; } .ledger .total :is(td, b) { font-weight: var(--bold); color: var(--ink); } .ledger .total td:not(.l) { font-stretch: var(--narrow-bold); }
 #app:not(:has(.tabs)) .wt .head { top: 0; }
 
 /* a chart with a team at every point (plot.js) */
@@ -494,7 +494,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 
 /* a computer: a list sits beside what it opens */
 @media (width >= 900px) and (height >= 480px) {
-  :root { --pad: max(32px, calc((100vw - 1240px) / 2)); --bar: 56px; --tabs: 48px; --row: 40px; --t0: 12px; --t5: 20px; --t6: 28px; --t7: 40px; --narrow: 80%; --narrow-mid: 74.5%; --narrow-bold: 69.75%; }
+  :root { --pad: max(32px, calc((100vw - 1640px) / 2)); --bar: 56px; --tabs: 48px; --t0: 12px; --t5: 20px; --t6: 28px; --t7: 40px; --narrow: 80%; --narrow-mid: 74.5%; --narrow-bold: 69.75%; }
   .home svg { height: 22px; }
   .find { height: auto; max-height: 70vh; margin-top: 90px; border: 1px solid var(--line); box-shadow: 0 24px 80px var(--shade); --pad: 24px; }
   .tabs > div { gap: 24px; } .tabs > div > :hover, .words button:hover { color: var(--ink); } :is(.then, .hd a, .line a):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -509,6 +509,8 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 
   .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .finals > * { --pad: 0px; }
 
+  .swings.long { columns: 2; column-gap: 56px; margin: 0 var(--pad); } .swings.long li { margin: 0; break-inside: avoid; }
+
   /* tables: words get a line each, and the row under the pointer stands out a little past the text */
   .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; } .wt.fits .body { overflow: visible; }
   .tbl :is(th, td).t { padding-left: 24px; } .tbl td.t { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .who .logo { width: 23px; height: 23px; }
@@ -516,6 +518,14 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 
   .courts { grid-template-columns: 1fr 1fr; gap: 36px 56px; padding: 0 var(--pad); } .courts > * { --pad: 0px; }
   @container (width < 460px) { .gt { --v: 46px; --p: 42px; } .gt th.v.last { width: 56px; } }   /* numbers and names are wider here */
+}
+
+/* a computer with room for it: a shot chart sits beside its ranks, the players beside the schedule, and four charts in a row */
+@media (width >= 1200px) and (height >= 480px) {
+  .ends > .sec:has(.court) { display: grid; grid-template: auto auto auto 1fr / 1fr 1fr; column-gap: 24px; } .ends .hd { grid-column: 1 / -1; } .ends .court ~ .strips { grid-area: 2 / 2 / 5 / 3; margin-top: -11px; }
+  .beside { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0 56px; align-items: start; padding: 0 var(--pad); } .beside > * { --pad: 0px; } .beside > div > .fold { margin-top: 32px; }
+  .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  .box th:not(:first-child) { width: 84px; }
 }
 
 /* home, where there's room: the day's games beside the top fives */

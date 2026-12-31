@@ -6,7 +6,7 @@ import { app } from "./league.js";
 import { showTip } from "./tooltip.js";
 import { logo } from "./colors.js";
 import { ICON, MINUS, minus, say, curly, hurt, whole, runs, BOLD, WIDE } from "./parts.js";
-import { wide, follow } from "./shell.js";
+import { room, wide, follow } from "./shell.js";
 
 // ---------------------------------------------------------------- short facts
 // Two to a line where they're short, and a line each where they aren't. rows: [name, what it is, a few words that go
@@ -20,6 +20,9 @@ function facts(rows) {
   if (left) left.wide = true;
   return `<dl class="facts">${xs.map((x) => `<div${x.wide ? ` class="wide"` : ""}${say(x.tip)}><dt>${esc(x.k)}</dt><dd><span>${x.v}</span>${x.note ? `<small>${x.note}</small>` : ""}</dd></div>`).join("")}</dl>`;
 }
+// On a computer with room for it, a team's players sit beside its injuries and schedule (.beside). This is how wide their
+// table gets there, or nothing where it has the page to itself.
+const beside = () => (wide.matches && innerWidth >= 1200 ? Math.floor(((room() - 56) * 7) / 12) : 0);
 // what the colors on a shot chart mean. few: a third one, for shots that don't have a color
 const key = (good, bad, few) => `<p class="key"><span>${esc(good)}</span><span class="bad">${esc(bad)}</span>${few ? `<span class="few">${esc(few)}</span>` : ""}</p>`;
 
@@ -139,8 +142,9 @@ function season(el, { names, rows, ticks, zero = true, base = "Average", show = 
 // season, t: the team, name, href, cells: HTML }. total: the cells of a line for all of them. what: the table's name, on a
 // page with more than one.
 function ledger(cols, rows, total, what = "") {
-  const cells = (xs) => xs.map((x) => `<td>${x}</td>`).join("");
-  return `<div class="slide" data-keep="ledger-${esc(what)}"><table class="tbl ledger"><thead><tr><th scope="col" class="l">${what ? `<b>${esc(what)}</b>` : "Season"}</th>${cols.map(([name, tip]) => `<th scope="col"><span${say(tip)}>${esc(name)}</span></th>`).join("")}</tr></thead>
+  const over = wide.matches ? room() - 200 - 130 * cols.length : 0, group = over > 0 ? `<colgroup><col style="width:200px">${`<col style="width:130px">`.repeat(cols.length)}<col></colgroup>` : "";   // a short table's numbers stay near each other, and its lines still end where the page does
+  const end = (cell) => (group ? `<${cell} aria-hidden="true"></${cell}>` : ""), cells = (xs) => xs.map((x) => `<td>${x}</td>`).join("") + end("td");
+  return `<div class="slide" data-keep="ledger-${esc(what)}"><table class="tbl ledger${group ? " even" : ""}">${group}<thead><tr><th scope="col" class="l">${what ? `<b>${esc(what)}</b>` : "Season"}</th>${cols.map(([name, tip]) => `<th scope="col"><span${say(tip)}>${esc(name)}</span></th>`).join("")}${end("th")}</tr></thead>
     <tbody>${rows.map((r) => `<tr><td class="l"><span class="who"><b>${esc(r.season)}</b>${r.href ? `<a href="${esc(r.href)}" aria-label="${esc(r.name)}">${logo(r.t)}<span class="nm">${esc(curly(r.name))}</span></a>` : `<small>${esc(curly(r.name))}</small>`}</span></td>${cells(r.cells)}</tr>`).join("")}
     ${total ? `<tr class="total"><td class="l"><b>Career</b></td>${cells(total)}</tr>` : ""}</tbody></table></div>`;
 }
@@ -154,4 +158,4 @@ function slides() {
   });
 }
 
-export { facts, key, injuries, schedule, season, slate, ledger, slides };
+export { facts, beside, key, injuries, schedule, season, slate, ledger, slides };

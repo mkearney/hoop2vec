@@ -85,7 +85,7 @@ async function viewGames(args, params) {
       spreads: SPREADS, group: (g) => clockTime(g.start),
       filters: IS_PRO ? "" : pick("show", [["1", `Top ${top}`], ["0", "All games"]], S.top ? "1" : "0", "Which games") + pick("conf", [["", "All conferences"], ...confs.map((c) => [c, c])], S.conf, "Conference"),
       set: { show(v) { S.top = v === "1"; if (S.top) S.conf = ""; saved(); }, conf(v) { S.conf = v; if (v) S.top = false; saved(); } },   // a conference means all its games
-      earlier: before && S.day >= today ? { key: before, label: `${names[before] === "Yesterday" ? "Yesterday’s" : name(before)} results` } : null,
+      earlier: before && S.day >= today ? { key: before, label: `${names[before] === "Yesterday" ? "Yesterday’s" : name(before)} results`, games: () => byDay[before].filter(fits).map(toGame) } : null,
       empty: `<p class="none">${all.length ? `No games for these picks. <button class="link" data-set="show" data-v="0">Show all ${all.length}</button>` : "No games scheduled."}</p>`,
       parts,
     };
