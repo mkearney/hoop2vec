@@ -1,13 +1,14 @@
 // A game's own page, live or final, as both sites draw it: the two teams with the score and each one's chance to win,
-// then the win probability chart, the biggest swings, the team stats, and every play. Each site's game.js reads its feed and
-// hands over the parts that depend on the sport.
+// then the win probability chart, the biggest swings, the team stats, and every play, or the box score. Each site's
+// game.js reads its feed and hands over the parts that depend on the sport.
 
 import { $, esc, isNum, pct, clamp, slugify } from "./util.js";
 import { href } from "./league.js";
 import { showTip, hideTip } from "./tooltip.js";
 import { gameVars, css, logo } from "./colors.js";
-import { versus, tape, fitNames, ICON } from "./parts.js";
-import { redraw, follow, wide } from "./shell.js";
+import { versus, tape, tabs, fitNames, ICON } from "./parts.js";
+import { boxScore } from "./box.js";
+import { redraw, follow, wide, keep, showing } from "./shell.js";
 
 const HOME = (G) => (G.neutral ? "" : "b");   // the home team is on the right
 
@@ -70,17 +71,18 @@ const fold = (G, f, open, head) => {
 };
 
 // ---------------------------------------------------------------- the page
+// Once a game starts, its page has two tabs under the score: the game, and the box score (box.js).
 // site: { load(): the game from the feed, status(G), aside(G): what's next to it, title(G), forecast(G): { text, href },
 //   before(G): our score for a game that hasn't started, has(G): the id of the team with the ball, beside(G, team): more
 //   after its name, scene(G): a court or a field with the ball on it, periods: regulation's names, plan(G) and
-//   about(G, point) for the chart, swings(G), numbers(G): rows for a tape, players(G), folds(G), plays: what to call them,
-//   soon(G): rows for a tape before the game starts, where(G): the place and the weather under them, rowHead: what a
-//   play's two numbers are, when they need names, even: on a computer, the players of a finished game go beside its
-//   team stats, for a sport where the plays are only a few lines, under(G): on a
-//   computer, a section across the bottom }
+//   about(G, point) for the chart, swings(G), numbers(G): rows for a tape, more(G): sections after the team stats, folds(G),
+//   plays: what to call them, box: the box score, and box.load(): what it can do without at first, soon(G): rows for a
+//   tape before the game starts, where(G): the place and the weather under them, rowHead: what a play's two numbers are,
+//   when they need names, few: the plays of a finished game are only a few lines }
 const POLL = { in: 20000, pre: 60000 };   // how often a live game and one about to start are read again
-async function gamePage(site) {
-  let G = await site.load(), timer = 0, fails = 0, at = Date.now(), alive = true, fresh = {};
+async function gamePage(site, params) {
+  let G = await site.load(), timer = 0, fails = 0, at = Date.now(), alive = true, fresh = {}, show = params.get("show") === "box" ? "box" : "";
+  const box = boxScore(site.box, params);
   const opened = new Map();   // the periods and drives the reader opened or closed, by key; the rest follow the game
   const isOpen = (f) => opened.get(f.key) ?? !!f.now;
   const side = (k) => {
@@ -92,17 +94,23 @@ async function gamePage(site) {
   const section = (title, body, right = "", cls = "") => (body ? `<section class="sec ${cls}"><div class="hd"><h2>${title}</h2>${right ? `<span>${right}</span>` : ""}</div>${body}</section>` : "");
   const html = () => {
     const on = G.state !== "pre", xs = on ? site.swings(G) : [], rows = on ? site.numbers(G) : null, folds = on ? site.folds(G) : [];
-    const who = on ? section("Players", site.players(G)) : "", across = site.even && G.state === "post" && wide.matches;
     const f = site.forecast(G), said = f ? `<a href="${esc(f.href)}">${on ? "Forecast: " : ""}${f.text}${ICON.right}</a>` : "";
-    return `<h1 class="sr">${esc(G.away.nick)} at ${esc(G.home.nick)}</h1><div class="live" style="${css(gameVars(G.away, G.home, HOME(G)))}">
-      <div class="open"><div><div>${versus(side("a"), side("b"), { home: HOME(G), state: G.state })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
-        <div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div></div>
-        ${on ? lines(G, site.periods) : site.soon ? `<section class="sec first">${tape(site.soon(G), G.away, G.home)}<p class="acc">${esc(site.where(G))}</p></section>` : ""}
-        ${xs.length ? section("Biggest swings", swings(G, xs), "Win probability") : ""}${rows ? section("Team stats", tape(rows, G.away, G.home)) : ""}${across ? "" : who}</div>
-      <div>${site.scene(G)}${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said, "chance") : ""}${across ? who : ""}${section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays")}</div></div>${on && site.under && wide.matches ? site.under(G) : ""}</div>`;
+    const top = `<div>${versus(side("a"), side("b"), { home: HOME(G), state: G.state })}<div class="sr" aria-live="polite">${fresh.a || fresh.b ? `${esc(G.away.nick)} ${G.away.score}, ${esc(G.home.nick)} ${G.home.score}` : ""}</div>
+        <div class="line ${G.state}"><b>${fails > 1 ? "Reconnecting" : esc(site.status(G))}</b><span>${on ? site.aside(G) : said}</span></div></div>`, h1 = `<h1 class="sr">${esc(G.away.nick)} at ${esc(G.home.nick)}</h1>`, vars = css(gameVars(G.away, G.home, HOME(G)));
+    if (!on) return `${h1}<div class="live" style="${vars}"><div class="open"><div>${top}${site.soon ? `<section class="sec first">${tape(site.soon(G), G.away, G.home)}<p class="acc">${esc(site.where(G))}</p></section>` : ""}</div><div>${site.scene(G)}</div></div></div>`;
+    const by = lines(G, site.periods), head = `${h1}<div class="live" style="${vars}"><div class="score">${top}${wide.matches ? by : ""}</div>${tabs("show", [["", "Game"], ["box", "Box score"]], show)}`;
+    if (show) return `${head}${box.html(G)}</div>`;
+    const swung = xs.length ? section("Biggest swings", swings(G, xs), "Win probability", "swung") : "", every = section(site.plays, folds.map((f) => fold(G, f, isOpen(f), site.rowHead)).join(""), "", "plays"), few = site.few && G.state === "post";
+    return `${head}<div class="open"><div>${wide.matches ? "" : by}${few || site.more ? "" : swung}${rows ? section("Team stats", tape(rows, G.away, G.home)) : ""}${site.more ? site.more(G) : ""}${few ? every : ""}</div>
+      <div>${site.scene(G)}${G.points.length > 1 ? section("Win probability", `<div class="wp"></div>`, said, "chance") : ""}${few || site.more ? swung : ""}${few ? "" : every}</div></div></div>`;
   };
-  const after = () => { const el = $(".wp"); if (el) chart(el, G, site.plan(G), site.about); fitNames(); };
+  const after = () => { const el = $(".wp"); if (el) chart(el, G, site.plan(G), site.about); fitNames(); box.after(); };
   const page = { get title() { return site.title(G); }, html, after };
+  let extra = null;
+  const more = () => { if (show && !extra && site.box.load) extra = site.box.load().then(() => { if (alive && show && showing(page)) redraw(); }, () => { extra = null; }); };
+  const kept = (f) => (v) => { const how = f(v); keep({ show, ...(show ? box.choices() : {}) }); more(); return how; };
+  page.set = { show: kept((v) => { show = v; return "fade"; }), ...Object.fromEntries(Object.entries(box.set).map(([k, f]) => [k, kept(f)])) };
+  more();
   const read = async () => {
     try {
       const old = G; G = await site.load();

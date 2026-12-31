@@ -78,13 +78,15 @@ const moved = (since, n) => (t) => { const by = step(t); return Math.abs(by) < M
 //   it's sorted by until the reader picks another, state: { sort, flip, drawn } for sortBy, first: what heads the names,
 //   who(r): { id, href, team, name, mark, bare: no logo }, rank(r): the rank in the main column when the data has one,
 //   under(r): a line under that rank, least: the least room for a name on a phone, have: how many pixels wide it can be,
-//   aside: what holds a list that stays open beside a page (shell.js), which has the phone's form on any screen, empty: what to say with no rows }
+//   aside: what holds a list that stays open beside a page (shell.js), which has the phone's form on any screen, empty: what to say with no rows,
+//   plain: no ranks, slim: the phone's form on any screen, foot: the totals, for a last row, sized: the rows to size the columns
+//   by, kind: a name for tables on one page that sort together, which comes before the column's when it's tapped ("rush.yds") }
 const STEP = 100;   // long tables grow by this many rows as the reader nears the end
 // what a name comes down to where there's no room for it: a team's initials, or a player's first initial and last name
 const brief = (x) => (x.team && x.team.team === x.name ? x.team.abbr || "" : x.name.replace(/^(\S)\S* /, "$1. "));
 const more = new WeakMap(), eyes = new WeakMap();   // for what holds each table: what draws more of its rows, and what watches for its end
-function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, aside = null, have = aside ? aside.clientWidth : room(), empty = "" }) {
-  const host = aside || app, big = wide.matches && !aside, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
+function table({ id, rows, all = rows, cols, main, state, first = "", who, rank, under, least = 120, aside = null, have = aside ? aside.clientWidth : room(), empty = "", plain = false, slim = false, foot = null, sized = all, kind = "" }) {
+  const host = aside || app, big = wide.matches && !aside && !slim, shown = cols.filter((c) => big || !c.wide), find = (k) => shown.find((c) => c.k === k && !c.draw), lead = find(main);
   const by = find(state.sort) || lead, bold = by.d === "word" ? lead : by;   // sorting by words leaves the bold number be
   const list = rows.slice().sort(order(by, state.flip)), place = new Map(all.slice().sort(order(bold)).map((r, i) => [r, i + 1]));
   // The main column comes right after the name. On a phone the one in bold is last, where it stays put, and the main one
@@ -94,7 +96,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // The widths. On a phone the name gets what's left beside as many whole columns as fit. When they all fit, or on a
   // computer, every column gets an even part of what's left, up to a point: numbers too far apart are hard to follow.
   const count = String(all.length).length;
-  const k = (big ? 24 : 7) + (big ? 9 : 7) * count, w = names.map((c) => widthOf(c, all, big, big ? WIDE : DIGIT)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
+  const k = plain ? 0 : (big ? 24 : 7) + (big ? 9 : 7) * count, w = names.map((c) => widthOf(c, sized, big, big ? WIDE : DIGIT)), sum = (xs) => xs.reduce((t, x) => t + x, 0);
   let nm = 240, over = 0;   // over: what's left at the end of a row that every column fits in with room to spare
   if (big) {
     const spare = () => Math.floor(have - k - nm - sum(w));
@@ -106,7 +108,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   } else {
     // Whichever column is in bold, it gets the same room, with a little for the arrow beside its name. The few that need a
     // lot more only get it while they're the one.
-    const last = w.length - 1, left = (n) => have - k - w[last] - sum(w.slice(0, n)), inBold = (c) => Math.max(widthOf(c, all, big, BOLD), 6.6 * runs(c.label) + 16) + 6;
+    const last = w.length - 1, left = (n) => have - k - w[last] - sum(w.slice(0, n)), inBold = (c) => Math.max(widthOf(c, sized, big, BOLD), 6.6 * runs(c.label) + 16) + 6;
     w[last] = Math.max(inBold(bold), ...shown.filter((c) => !c.draw && c.d !== "word").map(inBold).filter((x) => x < 90));
     let n = last;
     while (n > 1 && left(n) < least) n--;
@@ -116,7 +118,7 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   const fits = big && k + nm + sum(w) <= have, px = (x) => `<col style="width:${x.toFixed(1)}px">`, group = `<colgroup>${[k, nm, ...w, ...(over ? [over] : [])].map(px).join("")}</colgroup>`, gap = (cell) => (over ? `<${cell} aria-hidden="true"></${cell}>` : "");
 
   const last = (i) => !big && i === names.length - 1, name = (...xs) => { const cls = xs.filter(Boolean).join(" "); return cls ? ` class="${cls}"` : ""; };
-  const head = (c, i) => c.draw ? `<th scope="col" class="drawn">${c.head}</th>` : `<th scope="col"${name(c === bold && "on", last(i) && "pin", c === by && c !== bold && "by", c.d === "word" && "t")} aria-sort="${c !== by ? "none" : (c.up < 0 || c.d === "word") === !state.flip ? "ascending" : "descending"}"><button data-set="sort" data-v="${esc(c.k)}"${say(c.tip)}>${esc(c.label)}${c === by && state.flip ? " ↑" : ""}</button></th>`;
+  const head = (c, i) => c.draw ? `<th scope="col" class="drawn">${c.head}</th>` : `<th scope="col"${name(c === bold && "on", last(i) && "pin", c === by && c !== bold && "by", c.d === "word" && "t")} aria-sort="${c !== by ? "none" : (c.up < 0 || c.d === "word") === !state.flip ? "ascending" : "descending"}"><button data-set="sort" data-v="${esc(kind ? `${kind}.${c.k}` : c.k)}"${say(c.tip)}>${esc(c.label)}${c === by && state.flip ? " ↑" : ""}</button></th>`;
   const best = new Map(names.filter((c) => c.up && !c.best).map((c) => [c, bestFew(c, all)]));
   const cell = (c, r, i) => {
     if (c.draw) return `<td class="drawn">${c.draw(r)}</td>`;
@@ -124,9 +126,10 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
     return `<td${name(c === bold ? has(v) && "main" : c.d === "word" ? "t" : isNum(v) && (c.best ? c.best(r) : c.up && best.get(c)(v)) && "best", last(i) && "pin")}>${textOf(c, r)}</td>`;
   };
   const line = (r) => {
-    const x = who(r), tag = x.href ? "a" : "span", at = !has(value(bold, r)) ? "" : bold === lead && rank ? rank(r) : place.get(r) || "";
+    const x = who(r), tag = x.href ? "a" : "span", at = plain || !has(value(bold, r)) ? "" : bold === lead && rank ? rank(r) : place.get(r) || "";
     return `<tr data-row="${esc(x.id)}"${x.href ? ` class="go"` : ""}><td class="k">${at}${bold === lead && under ? under(r) : ""}</td><td class="l"><${tag} class="who"${x.href ? ` href="${esc(x.href)}"` : ""}>${x.bare ? "" : logo(x.team)}<span class="nm" data-abbr="${esc(curly(brief(x)))}">${esc(curly(x.name))}</span>${x.mark || ""}</${tag}></td>${names.map((c, i) => cell(c, r, i)).join("")}${gap("td")}</tr>`;
   };
+  const totals = foot ? `<tr class="total"><td class="k"></td><td class="l">Team</td>${names.map((c, i) => `<td${last(i) ? ` class="pin"` : ""}>${has(value(c, foot)) ? textOf(c, foot) : ""}</td>`).join("")}${gap("td")}</tr>` : "";
   const lines = (from, to) => list.slice(from, to).map(line).join("");
   const open = aside ? list.slice(0, 1000).findIndex((r) => { const { href } = who(r); return href && isHere(href); }) : -1;   // the line the list opens on
   let drawn = Math.min(list.length, Math.max(STEP, state.drawn || 0, open + 40));
@@ -142,21 +145,22 @@ function table({ id, rows, all = rows, cols, main, state, first = "", who, rank,
   // slide sideways (settle, below). The rows keep a hidden copy for screen readers.
   return `<div class="wt${fits ? " fits" : ""}" style="--k:${k}px;--w:${(k + nm + sum(w) + over).toFixed(1)}px">
     <div class="head"><table class="tbl">${group}<thead><tr><th class="l" colspan="2">${first}</th>${names.map(head).join("")}${gap("th")}</tr></thead></table></div>
-    <div class="body" data-keep="table-${esc(id)}"><table class="tbl">${group}<thead><tr>${["Rank", "Name", ...names.map((c) => c.label)].map((x) => `<th scope="col"><span class="sr">${esc(x)}</span></th>`).join("")}${gap("th")}</tr></thead><tbody>${lines(0, drawn)}</tbody></table></div>
+    <div class="body" data-keep="table-${esc(id)}"><table class="tbl">${group}<thead><tr>${[plain ? "" : "Rank", "Name", ...names.map((c) => c.label)].map((x) => `<th scope="col"><span class="sr">${esc(x)}</span></th>`).join("")}${gap("th")}</tr></thead><tbody>${lines(0, drawn)}${totals}</tbody></table></div>
     </div>${more.has(host) ? `<div class="rest"></div>` : ""}${list.length ? "" : empty}`;
 }
 
 // Once the table is on the page: the names of the columns follow the rows sideways, names that don't fit get narrower
 // letters, and a long table grows as its end comes near.
 function settle(el = app) {
-  const box = $(".wt", el); fitNames($$(".who", el));
+  fitNames($$(".who", el));
   if (!eyes.has(el)) eyes.set(el, new IntersectionObserver((seen) => { const grow = more.get(el); if (grow && seen.some((x) => x.isIntersecting)) grow(); }, { root: el === app ? $("#pane") : el, rootMargin: "1200px" }));   // #pane: what scrolls, when it isn't the page (shell.js)
   const eye = eyes.get(el);
   eye.disconnect();
-  if (!box) return;
-  const head = $(".head", box), body = $(".body", box);
-  const follow = () => { head.scrollLeft = body.scrollLeft; box.classList.toggle("end", body.scrollLeft >= body.scrollWidth - body.clientWidth - 2); };
-  body.onscroll = follow; follow();
+  for (const box of $$(".wt", el)) {
+    const head = $(".head", box), body = $(".body", box);
+    const follow = () => { head.scrollLeft = body.scrollLeft; box.classList.toggle("end", body.scrollLeft >= body.scrollWidth - body.clientWidth - 2); };
+    body.onscroll = follow; follow();
+  }
   const rest = $(".rest", el); if (rest) eye.observe(rest);
 }
 

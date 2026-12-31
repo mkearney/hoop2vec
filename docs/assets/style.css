@@ -410,11 +410,14 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
 .tooltip { position: fixed; z-index: 50; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: var(--round); background: var(--ink); color: var(--bg); font-size: var(--t2); line-height: 1.35; opacity: 0; transition: opacity .1s; pointer-events: none; } .tooltip.show { opacity: 1; } .tooltip p { opacity: .85; }
 
 .for-a { --tc: var(--ta); --tc-on: var(--ta-on); } .for-b { --tc: var(--tb); --tc-on: var(--tb-on); }   /* the slab in the color its team has on this page */
-.live .open > div > .lines { order: 1; } .live .open > div > .chance { order: 2; } .live .open > div > .sec:not(.first, .chance) { order: 3; } .live .open > div > .plays { order: 4; }   /* on a phone, the score by quarter goes above the chart, and every play goes last */
+.live .open > div > .lines { order: 1; } .live .open > div > .chance { order: 2; } .live .open > div > .swung { order: 3; } .live .open > div > .sec:not(.first, .chance, .swung) { order: 4; } .live .open > div > .plays.plays { order: 5; }   /* on a phone, the score by quarter goes above the chart, and every play goes last */
 
 .swings, .fold ol { list-style: none; margin: 0; padding: 0; }
 .swings li { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--pad); padding: 9px 0; border-top: 1px solid var(--line); } .swings small, .fold small { font-size: var(--t1); color: var(--ink-3); } .swings p { line-height: 1.3; text-wrap: pretty; } .swings b { flex: none; font-size: var(--t4); font-stretch: var(--narrow); font-weight: var(--bold); }
-.box th { width: 31px; } .box th:first-child { width: auto; } .box th:last-child { width: 50px; }
+
+/* the box score: a table for each team, or a few */
+.boxes .sec { padding-top: 20px; } .boxes h2 { display: flex; align-items: center; gap: 9px; } .boxes h2 .logo { width: 24px; height: 24px; } .boxes .wt + .wt { margin-top: 16px; } .boxes .wt .head { view-transition-name: none; }
+.total td { font-stretch: var(--narrow-mid); font-weight: var(--mid); color: var(--ink); border-top-color: var(--ink-4); } .total .l { text-align: left; font-stretch: 100%; }
 
 .fold { margin: 0 var(--pad); border-top: 1px solid var(--line); } .fold > * { --pad: 0px; }
 .fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; list-style: none; cursor: pointer; } .fold summary::-webkit-details-marker { display: none; } .fold summary > span:not(.logo, .chg) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fold summary small { font-stretch: var(--narrow); } .fold summary b { font-weight: var(--bold); margin-right: 8px; } .fold summary .logo { width: 21px; height: 21px; }
@@ -507,9 +510,11 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
   .bk { --c: 58px; --row: 34px; } .bks { gap: 6px 56px; }
   .pair, .rounds { column-gap: 56px; } .rounds { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
 
-  .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .finals > * { --pad: 0px; }
+  /* a game: the score by quarter beside the score, over both tabs, and football's two teams side by side in the box score */
+  .score { display: grid; grid-template-columns: minmax(min(340px, 47%), 5fr) minmax(0, 7fr); gap: 0 56px; align-items: center; padding: 14px var(--pad) 0; } .score > * { --pad: 0px; --end: 12px; min-width: 0; }
+  .boxes.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .two > * { --pad: 0px; --narrow: 70%; --narrow-mid: 63%; --narrow-bold: 56.75%; min-width: 0; }
 
-  .swings.long { columns: 2; column-gap: 56px; margin: 0 var(--pad); } .swings.long li { margin: 0; break-inside: avoid; }
+  .finals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding: 0 var(--pad); } .finals > * { --pad: 0px; }
 
   /* tables: words get a line each, and the row under the pointer stands out a little past the text */
   .wt .head :is(th, th button) { height: 36px; } .wt .body { scrollbar-width: auto; } .wt.fits .body { overflow: visible; }
@@ -525,10 +530,9 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
   .ends > .sec:has(.court) { display: grid; grid-template: auto auto auto 1fr / 1fr 1fr; column-gap: 24px; } .ends .hd { grid-column: 1 / -1; } .ends .court ~ .strips { grid-area: 2 / 2 / 5 / 3; margin-top: -11px; }
   .beside { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0 56px; align-items: start; padding: 0 var(--pad); } .beside > * { --pad: 0px; } .beside > div > .fold { margin-top: 32px; }
   :root:not(.split) .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; }
-  :root:not(.split) .box th:not(:first-child) { width: 84px; }
 }
 @media (width >= 1650px) and (height >= 480px) {   /* the same room with a list open beside it */
-  .split .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; } .split .box th:not(:first-child) { width: 84px; }
+  .split .courts { grid-template-columns: repeat(4, 1fr); gap: 24px; }
 }
 
 /* A list that stays open beside a page (flank in shell.js). It has a phone's sizes, and the menu stays put, so the list does too. */

@@ -2,14 +2,15 @@
 
 import { esc, isNum, ord, pct, clamp, timeFmt } from "./util.js";
 import { href } from "./league.js";
-import { get, teams, BY_ESPN, labHref, playerHref } from "./data.js";
+import { get, teams, BY_ESPN, labHref } from "./data.js";
 import { LIVE_ON, FEED, REG, QLEN, OTLEN, GAME_S, HALVES, isOT, LIVE, liveModel, feedNick, isOther, pregameFor, readGame } from "./live.js";
 import { qName, qLong, qOf, otName, swingsOf, nameIn, momentText, boxTeams } from "./moments.js";
-import { logo, logoUrl, gameVars, css } from "./colors.js";
+import { logoUrl, gameVars, css } from "./colors.js";
 import { floor } from "./court.js";
-import { spread, curly } from "./parts.js";
+import { spread } from "./parts.js";
 import { open } from "./shell.js";
 import { gamePage } from "./gamepage.js";
+import { box } from "./boxscore.js";
 
 const paused = (G) => /HALFTIME|END_PERIOD/.test((G.status.type || {}).name || "");
 function status(G) {
@@ -48,7 +49,7 @@ function swings(G) {
   });
 }
 
-// ---------------------------------------------------------------- the box score
+// ---------------------------------------------------------------- the team stats
 const NUMBERS = [["Field goals", "fieldGoalsMade-fieldGoalsAttempted", 1, "Made and attempted, and the share that went in"], ["Threes", "threePointFieldGoalsMade-threePointFieldGoalsAttempted", 1, "Three-pointers made and attempted"],
   ["Free throws", "freeThrowsMade-freeThrowsAttempted", 1, "Free throws made and attempted"], ["Rebounds", "totalRebounds", 1], ["Offensive rebounds", "offensiveRebounds", 1, "Rebounds of the team’s own misses, which give it another shot"],
   ["Assists", "assists", 1, "Passes that led straight to a basket"], ["Turnovers", "totalTurnovers", -1, "Possessions lost without a shot"], ["Steals", "steals", 1], ["Blocks", "blocks", 1],
@@ -58,24 +59,6 @@ function numbers(G) {
   if (!a || !h) return null;
   const read = (s) => { const m = /^(\d+)-(\d+)$/.exec(s || ""); return m ? { text: `${m[1]}–${m[2]}${+m[2] ? ` <small>${Math.round((100 * m[1]) / m[2])}%</small>` : ""}`, v: +m[2] ? m[1] / m[2] : NaN } : { text: s ? esc(s) : "–", v: parseFloat(s) }; };
   return NUMBERS.map(([label, k, good, tip]) => { const x = read(a[k]), y = read(h[k]), d = good * (x.v - y.v); return [label, x.text, y.text, d > 0 ? "a" : d < 0 ? "b" : "", tip || ""]; });
-}
-function players(G) {
-  const rows = [];
-  for (const b of G.box.players || []) {
-    const id = String((b.team || {}).id), s = (b.statistics || [])[0];
-    if (!s || !G.T[id]) continue;
-    for (const a of s.athletes || []) {
-      if (!a.stats || !a.stats.length || a.didNotPlay) continue;
-      const v = Object.fromEntries(s.keys.map((k, i) => [k, a.stats[i]])), who = a.athlete || {};
-      rows.push({ t: G.T[id], pid: who.id, name: who.shortName || who.displayName || "", min: +v.minutes || 0, pts: +v.points || 0, reb: +v.rebounds || 0, ast: +v.assists || 0, pm: parseFloat(v.plusMinus) });
-    }
-  }
-  const top = rows.filter((p) => p.min > 0).sort((a, b) => b.pts - a.pts || b.min - a.min).slice(0, 10), plus = top.some((p) => isNum(p.pm));   // college box scores don't have plus-minus
-  if (!top.length) return "";
-  const sign = (v) => (isNum(v) ? (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0") : "–"), site = (p) => p.t.site;
-  return `<table class="tbl plain box"><thead><tr><th class="l"><span class="sr">Player</span></th><th>Min</th><th>Reb</th><th>Ast</th>${plus ? "<th>+/−</th>" : ""}<th class="on">Pts</th></tr></thead><tbody>${top.map((p) => `<tr>
-    <td class="l"><${site(p) && p.pid ? `a href="${playerHref(site(p).team, p.pid)}"` : "span"} class="who">${logo(p.t)}<span class="nm">${esc(curly(p.name))}</span></${site(p) && p.pid ? "a" : "span"}></td><td>${p.min}</td><td>${p.reb}</td><td>${p.ast}</td>${plus ? `<td>${sign(p.pm)}</td>` : ""}
-    <td class="main">${p.pts}</td></tr>`).join("")}</tbody></table>`;
 }
 
 // ---------------------------------------------------------------- every play, newest first, by quarter or half
@@ -90,7 +73,7 @@ function folds(G) {
   });
 }
 
-async function viewGame([id]) {
+async function viewGame([id], params) {
   if (!LIVE_ON) { open(href("games"), true); return new Promise(() => {}); }
   const [games] = await Promise.all([get("games.json", true), liveModel(), teams()]);
   let pg = null;
@@ -103,8 +86,8 @@ async function viewGame([id]) {
     return readGame(js, pg);
   };
   return gamePage({
-    load, status, plan, about, swings, numbers, players, folds, plays: "Every play", periods: Array.from({ length: REG }, (_, k) => (HALVES ? `${ord(k + 1)}` : String(k + 1))),
-    has: (G) => (paused(G) ? null : G.poss), even: true,
+    load, status, plan, about, swings, numbers, box, folds, plays: "Every play", periods: Array.from({ length: REG }, (_, k) => (HALVES ? `${ord(k + 1)}` : String(k + 1))),
+    has: (G) => (paused(G) ? null : G.poss), few: true,
     before: (G) => ({ a: G.pg && isNum(G.pg.pts_away) ? Math.round(G.pg.pts_away) : "", b: G.pg && isNum(G.pg.pts_home) ? Math.round(G.pg.pts_home) : "" }),
     aside: () => "",
     scene: (G) => (G.state === "pre" && G.pg ? `<div class="wood" style="${css(gameVars(G.away, G.home, G.neutral ? "" : "b"))}">${floor(clamp(G.pg.pre / 10, -1, 1), logoUrl(G.away), logoUrl(G.home))}</div>` : ""),
@@ -114,7 +97,7 @@ async function viewGame([id]) {
       return { text: `${esc(fav.abbr)} ${spread(f.pre)}, ${pct(Math.max(f.p_home, 1 - f.p_home))}`, href: labHref(f.team_a, f.team_b, f.loc) };
     },
     title: (G) => (G.state === "pre" ? `${G.away.abbr} at ${G.home.abbr}` : `${G.state === "in" ? "● " : ""}${G.away.abbr} ${G.away.score}, ${G.home.abbr} ${G.home.score} · ${G.state === "post" ? "Final" : `${qName(G.q)} ${G.status.displayClock || ""}`}`),
-  });
+  }, params);
 }
 
 export { viewGame };
