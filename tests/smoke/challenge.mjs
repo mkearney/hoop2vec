@@ -92,7 +92,7 @@ const drawn = JSON.parse(await readFile(join(ROOT, "mens/data/bracket.json"), "u
 let bracket = { ...drawn, season: SEASON, projected: false, results: {}, final_total: null };
 const browser = await chromium.launch(), failures = [];
 async function device(name, { width = 390 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: PICTURES ? 2 : 1 }), page = await ctx.newPage(), errors = [];
+  const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: PICTURES ? 2 : 1 }), page = await ctx.newPage(), errors = []; page.setDefaultTimeout(8000);
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route((u) => !u.href.startsWith(base), (r) => r.abort());
@@ -100,7 +100,7 @@ async function device(name, { width = 390 } = {}) {
   await page.route("**/mens/data/bracket.json", (r) => r.fulfill({ json: bracket }));
   if (name) await ctx.addInitScript((s) => { if (!localStorage.getItem("account")) localStorage.setItem("account", s); }, JSON.stringify(session(name)));
   const d = { page, errors, name };
-  d.open = async (q = "view=challenge") => { await page.goto(`${base}/mens/bracket/?${q}`); await page.waitForSelector(q.includes("yours") ? '[data-part="games"] tr' : '[data-part="challenge"]'); };
+  d.open = async (q = "view=challenge") => { await page.goto(`${base}/mens/bracket/?${q}`); await page.waitForSelector(q.includes("yours") ? '[data-part="games"] tr' : q === "view=" ? ".tabs" : '[data-part="challenge"]'); };
   d.text = () => page.locator('[data-part="challenge"]').innerText();
   d.says = (re) => page.waitForFunction((s) => new RegExp(s).test((document.querySelector('[data-part="challenge"]') || {}).innerText), re.source, { timeout: 8000 })
     .catch(async () => { throw new Error(`the tab says "${await d.text()}", not ${re}`); });
@@ -125,18 +125,19 @@ for (const n of ["kay", "ann", "bob", "cy", "dee", "eve"]) await account(n);
 await sql(`insert into public.hosts select id from auth.users where email = 'kay@x.com'`); await lock("now() + interval '1 day'");
 const kay = await device("kay"), ann = await device("ann"), bob = await device("bob", { width: 1280 }), cy = await device(null);
 let link = "";
+const PUBLIC = Number(await sql("select id from public.groups where open")), FAMILY = PUBLIC + 1;
 
 // ---------------------------------------------------------------- the checks, in the order a tournament goes
-await check("the tab only shows for people who were sent to it", async () => {
-  const d = await device("eve"), tab = d.page.locator('.tabs [data-v="challenge"]');
-  await d.open("view=yours"); same("the tab", await tab.count(), 0);
-  await d.open(); await d.says(/not in a group yet/); same("a form to make a group", await d.page.locator("[data-in]").count(), 0);
-  await d.open("view=yours"); same("the tab after a link", await tab.count(), 1);
-  quiet(d);
+await check("everyone sees the public challenge, and signing in is what it takes to join", async () => {
+  await cy.open("view="); await cy.click("view", "challenge"); await cy.says(/Public challenge[^]*Brackets lock[^]*People\s+0[^]*Sign in with Google/); await cy.picture("public-signed-out");
+  const d = await device("eve"); await d.open(); await d.type("me", "Eve"); await d.click("go", "enter"); await d.says(/People\s+1[^]*Make your picks/);
+  same("a form to make a group", await d.page.locator("text=New group").count(), 0); same("the list of people", await d.rows(), []); await d.picture("public-joined");
+  await cy.open(); await cy.says(/People\s+1/); same("what it says without an account", (await rpc(null, "standings", { ...group(PUBLIC) })).rows, []);
+  quiet(d, cy);
 });
 await check("the host makes a group and copies its link", async () => {
-  await kay.open(); await kay.says(/New group/); await kay.type("group", "Family"); await kay.type("me", "Kay"); await kay.click("go", "make");
-  await kay.says(/Invite people/); await kay.says(/Brackets lock /); same("the people", await kay.rows(), ["Kay you 0"]);
+  await kay.open(); await kay.click("ask", "make"); await kay.type("group", "Family"); await kay.page.locator('[data-in="me"]').last().fill("Kay"); await kay.click("go", "make");
+  await kay.says(/^Family[^]*Brackets lock [^]*Invite people/); same("the people", await kay.rows(), ["Kay you 0"]);
   await kay.picture("host"); await kay.click("copy"); await kay.page.waitForSelector("text=Copied"); link = await kay.page.evaluate(() => navigator.clipboard.readText());
   if (!new RegExp(`^${base}/mens/bracket/\\?view=challenge&join=[0-9a-f]{20}$`).test(link)) throw new Error(`the link is ${link}`);
   await kay.click("view", "yours"); await kay.click("rest"); await until("the picks being saved", async () => Object.keys(((await kay.saved()) || {}).picks || {}).length === 63);
@@ -156,24 +157,25 @@ await check("picks and the tiebreaker are saved, and stay hidden before the lock
   await ann.click("view", "yours"); await ann.click("rest"); await ann.click("view", "challenge"); await ann.says(/Your picks/); await until("the count", async () => (await ann.rows())[1] === "Ann you 63");
   await ann.type("total", "141"); await ann.page.keyboard.press("Tab"); await until("the tiebreaker being saved", async () => ((await ann.saved()) || {}).total === 141);
   await bob.click("view", "yours"); await bob.page.locator("[data-line].go button").nth(1).click(); await bob.click("rest"); await until("the picks being saved", async () => Object.keys(((await bob.saved()) || {}).picks || {}).length === 63);
-  const seen = await rpc(people.ann, "standings", group(1)); same("what Ann can see", seen.rows.map((r) => [r.name, r.picked, !!r.entry]), [["Kay", 63, false], ["Ann", 63, true], ["Bob", 63, false]]);
-  same("what the host can see", (await rpc(people.kay, "standings", group(1))).rows.map((r) => !!r.entry), [true, false, false]);
+  const seen = await rpc(people.ann, "standings", group(FAMILY)); same("what Ann can see", seen.rows.map((r) => [r.name, r.picked, !!r.entry]), [["Kay", 63, false], ["Ann", 63, true], ["Bob", 63, false]]);
+  same("what the host can see", (await rpc(people.kay, "standings", group(FAMILY))).rows.map((r) => !!r.entry), [true, false, false]);
   await ann.picture("before-the-lock"); quiet(ann, bob);
 });
 await check("the database keeps strangers out", async () => {
-  await refused("a stranger's look at the group", () => rpc(people.eve, "standings", group(1)), "gone");
-  await refused("a look without an account", () => rpc(null, "standings", group(1)), "permission denied");
-  same("a stranger's groups", (await rpc(people.eve, "my_groups", mine)).groups, []);
+  await refused("a stranger's look at the group", () => rpc(people.eve, "standings", group(FAMILY)), "gone");
+  await refused("a look without an account", () => rpc(null, "standings", group(FAMILY)), "gone");
+  for (const x of [people.eve, null]) same("a stranger's groups", (await rpc(x, "my_groups", mine)).groups.map((g) => g.name), ["Public challenge"]);
+  await refused("joining without an account", () => rpc(null, "join_group", { p_code: "x", p_name: "x" }), "permission denied");
   for (const t of ["hosts", "contests", "groups", "members"]) await refused(`reading ${t}`, () => as(people.ann, `select * from public.${t}`), "permission denied");
   same("other people's brackets", await as(people.ann, "select count(*) from public.brackets"), "1");
   for (const [f, a] of [["make_group", { p_season: SEASON, p_name: "x", p_me: "x" }], ["rename_group", { p_group: 1, p_name: "x" }], ["new_link", { p_group: 1 }], ["remove_member", { p_member: 1 }], ["delete_group", { p_group: 1 }]])
     await refused(`${f} by a member`, () => rpc(people.ann, f, a), "host");
   for (const f of ["challenge_host()", `challenge_lock('mens', ${SEASON}, false)`, "challenge_name('x')"]) await refused(f, () => as(people.ann, `select public.${f}`), "permission denied");
-  same("a member's groups", (await rpc(people.ann, "my_groups", mine)).groups.map((g) => [g.name, g.me, g.code]), [["Family", "Ann", null]]);
+  same("a member's groups", (await rpc(people.ann, "my_groups", mine)).groups.map((g) => [g.name, g.me, !!g.code]), [["Family", "Ann", false], ["Public challenge", null, true]]);
 });
 await check("a new link stops the old one, and the host can remove someone", async () => {
   await rpc(people.eve, "join_group", { p_code: link.split("join=")[1], p_name: "Eve" });
-  await kay.open(); await kay.says(/Eve/); await kay.click("ask", "people"); const eve = await sql("select id from public.members where name = 'Eve'");
+  await kay.open(); await kay.says(/Eve/); await kay.click("ask", "people"); const eve = await sql(`select id from public.members where name = 'Eve' and group_id = ${FAMILY}`);
   await kay.click("ask", eve); await kay.click("ask", "remove"); await until("Eve leaving", async () => (await kay.rows()).length === 3 && !(await kay.text()).includes("Eve"));
   await kay.click("ask", ""); await kay.click("ask", "link"); await kay.click("go", "link"); await until("the new link", async () => (await kay.page.inputValue('[data-in="address"]')) !== link);
   await cy.page.goto(link); await cy.says(/doesn’t work anymore/); link = await kay.page.inputValue('[data-in="address"]');
@@ -189,7 +191,7 @@ await check("after the lock, everyone's picks show and nobody's can change", asy
   same("lines that still take a tap", await ann.page.locator("[data-line].go").count(), 0);
   await dee.click("over"); await dee.page.locator("[data-line].go button").first().click(); await until("Dee's late picks", async () => Object.keys((await dee.saved()).picks).length === 1);
   await dee.page.goto(link); await dee.type("me", "Dee"); await dee.click("go", "join"); await dee.says(/Dee/); await until("the standings", async () => (await dee.rows()).at(-1) === "Dee you – –");
-  same("everyone's picks", (await rpc(people.dee, "standings", group(1))).rows.map((r) => [r.name, r.picked, !!r.entry]), [["Kay", 63, true], ["Ann", 63, true], ["Bob", 63, true], ["Dee", 0, false]]);
+  same("everyone's picks", (await rpc(people.dee, "standings", group(FAMILY))).rows.map((r) => [r.name, r.picked, !!r.entry]), [["Kay", 63, true], ["Ann", 63, true], ["Bob", 63, true], ["Dee", 0, false]]);
   quiet(ann, dee);
 });
 await check("the standings follow the games, and the closest guess breaks a tie", async () => {
@@ -202,15 +204,31 @@ await check("the standings follow the games, and the closest guess breaks a tie"
   const worth = (p, rounds) => games.filter((g) => g.round <= rounds && p[g.slot] === picks[g.slot]).reduce((s, g) => s + 2 ** (g.round - 1), 0);
   bracket = play(2); await ann.open(); await ann.says(/Points/); const two = await ann.rows();
   same("the points after two rounds", two.map((r) => r.replace(/ (\d+|–)$/, "")), ["1 Ann you 64", "1 Kay 64", `3 Bob ${worth(bobs, 2)}`, "Dee –"]); await ann.picture("standings");
-  await ann.click("person", String((await rpc(people.ann, "standings", group(1))).rows.find((r) => r.name === "Bob").id)); await ann.says(/Bob[^]*Back/); await ann.says(new RegExp(`Points\\s+${worth(bobs, 2)}`)); await ann.picture("person");
+  await ann.click("person", String((await rpc(people.ann, "standings", group(FAMILY))).rows.find((r) => r.name === "Bob").id)); await ann.says(/Bob[^]*Back/); await ann.says(new RegExp(`Points\\s+${worth(bobs, 2)}`)); await ann.picture("person");
   await ann.click("look", "2"); if (await ann.page.locator('[data-part="challenge"] [data-line].go').count()) throw new Error("Bob's picks take a tap");
   bracket = { ...play(6), final_total: 145 }; await bob.open(); await bob.says(/Points/);
   same("the points at the end", (await bob.rows()).map((r) => r.replace(/ (\d+|–)$/, "")), ["1 Ann 192", "2 Kay 192", `3 Bob you ${worth(bobs, 6)}`, "Dee –"]); await bob.picture("standings-computer");
   quiet(ann, bob);
 });
+await check("the public challenge lists the best 100 and the reader, and the host can take a name off it", async () => {
+  // 120 strangers with Bob's picks, one with nothing, and one whose name has to go. Dee is in it with one pick made too late.
+  await sql(`insert into auth.users select gen_random_uuid(), 'stranger' || i from generate_series(1, 122) i;
+    insert into public.brackets (user_id, league, season, projected, saved) select u.id, b.league, b.season, false, b.saved from auth.users u, public.brackets b where u.email ~ '^stranger' and u.email <> 'stranger122' and b.user_id = ${q(people.bob)};
+    alter table public.brackets disable trigger touch; update public.brackets b set updated_at = now() - interval '1 day' from auth.users u where u.id = b.user_id and u.email ~ '^stranger'; alter table public.brackets enable trigger touch;
+    insert into public.members (group_id, user_id, name) select ${PUBLIC}, id, case email when 'stranger121' then 'Rude' else replace(email, 'stranger', 'S') end from auth.users where email ~ '^stranger'`);
+  await rpc(people.kay, "join_group", { p_code: await sql(`select code from public.groups where open`), p_name: "Kay" });
+  await cy.open(); await cy.says(/Points/); const rows = await cy.rows(); same("the list", [rows.length, rows[0].startsWith("1 Kay 192"), rows.some((r) => /S122|Eve/.test(r))], [100, true, false]); await cy.picture("public-standings");
+  await kay.open(`view=challenge&group=${PUBLIC}`); await kay.says(/Rude/); const rude = await sql("select id from public.members where name = 'Rude'"), uid = await sql("select user_id from public.members where name = 'Rude'");
+  await kay.click("ask", "people"); await kay.click("ask", rude); await kay.click("ask", "remove"); await until("the name going", async () => !(await kay.text()).includes("Rude"));
+  await rpc(uid, "leave_group", { p_group: PUBLIC }); await rpc(uid, "join_group", { p_code: await sql(`select code from public.groups where open`), p_name: "Rude again" });
+  same("what others see after they try to come back", (await rpc(null, "standings", group(PUBLIC))).rows.filter((r) => /Rude/.test(r.name)), []);
+  // Eve has no bracket, so she's at the end, on her own page only
+  const eve = await device("eve"); await eve.open(); await eve.says(/Points/); same("the reader's own line", (await eve.rows()).at(-1), "Eve you – –"); same("the length of the list", (await eve.rows()).length, 101);
+  quiet(cy, kay, eve);
+});
 await check("a page that can't reach the account says so, and people can leave", async () => {
   const d = await device("dee"); world.down = true; await d.open(); await d.says(/can’t be reached/); world.down = false; await d.click("reload"); await d.says(/Family/);
-  await d.click("ask", "leave"); await d.click("go", "leave"); await d.says(/not in a group yet/); quiet(d);
+  await d.click("ask", "leave"); await d.click("go", "leave"); await d.says(/^Public challenge/); quiet(d);
 });
 await check("a bracket that was tampered with only hurts its owner", async () => {
   await lock("now() + interval '1 day'");
@@ -227,7 +245,7 @@ await check("a practice run on the projected field locks and opens again", async
   bracket = real; quiet(kay);
 });
 await check("deleting an account takes its place in the group with it", async () => {
-  await rpc(people.bob, "delete_account", {}); same("the people", await sql("select string_agg(name, ',' order by id) from public.members"), "Kay,Ann");
+  await rpc(people.bob, "delete_account", {}); same("the people", await sql(`select string_agg(name, ',' order by id) from public.members where group_id = ${FAMILY}`), "Kay,Ann");
 });
 
 await browser.close(); server.close(); pg("pg_ctl", "-D", `${dir}/db`, "-m", "immediate", "stop"); await rm(dir, { recursive: true, force: true });

@@ -25,7 +25,7 @@ const sides = (n) => n.children.map((x) => x.pick || x.team), loser = (n) => sid
 async function viewBracket(args, params) {
   const [b] = await Promise.all([get("bracket.json"), teams()]), odds = Object.fromEntries(b.advancement.map((a) => [a.team, a]));
   const M = b.pairs && b.upsets && b.upsets.strength ? bracketModel(b) : null, gap = M ? b.upsets.upset_gap || 2 : 2;
-  const views = [["", "Bracket"], ...(M ? [["yours", "Your picks"], ["upsets", "Upsets"]] : []), ["odds", "Odds"], ...(M && offered(params.get("view")) ? [["challenge", "Challenge"]] : [])], has = (k, xs, or) => (xs.includes(params.get(k)) ? params.get(k) : or);
+  const views = [["", "Bracket"], ...(M ? [["yours", "Your picks"], ...(offered(params.get("view")) ? [["challenge", "Challenge"]] : []), ["upsets", "Upsets"]] : []), ["odds", "Odds"]], has = (k, xs, or) => (xs.includes(params.get(k)) ? params.get(k) : or);
   const S = { view: has("view", views.map((v) => v[0]), ""), picks: has("picks", ["likely"], "pool"), level: LEVELS.indexOf(has("level", LEVELS, "typical")), version: Number(has("version", ["2", "3", "4", "5"], "1")), region: has("region", b.regions, ""), ...opened(params) };
   const tree = () => (S.view === "upsets" ? upsetBracket(b, M, UPSET_LEVELS[S.level][1], S.version) : b[S.picks]);
   const seed = (t) => (odds[t] || {}).seed, upset = (n) => n.round > 0 && seed(n.pick) - seed(loser(n)) >= gap;

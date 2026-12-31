@@ -42,6 +42,10 @@ create table if not exists public.members (
   joined_at timestamptz not null default now(),
   unique (group_id, user_id)
 );
+-- open: the public challenge, which anyone can join and see. hidden: someone the host took out of it, who can't come back.
+alter table public.groups add column if not exists open boolean not null default false;
+alter table public.members add column if not exists hidden boolean not null default false;
+insert into public.groups (season, name, open) select 2027, 'Public challenge', true where not exists (select 1 from public.groups g where g.season = 2027 and g.open);
 create unique index if not exists members_name on public.members (group_id, lower(name));
 create index if not exists members_user on public.members (user_id);
 
@@ -86,36 +90,37 @@ create or replace function public.group_named(p_code text) returns jsonb languag
   from public.groups g where g.code = p_code;
 $$;
 
--- The reader's groups, or every group for a host, and when this bracket locks.
+-- The public challenge, the reader's groups (or every group, for a host), and when this bracket locks.
 create or replace function public.my_groups(p_league text, p_season int, p_projected boolean) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with x as (select public.challenge_host() as host, public.challenge_lock(p_league, p_season, p_projected) as at)
   select jsonb_build_object('host', x.host, 'locks_at', nullif(x.at, 'infinity'), 'locked', now() >= x.at, 'groups', coalesce((
-    select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'me', m.name, 'code', case when x.host then g.code end) order by g.id)
+    select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'me', m.name, 'open', g.open, 'code', case when x.host or g.open then g.code end) order by g.open, g.id)
     from public.groups g left join public.members m on m.group_id = g.id and m.user_id = (select auth.uid())
-    where g.season = p_season and (x.host or m.id is not null)), '[]'))
+    where g.season = p_season and (x.host or g.open or m.id is not null)), '[]'))
   from x;
 $$;
 
 -- Everyone in a group. entry: the picks, which are only here before the lock for the reader's own bracket. The real
--- bracket's come as the short code that fillmodel.js saves with them.
+-- bracket's come as the short code that fillmodel.js saves with them. The public challenge can be long, so before the lock it
+-- only lists the reader, and after it only the people with picks. people: how many are in it.
 create or replace function public.standings(p_group bigint, p_league text, p_projected boolean) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare v_season int; v_lock timestamptz;
+declare v_season int; v_open boolean; v_lock timestamptz; v_host boolean := public.challenge_host();
 begin
-  select g.season into v_season from public.groups g where g.id = p_group
-    and (public.challenge_host() or exists (select 1 from public.members m where m.group_id = g.id and m.user_id = (select auth.uid())));
+  select g.season, g.open into v_season, v_open from public.groups g where g.id = p_group
+    and (g.open or v_host or exists (select 1 from public.members m where m.group_id = g.id and m.user_id = (select auth.uid())));
   if v_season is null then raise exception 'gone'; end if;
   v_lock := public.challenge_lock(p_league, v_season, p_projected);
-  return jsonb_build_object('locked', now() >= v_lock, 'rows', coalesce((
-    select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'me', m.user_id = (select auth.uid()),
+  return jsonb_build_object('locked', now() >= v_lock, 'people', (select count(*) from public.members m where m.group_id = p_group and not m.hidden), 'rows', coalesce((
+    select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'me', m.user_id is not distinct from (select auth.uid()),
       'picked', (select count(*) from jsonb_object_keys(case when jsonb_typeof(b.saved -> 'picks') = 'object' then b.saved -> 'picks' else '{}' end)),
       'entry', case when b.saved is null or (now() < v_lock and m.user_id is distinct from (select auth.uid())) then null
         when not p_projected and jsonb_typeof(b.saved -> 'code') = 'string' and length(b.saved ->> 'code') <= 63 then jsonb_build_object('code', b.saved -> 'code', 'total', b.saved -> 'total')
         else jsonb_build_object('picks', b.saved -> 'picks', 'teams', b.saved -> 'teams', 'total', b.saved -> 'total', 'projected', p_projected) end) order by m.id)
     from public.members m left join public.brackets b
       on b.user_id = m.user_id and b.league = p_league and b.season = v_season and b.projected = p_projected and b.updated_at < v_lock
-    where m.group_id = p_group), '[]'));
+    where m.group_id = p_group and (m.user_id is not distinct from (select auth.uid()) or (not m.hidden and (v_host or not v_open or (now() >= v_lock and b.saved is not null))))), '[]'));
 end $$;
 
 create or replace function public.join_group(p_code text, p_name text) returns bigint language plpgsql security definer set search_path = '' as $$
@@ -134,7 +139,7 @@ begin
 exception when unique_violation then raise exception 'taken';
 end $$;
 create or replace function public.leave_group(p_group bigint) returns void language sql security definer set search_path = '' as $$
-  delete from public.members where group_id = p_group and user_id = (select auth.uid());
+  delete from public.members where group_id = p_group and user_id = (select auth.uid()) and not hidden;
 $$;
 
 -- ---------------------------------------------------------------- for hosts
@@ -160,7 +165,9 @@ end $$;
 create or replace function public.remove_member(p_member bigint) returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not public.challenge_host() then raise exception 'host'; end if;
-  delete from public.members where id = p_member;
+  -- anyone can join the public challenge, so taking someone out of it hides them instead
+  update public.members m set hidden = true from public.groups g where m.id = p_member and g.id = m.group_id and g.open;
+  if not found then delete from public.members where id = p_member; end if;
 end $$;
 create or replace function public.delete_group(p_group bigint) returns void language plpgsql security definer set search_path = '' as $$
 begin
@@ -173,7 +180,7 @@ revoke all on function public.challenge_lock(text, int, boolean), public.challen
   public.group_named(text), public.my_groups(text, int, boolean), public.standings(bigint, text, boolean), public.join_group(text, text), public.rename_me(bigint, text),
   public.leave_group(bigint), public.make_group(int, text, text), public.rename_group(bigint, text), public.new_link(bigint), public.remove_member(bigint), public.delete_group(bigint)
   from public, anon, authenticated;
-grant execute on function public.group_named(text) to anon, authenticated;
-grant execute on function public.my_groups(text, int, boolean), public.standings(bigint, text, boolean), public.join_group(text, text), public.rename_me(bigint, text),
+grant execute on function public.group_named(text), public.my_groups(text, int, boolean), public.standings(bigint, text, boolean) to anon, authenticated;   -- without an account, only the public challenge
+grant execute on function public.join_group(text, text), public.rename_me(bigint, text),
   public.leave_group(bigint), public.make_group(int, text, text), public.rename_group(bigint, text), public.new_link(bigint), public.remove_member(bigint), public.delete_group(bigint)
   to authenticated;

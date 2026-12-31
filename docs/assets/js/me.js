@@ -40,7 +40,7 @@ function show(note = "") {
   const pane = btn.closest("#pane"), r = btn.getBoundingClientRect();   // an iPhone's Home Screen app scrolls in a pane (shell.js)
   menu = document.createElement("div"); menu.className = "pop me-menu";
   menu.innerHTML = `<header>${face(me, 40)}<div><small>Signed in as</small>${esc(me.email)}</div></header>${note ? `<p role="status">${esc(note)}</p>` : ""}
-    <a href="/${/^w/.test(LEAGUE) ? "womens" : "mens"}/bracket/?view=yours">Your picks</a><button data-me="school">${me.school ? "Change your logo" : "Choose your school’s logo"}</button><button data-me="out">Sign out</button>`;
+    <a href="/${/^w/.test(LEAGUE) ? "womens" : "mens"}/bracket/?view=yours">Your picks</a><a href="/${/^w/.test(LEAGUE) ? "womens" : "mens"}/bracket/?view=challenge">Your groups</a><button data-me="school">${me.school ? "Change your logo" : "Choose your school’s logo"}</button><button data-me="out">Sign out</button>`;
   (pane || document.body).append(menu);
   menu.style.setProperty("--x", `${Math.max(8, Math.min(r.left - 14, innerWidth - menu.offsetWidth - 8))}px`);
   menu.style.setProperty("--y", `${r.bottom + (pane ? pane.scrollTop : scrollY)}px`);
