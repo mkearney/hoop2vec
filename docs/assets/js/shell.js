@@ -124,8 +124,9 @@ function fill(el, p) {
   if (key) { const to = same()[nth] || same()[0]; if (to) to.focus({ preventScroll: true }); }
 }
 function paint() {
-  const ball = $(".floor-ball", app), was = ball && ball.style.cssText;
+  const ball = $(".floor-ball", app), was = ball && ball.style.cssText, at = down();
   fill(app, page);
+  if (down() !== at) jumpTo(at);   // Safari lays out the top of a game's page last, and until then the page can be too short to stay put
   return was;
 }
 // Draws the page again after its state changed. how: "glide" moves table rows to their new places, "roll" rolls

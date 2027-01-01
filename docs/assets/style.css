@@ -231,7 +231,7 @@ h1, h2, h3, p, figure { margin: 0; } h2 { font-size: var(--t5); line-height: 1.2
    screen. */
 .wt { margin: 0 var(--pad); } .wt .tbl { width: var(--w); }
 .wt .head { position: sticky; top: var(--tabs); z-index: 9; overflow: hidden; background: var(--bg); }
-.wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; } .wt .body .sr { left: 0; }
+.wt .body { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .wt .body::-webkit-scrollbar { display: none; } .wt .body th { position: relative; height: 0; border: 0; background: none; } .wt .body .sr { left: 0; }
 .wt :is(td.k, td.l, th.l, .pin) { position: sticky; z-index: 2; background: var(--bg); } .wt :is(td.k, th.l) { left: 0; } .wt td.l { left: var(--k); } .wt .pin { right: 0; }
 /* on a screen whose scale isn't a whole number, a hairline of the sliding columns can show past a pinned one, or between two
    of them. These cover it, and nothing on the side the columns slide under, where numbers go right up to the edge. */
