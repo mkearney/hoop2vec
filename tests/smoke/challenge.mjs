@@ -89,7 +89,7 @@ const session = (name) => ({ access_token: `${b64({ alg: "none" })}.${b64({ sub:
 
 // ---------------------------------------------------------------- the bracket
 const drawn = JSON.parse(await readFile(join(ROOT, "mens/data/bracket.json"), "utf8")), SEASON = 2027;
-let bracket = { ...drawn, season: SEASON, projected: false, results: {}, final_total: null };
+let bracket = { ...drawn, season: SEASON, projected: false, results: {}, final_total: null, entry: null };
 const browser = await chromium.launch(), failures = [];
 async function device(name, { width = 390 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: PICTURES ? 2 : 1 }), page = await ctx.newPage(), errors = []; page.setDefaultTimeout(8000);
@@ -107,6 +107,8 @@ async function device(name, { width = 390 } = {}) {
   d.click = (k, v) => page.click(`[data-set="${k}"]${v !== undefined ? `[data-v="${v}"]` : ""}`);
   d.type = (k, v) => page.fill(`[data-in="${k}"]`, v);
   d.rows = () => page.$$eval('[data-part="challenge"] .tbl.plain tbody tr', (rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+  d.points = () => page.$$eval('[data-part="challenge"] .tbl.plain tbody tr', (rs) => rs.map((r) => [...r.cells].slice(0, 3).map((c) => c.innerText.replace(/\s+/g, " ").trim()).join(" ").trim()));   // place, name, and points
+  d.odds = () => page.$$eval('[data-part="challenge"] .tbl.plain tbody tr', (rs) => rs.map((r) => r.cells[4].innerText));
   d.picture = async (file) => { if (PICTURES) await page.screenshot({ path: join(PICTURES, `${file}.png`), fullPage: true }); };
   d.saved = async () => JSON.parse((await sql(`select saved from public.brackets where user_id = ${q(people[name])} and not projected`)) || "null");
   return d;
@@ -190,7 +192,7 @@ await check("after the lock, everyone's picks show and nobody's can change", asy
   same("the bracket in the account", await ann.saved(), before); same("the picks on the page", await ann.page.evaluate((k) => Object.keys(JSON.parse(localStorage.getItem(k)).picks).length, `bracket-mens-${SEASON}`), 63);
   same("lines that still take a tap", await ann.page.locator("[data-line].go").count(), 0);
   await dee.click("over"); await dee.page.locator("[data-line].go button").first().click(); await until("Dee's late picks", async () => Object.keys((await dee.saved()).picks).length === 1);
-  await dee.page.goto(link); await dee.type("me", "Dee"); await dee.click("go", "join"); await dee.says(/Dee/); await until("the standings", async () => (await dee.rows()).at(-1) === "Dee you – –");
+  await dee.page.goto(link); await dee.type("me", "Dee"); await dee.click("go", "join"); await dee.says(/Dee/); await until("the standings", async () => (await dee.points()).at(-1) === "Dee you –");
   same("everyone's picks", (await rpc(people.dee, "standings", group(FAMILY))).rows.map((r) => [r.name, r.picked, !!r.entry]), [["Kay", 63, true], ["Ann", 63, true], ["Bob", 63, true], ["Dee", 0, false]]);
   quiet(ann, dee);
 });
@@ -202,12 +204,18 @@ await check("the standings follow the games, and the closest guess breaks a tie"
   const opening = []; (function rec(n) { if (n.children) { n.children.forEach(rec); if (!n.round) opening.push([n.slot, n.children[0].team]); } })(drawn.pool);
   const play = (rounds) => ({ ...bracket, results: Object.fromEntries([...opening, ...games.filter((g) => g.round <= rounds).map((g) => [g.slot, lineTeams[picks[g.slot]]])]) });
   const worth = (p, rounds) => games.filter((g) => g.round <= rounds && p[g.slot] === picks[g.slot]).reduce((s, g) => s + 2 ** (g.round - 1), 0);
-  bracket = play(2); await ann.open(); await ann.says(/Points/); const two = await ann.rows();
-  same("the points after two rounds", two.map((r) => r.replace(/ (\d+|–)$/, "")), ["1 Ann you 64", "1 Kay 64", `3 Bob ${worth(bobs, 2)}`, "Dee –"]); await ann.picture("standings");
+  bracket = play(2); await ann.open(); await ann.says(/Points/); const two = await ann.points();
+  same("the points after two rounds", two, ["1 Ann you 64", "1 Kay 64", `3 Bob ${worth(bobs, 2)}`, "Dee –"]); await until("the chances to win", async () => /^\d+%$/.test((await ann.odds())[0]));
+  const odds = (await ann.odds()).map((x) => parseInt(x, 10)); if (odds[0] !== odds[1] || Math.abs(odds[0] + odds[1] + odds[2] - 100) > 2 || !Number.isNaN(odds[3])) throw new Error(`the chances to win are ${odds}`);
+  // our own bracket goes by its points and takes nobody's place
+  bracket = { ...bracket, entry: bobs }; await ann.open(); await until("our bracket", async () => (await ann.points()).length === 5);
+  same("the points with ours", (await ann.points()).slice(2, 4), [`3 Bob ${worth(bobs, 2)}`, `hoop2vec model ${worth(bobs, 2)}`]); await until("the chances", async () => /%/.test((await ann.odds())[0])); await ann.picture("standings");
+  await ann.click("person", "-1"); await ann.says(/hoop2vec[^]*Back/); same("a place for ours", /Place/.test(await ann.text()), false); await ann.click("person", "0");
   await ann.click("person", String((await rpc(people.ann, "standings", group(FAMILY))).rows.find((r) => r.name === "Bob").id)); await ann.says(/Bob[^]*Back/); await ann.says(new RegExp(`Points\\s+${worth(bobs, 2)}`)); await ann.picture("person");
   await ann.click("look", "2"); if (await ann.page.locator('[data-part="challenge"] [data-line].go').count()) throw new Error("Bob's picks take a tap");
   bracket = { ...play(6), final_total: 145 }; await bob.open(); await bob.says(/Points/);
-  same("the points at the end", (await bob.rows()).map((r) => r.replace(/ (\d+|–)$/, "")), ["1 Ann 192", "2 Kay 192", `3 Bob you ${worth(bobs, 6)}`, "Dee –"]); await bob.picture("standings-computer");
+  bracket.entry = null; await bob.open(); await bob.says(/Points/); same("the columns at the end", /Win %/.test(await bob.text()), false);
+  same("the points at the end", await bob.points(), ["1 Ann 192", "2 Kay 192", `3 Bob you ${worth(bobs, 6)}`, "Dee –"]); await bob.picture("standings-computer");
   quiet(ann, bob);
 });
 await check("the public challenge lists the best 100 and the reader, and the host can take a name off it", async () => {
@@ -223,7 +231,7 @@ await check("the public challenge lists the best 100 and the reader, and the hos
   await rpc(uid, "leave_group", { p_group: PUBLIC }); await rpc(uid, "join_group", { p_code: await sql(`select code from public.groups where open`), p_name: "Rude again" });
   same("what others see after they try to come back", (await rpc(null, "standings", group(PUBLIC))).rows.filter((r) => /Rude/.test(r.name)), []);
   // Eve has no bracket, so she's at the end, on her own page only
-  const eve = await device("eve"); await eve.open(); await eve.says(/Points/); same("the reader's own line", (await eve.rows()).at(-1), "Eve you – –"); same("the length of the list", (await eve.rows()).length, 101);
+  const eve = await device("eve"); await eve.open(); await eve.says(/Points/); same("the reader's own line", (await eve.points()).at(-1), "Eve you –"); same("the length of the list", (await eve.rows()).length, 101);
   quiet(cy, kay, eve);
 });
 await check("a page that can't reach the account says so, and people can leave", async () => {
@@ -233,14 +241,14 @@ await check("a page that can't reach the account says so, and people can leave",
 await check("a bracket that was tampered with only hurts its owner", async () => {
   await lock("now() + interval '1 day'");
   await as(people.bob, `update public.brackets set saved = '{"picks": 7, "code": "${"?".repeat(63)}", "total": "<b>"}'`); await lock("now()");
-  await ann.open(); await ann.says(/Points/); same("the standings", (await ann.rows()).map((r) => r.replace(/ (\d+|–)$/, "")), ["1 Ann you 192", "2 Kay 192", "Bob –"]); quiet(ann);
+  await ann.open(); await ann.says(/Points/); same("the standings", await ann.points(), ["1 Ann you 192", "2 Kay 192", "Bob –"]); quiet(ann);
 });
 await check("a practice run on the projected field locks and opens again", async () => {
   const real = bracket, practice = (when) => sql(`update public.contests set locks_at = ${when} where season = ${SEASON} and projected`);
   bracket = { ...bracket, projected: true, results: {}, final_total: null };
   await kay.open("view=yours"); await kay.click("rest"); await until("the projected picks", async () => (await sql(`select count(*) from public.brackets where user_id = ${q(people.kay)} and projected`)) === "1");
   await kay.open(); await kay.says(/Kay you 63|Kay\s+you\s+63/); same("a lock time", /lock/.test(await kay.text()), false);
-  await practice("now()"); await kay.open(); await until("the standings", async () => (await kay.rows())[0] === "1 Kay you 0 192");
+  await practice("now()"); await kay.open(); await until("the standings", async () => (await kay.rows())[0] === "1 Kay you 0 192 >99%");
   await practice("'infinity'"); await kay.open(); await kay.says(/Kay\s+you\s+63/); same("the real bracket", Object.keys((await kay.saved()).picks).length, 63);
   bracket = real; quiet(kay);
 });

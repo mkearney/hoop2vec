@@ -12,6 +12,7 @@ import { poolModel } from "./poolmodel.js";
 import { saves } from "./saves.js";
 
 const ROUNDS = [[1, "R64"], [2, "R32"], [3, "S16"], [4, "E8"], [5, "F4"], [6, "Final"]];
+const pct = (p) => (p < 0.0005 ? "&lt;0.1" : p < 0.0095 ? fmt(100 * p, 1) : p < 0.015 ? "1" : whole(p));   // a big pool’s even share is under 1 percent
 const SIZES = [5, 10, 25, 50, 100, 250];
 
 // round: the one to open on. usual: how many upsets a tournament has, and a line that says so
@@ -74,7 +75,7 @@ function fill(b, M, round, usual) {
     P = mine;
     mine.model.ready(() => P === mine).then((ok) => { if (ok) { mine.done = true; draw("chance"); } });
   }
-  const over = () => F.all.every((n) => F.won[n.slot]), pct = (p) => (p < 0.0005 ? "&lt;0.1" : p < 0.0095 ? fmt(100 * p, 1) : p < 0.015 ? "1" : whole(p));   // a big pool’s even share is under 1 percent
+  const over = () => F.all.every((n) => F.won[n.slot]);
   function chance() {
     if (!full()) return `<small style="color:var(--ink-3)">Pick every game first</small>`;
     const model = P && (P.done ? P.model : P.was), p = model ? model.odds(picks, size) : null, champ = picks.Final || F.won.Final;
@@ -145,8 +146,8 @@ function fill(b, M, round, usual) {
     return false;
   }
   // what the Challenge tab needs from here (challenge.js)
-  const entry = { get F() { return F; }, get b() { return b; }, get picks() { return picks; }, board, team, name, total: keeper.total, flush: keeper.flush, start: keeper.start, closed: keeper.closed, asks: keeper.asks, signIn: keeper.set.google, on: (f) => { heard = f; } };
+  const entry = { get F() { return F; }, get M() { return M; }, get b() { return b; }, get picks() { return picks; }, board, team, name, total: keeper.total, flush: keeper.flush, start: keeper.start, closed: keeper.closed, asks: keeper.asks, signIn: keeper.set.google, on: (f) => { heard = f; } };
   return { S, entry, html, after, update, leave: keeper.stop, set: { ...keeper.set, size: resize, team: choose, round: (v) => { S.round = v === "all" ? v : Number(v); return "fade"; }, rest: () => swap(F.rest(picks)), over: () => swap({}), undo: () => { picks = before; before = null; store(); if (S.round === "all" && !full()) S.round = 1; return ""; } } };
 }
 
-export { fill };
+export { fill, pct };
