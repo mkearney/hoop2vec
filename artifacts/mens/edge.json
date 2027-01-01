@@ -1,11 +1,11 @@
 {
  "league": "mens",
- "fit": "2026-12-24",
+ "fit": "2027-01-01",
  "price": -110.0,
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
-  "b": 0.3184,
-  "b_se": 0.0954,
+  "b": 0.3073,
+  "b_se": 0.0943,
   "sd": 11.16,
   "cap": 5.0,
   "n": 4764,
