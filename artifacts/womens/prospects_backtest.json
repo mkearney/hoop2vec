@@ -11,7 +11,7 @@
    "auc_drafted": 0.9958,
    "auc_lottery": 0.9969,
    "ll_drafted": 0.0129,
-   "spearman_pick": 0.5458,
+   "spearman_pick": 0.5448,
    "top30_hits": 11.6667
   },
   "baseline": {
@@ -87,7 +87,7 @@
     "ll_drafted_base": 0.0259,
     "auc_lottery": 0.9981,
     "auc_lottery_base": 0.9792,
-    "spearman_pick": 0.5087,
+    "spearman_pick": 0.5037,
     "spearman_pick_base": 0.0284,
     "top30_hits": 12,
     "top30_hits_base": 7
@@ -95,13 +95,13 @@
    {
     "year": 2026,
     "n_drafted": 35,
-    "auc_drafted": 0.9968,
+    "auc_drafted": 0.9969,
     "auc_drafted_base": 0.9824,
-    "ll_drafted": 0.0124,
+    "ll_drafted": 0.0123,
     "ll_drafted_base": 0.0242,
     "auc_lottery": 0.998,
     "auc_lottery_base": 0.9939,
-    "spearman_pick": 0.698,
+    "spearman_pick": 0.6983,
     "spearman_pick_base": 0.556,
     "top30_hits": 13,
     "top30_hits_base": 7
@@ -266,17 +266,17 @@
     },
     {
      "rank": 23,
+     "name": "Payton Verhulst",
+     "team": "Oklahoma",
+     "p15": 0.249,
+     "pick": null
+    },
+    {
+     "rank": 24,
      "name": "Janiah Barker",
      "team": "Tennessee",
      "p15": 0.205,
      "pick": 29
-    },
-    {
-     "rank": 24,
-     "name": "Payton Verhulst",
-     "team": "Oklahoma",
-     "p15": 0.248,
-     "pick": null
     },
     {
      "rank": 25,
@@ -294,17 +294,17 @@
     },
     {
      "rank": 27,
-     "name": "Kara Dunn",
-     "team": "USC",
-     "p15": 0.119,
-     "pick": null
-    },
-    {
-     "rank": 28,
      "name": "Rori Harmon",
      "team": "Texas",
      "p15": 0.093,
      "pick": 34
+    },
+    {
+     "rank": 28,
+     "name": "Kara Dunn",
+     "team": "USC",
+     "p15": 0.119,
+     "pick": null
     },
     {
      "rank": 29,
@@ -620,17 +620,17 @@
  },
  "comps": {
   "translation_r2": {
-   "usg_pct": 0.1848,
-   "ts_pct": 0.3275,
-   "tpar": 0.6384,
+   "usg_pct": 0.1849,
+   "ts_pct": 0.3276,
+   "tpar": 0.6383,
    "ftr": 0.4549,
    "orb_pct": 0.7741,
    "trb_pct": 0.7737,
-   "ast_pct": 0.4643,
+   "ast_pct": 0.4644,
    "stl_pct": 0.1997,
-   "blk_pct": 0.5538,
+   "blk_pct": 0.5537,
    "tov_pct": 0.2282,
-   "ws_per_40": 0.3175
+   "ws_per_40": 0.3176
   },
   "learned": {
    "usg_pct": 0.1144,
