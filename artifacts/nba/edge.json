@@ -1,11 +1,11 @@
 {
  "league": "nba",
- "fit": "2026-12-24",
+ "fit": "2027-01-01",
  "price": -110.0,
  "what": "residual = b * (our forecast - the line), fit on the season-ahead backtest against sportsbook lines",
  "spread": {
   "b": 0.0,
-  "b_se": 0.1768,
+  "b_se": 0.1741,
   "sd": 14.29,
   "cap": 7.0,
   "n": 1070,
